@@ -50,8 +50,17 @@ describe('a step that agrees', () => {
     ),
     '`uses` on the dash line': job(`      - ${PIN}`, '        with:', '          version: 3.100.1'),
     '`with` before `uses`': job('      - with:', '          version: 3.100.1', `        ${PIN}`),
-    'comments at any indentation': step('# outdented', '        with:', '              # deeper', '          version: 3.100.1'),
-    'the action name in another case': job(`      - uses: TruffleSecurity/TruffleHog@${SHA} # v3.100.1`, '        with:', '          version: 3.100.1')
+    'comments at any indentation': step(
+      '# outdented',
+      '        with:',
+      '              # deeper',
+      '          version: 3.100.1'
+    ),
+    'the action name in another case': job(
+      `      - uses: TruffleSecurity/TruffleHog@${SHA} # v3.100.1`,
+      '        with:',
+      '          version: 3.100.1'
+    )
   }
   for (const [name, text] of Object.entries(agreeing)) {
     it(name, () => assert.deepEqual(checkText(text), { steps: 1, problems: [] }))
@@ -62,38 +71,79 @@ describe('a step that fails', () => {
   it('names the half-done Dependabot bump when with.version is stale', () => {
     const [message] = messages(step('        with:', '          version: 3.100.0'))
     assert.match(message, /pin says v3\.100\.1 but the step has `with\.version: 3\.100\.0`/)
-    assert.match(message, /Dependabot SHA bump moves the pin comment and leaves `with\.version` as it was/)
+    assert.match(
+      message,
+      /Dependabot SHA bump moves the pin comment and leaves `with\.version` as it was/
+    )
   })
 
   const unread = {
     'no with block': step(),
     'no version input': step('        with:', '          extra_args: --only-verified'),
     'a flow mapping': step('        with: { version: 3.100.1 }'),
-    'a version nested deeper': step('        with:', '          other:', '            version: 3.100.1'),
+    'a version nested deeper': step(
+      '        with:',
+      '          other:',
+      '            version: 3.100.1'
+    ),
     'a version under env': step('        env:', '          version: 3.100.1'),
-    'a version in the next step': job(`      - ${PIN}`, '      - with:', '          version: 3.100.1'),
-    'a version in the previous step': job('      - with:', '          version: 3.100.1', `      - ${PIN}`),
+    'a version in the next step': job(
+      `      - ${PIN}`,
+      '      - with:',
+      '          version: 3.100.1'
+    ),
+    'a version in the previous step': job(
+      '      - with:',
+      '          version: 3.100.1',
+      `      - ${PIN}`
+    ),
     'a version after the job ends': `${step()}  other:\n    with:\n      version: 3.100.1\n`,
-    'a `with` of a later step that opens on another key': step('      - name: Next', '        with:', '          version: 3.100.1'),
-    'a version under the key that follows `with`': step('        with:', '          a: b', '        env:', '          version: 3.100.1'),
-    'a `with` nested under another key': step('        env:', '          with:', '            version: 3.100.1')
+    'a `with` of a later step that opens on another key': step(
+      '      - name: Next',
+      '        with:',
+      '          version: 3.100.1'
+    ),
+    'a version under the key that follows `with`': step(
+      '        with:',
+      '          a: b',
+      '        env:',
+      '          version: 3.100.1'
+    ),
+    'a `with` nested under another key': step(
+      '        env:',
+      '          with:',
+      '            version: 3.100.1'
+    )
   }
   for (const [name, text] of Object.entries(unread)) {
     it(name, () => assert.match(messages(text).join(), /has no readable `with\.version`/))
   }
 
   it('does not accept a leading v, which is not the image tag', () => {
-    assert.match(messages(step('        with:', '          version: v3.100.1')).join(), /`with\.version: v3\.100\.1`/)
+    assert.match(
+      messages(step('        with:', '          version: v3.100.1')).join(),
+      /`with\.version: v3\.100\.1`/
+    )
   })
 
   it('fails on a pin without a release comment, whatever the input says', () => {
-    const text = job(`      - uses: trufflesecurity/trufflehog@${SHA}`, '        with:', '          version: 3.100.1')
+    const text = job(
+      `      - uses: trufflesecurity/trufflehog@${SHA}`,
+      '        with:',
+      '          version: 3.100.1'
+    )
     assert.match(messages(text).join(), /does not end in `# vX\.Y\.Z`/)
   })
 
   it('reports every step, each at its own line', () => {
-    const text = job(`      - ${PIN}`, `      - uses: 'TruffleSecurity/TruffleHog@${SHA}' # v3.100.1`)
-    assert.deepEqual(checkText(text).problems.map((problem) => problem.line), [4, 5])
+    const text = job(
+      `      - ${PIN}`,
+      `      - uses: 'TruffleSecurity/TruffleHog@${SHA}' # v3.100.1`
+    )
+    assert.deepEqual(
+      checkText(text).problems.map((problem) => problem.line),
+      [4, 5]
+    )
   })
 
   const otherForms = {
@@ -109,22 +159,45 @@ describe('a step that fails', () => {
     })
   }
 
-  const bare = (dash, ...with_) => job('      - uses: other/action@v1', '        with:', '          version: 3.100.1', dash, `        ${PIN}`, ...with_)
+  const bare = (dash, ...with_) =>
+    job(
+      '      - uses: other/action@v1',
+      '        with:',
+      '          version: 3.100.1',
+      dash,
+      `        ${PIN}`,
+      ...with_
+    )
   for (const dash of ['      -', '      -   ', '      - # scan', '      -\t']) {
     it(`reads only its own step when the step opens with ${JSON.stringify(dash)}`, () => {
-      assert.match(messages(bare(dash, '        with:', '          version: 3.100.0')).join(), /with\.version: 3\.100\.0/)
+      assert.match(
+        messages(bare(dash, '        with:', '          version: 3.100.0')).join(),
+        /with\.version: 3\.100\.0/
+      )
       assert.match(messages(bare(dash)).join(), /has no readable `with\.version`/)
       assert.deepEqual(messages(bare(dash, '        with:', '          version: 3.100.1')), [])
     })
   }
 
   it('does not read the `with` of a following step opened by a bare dash', () => {
-    const text = job(`      - ${PIN}`, '      -', '        uses: other/action@v1', '        with:', '          version: 3.100.1')
+    const text = job(
+      `      - ${PIN}`,
+      '      -',
+      '        uses: other/action@v1',
+      '        with:',
+      '          version: 3.100.1'
+    )
     assert.match(messages(text).join(), /has no readable `with\.version`/)
   })
 
   it('fails when the lines above the step hold no dash that opens it', () => {
-    const text = job('      - uses: other/action@v1', '      ? odd', `        ${PIN}`, '        with:', '          version: 3.100.1')
+    const text = job(
+      '      - uses: other/action@v1',
+      '      ? odd',
+      `        ${PIN}`,
+      '        with:',
+      '          version: 3.100.1'
+    )
     assert.match(messages(text).join(), /has no readable `with\.version`/)
   })
 
@@ -137,19 +210,28 @@ describe('a step that fails', () => {
   }
   for (const [name, lines] of Object.entries(glued)) {
     it(`reads no version from ${name}`, () => {
-      const text = lines ? step('        with:', ...lines) : step('        with:#x', '          version: 3.100.1')
+      const text = lines
+        ? step('        with:', ...lines)
+        : step('        with:#x', '          version: 3.100.1')
       assert.match(messages(text).join(), /has no readable `with\.version`/)
     })
   }
 
   it('reads no pin from a `#` glued to the `uses:` value', () => {
-    const text = job(`      - ${PIN.replace(' # ', '# ')}`, '        with:', '          version: 3.100.1')
+    const text = job(
+      `      - ${PIN.replace(' # ', '# ')}`,
+      '        with:',
+      '          version: 3.100.1'
+    )
     assert.match(messages(text).join(), /does not end in `# vX\.Y\.Z`/)
   })
 
   it('reads a version followed by blanks or a tabbed comment, and the keys after it', () => {
     for (const line of ['          version: 3.100.1   ', '          version: 3.100.1\t# keep'])
-      assert.deepEqual(messages(step('        with:', line, '          extra_args: --results=verified')), [])
+      assert.deepEqual(
+        messages(step('        with:', line, '          extra_args: --results=verified')),
+        []
+      )
   })
 
   it('ignores a commented-out step', () => {
@@ -161,7 +243,9 @@ describe('the command', () => {
   const good = step('        with:', '          version: 3.100.1')
 
   it('exits 0 and counts the steps of workflows and composite actions', () => {
-    const result = cli(repository({ '.github/workflows/ci.yml': good, '.github/actions/a/b/action.yaml': good }))
+    const result = cli(
+      repository({ '.github/workflows/ci.yml': good, '.github/actions/a/b/action.yaml': good })
+    )
     assert.equal(result.status, 0, result.stderr)
     assert.match(result.stdout, /^2 TruffleHog step/)
   })
@@ -173,7 +257,10 @@ describe('the command', () => {
   })
 
   it('exits 1 when there is no step to check, so a moved workflow does not pass', () => {
-    for (const files of [{}, { '.github/workflows/ci.yml': 'on: push\n', '.github/workflows/notes.md': good }]) {
+    for (const files of [
+      {},
+      { '.github/workflows/ci.yml': 'on: push\n', '.github/workflows/notes.md': good }
+    ]) {
       const result = cli(repository(files))
       assert.equal(result.status, 1)
       assert.match(result.stderr, /No step uses/)

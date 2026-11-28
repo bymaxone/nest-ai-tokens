@@ -44,14 +44,17 @@ export function stepLines(lines, at) {
 
 /** The `with.version` of a step as written, without quotes or comment; `undefined` when there is none to read. */
 export function versionInput(step, column) {
-  const withAt = step.findIndex((line) => indentOf(line) === column && /^ *with:(\s+#.*)?\s*$/.test(line))
+  const withAt = step.findIndex(
+    (line) => indentOf(line) === column && /^ *with:(\s+#.*)?\s*$/.test(line)
+  )
   if (withAt === -1) return undefined
   let childIndent
   for (let at = withAt + 1; at < step.length; at += 1) {
     const line = step[at]
     if (indentOf(line) <= column) break
     childIndent ??= indentOf(line)
-    const match = indentOf(line) === childIndent && /^ *version: +(["']?)([^"'#\s]+)\1(\s+#.*)?\s*$/.exec(line)
+    const match =
+      indentOf(line) === childIndent && /^ *version: +(["']?)([^"'#\s]+)\1(\s+#.*)?\s*$/.exec(line)
     if (!match) continue
     const continued = at + 1 < step.length && indentOf(step[at + 1]) > childIndent
     return continued ? undefined : match[2]
@@ -69,7 +72,9 @@ export function checkText(text) {
     steps += 1
     const report = (message) => problems.push({ line: at + 1, message })
     if (!USES.test(line)) {
-      report('the action is named in a form this check cannot read: write the step with `uses:` on its own line.')
+      report(
+        'the action is named in a form this check cannot read: write the step with `uses:` on its own line.'
+      )
       return
     }
     const pinned = /\s# *v(\d+\.\d+\.\d+)\s*$/.exec(line)?.[1]
@@ -80,7 +85,8 @@ export function checkText(text) {
     const { column, step } = stepLines(lines, at)
     const version = versionInput(step, column)
     if (version === pinned) return
-    const found = version === undefined ? 'has no readable `with.version`' : `has \`with.version: ${version}\``
+    const found =
+      version === undefined ? 'has no readable `with.version`' : `has \`with.version: ${version}\``
     report(
       `the pin says v${pinned} but the step ${found}. A Dependabot SHA bump moves the pin comment and leaves ` +
         `\`with.version\` as it was, so the scanner that runs is not the pinned release. Set \`version: ${pinned}\`.`
@@ -93,7 +99,9 @@ export function checkText(text) {
 export function filesToCheck(root) {
   const list = (dir, recursive) => {
     try {
-      return readdirSync(join(root, dir), { recursive, encoding: 'utf8' }).map((name) => join(root, dir, name))
+      return readdirSync(join(root, dir), { recursive, encoding: 'utf8' }).map((name) =>
+        join(root, dir, name)
+      )
     } catch (error) {
       if (error.code === 'ENOENT') return []
       throw error
@@ -112,10 +120,14 @@ export function checkRepository(root) {
   for (const path of filesToCheck(root)) {
     const result = checkText(readFileSync(path, 'utf8'))
     steps += result.steps
-    for (const { line, message } of result.problems) messages.push(`${relative(root, path)}:${line}: ${message}`)
+    for (const { line, message } of result.problems)
+      messages.push(`${relative(root, path)}:${line}: ${message}`)
   }
   if (steps === 0)
-    return { ok: false, messages: ['No step uses trufflesecurity/trufflehog: remove this check or fix the root.'] }
+    return {
+      ok: false,
+      messages: ['No step uses trufflesecurity/trufflehog: remove this check or fix the root.']
+    }
   if (messages.length > 0) return { ok: false, messages }
   return { ok: true, messages: [`${steps} TruffleHog step(s) run the release their pin names.`] }
 }
