@@ -442,6 +442,21 @@ frozen on `scripts/file-length-baseline.json`, where an entry can only shrink or
 limit that is not on the baseline is therefore already a failing check, not a finding to raise by
 reading the diff.
 
+## Code Review Rules
+
+Report few findings, each narrow and durable. A finding names a file and a line and states the
+trigger; a claim that survives only as an inference from naming is dropped.
+
+- Blocking: incorrect logic with a concrete trigger, injection, a query that crosses tenants,
+  credentials or PII in logs, a new suppression or exclusion, a weakened gate, a hook bypass
+  flag added to a script or hook.
+- Not reported: anything the gates already enforce, generated files and lockfiles, vendored
+  code, wording and naming preferences, gated coverage gaps.
+- The ledger is append-only: a `DELETE` of a record, or an `UPDATE` of a posted row's amounts,
+  is blocking. The reversal annotation is the one change a posted row takes.
+- Prompt or completion text reaching a ledger field, event payload, log, error message or
+  telemetry span is blocking; the opt-in content store is the only path.
+
 ## Session memory (Obsidian vault)
 
 Lessons from earlier sessions live outside the repository, in the owner's Obsidian vault at `~/Documents/MyApps/obsidian/Brain/`, when it is present on this machine. Before a task, find this repository's hub under `02 - Areas/`: the table in `02 - Areas/Bymax/Bymax.md` maps each Bymax repository to its folder; for any other repository, search `02 - Areas/` for the repository name. Read the hub with its `Learnings.md` and `Decisions.md`, and the relevant stack notes under `03 - Resources/`. When the vault and the code disagree, the code wins. Record each non-obvious gotcha, root cause or decision in the hub as the vault's `_meta/conventions.md` describes; a repository without a hub gets one from `_meta/templates/project-hub.md`.
