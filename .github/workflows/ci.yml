@@ -4,7 +4,7 @@
 # node-lib-ci.yml so every repo shares one definition. This library's JSDoc gate,
 # architecture guards (no provider SDK imports, zero-dependency shared layer, no
 # float math on money paths), build-output integrity across its five subpaths,
-# bundle-size budget, verified-secret scan, and its Testcontainers Postgres+Redis
+# bundle-size budget, secret scan, and its Testcontainers Postgres+Redis
 # e2e stay here. Mutation runs only on a push to main / manual dispatch, never on
 # PRs. The Prisma client is generated automatically by the `prepare` lifecycle
 # hook on install, so no explicit generate step is needed.

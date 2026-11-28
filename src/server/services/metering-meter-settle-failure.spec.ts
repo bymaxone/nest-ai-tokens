@@ -161,7 +161,7 @@ describe('MeteringService.meter() when settling fails after the function served'
     jest.spyOn(built.ledger, 'append').mockRejectedValueOnce(failure)
     expect(await meter(built, usable)).toBe(failure)
     expect(built.events.settleFailed.mock.calls).toEqual(announced({ errorCode: 'ECONNRESET' }))
-    expect(JSON.stringify((Logger.prototype.warn as jest.Mock).mock.calls)).not.toContain('hunter2')
+    expect(JSON.stringify((Logger.prototype.warn as jest.Mock).mock.calls)).not.toContain(SECRET)
   })
 
   /** An append that wrote the row before it threw leaves the usage in the ledger. */
