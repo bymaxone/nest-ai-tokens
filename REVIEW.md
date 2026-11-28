@@ -49,7 +49,8 @@ Money
 - Every stored or computed monetary value is `bigint` nano-USD. `number` arithmetic,
   `parseFloat` or `toFixed` on a money path is a defect even when a test round-trips it. A
   provider's float cost enters through `floatUsdToNanoUsd`; output leaves through
-  `formatNanoUsd`, `toJsonSafe` or a `bigint`'s `toString()`.
+  `formatNanoUsd`, `toJsonSafe` or a `bigint`'s `toString()`. The one `number` form is the
+  `credits` figure of a balance read, a display value that nothing computes money from.
 
 Ledger
 
