@@ -139,6 +139,27 @@ describe('scope types at entry', () => {
     expect(await built.spent()).toBe(0n)
   })
 
+  /** Without an estimate there is no hold to refuse the scope, so `meter()` refuses it itself, before the metered call is made. */
+  it.each([false, true])('refuses an unknown scope type on meter() before its function runs (system cost: %s)', async (isSystemCost) => {
+    const built = await funded()
+    const fn = jest.fn(() => Promise.resolve(USAGE))
+    expect(await reasonOf(built.metering.meter(fn, context({ isSystemCost }), (usage) => usage))).toMatchObject({
+      error: { code: 'AI_TOKENS_INVALID_CONFIG', details: { reason: 'context.scope.type must be one of tenant, team, user or key' } },
+    })
+    expect(fn).not.toHaveBeenCalled()
+    expect(await built.balance()).toBe(GRANT)
+  })
+
+  /** A context with no usable payer is refused by name, also before the metered call is made. */
+  it('refuses a context with no scope on meter() before its function runs', async () => {
+    const built = await funded()
+    const fn = jest.fn(() => Promise.resolve(USAGE))
+    expect(await reasonOf(built.metering.meter(fn, context({ scope: undefined as never }), (usage) => usage))).toMatchObject({
+      error: { code: 'AI_TOKENS_INVALID_CONFIG', details: { reason: 'context.scope must be an object' } },
+    })
+    expect(fn).not.toHaveBeenCalled()
+  })
+
   /** The four scope types are unaffected. */
   it.each(['tenant', 'team', 'user', 'key'] as const)('records, holds and reports for a %s scope', async (type) => {
     const built = await build()
