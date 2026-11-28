@@ -309,7 +309,7 @@ function csvLine(cells: string[]): string {
 /** One export column: its header, and the cell a record puts under it. */
 type ExportColumn = readonly [header: string, cell: (record: UsageRecord) => string]
 
-/** The §13.2 export field set, in column order. The header line and every row are read from this one list. */
+/** The §13.2 export field set, in column order: the header names and the cells of a row are both read from it. A converted export appends its fx columns. */
 function exportColumns(): ExportColumn[] {
   return [
     ['tenantId', (record) => record.tenantId],

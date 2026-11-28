@@ -332,7 +332,7 @@ describe('UsageReportService.export', () => {
     ])
   })
 
-  /** Each column carries its own record field: every value differs, so a column filled from another field is seen. */
+  /** Each column carries its own record field: the values differ, apart from the three flags, which the next test tells apart. */
   it('fills every column from its own record field', async () => {
     const built = build()
     await built.ledger.append(
@@ -357,6 +357,22 @@ describe('UsageReportService.export', () => {
       occurredAt: '2026-06-15T12:00:00.000Z', idempotencyKey: stored?.idempotencyKey, correlationId: 'corr-1', requestId: 'req-1',
       isSystemCost: 'true', systemCostCategory: 'cat', enforced: 'false', status: 'posted',
     })
+  })
+
+  /** Two records give each flag column its own pair of values, so no flag column can be filled from another flag. */
+  it('fills each flag column from its own flag', async () => {
+    const built = build()
+    await built.ledger.append(appendInput({ priceMissing: true, enforced: false, isSystemCost: true, systemCostCategory: 'cat' }), 'first')
+    await built.ledger.append(appendInput({ priceMissing: false, enforced: true, isSystemCost: true, systemCostCategory: 'cat' }), 'second')
+    const lines = (await collect(await built.service.export(FILTER, 'json'))).trim().split('\n')
+    const flags = lines.map((line) => {
+      const row = JSON.parse(line) as Record<string, string>
+      return [row.priceMissing, row.enforced, row.isSystemCost]
+    })
+    expect(flags).toEqual([
+      ['true', 'false', 'true'],
+      ['false', 'true', 'true'],
+    ])
   })
 
   /** Every optional record field renders in the export row. */
