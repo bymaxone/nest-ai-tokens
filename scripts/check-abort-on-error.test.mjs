@@ -16,6 +16,10 @@ import { checkText } from './check-abort-on-error.mjs'
 const SCRIPT = fileURLToPath(new URL('./check-abort-on-error.mjs', import.meta.url))
 const roots = []
 
+// A git hook exports GIT_DIR, GIT_INDEX_FILE and others. Left set, the fixtures' git commands would write to
+// that repository instead of the temporary one.
+for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name]
+
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })

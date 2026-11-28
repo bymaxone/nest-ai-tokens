@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, it } from 'node:test'
@@ -248,6 +248,27 @@ describe('the command', () => {
     )
     assert.equal(result.status, 0, result.stderr)
     assert.match(result.stdout, /^2 TruffleHog step/)
+  })
+
+  // A skipped run exits 0, so a spelling that does not run the script passes the gate.
+  it('runs when its path goes through a symlink', () => {
+    const root = repository({ '.github/workflows/ci.yml': step() })
+    symlinkSync(dirname(SCRIPT), join(root, 'linked'), 'dir')
+    const linked = join(root, 'linked', 'check-trufflehog-version.mjs')
+    const result = spawnSync(process.execPath, [linked, root], { encoding: 'utf8' })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /^\.github\/workflows\/ci\.yml:5: /)
+  })
+
+  it('does not run when it is only imported', () => {
+    const importer = `await import(${JSON.stringify(new URL('./check-trufflehog-version.mjs', import.meta.url).href)})`
+    const result = spawnSync(
+      process.execPath,
+      ['--input-type=module', '-e', importer, 'no-such-file'],
+      { cwd: tmpdir(), encoding: 'utf8' }
+    )
+    assert.equal(result.status, 0)
+    assert.equal(result.stdout + result.stderr, '')
   })
 
   it('exits 1 and names the file and line', () => {
