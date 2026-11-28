@@ -23,7 +23,7 @@ import { Meter } from './decorators'
 import { HoldReaper } from './hold-reaper'
 import { MeteringInterceptor } from './metering.interceptor'
 
-const SECRET = 'postgres://user:hunter2@db/prod'
+const SECRET = 'host error text that must stay out of the log'
 const WALLET = { tenantId: 'tenant-1', ownerType: 'user' as const, ownerId: 'u1' }
 const CONTEXT: MeteringContext = { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply' }
 const ESTIMATE = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 } as const

@@ -1,6 +1,9 @@
 /**
- * Drives `check-mutation-directives.mjs` as a child process over throwaway source trees, and asserts
- * its exit status: the gate has to fail when it cannot check a directive, not only when one is wrong.
+ * @fileoverview Tests for the mutation-directive gate: it has to fail when it cannot check a
+ * directive, not only when one is wrong.
+ * @layer scripts
+ *
+ * Each case runs the real command against a throwaway source tree and reads its exit status.
  */
 
 import assert from 'node:assert/strict'
@@ -30,8 +33,27 @@ function project(mutators, { installed = true } = {}) {
   mkdirSync(join(root, 'src'))
   writeFileSync(
     join(root, 'src', 'probe.ts'),
-    `// Stryker disable next-line ${mutators}: a reason\nexport const probe = 1\n`,
+    `// Stryker disable next-line ${mutators}: a reason\nexport const probe = 1\n`
   )
+  return root
+}
+
+/**
+ * A tree with stand-in Stryker packages whose mutator module is `mutators`, so a case can choose what
+ * the script reads from it.
+ */
+function projectWithStubStryker(mutators) {
+  const root = project('StringLiteral', { installed: false })
+  for (const [name, file, source] of [
+    ['core', 'index.js', ''],
+    ['instrumenter', 'index.js', ''],
+    ['instrumenter', 'mutators/index.js', mutators]
+  ]) {
+    const dir = join(root, 'node_modules', '@stryker-mutator', name)
+    mkdirSync(join(dir, 'mutators'), { recursive: true })
+    writeFileSync(join(dir, 'package.json'), '{ "type": "module", "main": "index.js" }')
+    writeFileSync(join(dir, file), source)
+  }
   return root
 }
 
@@ -41,11 +63,13 @@ function run(root) {
   return { status: result.status, output: result.stdout + result.stderr }
 }
 
+// Scenario: a known mutator name with a reason is accepted.
 test('passes a directive that names a mutator the installed Stryker has', () => {
   const { status, output } = run(project('StringLiteral'))
   assert.equal(status, 0, output)
 })
 
+// Scenario: an unknown name silences nothing, so the gate fails and prints the accepted ones.
 test('fails a directive that names no known mutator, and lists the ones Stryker has', () => {
   const { status, output } = run(project('NoSuchMutator'))
   assert.equal(status, 1)
@@ -53,14 +77,28 @@ test('fails a directive that names no known mutator, and lists the ones Stryker 
   assert.match(output, /Mutators Stryker accepts: .*StringLiteral/)
 })
 
+// Scenario: a trailing comma leaves an empty entry in the list.
 test('fails a mutator list with a dangling comma', () => {
   const { status, output } = run(project('StringLiteral,'))
   assert.equal(status, 1)
   assert.match(output, /empty entry in the mutator list/)
 })
 
+// Scenario: a tree without Stryker gives no names to check against.
 test('fails when the mutator names cannot be loaded', () => {
   const { status, output } = run(project('StringLiteral', { installed: false }))
   assert.equal(status, 1, output)
   assert.match(output, /Cannot find module '@stryker-mutator\/core'/)
 })
+
+for (const [shape, source] of [
+  ['an empty list', 'export const allMutators = []\n'],
+  ['no list', 'export const other = 1\n']
+]) {
+  // Scenario: an instrumenter that yields no names would let every directive through unchecked.
+  test(`fails when the instrumenter exports ${shape} of mutators`, () => {
+    const { status, output } = run(projectWithStubStryker(source))
+    assert.equal(status, 1, output)
+    assert.match(output, /exports no mutator names/)
+  })
+}

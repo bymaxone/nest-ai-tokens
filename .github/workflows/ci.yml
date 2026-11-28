@@ -125,7 +125,7 @@ jobs:
           fi
           echo "No float math on money paths."
       - name: TruffleHog runs the release its pin names
-        run: pnpm check:trufflehog
+        run: pnpm check:trufflehog-version
       - name: Mutation directives parse and carry their reason
         run: pnpm check:mutants
       - name: Build all subpaths
@@ -172,7 +172,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: bymaxone/.github/.github/actions/setup-node-pnpm@v1
       - name: Pre-pull pinned images (cache for Testcontainers)
-        run: awk '$1 == "FROM" { print $2 }' .github/ci-images/Dockerfile | xargs -n1 docker pull
+        run: awk '$1 == "FROM" { print $2 }' test/ci-images/Dockerfile | xargs -n1 docker pull
       - name: E2E tests
         run: pnpm test:e2e
 
@@ -185,62 +185,45 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Scan for verified secrets
+      - name: Scan for secrets
         uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
         with:
           # The action runs the scanner image tagged by this input, which defaults to `latest`.
           version: 3.100.1
-          extra_args: --only-verified
 
   security:
-    # Dependency review needs the dependency graph (public repos, or private + GHAS).
-    # Gated on visibility so it starts running automatically once this repo is public.
+    # Dependency review needs the dependency graph: a public repository, or a private one with a paid
+    # licence, which is not purchased.
     if: github.event_name == 'pull_request' && github.event.repository.visibility == 'public'
     uses: bymaxone/.github/.github/workflows/security.yml@v1
-    with:
-      fail-on-severity: high
 
   # Single check the org ruleset can require, in every repo, under one name.
   #
-  # A required status check is matched by literal name, and this repo's jobs are
-  # named nothing like the next repo's — so there is no list of contexts that
-  # works org-wide. One aggregate per repo, always spelled `CI passed`, is what
-  # makes a single rule at the organisation level possible, and what makes every
-  # repository created from now on inherit the gate without being configured.
+  # A required status check is matched by literal name, so one aggregate, always spelled `CI passed`,
+  # is what lets a single organisation rule cover every repository.
   #
-  # `always()` is what makes this a gate rather than decoration: without it the
-  # job is skipped the moment a dependency fails, and a skipped check reports
-  # neutral — the pull request would look unblocked precisely when it is broken.
-  # `cancelled` is named explicitly for the same reason; a cancelled job is not
-  # a passing one, and a queue timeout produces exactly that.
-  #
-  # A skipped dependency is accepted on purpose: jobs here are conditional on the
-  # event, and failing on skip would break every push that legitimately runs a
-  # subset.
+  # `always()` makes it run when a dependency fails: a skipped check reports neutral. Each job is
+  # named in the condition and must succeed; add every new job to `needs` and to the condition.
   ci-pass:
     name: CI passed
     if: always()
     needs: [ci, verify, e2e, secret-scan, security]
     runs-on: ubuntu-latest
-    # Once this is the required check, a hung runner holds every merge behind it
-    # for GitHub's default of six hours. The job is one comparison, so a short
-    # ceiling costs nothing and bounds that.
+    # A hung runner would hold every merge behind this check for the six-hour default.
     timeout-minutes: 5
+    permissions: {}
     steps:
-      # Printed on success as well as failure. Without it the check reports a bare
-      # red X and the reader has to open each dependency to find which one broke.
-      - name: Report the result of every dependency
+      - name: Fail unless every job succeeded
         env:
-          NEEDS: ${{ toJSON(needs) }}
+          CI_RESULT: ${{ needs.ci.result }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+          SECRET_SCAN_RESULT: ${{ needs.secret-scan.result }}
+          SECURITY_RESULT: ${{ needs.security.result }}
         run: |
-          {
-            echo "| Job | Result |"
-            echo "| --- | --- |"
-            echo "$NEEDS" | jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' | sort
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-
-      # Named for what the condition does: `skipped` is deliberately not a failure
-      # here, so "did not succeed" would describe a stricter gate than this is.
-      - name: Fail when any dependency failed or was cancelled
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: exit 1
+          echo "ci: $CI_RESULT, verify: $VERIFY_RESULT, e2e: $E2E_RESULT"
+          echo "secret-scan: $SECRET_SCAN_RESULT, security: $SECURITY_RESULT"
+          # `security` runs only on pull requests of a public repository, so it is skipped elsewhere.
+          [[ "$CI_RESULT" == success && "$VERIFY_RESULT" == success && "$E2E_RESULT" == success \
+            && "$SECRET_SCAN_RESULT" == success \
+            && ( "$SECURITY_RESULT" == success || "$SECURITY_RESULT" == skipped ) ]]
