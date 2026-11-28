@@ -33,12 +33,11 @@ const config: Config = {
   restoreMocks: true,
   passWithNoTests: process.env['CI'] !== 'true',
   maxWorkers: '50%',
-  // `src/prisma/adapter-sql.ts` (row mappers, value and filter builders, SQL text) is pure and is
-  // covered here. `src/prisma/index.ts`, the store that runs those statements against PostgreSQL, and
-  // `src/prisma/wallet-writes.ts`, the wallet-transaction statements it calls, are owned by the
-  // Testcontainers e2e suite and are excluded from the unit gate by name; the `index.ts` glob would
-  // exclude the first as well, but a glob hides the reason.
-  collectCoverageFrom: ['src/**/*.ts', '!**/index.ts', '!src/prisma/index.ts', '!src/prisma/wallet-writes.ts', '!**/*.spec.ts'],
+  // Every shipped file is collected, the index barrels and `src/redis/index.ts` included. `src/prisma/adapter-sql.ts` (row mappers,
+  // value and filter builders, SQL text) is pure and is covered here. `src/prisma/index.ts`, the store that runs those statements
+  // against PostgreSQL, and `src/prisma/wallet-writes.ts`, the wallet-transaction statements it calls, are owned by the
+  // Testcontainers e2e suite and are excluded from the unit gate by name.
+  collectCoverageFrom: ['src/**/*.ts', '!src/prisma/index.ts', '!src/prisma/wallet-writes.ts', '!**/*.spec.ts'],
   coveragePathIgnorePatterns: ['/node_modules/', '/dist/'],
   coverageThreshold: {
     global: {

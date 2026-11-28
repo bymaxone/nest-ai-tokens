@@ -10,6 +10,17 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Fixed
+
+- `SECURITY.md` no longer says that every GitHub Action is pinned by commit SHA: third-party actions are, and the organisation's
+  own shared workflows are referenced by the moving `v1` tag.
+
+### Internal
+
+- The unit coverage gate collects the index barrels and the Redis counter store (`src/redis/index.ts`), which a glob had left out.
+- The two `osv-scanner.toml` ignores are gone with the file: both advisories were withdrawn. A `.npmrc` setting that pnpm did not
+  read is gone too.
+
 ## [1.1.27] - 2026-11-28
 
 **Apply:** no database migration and no option change. A host that watched stderr for `[ioredis] Unhandled error event` from the

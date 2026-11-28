@@ -4,7 +4,7 @@ import base from './jest.config.ts'
 /**
  * Coverage run of `test:cov:all`: the unit run of `jest.config.ts` with the `text`, `text-summary` and `lcov`
  * reporters. It runs the same specs under `src/`, collects the same files and holds the same 100% thresholds; no
- * end-to-end file is collected. The index barrels are left out by the base `collectCoverageFrom`.
+ * end-to-end file is collected.
  */
 const config: Config = {
   ...base,
