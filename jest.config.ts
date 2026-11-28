@@ -31,7 +31,7 @@ const config: Config = {
   },
   clearMocks: true,
   restoreMocks: true,
-  passWithNoTests: process.env['CI'] !== 'true',
+  passWithNoTests: false,
   maxWorkers: '50%',
   // `src/prisma/adapter-sql.ts` (row mappers, value and filter builders, SQL text) is pure and is covered here.
   // `src/prisma/index.ts`, the store that runs those statements
