@@ -451,7 +451,7 @@ trigger; a claim that survives only as an inference from naming is dropped.
   credentials or PII in logs, a new suppression or exclusion, a weakened gate, a hook bypass
   flag added to a script or hook.
 - Not reported: anything the gates already enforce, generated files and lockfiles, vendored
-  code, wording and naming preferences, missing test coverage.
+  code, wording and naming preferences, gated coverage gaps.
 - The ledger is append-only: a `DELETE` of a record, or an `UPDATE` of a posted row's amounts,
   is blocking. The reversal annotation is the one change a posted row takes.
 - Prompt or completion text reaching a ledger field, event payload, log, error message or
