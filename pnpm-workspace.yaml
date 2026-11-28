@@ -77,7 +77,6 @@ overrides:
   # package.json. Build-time only: this package ships no runtime dependencies.
   # Remove this entry when the resolved @prisma/config asks for effect 3.22.1 or later.
   'effect@3': '^3.22.1'
-  'esbuild': '0.28.1'
   # GHSA-5jgf-p345-68v8, GHSA-f65p-4m7j-42xc, GHSA-fph4-wmhf-6fwf and
   # GHSA-jqff-g426-hqxp (CVSS 7.5 each) — a scheme-relative reference skips IDN
   # canonicalisation, so two different hosts compare equal. Fixed in 3.1.6.
@@ -131,7 +130,6 @@ overrides:
   # GHSA-rfgv-xxqx-mfg5 (CVSS 7.5), GHSA-w293-vg96-wgc3 and GHSA-vp8m-p9jh-q5pm
   # (CVSS 7.4 each).
   'undici': '^8.10.2'
-  'uuid': '11.1.1'
   # GHSA-mrhx-c7xc-m3w5 (CVSS 8.2) — fixed in 4.6.6. Reached through
   # mutation-server-protocol under @stryker-mutator/core; build-time only.
   'zod@4': '^4.6.6'

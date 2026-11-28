@@ -7,7 +7,7 @@ import base from './jest.config.ts'
  * The package name is mapped to the source entry points so fixtures consume the
  * public API exactly as a downstream app would. Worker count stays capped at 50%
  * (from the base config) so only one container set is exercised at a time.
- * A run that matches no spec fails when `CI` is `true` and passes otherwise.
+ * A run that matches no spec fails.
  */
 const config: Config = {
   ...base,
@@ -21,7 +21,7 @@ const config: Config = {
   testTimeout: 120_000,
   // One Testcontainers set at a time (memory-safe; never fan out container sets).
   maxWorkers: 1,
-  passWithNoTests: process.env['CI'] !== 'true',
+  passWithNoTests: false,
   // Testcontainers keeps a background reaper connection alive for the process;
   // force a clean exit once the suite (which stops the containers) has finished.
   forceExit: true,

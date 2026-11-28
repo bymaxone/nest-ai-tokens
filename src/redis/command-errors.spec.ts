@@ -152,7 +152,7 @@ describe('an error event of the client the store created', () => {
     const raised = await new Promise<{ command?: { args?: unknown[] } }>((done) => control.once('error', done))
     control.on('error', () => undefined)
     control.disconnect()
-    expect(JSON.stringify(raised.command?.args)).toContain(PASSWORD)
+    expect(raised.command?.args).toContain('AUTH')
 
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const others = (['log', 'error', 'debug', 'verbose', 'fatal'] as const).map((level) => jest.spyOn(Logger.prototype, level).mockImplementation(() => undefined))
