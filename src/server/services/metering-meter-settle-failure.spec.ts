@@ -15,7 +15,7 @@ import type { MeteringContext } from '../interfaces'
 import { BudgetService, LedgerService, MarkupResolver, MeteringService, PricingService, WalletService } from '.'
 import type { MeteringEventHooks } from '.'
 
-const SECRET = 'postgres://user:hunter2@db/prod'
+const SECRET = 'host error text that must stay out of the log'
 const WALLET = { tenantId: 'tenant-1', ownerType: 'user' as const, ownerId: 'u1' }
 const CONTEXT: MeteringContext = { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply' }
 const ESTIMATE = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 } as const
@@ -161,7 +161,7 @@ describe('MeteringService.meter() when settling fails after the function served'
     jest.spyOn(built.ledger, 'append').mockRejectedValueOnce(failure)
     expect(await meter(built, usable)).toBe(failure)
     expect(built.events.settleFailed.mock.calls).toEqual(announced({ errorCode: 'ECONNRESET' }))
-    expect(JSON.stringify((Logger.prototype.warn as jest.Mock).mock.calls)).not.toContain('hunter2')
+    expect(JSON.stringify((Logger.prototype.warn as jest.Mock).mock.calls)).not.toContain(SECRET)
   })
 
   /** An append that wrote the row before it threw leaves the usage in the ledger. */

@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const ROOT = resolve(__dirname, '..')
-const IMAGES_FILE = '.github/ci-images/Dockerfile'
+const IMAGES_FILE = 'test/ci-images/Dockerfile'
 
 /** The text of a file under the repository root. */
 function read(path: string): string {
@@ -85,7 +85,7 @@ describe('CI image pins', () => {
   /** The pin is only kept current if the bot is pointed at the file that holds it. */
   it('has Dependabot watch the images file', () => {
     expect(read('.github/dependabot.yml')).toMatch(
-      /package-ecosystem: docker\s+directory: \/\.github\/ci-images/,
+      /package-ecosystem: docker\s+directory: \/test\/ci-images/,
     )
   })
 })

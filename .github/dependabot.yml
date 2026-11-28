@@ -69,7 +69,7 @@ updates:
   # The images the end-to-end suites start, pinned by digest in one file. Dependabot moves the tag and the
   # digest together; the unit spec src/ci-images.spec.ts fails if a fixture or a workflow names another image.
   - package-ecosystem: docker
-    directory: /.github/ci-images
+    directory: /test/ci-images
     schedule:
       interval: weekly
       day: monday
@@ -79,6 +79,13 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    ignore:
+      # Held for the whole 1.x line: a major here is a dependency migration, and those are taken in 2.0.
+      # The tested floor is redis 7 and postgres 16.
+      - dependency-name: redis
+        update-types: [version-update:semver-major]
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
 
   # The workflow actions themselves (checkout, setup-node, pnpm, etc.).
   - package-ecosystem: github-actions

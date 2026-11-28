@@ -130,7 +130,7 @@ function inspect(file, knownMutators) {
       problems.push({
         ...at,
         problem: 'not a directive Stryker can parse — it is an ordinary comment',
-        hint: 'use "// Stryker disable next-line <Mutator>: <reason>"',
+        hint: 'use "// Stryker disable next-line <Mutator>: <reason>"'
       })
       return
     }
@@ -142,7 +142,7 @@ function inspect(file, knownMutators) {
         problems.push({
           ...at,
           problem: 'empty entry in the mutator list — a stray or trailing comma',
-          hint: 'list the mutators as "A,B", with no comma left dangling',
+          hint: 'list the mutators as "A,B", with no comma left dangling'
         })
         continue
       }
@@ -151,7 +151,7 @@ function inspect(file, knownMutators) {
         problems.push({
           ...at,
           problem: `unknown mutator "${mutator}" — this directive silences nothing`,
-          hint: 'the names Stryker accepts are listed once below',
+          hint: 'the names Stryker accepts are listed once below'
         })
       }
     }
@@ -165,7 +165,7 @@ function inspect(file, knownMutators) {
         problem: line.includes(' -- ')
           ? 'reason written after "--", which Stryker does not read — the report will say "Ignored using a comment"'
           : 'no reason — the report will say "Ignored using a comment"',
-        hint: 'put the reason after a colon: "<Mutator>: <why the mutant is equivalent>"',
+        hint: 'put the reason after a colon: "<Mutator>: <why the mutant is equivalent>"'
       })
       return
     }
@@ -175,7 +175,7 @@ function inspect(file, knownMutators) {
       problems.push({
         ...at,
         problem: 'reason continues on the next line, so the report keeps only this fragment',
-        hint: 'keep the whole reason on the directive line',
+        hint: 'keep the whole reason on the directive line'
       })
     }
   })
