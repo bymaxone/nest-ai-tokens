@@ -18,10 +18,12 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
   `meter()` and `getStatus()` throw `AI_TOKENS_INVALID_CONFIG` for a payer scope type other than `tenant`, `team`, `user` or `key`, and
   `wallets.grant()`, `debit()`, `adjust()` and `reconcile()` for an owner type other than `tenant`, `team` or `user`; before, only
   a `key` owner was refused. `release()`, `capture()`, `reverse()` and the sweeps still work on a row stored under another type, and
-  `wallets.getBalance()`, `getBalanceBreakdown()`, `getEntries()`, `refund()` and `settleAdjustment()` still accept it.
-  - **Apply:** check what your `scopeResolver` returns and which types your stored rows and wallets carry. The guard and the
-    interceptor meter through `hold()` and `record()`; the interceptor without a hold rejects after the handler has run, so that
-    usage is not written. A retry under the idempotency key of a row stored under another type is rejected, not replayed.
+  `wallets.getBalance()`, `getBalanceBreakdown()`, `getEntries()`, `refund()` and `settleAdjustment()` still accept it. Known
+  limit: a plain `getBalance()` on such a wallet can include an expired grant, since `debit()` and `reconcile()` are refused for it.
+  - **Apply:** check what your `scopeResolver` returns and which types your stored rows and wallets carry. The guard meters
+    through `hold()`. Without a hold, the interceptor now resolves the context and checks its tenant and scope before the
+    handler, so a call it refuses, or whose `scopeResolver` throws, never runs the handler. A retry under the idempotency key
+    of a row stored under another type is rejected, not replayed.
 
 ### Internal
 

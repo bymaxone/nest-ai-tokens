@@ -3,7 +3,8 @@
  * controller path (spec §11.3/§11.4). After the handler resolves it extracts the
  * raw usage from the return value (via `@Meter.extract`, default `result.usage`),
  * then either settles the guard's hold (`capture`) or records enforcing post-hoc
- * (`record({ enforce: true })`). On a handler error with a hold present it releases
+ * (`record({ enforce: true })`). Without a hold the payer is resolved and checked
+ * before the handler runs. On a handler error with a hold present it releases
  * the hold; when settling fails after the handler returned it leaves a hold pending,
  * and announces `ai_tokens.settle.failed` when the usage was not recorded. The handler's error and the settle's each reach the
  * caller as the ORIGINAL error. With
@@ -27,6 +28,7 @@ import { AiTokensException } from '../errors'
 import type { Hold, MeteringContext } from '../interfaces'
 import { absorbHostCall } from '../utils/absorb-host-call'
 import { appendWatch } from '../utils/append-watch'
+import { assertPayer, assertScopeType } from '../utils/argument-guards'
 import { defined } from '../utils/defined'
 import { fieldOf, fieldsOf } from '../utils/field-names'
 import { settled } from '../utils/host-settled'
@@ -102,22 +104,36 @@ export class MeteringInterceptor implements NestInterceptor {
     const given = fieldOf(request, 'aiTokens')
     const enrichment = typeof given === 'object' && given !== null ? fieldsOf(given as RequestAiTokens, ENRICHMENT_FIELDS) : undefined
     const call: CallState = { handlerFailed: false }
-    return next.handle().pipe(
-      mergeMap((result: unknown) => from(this.settle(executionContext, config, enrichment, result, call)).pipe(catchError((error: unknown) => throwError(() => new SettleFailure(error))))),
-      // One catch, after the settle: a handler that fails while a settle is in flight ends the stream with its own error.
-      catchError((error: unknown) => {
-        if (error instanceof SettleFailure) return throwError(() => error.thrown)
-        call.handlerFailed = true
-        return this.onError(enrichment, error)
-      }),
-    )
+    const run = (settleResult: (result: unknown) => Promise<UsageRecord>): Observable<unknown> =>
+      next.handle().pipe(
+        mergeMap((result: unknown) => from(this.settle(executionContext, config, enrichment, result, settleResult)).pipe(catchError((error: unknown) => throwError(() => new SettleFailure(error))))),
+        // One catch, after the settle: a handler that fails while a settle is in flight ends the stream with its own error.
+        catchError((error: unknown) => {
+          if (error instanceof SettleFailure) return throwError(() => error.thrown)
+          call.handlerFailed = true
+          return this.onError(enrichment, error)
+        }),
+      )
+    if (enrichment?.hold !== undefined) {
+      const { hold, context } = enrichment
+      return run((result) => this.captureHeld(hold, context, config, result, call))
+    }
+    return from(this.payerOf(executionContext, config, enrichment)).pipe(mergeMap((context) => run((result) => this.recordServed(context, config, result))))
   }
 
   /** Settle the handler's usage and set the cost headers; returns the untouched result. */
-  private async settle(executionContext: ExecutionContext, config: MeterConfig, enrichment: RequestAiTokens | undefined, result: unknown, call: CallState): Promise<unknown> {
-    const record = enrichment?.hold !== undefined ? await this.captureHeld(enrichment.hold, enrichment.context, config, result, call) : await this.recordServed(executionContext, config, enrichment, result)
+  private async settle(executionContext: ExecutionContext, config: MeterConfig, enrichment: RequestAiTokens | undefined, result: unknown, settleResult: (result: unknown) => Promise<UsageRecord>): Promise<unknown> {
+    const record = await settleResult(result)
     if (config.exposeHeaders === true) this.setHeaders(executionContext, record, enrichment)
     return result
+  }
+
+  /** The payer of a call without a hold, checked before the handler runs: usage that cannot be recorded for it would be unmetered spend. */
+  private async payerOf(executionContext: ExecutionContext, config: MeterConfig, enrichment: RequestAiTokens | undefined): Promise<MeteringContext> {
+    const context = await this.resolveContext(executionContext, config, enrichment)
+    assertPayer(context)
+    assertScopeType('context.scope', context.scope.type)
+    return context
   }
 
   /**
@@ -143,12 +159,8 @@ export class MeteringInterceptor implements NestInterceptor {
     }
   }
 
-  /**
-   * Record a served call that has no hold. A failure that wrote no row is announced, since nothing else keeps the usage; it needs
-   * the caller's context, so a context that does not resolve announces nothing.
-   */
-  private async recordServed(executionContext: ExecutionContext, config: MeterConfig, enrichment: RequestAiTokens | undefined, result: unknown): Promise<UsageRecord> {
-    const context = await this.resolveContext(executionContext, config, enrichment)
+  /** Record a served call that has no hold. A failure that wrote no row is announced, since nothing else keeps the usage. */
+  private async recordServed(context: MeteringContext, config: MeterConfig, result: unknown): Promise<UsageRecord> {
     const watch = appendWatch()
     try {
       return await this.metering.record(

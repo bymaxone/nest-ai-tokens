@@ -5,6 +5,9 @@
  */
 
 import { Logger } from '@nestjs/common'
+import type { CallHandler, ExecutionContext } from '@nestjs/common'
+import { Reflector } from '@nestjs/core'
+import { defer, lastValueFrom, of } from 'rxjs'
 import type { Budget, NormalizedUsage, WalletRef } from '../../shared'
 import { makeFullStore } from '../../../test/fakes/full-store'
 import { InMemoryBudgetStore } from '../../../test/fakes/in-memory-budget-store'
@@ -12,6 +15,9 @@ import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import { InMemoryPricingStore } from '../../../test/fakes/in-memory-pricing-store'
 import { InMemoryWalletStore } from '../../../test/fakes/in-memory-wallet-store'
 import { applyDefaults } from '../config'
+import type { RequestAiTokens } from '../enforcement/budget.guard'
+import { Meter } from '../enforcement/decorators'
+import { MeteringInterceptor } from '../enforcement/metering.interceptor'
 import { HoldReaper } from '../enforcement/hold-reaper'
 import { OrphanDebitSweeper } from '../enforcement/orphan-debit-sweeper'
 import type { AiTokensException } from '../errors'
@@ -168,6 +174,48 @@ describe('scope types at entry', () => {
     await expect(built.metering.record({ usage: USAGE, context: context({ scope }) })).resolves.toMatchObject({ scope })
     await expect(built.metering.hold(context({ scope }), ESTIMATE)).resolves.toBeDefined()
     await expect(built.metering.getStatus('t1', scope)).resolves.toMatchObject({ hasAccess: true })
+  })
+})
+
+class Route {
+  @Meter({ feature: 'chat.reply' })
+  metered(): void {}
+}
+
+/** Run the interceptor over a route whose payer comes from the host's resolver, or from the guard's request enrichment. */
+function intercept(built: Built, payer: unknown, from: 'resolver' | 'guard', handler: () => unknown): Promise<unknown> {
+  const request = from === 'guard' ? { aiTokens: { status: [], context: payer } as unknown as RequestAiTokens } : {}
+  const http = { getRequest: (): object => request, getResponse: (): object => ({}) }
+  const execution = { getHandler: () => Route.prototype.metered, getClass: () => Route, switchToHttp: () => http } as unknown as ExecutionContext
+  const next: CallHandler = { handle: () => defer(() => of(handler())) }
+  const interceptor = new MeteringInterceptor(new Reflector(), built.metering, { scopeResolver: () => payer as MeteringContext })
+  return lastValueFrom(interceptor.intercept(execution, next))
+}
+
+describe('MeteringInterceptor without a hold', () => {
+  /** Nothing records what the handler spends for an unknown scope type, so the handler is not run. */
+  it.each(['resolver', 'guard'] as const)('refuses an unknown scope type from the %s before the handler runs', async (from) => {
+    const built = await funded()
+    const append = jest.spyOn(built.ledgerStore, 'append')
+    const settleFailed = jest.spyOn(built.metering, 'reportSettleFailure')
+    const handler = jest.fn(() => ({ usage: USAGE }))
+    expect(await reasonOf(intercept(built, context(), from, handler))).toMatchObject({
+      error: { code: 'AI_TOKENS_INVALID_CONFIG', details: { reason: 'context.scope.type must be one of tenant, team, user or key' } },
+    })
+    expect(handler).not.toHaveBeenCalled()
+    expect(append).not.toHaveBeenCalled()
+    expect(settleFailed).not.toHaveBeenCalled()
+    expect(await built.balance()).toBe(GRANT)
+  })
+
+  /** A known scope type runs the handler and records what it returned. */
+  it('runs the handler and records for a known scope type', async () => {
+    const built = await build()
+    await built.wallets.grant({ tenantId: 't1', ownerType: 'user', ownerId: 'a1' }, { amountNanoUsd: GRANT, idempotencyKey: 'g', reason: 'seed' })
+    const append = jest.spyOn(built.ledgerStore, 'append')
+    const result = { usage: USAGE }
+    await expect(intercept(built, context({ scope: { type: 'user', id: 'a1' } }), 'resolver', () => result)).resolves.toBe(result)
+    expect(append).toHaveBeenCalledTimes(1)
   })
 })
 
