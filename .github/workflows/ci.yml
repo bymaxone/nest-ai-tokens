@@ -30,7 +30,11 @@ jobs:
     with:
       run-format-check: false # off: the repository is not formatted as a whole
       run-build: false # build + integrity + size verified in the `verify` job below
-      unit-command: pnpm test:cov # unit coverage (100% per implemented file); e2e runs separately
+      # Unit coverage (100% per implemented file); e2e runs separately. `@nestjs/event-emitter` 12 is ESM-only, and
+      # Jest can `require()` an ES module only with Node's VM modules: https://jestjs.io/docs/ecmascript-modules
+      unit-command: NODE_OPTIONS=--experimental-vm-modules pnpm test:cov
+      peer-latest: >-
+        @nestjs/common @nestjs/core reflect-metadata rxjs @prisma/client ioredis @nestjs/event-emitter
       run-mutation: true
       mutation-source-globs: '^(src/)'
       # The per-push run reuses the cached baseline, so its cost follows what the push changed:
@@ -120,6 +124,8 @@ jobs:
             exit 1
           fi
           echo "No float math on money paths."
+      - name: TruffleHog runs the release its pin names
+        run: pnpm check:trufflehog
       - name: Mutation directives parse and carry their reason
         run: pnpm check:mutants
       - name: Build all subpaths
@@ -182,6 +188,8 @@ jobs:
       - name: Scan for verified secrets
         uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
         with:
+          # The action runs the scanner image tagged by this input, which defaults to `latest`.
+          version: 3.100.1
           extra_args: --only-verified
 
   security:
