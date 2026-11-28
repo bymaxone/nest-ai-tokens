@@ -5,8 +5,8 @@ import type { Config } from 'jest'
  * CommonJS-flavored `tsconfig.jest.json`. Worker count is capped at 50% to keep
  * memory bounded in CI and local runs. The global coverage threshold is 100% so
  * the per-PR `pnpm test:cov` gate enforces the same floor as the release gate,
- * with no drift. A run that matches no test fails when `CI` is `true` and passes
- * otherwise, and `collectCoverageFrom` is scoped to the shipped sources.
+ * with no drift. A run that matches no test fails, and `collectCoverageFrom` is
+ * scoped to the shipped sources.
  */
 const config: Config = {
   rootDir: '.',
