@@ -332,6 +332,33 @@ describe('UsageReportService.export', () => {
     ])
   })
 
+  /** Each column carries its own record field: every value differs, so a column filled from another field is seen. */
+  it('fills every column from its own record field', async () => {
+    const built = build()
+    await built.ledger.append(
+      appendInput({
+        beneficiary: { type: 'team', id: 'ben-1' }, requestedBy: 'actor-1', requestedModel: 'gpt-5-requested', tags: ['a', 'b'],
+        inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWrite5mTokens: 4, cacheWrite1hTokens: 5, reasoningTokens: 6,
+        audioInTokens: 7, audioOutTokens: 8, imageInTokens: 9, imageOutTokens: 10, extraUnits: { web_search_requests: 11 },
+        rawCostNanoUsd: 12n, surchargeNanoUsd: 13n, billedCostNanoUsd: 14n, markupMultiplier: 15, correlationId: 'corr-1',
+        requestId: 'req-1', systemCostCategory: 'cat', isSystemCost: true,
+      }),
+      'key-1',
+    )
+    const [stored] = await built.ledger.query({ tenantId: 'tenant-1' })
+    const row: unknown = JSON.parse((await collect(await built.service.export(FILTER, 'json'))).trim())
+    expect(row).toEqual({
+      tenantId: 'tenant-1', scopeType: 'user', scopeId: 'u1', beneficiaryType: 'team', beneficiaryId: 'ben-1', requestedBy: 'actor-1',
+      feature: 'chat.reply', tags: 'a;b', provider: 'openai', model: 'gpt-5', requestedModel: 'gpt-5-requested', operation: 'chat', serviceTier: 'standard',
+      inputTokens: '1', outputTokens: '2', cacheReadTokens: '3', cacheWrite5mTokens: '4', cacheWrite1hTokens: '5', reasoningTokens: '6',
+      audioInTokens: '7', audioOutTokens: '8', imageInTokens: '9', imageOutTokens: '10',
+      totalTokens: String(stored?.totalTokens), extraUnits: '{"web_search_requests":11}',
+      rawCostNanoUsd: '12', surchargeNanoUsd: '13', billedCostNanoUsd: '14', markupMultiplier: '15', currency: 'USD', priceMissing: 'false',
+      occurredAt: '2026-06-15T12:00:00.000Z', idempotencyKey: stored?.idempotencyKey, correlationId: 'corr-1', requestId: 'req-1',
+      isSystemCost: 'true', systemCostCategory: 'cat', enforced: 'false', status: 'posted',
+    })
+  })
+
   /** Every optional record field renders in the export row. */
   it('renders all optional record fields', async () => {
     const built = build()

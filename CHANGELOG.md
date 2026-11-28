@@ -17,6 +17,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Internal
 
+- Removes four mutation-testing disable comments and a type cast from shipped code by restructuring what they covered: the export
+  header and rows are read from one column list, and the payer of a context is checked in one place. No behaviour change.
 - The unit coverage gate collects the index barrels and the Redis counter store (`src/redis/index.ts`), which a glob had left out.
 - The two `osv-scanner.toml` ignores are gone with the file: both advisories were withdrawn. A `.npmrc` setting that pnpm did not
   read is gone too.

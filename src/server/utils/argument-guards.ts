@@ -8,6 +8,7 @@
  */
 
 import { types } from 'node:util'
+import type { WalletRef } from '../../shared'
 import { AiTokensException } from '../errors'
 import { isDate } from '../../shared/utils/is-date'
 import { fieldNamesOf, fieldOf } from './field-names'
@@ -291,12 +292,13 @@ export function assertScope(name: string, value: unknown): void {
 }
 
 /**
- * Throw unless `value` is the reference of a wallet: an object whose `tenantId`, `ownerType` and `ownerId` are strings.
+ * Throw unless `value` is the reference of a wallet: an object whose `tenantId`, `ownerType` and `ownerId` are strings. Whether
+ * `ownerType` is one of the owner types is not checked here.
  *
  * @param value What the caller passed.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when it is not a wallet reference.
  */
-export function assertWalletRef(value: unknown): void {
+export function assertWalletRef(value: unknown): asserts value is WalletRef {
   assertObject('wallet', value)
   assertText('wallet.tenantId', value.tenantId)
   assertText('wallet.ownerType', value.ownerType)
@@ -307,6 +309,17 @@ export function assertWalletRef(value: unknown): void {
 const CONTEXT_TEXT_FIELDS = ['requestedBy', 'baseModel', 'idempotencyKey', 'correlationId', 'systemCostCategory'] as const
 
 /**
+ * Throw unless `value` names who pays for a metered call: a `tenantId` that is a string and a `scope` that is a scope.
+ *
+ * @param value The context, or the caller of a hold, that carries both.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the first field that is not valid.
+ */
+export function assertPayer(value: { tenantId?: unknown; scope?: unknown }): void {
+  assertText('context.tenantId', value.tenantId)
+  assertScope('context.scope', value.scope)
+}
+
+/**
  * Throw unless `value` is a metering context whose identifying fields are strings and whose scopes are scopes.
  *
  * @param value What the caller passed.
@@ -314,8 +327,7 @@ const CONTEXT_TEXT_FIELDS = ['requestedBy', 'baseModel', 'idempotencyKey', 'corr
  */
 export function assertMeteringContext(value: unknown): void {
   assertObject('context', value)
-  assertText('context.tenantId', value.tenantId)
-  assertScope('context.scope', value.scope)
+  assertPayer(value)
   if (value.beneficiary !== undefined) assertScope('context.beneficiary', value.beneficiary)
   assertText('context.feature', value.feature)
   for (const field of CONTEXT_TEXT_FIELDS) assertOptionalText(`context.${field}`, value[field])

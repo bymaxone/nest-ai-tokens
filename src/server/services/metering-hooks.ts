@@ -7,7 +7,7 @@
 import type { Logger } from '@nestjs/common'
 import type { SettleFailedEventData, UsageRecord } from '../../shared'
 import { absorbHostCall } from '../utils/absorb-host-call'
-import { assertScope, assertText } from '../utils/argument-guards'
+import { assertPayer } from '../utils/argument-guards'
 import { MAX_DETAIL_CHARS } from '../utils/detail-text'
 import { fieldOf } from '../utils/field-names'
 import { describeError, errorCodeOf } from '../errors/describe-error'
@@ -71,10 +71,7 @@ export async function announceSettleFailure(deps: { ledger: LedgerService; event
   const errorCode = errorCodeOf(error)
   try {
     // A context with no payer reaches here when `record()` refused it; an event nobody can be told about is not emitted.
-    // Stryker disable next-line StringLiteral: equivalent: the label reaches only `details.reason` of an error caught below, which is described by its name and code
-    assertText('context.tenantId', caller.tenantId)
-    // Stryker disable next-line StringLiteral: equivalent: the label reaches only `details.reason` of an error caught below, which is described by its name and code
-    assertScope('context.scope', caller.scope)
+    assertPayer(caller)
     // Bounded like any supplied value an error may carry, and without the NUL a text column cannot hold.
     const given = fieldOf(caller, 'correlationId')
     const correlationId = typeof given === 'string' && given.length <= MAX_DETAIL_CHARS && !given.includes('\u0000') ? given : undefined

@@ -14,7 +14,7 @@
 
 import { Injectable } from '@nestjs/common'
 import { Readable } from 'node:stream'
-import type { LedgerFilter, ProviderId, ReportFilter, TokenCategory, UsageRecord, UsageSummary } from '../../shared'
+import type { LedgerFilter, ReportFilter, TokenCategory, UsageRecord, UsageSummary } from '../../shared'
 import { TOKEN_CATEGORIES } from '../../shared'
 import { AiTokensException } from '../errors'
 import type { ILedgerStore, IPricingStore, ReportGroupBy } from '../interfaces'
@@ -181,7 +181,7 @@ export class UsageReportService {
 
   /** The ordered header names for the export (with fx columns when converting). */
   private headers(converting: boolean): string[] {
-    const base = baseCells(exampleRecord).map((cell) => cell[0])
+    const base = exportColumns().map((column) => column[0])
     return converting ? [...base, 'presentationCurrency', 'rawCostConverted', 'surchargeConverted', 'billedCostConverted'] : base
   }
 
@@ -306,78 +306,46 @@ function csvLine(cells: string[]): string {
   return cells.map((cell) => (/[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell)).join(',')
 }
 
-/** The ordered `[header, cell]` pairs for the §13.2 export field set. */
-function baseCells(record: UsageRecord): [string, string][] {
+/** One export column: its header, and the cell a record puts under it. */
+type ExportColumn = readonly [header: string, cell: (record: UsageRecord) => string]
+
+/** The §13.2 export field set, in column order. The header line and every row are read from this one list. */
+function exportColumns(): ExportColumn[] {
   return [
-    ['tenantId', record.tenantId],
-    ['scopeType', record.scope.type],
-    ['scopeId', record.scope.id],
-    ['beneficiaryType', record.beneficiary?.type ?? ''],
-    ['beneficiaryId', record.beneficiary?.id ?? ''],
-    ['requestedBy', record.requestedBy ?? ''],
-    ['feature', record.feature],
-    ['tags', record.tags.join(';')],
-    ['provider', record.provider],
-    ['model', record.model],
-    ['requestedModel', record.requestedModel ?? ''],
-    ['operation', record.operation],
-    ['serviceTier', record.serviceTier],
-    ...TOKEN_CATEGORIES.map((category): [string, string] => [`${category}Tokens`, String(record[`${category}Tokens`])]),
-    ['totalTokens', String(record.totalTokens)],
-    ['extraUnits', record.extraUnits === undefined ? '' : jsonText(record.extraUnits)],
-    ['rawCostNanoUsd', record.rawCostNanoUsd.toString()],
-    ['surchargeNanoUsd', record.surchargeNanoUsd.toString()],
-    ['billedCostNanoUsd', record.billedCostNanoUsd.toString()],
-    ['markupMultiplier', String(record.markupMultiplier)],
-    ['currency', record.currency],
-    ['priceMissing', String(record.priceMissing)],
-    ['occurredAt', record.occurredAt.toISOString()],
-    ['idempotencyKey', record.idempotencyKey],
-    ['correlationId', record.correlationId ?? ''],
-    ['requestId', record.requestId ?? ''],
-    ['isSystemCost', String(record.isSystemCost)],
-    ['systemCostCategory', record.systemCostCategory ?? ''],
-    ['enforced', String(record.enforced)],
-    ['status', record.status],
+    ['tenantId', (record) => record.tenantId],
+    ['scopeType', (record) => record.scope.type],
+    ['scopeId', (record) => record.scope.id],
+    ['beneficiaryType', (record) => record.beneficiary?.type ?? ''],
+    ['beneficiaryId', (record) => record.beneficiary?.id ?? ''],
+    ['requestedBy', (record) => record.requestedBy ?? ''],
+    ['feature', (record) => record.feature],
+    ['tags', (record) => record.tags.join(';')],
+    ['provider', (record) => record.provider],
+    ['model', (record) => record.model],
+    ['requestedModel', (record) => record.requestedModel ?? ''],
+    ['operation', (record) => record.operation],
+    ['serviceTier', (record) => record.serviceTier],
+    ...TOKEN_CATEGORIES.map((category): ExportColumn => [`${category}Tokens`, (record) => String(record[`${category}Tokens`])]),
+    ['totalTokens', (record) => String(record.totalTokens)],
+    ['extraUnits', (record) => (record.extraUnits === undefined ? '' : jsonText(record.extraUnits))],
+    ['rawCostNanoUsd', (record) => record.rawCostNanoUsd.toString()],
+    ['surchargeNanoUsd', (record) => record.surchargeNanoUsd.toString()],
+    ['billedCostNanoUsd', (record) => record.billedCostNanoUsd.toString()],
+    ['markupMultiplier', (record) => String(record.markupMultiplier)],
+    ['currency', (record) => record.currency],
+    ['priceMissing', (record) => String(record.priceMissing)],
+    ['occurredAt', (record) => record.occurredAt.toISOString()],
+    ['idempotencyKey', (record) => record.idempotencyKey],
+    ['correlationId', (record) => record.correlationId ?? ''],
+    ['requestId', (record) => record.requestId ?? ''],
+    ['isSystemCost', (record) => String(record.isSystemCost)],
+    ['systemCostCategory', (record) => record.systemCostCategory ?? ''],
+    ['enforced', (record) => String(record.enforced)],
+    ['status', (record) => record.status],
   ]
 }
 
-// Stryker disable StringLiteral,BooleanLiteral: equivalent: only the names (cell[0]) of the cells of this record are read, never its values
-/** A minimal record used only to derive the export header order. */
-const exampleRecord = {
-  id: '',
-  tenantId: '',
-  scope: { type: 'tenant' as const, id: '' },
-  provider: '' as ProviderId,
-  model: '',
-  operation: 'chat' as const,
-  serviceTier: 'standard' as const,
-  feature: '',
-  tags: [] as string[],
-  inputTokens: 0,
-  outputTokens: 0,
-  cacheReadTokens: 0,
-  cacheWrite5mTokens: 0,
-  cacheWrite1hTokens: 0,
-  reasoningTokens: 0,
-  audioInTokens: 0,
-  audioOutTokens: 0,
-  imageInTokens: 0,
-  imageOutTokens: 0,
-  totalTokens: 0,
-  priceVersionId: null,
-  rawCostNanoUsd: 0n,
-  surchargeNanoUsd: 0n,
-  billedCostNanoUsd: 0n,
-  markupMultiplier: 1,
-  currency: 'USD',
-  priceMissing: false,
-  status: 'posted' as const,
-  idempotencyKey: '',
-  isSystemCost: false,
-  enforced: false,
-  occurredAt: new Date(0),
-  createdAt: new Date(0),
-  updatedAt: new Date(0),
-} satisfies UsageRecord
-// Stryker restore StringLiteral,BooleanLiteral
+/** The ordered `[header, cell]` pairs of one record. */
+function baseCells(record: UsageRecord): [string, string][] {
+  return exportColumns().map((column): [string, string] => [column[0], column[1](record)])
+}

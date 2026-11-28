@@ -533,9 +533,11 @@ export class WalletService {
   /** Snapshot the reference of a wallet and reject a `'key'` owner at runtime (`'key'` scopes cannot own money, §9.1). */
   private assertOwner(given: WalletRef): WalletRef {
     assertObject('wallet', given)
-    const ref = readShape(given, { fields: WALLET_REF_FIELDS }, 'wallet.') as unknown as WalletRef
+    const ref = readShape(given, { fields: WALLET_REF_FIELDS }, 'wallet.')
+    // Read before the assertion narrows the type to the owner types, which `'key'` is not one of.
+    const { ownerType } = ref
     assertWalletRef(ref)
-    if ((ref.ownerType as string) === 'key') throw this.invalid("'key' scopes cannot own a wallet")
+    if (ownerType === 'key') throw this.invalid("'key' scopes cannot own a wallet")
     return ref
   }
 
