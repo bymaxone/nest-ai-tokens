@@ -92,7 +92,8 @@ Known limits:
 
 ### Supply chain
 
-- All GitHub Actions are pinned by commit SHA.
+- Every third-party GitHub Action referenced by this repository's workflows is pinned by commit SHA.
+- Where the organisation's own shared workflows and actions (`bymaxone/.github`) are referenced by the `v1` major tag, that tag moves: a change released there changes what this repository's CI runs, with no commit here. The publishing workflow (`release.yml`) references none of them.
 - Workflows use least-privilege `permissions:`.
 - `npm publish` uses OIDC provenance (no long-lived npm token stored in secrets).
 - The `pnpm-lock.yaml` lockfile is committed and `--frozen-lockfile` is enforced in CI.
