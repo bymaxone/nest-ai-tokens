@@ -38,7 +38,7 @@ import { isOrphanClaim, lateAppend } from '../utils/orphan-claim'
 import { withHashedModel } from '../utils/hashed-model'
 import { KeyedSerial } from '../utils/keyed-serial'
 import { isAppendWatch } from '../utils/append-watch'
-import { assertEstimateCostInput, assertHold, assertMeteringContext, assertObject, assertText, assertTexts, newVisit } from '../utils/argument-guards'
+import { assertEstimateCostInput, assertHold, assertMeteringContext, assertObject, assertScopeType, assertText, assertTexts, newVisit } from '../utils/argument-guards'
 import { lookupScope, readDatedArgument } from '../utils/date-guards'
 import { ESTIMATE_COST_SHAPE } from '../utils/input-fields'
 import { max0, minBig } from './budget-math'
@@ -203,6 +203,7 @@ export class MeteringService {
     const input = recordInput(given)
     assertObject('input', input)
     assertMeteringContext(input.context)
+    assertScopeType('context.scope', input.context.scope.type)
     const [watch] = tracked
     return (await this.recordSettled(input, isAppendWatch(watch) ? () => { watch.mark() } : undefined)).record
   }
@@ -395,6 +396,7 @@ export class MeteringService {
   async hold(givenContext: MeteringContext, givenEstimate: HoldEstimate): Promise<Hold> {
     const { context, estimate } = holdArguments(givenContext, givenEstimate)
     assertMeteringContext(context)
+    assertScopeType('context.scope', context.scope.type)
     assertHoldEstimate(estimate)
     const key = context.idempotencyKey
     if (key === undefined) return this.holdOnce(context, estimate)
@@ -584,6 +586,7 @@ export class MeteringService {
   async getStatus(tenantId: string, scope: MeteringScope): Promise<AccessStatus> {
     assertCleanRealm()
     const own = lookupScope(tenantId, scope)
+    assertScopeType('scope', own.type)
     const budgets = this.budgets !== undefined ? await this.budgets.status(tenantId, own) : []
     const wallet = await this.walletSection(tenantId, own)
     const budgetBlocked = budgets.some((status) => isHardExhausted(status))

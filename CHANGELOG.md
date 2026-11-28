@@ -14,6 +14,11 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 - `SECURITY.md` no longer says that every GitHub Action is pinned by commit SHA: third-party actions are, and some of the organisation's
   own shared workflows are referenced by the moving `v1` tag.
+- New operations with an invalid scope type are rejected, and existing rows remain releasable. `record()`, `hold()` and
+  `getStatus()` throw `AI_TOKENS_INVALID_CONFIG` for a payer scope type other than `tenant`, `team`, `user` or `key`, and
+  `wallets.grant()`, `debit()`, `adjust()` and `reconcile()` for an owner type other than `tenant`, `team` or `user`; both were
+  accepted before. `release()`, `capture()`, `reverse()` and the sweeps still work on a row stored under another type, and
+  `wallets.getBalance()`, `getBalanceBreakdown()`, `getEntries()`, `refund()` and `settleAdjustment()` still accept it.
 
 ### Internal
 
