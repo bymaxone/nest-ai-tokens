@@ -70,7 +70,7 @@ export async function announceSettleFailure(deps: { ledger: LedgerService; event
   warn(`${subject} was not settled: ${describeError(error)}`)
   const errorCode = errorCodeOf(error)
   try {
-    // A context with no payer reaches here when `record()` refused it; an event nobody can be told about is not emitted.
+    // The caller may name no payer, and an event nobody can be told about is not emitted.
     assertPayer(caller)
     // Bounded like any supplied value an error may carry, and without the NUL a text column cannot hold.
     const given = fieldOf(caller, 'correlationId')

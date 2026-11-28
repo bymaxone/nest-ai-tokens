@@ -517,6 +517,7 @@ export class MeteringService {
   async meter<T>(fn: () => Promise<T>, context: MeteringContext, extract: (result: T) => unknown, estimate?: HoldEstimate): Promise<MeterResult<T>> {
     const startedAt = this.now().getTime()
     if (estimate === undefined) {
+      assertObject('context', context)
       assertPayer(context)
       assertScopeType('context.scope', context.scope.type)
       const result = await settled(fn(), true)

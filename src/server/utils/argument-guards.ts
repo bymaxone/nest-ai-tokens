@@ -323,8 +323,8 @@ export function assertOwnerType(ownerType: string): void {
 }
 
 /**
- * Throw unless the payer scope of a new operation is of a known type. Only the entry points that start new spend call it: a record
- * already stored under another type is still captured, released and reversed.
+ * Throw unless the payer scope of a new operation is of a known type. Capture, release and reverse do not call it, so that a record
+ * already stored under another type stays drainable.
  *
  * @param name The argument the reason names.
  * @param type The type of a scope {@link assertScope} accepted.

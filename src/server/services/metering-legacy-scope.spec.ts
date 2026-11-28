@@ -166,6 +166,16 @@ describe('scope types at entry', () => {
     expect(fn).not.toHaveBeenCalled()
   })
 
+  /** A caller that passes no context at all gets the typed refusal, not a failed property read. */
+  it.each([undefined, null])('refuses %s as the context of meter() before its function runs', async (given) => {
+    const built = await funded()
+    const fn = jest.fn(() => Promise.resolve(USAGE))
+    expect(await reasonOf(built.metering.meter(fn, given as never, (usage) => usage))).toMatchObject({
+      error: { code: 'AI_TOKENS_INVALID_CONFIG', details: { reason: 'context must be an object' } },
+    })
+    expect(fn).not.toHaveBeenCalled()
+  })
+
   /** The four scope types are unaffected. */
   it.each(['tenant', 'team', 'user', 'key'] as const)('records, holds and reports for a %s scope', async (type) => {
     const built = await build()
