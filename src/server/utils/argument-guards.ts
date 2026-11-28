@@ -307,6 +307,17 @@ export function assertWalletRef(value: unknown): void {
 const CONTEXT_TEXT_FIELDS = ['requestedBy', 'baseModel', 'idempotencyKey', 'correlationId', 'systemCostCategory'] as const
 
 /**
+ * Throw unless `value` names who pays for a metered call: a `tenantId` that is a string and a `scope` that is a scope.
+ *
+ * @param value The context, or the caller of a hold, that carries both.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the first field that is not valid.
+ */
+export function assertPayer(value: { tenantId?: unknown; scope?: unknown }): void {
+  assertText('context.tenantId', value.tenantId)
+  assertScope('context.scope', value.scope)
+}
+
+/**
  * Throw unless `value` is a metering context whose identifying fields are strings and whose scopes are scopes.
  *
  * @param value What the caller passed.
@@ -314,8 +325,7 @@ const CONTEXT_TEXT_FIELDS = ['requestedBy', 'baseModel', 'idempotencyKey', 'corr
  */
 export function assertMeteringContext(value: unknown): void {
   assertObject('context', value)
-  assertText('context.tenantId', value.tenantId)
-  assertScope('context.scope', value.scope)
+  assertPayer(value)
   if (value.beneficiary !== undefined) assertScope('context.beneficiary', value.beneficiary)
   assertText('context.feature', value.feature)
   for (const field of CONTEXT_TEXT_FIELDS) assertOptionalText(`context.${field}`, value[field])

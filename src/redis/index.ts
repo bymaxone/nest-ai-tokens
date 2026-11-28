@@ -277,8 +277,7 @@ export class RedisBudgetCounterStore implements IBudgetCounterStore {
     if (this.#closed) throw new Error('counter store is closed')
     this.#connecting ??= this.connect(this.#source)
     const connecting = this.#connecting
-    // Stryker disable next-line BooleanLiteral: equivalent: `connecting` is always the intrinsic promise of the async connect(), which refusesPromise answers before it reads `thenables`
-    if (refusesPromise(connecting, false, types.isProxy)) throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'the connection reads a constructor or then of its own' })
+    if (refusesPromise(connecting, undefined, types.isProxy)) throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'the connection reads a constructor or then of its own' })
     return await connecting
   }
 
