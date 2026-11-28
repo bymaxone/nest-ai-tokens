@@ -309,7 +309,7 @@ describe('UsageReportService.export', () => {
     expect(built.audits[0]?.details).toEqual(expect.objectContaining({ action: 'export', format: 'csv' }))
   })
 
-  /** The CSV header lists every §13.2 column name in exact declaration order — kills all StringLiteral mutations in baseCells keys. */
+  /** The CSV header lists every §13.2 column name in exact declaration order. */
   it('emits all §13.2 columns in declaration order', async () => {
     const built = build()
     await built.ledger.append(appendInput(), 'a')
@@ -365,13 +365,10 @@ describe('UsageReportService.export', () => {
     await built.ledger.append(appendInput({ priceMissing: true, enforced: false, isSystemCost: true, systemCostCategory: 'cat' }), 'first')
     await built.ledger.append(appendInput({ priceMissing: false, enforced: true, isSystemCost: true, systemCostCategory: 'cat' }), 'second')
     const lines = (await collect(await built.service.export(FILTER, 'json'))).trim().split('\n')
-    const flags = lines.map((line) => {
-      const row = JSON.parse(line) as Record<string, string>
-      return [row.priceMissing, row.enforced, row.isSystemCost]
-    })
-    expect(flags).toEqual([
-      ['true', 'false', 'true'],
-      ['false', 'true', 'true'],
+    const rows = lines.map((line): unknown => JSON.parse(line))
+    expect(rows).toEqual([
+      expect.objectContaining({ priceMissing: 'true', enforced: 'false', isSystemCost: 'true' }),
+      expect.objectContaining({ priceMissing: 'false', enforced: 'true', isSystemCost: 'true' }),
     ])
   })
 

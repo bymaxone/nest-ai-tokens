@@ -8,7 +8,6 @@
  */
 
 import { types } from 'node:util'
-import type { WalletRef } from '../../shared'
 import { AiTokensException } from '../errors'
 import { isDate } from '../../shared/utils/is-date'
 import { fieldNamesOf, fieldOf } from './field-names'
@@ -292,13 +291,12 @@ export function assertScope(name: string, value: unknown): void {
 }
 
 /**
- * Throw unless `value` is the reference of a wallet: an object whose `tenantId`, `ownerType` and `ownerId` are strings. Whether
- * `ownerType` is one of the owner types is not checked here.
+ * Throw unless `value` is the reference of a wallet: an object whose `tenantId`, `ownerType` and `ownerId` are strings.
  *
  * @param value What the caller passed.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when it is not a wallet reference.
  */
-export function assertWalletRef(value: unknown): asserts value is WalletRef {
+export function assertWalletRef(value: unknown): void {
   assertObject('wallet', value)
   assertText('wallet.tenantId', value.tenantId)
   assertText('wallet.ownerType', value.ownerType)
