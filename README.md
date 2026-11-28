@@ -133,6 +133,10 @@ npm i @prisma/adapter-pg
 > datasource `url` moved to `prisma.config.ts`. `PrismaAiTokensStore` receives whatever client you
 > built, and imports nothing from `@prisma/client` itself.
 
+> **Known limit.** The type declarations of `ioredis` 6.1.0 import `redis-errors`, which ships no types, so a project that
+> compiles them with [`skipLibCheck`](https://www.typescriptlang.org/tsconfig/#skipLibCheck) off and `noImplicitAny` on
+> reports `TS7016` inside `ioredis`. Add the types with `npm i -D @types/redis-errors`, or set `skipLibCheck` to `true`.
+
 #### Create the tables
 
 `PrismaAiTokensStore` needs its tables, and the package ships what creates them, inside the
