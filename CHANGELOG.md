@@ -10,6 +10,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+## [1.1.27] - 2026-11-28
+
 **Apply:** no database migration and no option change. A host that watched stderr for `[ioredis] Unhandled error event` from the
 counter store should watch for the log line below.
 
@@ -1433,4 +1435,5 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.1.24]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.23...v1.1.24
 [1.1.25]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.24...v1.1.25
 [1.1.26]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.25...v1.1.26
-[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.26...HEAD
+[1.1.27]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.26...v1.1.27
+[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.27...HEAD
