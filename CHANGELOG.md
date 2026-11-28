@@ -12,7 +12,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Fixed
 
-- `SECURITY.md` no longer says that every GitHub Action is pinned by commit SHA: third-party actions are, and the organisation's
+- `SECURITY.md` no longer says that every GitHub Action is pinned by commit SHA: third-party actions are, and some of the organisation's
   own shared workflows are referenced by the moving `v1` tag.
 
 ### Internal
