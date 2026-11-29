@@ -21,6 +21,15 @@ interface Result {
 
 const roots: string[] = []
 
+/**
+ * The environment without git's variables. A git hook exports GIT_DIR and others, and a fixture's git command
+ * would then write to that repository. Passed to every child: deleting from Jest's `process.env` does not
+ * reach them.
+ */
+const ENV = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
+)
+
 /** A segment of a key, as the format specifies them: a kind first, then its strings. */
 type Segment = string[]
 
@@ -51,14 +60,14 @@ function declaration(name: string, lines: number): string {
 function repo(files: Record<string, string>, functions: Record<string, number> = {}): string {
   const root = mkdtempSync(join(tmpdir(), 'function-length-spec-'))
   roots.push(root)
-  spawnSync('git', ['init', '-q'], { cwd: root })
+  spawnSync('git', ['init', '-q'], { cwd: root, env: ENV })
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(root, dirname(path)), { recursive: true })
     writeFileSync(join(root, path), text)
   }
   mkdirSync(join(root, 'scripts'), { recursive: true })
   writeBaseline(root, functions)
-  spawnSync('git', ['add', '-A'], { cwd: root })
+  spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
   return root
 }
 
@@ -73,7 +82,8 @@ function writeBaseline(root: string, functions: unknown): void {
 /** Runs the script in `root` and returns its exit status and combined output. */
 function run(root: string, ...args: string[]): Result {
   const result = spawnSync(process.execPath, [SCRIPT, '--root', root, ...args], {
-    encoding: 'utf8'
+    encoding: 'utf8',
+    env: ENV
   })
   return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
@@ -83,7 +93,7 @@ function commitBase(root: string): void {
   spawnSync(
     'git',
     ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'base'],
-    { cwd: root }
+    { cwd: root, env: ENV }
   )
 }
 
@@ -293,7 +303,7 @@ describe('check-function-length', () => {
       it('does not take a file added since the base for part of the base', () => {
         const root = legacyBase({ 'src/a.ts': declaration('big', 60) }, { 'src/a.ts::big': 60 })
         writeFileSync(join(root, 'src/b.ts'), declaration('added', 60))
-        spawnSync('git', ['add', '-A'], { cwd: root })
+        spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
         writeBaseline(root, {
           [fnKey('big')]: 60,
           [keyOf('src/b.ts', [['fn', 'added']])]: 60
@@ -369,10 +379,10 @@ describe('check-function-length', () => {
 
       const bare = mkdtempSync(join(tmpdir(), 'function-length-spec-'))
       roots.push(bare)
-      spawnSync('git', ['init', '-q'], { cwd: bare })
+      spawnSync('git', ['init', '-q'], { cwd: bare, env: ENV })
       mkdirSync(join(bare, 'src'), { recursive: true })
       writeFileSync(join(bare, 'src', 'a.ts'), 'export {}\n')
-      spawnSync('git', ['add', '-A'], { cwd: bare })
+      spawnSync('git', ['add', '-A'], { cwd: bare, env: ENV })
       commitBase(bare)
       mkdirSync(join(bare, 'scripts'), { recursive: true })
       writeBaseline(bare, {})
@@ -450,7 +460,7 @@ describe('check-function-length', () => {
       const result = spawnSync(
         process.execPath,
         [SCRIPT, '--root', repoRoot, '--baseline', scratch, '--write-baseline'],
-        { encoding: 'utf8' }
+        { encoding: 'utf8', env: ENV }
       )
 
       expect(result.status).toBe(0)

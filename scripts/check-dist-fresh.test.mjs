@@ -34,7 +34,11 @@ function pkg(files) {
 }
 
 const cli = (root, args = [], env = {}) =>
-  spawnSync(process.execPath, [SCRIPT, ...args], { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } })
+  spawnSync(process.execPath, [SCRIPT, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH, ...env }
+  })
 
 describe('judge', () => {
   const at = (path, mtimeMs) => ({ path, mtimeMs })
@@ -61,12 +65,17 @@ describe('judge', () => {
 
 describe('parseOptions', () => {
   it('defaults to src, dist, tsup.config.ts and package.json, and repeats --src and --also', () => {
-    assert.deepEqual(parseOptions([]), { src: ['src'], dist: 'dist', also: ['tsup.config.ts', 'package.json'], tarballOk: false })
+    assert.deepEqual(parseOptions([]), {
+      src: ['src'],
+      dist: 'dist',
+      also: ['tsup.config.ts', 'package.json'],
+      tarballOk: false
+    })
     assert.deepEqual(parseOptions(['--src', 'a', '--src', 'b', '--also', 'x', '--dist', 'out']), {
       src: ['a', 'b'],
       dist: 'out',
       also: ['x'],
-      tarballOk: false,
+      tarballOk: false
     })
   })
 
@@ -89,14 +98,21 @@ describe('the command', () => {
   it('runs when its path goes through a symlink', () => {
     const root = pkg({ 'src/a.ts': 300, 'dist/a.mjs': 200 })
     symlinkSync(dirname(SCRIPT), join(root, 'linked'), 'dir')
-    const result = spawnSync(process.execPath, [join(root, 'linked', 'check-dist-fresh.mjs')], { cwd: root, encoding: 'utf8' })
+    const result = spawnSync(process.execPath, [join(root, 'linked', 'check-dist-fresh.mjs')], {
+      cwd: root,
+      encoding: 'utf8'
+    })
     assert.equal(result.status, 1)
     assert.match(result.stderr, /dist\/a\.mjs is older than src\/a\.ts/)
   })
 
   it('does not run when it is only imported', () => {
     const importer = `await import(${JSON.stringify(new URL('./check-dist-fresh.mjs', import.meta.url).href)})`
-    const result = spawnSync(process.execPath, ['--input-type=module', '-e', importer, 'no-such-file'], { cwd: pkg({}), encoding: 'utf8' })
+    const result = spawnSync(
+      process.execPath,
+      ['--input-type=module', '-e', importer, 'no-such-file'],
+      { cwd: tmpdir(), encoding: 'utf8' }
+    )
     assert.equal(result.status, 0)
     assert.equal(result.stdout + result.stderr, '')
   })
@@ -126,7 +142,12 @@ describe('the command', () => {
   })
 
   it('does not count a spec or a test file as a source', () => {
-    const root = pkg({ 'src/a.ts': 100, 'src/a.spec.ts': 900, 'src/b.test.mjs': 900, 'dist/a.mjs': 200 })
+    const root = pkg({
+      'src/a.ts': 100,
+      'src/a.spec.ts': 900,
+      'src/b.test.mjs': 900,
+      'dist/a.mjs': 200
+    })
     assert.equal(cli(root).status, 0)
   })
 
