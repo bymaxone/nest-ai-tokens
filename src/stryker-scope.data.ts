@@ -4,7 +4,7 @@
  * The spec that reads it is a template of the shared CI repository and is not compared with this file.
  * @layer tests
  */
-import type { Exclusion } from './stryker-scope.spec'
+import type { Exclusion } from './stryker-scope.types'
 
 /** Every shipped source file that `mutate` leaves out. */
 export const EXCLUSIONS: readonly Exclusion[] = [
