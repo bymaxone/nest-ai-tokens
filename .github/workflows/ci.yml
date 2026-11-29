@@ -42,14 +42,26 @@ jobs:
       # the `prisma-floor` job below.
       peer-floor: ioredis @nestjs/event-emitter
       run-mutation: true
+      mutation-inventory: enforce
+      mutation-dispatch: true
       mutation-source-globs: '^(src/)'
       # The per-push run reuses the cached baseline, so its cost follows what the push changed:
       # 303 tested mutants took 12 min, 1,051 took 24 min and 1,449 took 83.5 min, each run on
-      # 1 checker and 1 test runner, then 2 runners once checking ends. With no baseline it cannot
-      # finish here: the 8 shards of "Mutation (full)" add up to 764 job-minutes, so dispatch that
-      # workflow to rebuild the baseline. The job is CANCELLED rather than failed at the ceiling,
-      # which reads as an infrastructure blip instead of a budget.
+      # 1 checker and 1 test runner, then 2 runners once checking ends.
+      # On the default branch a run that would be cold is not made here: full-mutation starts
+      # mutation-full instead. Only a manual dispatch of another branch makes a cold run in this job.
+      # A cold run cannot finish here: the 8 shards of "Mutation (full)" add up to 764 job-minutes.
+      # A job that reaches the ceiling is CANCELLED rather than failed, which reads as an
+      # infrastructure blip instead of a budget.
       mutation-timeout-minutes: 180
+
+  # On the default branch a run that would be cold is left to mutation-full, which this job starts.
+  full-mutation:
+    needs: ci
+    if: ${{ !cancelled() && needs.ci.outputs.mutation-full-needed == 'true' }}
+    permissions:
+      actions: write
+    uses: bymaxone/.github/.github/workflows/mutation-dispatch.yml@v1
 
   # `@prisma/client` at the lowest version its range declares, with the CLI that generates it.
   prisma-floor:
