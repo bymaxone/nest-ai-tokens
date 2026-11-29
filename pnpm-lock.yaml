@@ -82,6 +82,9 @@ importers:
       '@types/node':
         specifier: ^24.13.3
         version: 24.19.4
+      '@types/redis-errors':
+        specifier: ^1.2.3
+        version: 1.2.3
       '@types/supertest':
         specifier: ^7.2.1
         version: 7.2.1
@@ -1624,6 +1627,9 @@ packages:
 
   '@types/react@19.2.18':
     resolution: {integrity: sha512-AnzbBERsrLKtk2XSfTbYRLjQPdy116Sty4q+T+Bp3IC4l6jNBvreVPAHmpq9qhXQM7CXZPjLVmGMw9sy+hxQ3w==}
+
+  '@types/redis-errors@1.2.3':
+    resolution: {integrity: sha512-ybB72cxcXNRExWZzQsQNmhmkRc4YG++1/Jcgbx46JitiLf0fNEHGN3VQ4kfjPtgFTxGXzBlH3EIclTEjLTswGw==}
 
   '@types/send@1.2.1':
     resolution: {integrity: sha512-arsCikDvlU99zl1g69TcAB3mzZPpxgw0UQnaHeC1Nwb015xp8bknZv5rIfri9xTOcMuaVgvabfIRA7PSZVuZIQ==}
@@ -5951,6 +5957,8 @@ snapshots:
   '@types/react@19.2.18':
     dependencies:
       csstype: 3.2.3
+
+  '@types/redis-errors@1.2.3': {}
 
   '@types/send@1.2.1':
     dependencies:

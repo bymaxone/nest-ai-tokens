@@ -10,7 +10,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-const ROOT = join(__dirname)
+const ROOT = join(__dirname, '../../src')
 const CHAIN = /\.(?:then|catch|finally)\(|Promise\.(?:resolve|reject|all|race|any|allSettled)\(|\bfor await\b/
 
 /** A use that stays, by the file and the exact text of its line (trimmed), with why its result decides nothing. */

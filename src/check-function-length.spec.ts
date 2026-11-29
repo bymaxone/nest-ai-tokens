@@ -23,6 +23,15 @@ interface Result {
 
 const roots: string[] = []
 
+/**
+ * The environment without git's variables. A git hook exports GIT_DIR and others, and a fixture's git command
+ * would then write to that repository. Passed to every child: deleting from Jest's `process.env` does not
+ * reach them.
+ */
+const ENV = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
+)
+
 /** A segment of a key, as the format specifies them: a kind first, then its strings. */
 type Segment = string[]
 
@@ -53,14 +62,14 @@ function callback(head: string, lines: number): string {
 function repo(files: Record<string, string>, functions: Record<string, number> = {}): string {
   const root = mkdtempSync(join(tmpdir(), 'function-length-spec-'))
   roots.push(root)
-  spawnSync('git', ['init', '-q'], { cwd: root })
+  spawnSync('git', ['init', '-q'], { cwd: root, env: ENV })
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(root, dirname(path)), { recursive: true })
     writeFileSync(join(root, path), text)
   }
   mkdirSync(join(root, 'scripts'), { recursive: true })
   writeBaseline(root, functions)
-  spawnSync('git', ['add', '-A'], { cwd: root })
+  spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
   return root
 }
 
@@ -75,7 +84,8 @@ function writeBaseline(root: string, functions: unknown): void {
 /** Runs the script in `root` and returns its exit status and combined output. */
 function run(root: string, ...args: string[]): Result {
   const result = spawnSync(process.execPath, [SCRIPT, '--root', root, ...args], {
-    encoding: 'utf8'
+    encoding: 'utf8',
+    env: ENV
   })
   return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
@@ -85,7 +95,7 @@ function commitBase(root: string): void {
   spawnSync(
     'git',
     ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'base'],
-    { cwd: root }
+    { cwd: root, env: ENV }
   )
 }
 
@@ -95,6 +105,10 @@ afterAll(() => {
 
 describe('check-function-length', () => {
   describe('what it measures', () => {
+    /**
+     * Pins the boundary: an off-by-one would either reject allowed functions
+     * or let the first oversize one through.
+     */
     it('passes a function of exactly 50 lines and fails one of 51, naming the line count', () => {
       expect(run(repo({ 'src/a.ts': declaration('fits', 50) })).status).toBe(0)
 
@@ -104,12 +118,20 @@ describe('check-function-length', () => {
       expect(result.output).toContain('src/a.ts::tooLong spans 51 lines, over the 50-line limit')
     })
 
+    /**
+     * Counting the doc comment would penalise documentation and disagree with how
+     * the review measures a function.
+     */
     it('measures from the signature to the closing brace, not from the comment above it', () => {
       const comment = `/**\n${' * about it\n'.repeat(40)} */\n`
 
       expect(run(repo({ 'src/a.ts': `${comment}\n\n${declaration('f', 50)}` })).status).toBe(0)
     })
 
+    /**
+     * Each row is a different syntax for a function, 51 lines long. A form the gate
+     * missed would be a way past the limit, and each needs a findable name.
+     */
     it.each([
       ['a function declaration', declaration('named', 51), 'src/a.ts::named'],
       ['a method', `class Box {\n  open() {\n${statements(49)}  }\n}\n`, 'src/a.ts::Box.open'],
@@ -150,6 +172,10 @@ describe('check-function-length', () => {
       expect(result.output).toContain(`${key} spans 51 lines`)
     })
 
+    /**
+     * The limit covers components and test helpers too; skipping `.tsx` or `test/`
+     * would leave them unchecked.
+     */
     it('reads a tsx file and a file under test', () => {
       const tsx = `export const View = () => {\n${statements(49)}  return <div />\n}\n`
 
@@ -161,6 +187,10 @@ describe('check-function-length', () => {
       )
     })
 
+    /**
+     * Scripts, generated code and other extensions are outside the rule. Flagging
+     * them would fail repositories for code the gate does not govern.
+     */
     it('leaves out what is not hand-written source in scope', () => {
       const files = {
         'scripts/tool.ts': declaration('inScripts', 80),
@@ -174,6 +204,10 @@ describe('check-function-length', () => {
   })
 
   describe('test bodies and containers', () => {
+    /**
+     * Each row is a way of declaring a test whose body is 51 lines. A modifier or
+     * table form the gate failed to recognise would escape under its test name.
+     */
     it.each([
       ['it', `it('does it', () => {\n${statements(49)}})\n`, 'it does it'],
       ['test', `test('does it', () => {\n${statements(49)}})\n`, 'test does it'],
@@ -198,6 +232,10 @@ describe('check-function-length', () => {
       expect(result.output).toContain(`src/a.spec.ts::describe Suite > ${name}`)
     })
 
+    /**
+     * A suite callback holds all its tests. Measuring it would fail ordinary spec
+     * files, whichever grouping form they use.
+     */
     it('keeps a describe callback and a describe.each callback out of the count', () => {
       const small = Array.from(
         { length: 30 },
@@ -221,6 +259,10 @@ describe('check-function-length', () => {
     // Hooks are functions: a setup or teardown body is measured like an `it` body, with the same limit and the
     // same baseline.
     describe.each(['beforeEach', 'afterEach', 'beforeAll', 'afterAll'])('the %s hook', (hook) => {
+      /**
+       * Setup and teardown code can grow as long as a test, so a hook gets the same
+       * limit and is reported as a hook.
+       */
       it('fails over the limit, named as a hook', () => {
         const spec = `describe('Suite', () => {\n${callback(hook, 61)}})\n`
         const result = run(repo({ 'src/a.spec.ts': spec }))
@@ -229,6 +271,7 @@ describe('check-function-length', () => {
         expect(result.output).toContain(`src/a.spec.ts::describe Suite > hook ${hook}`)
       })
 
+      /** Hooks share the boundary of other functions: 50 lines is still allowed. */
       it('passes at the limit', () => {
         const spec = `describe('Suite', () => {\n${callback(hook, 50)}})\n`
 
@@ -236,6 +279,10 @@ describe('check-function-length', () => {
       })
     })
 
+    /**
+     * Hooks have no title, so two of one kind need numbered keys; a shared key
+     * would let one grow behind the other's entry.
+     */
     it('keeps two hooks of one name in one describe apart, and holds a baselined hook to the baseline', () => {
       const spec = `describe('Suite', () => {\n${callback('beforeEach', 55)}${callback('beforeEach', 56)}})\n`
       const root = repo({ 'src/a.spec.ts': spec })
@@ -255,6 +302,10 @@ describe('check-function-length', () => {
       expect(run(root).status).toBe(1)
     })
 
+    /**
+     * A file name can contain the characters a joined key uses as separators.
+     * Both offenders must still get their own entry.
+     */
     it('keeps a tracked path that spells the delimiter apart from a title that does', () => {
       const test = `it('foo.ts::g', () => {\n${statements(49)}})\n`
       const root = repo({
@@ -271,6 +322,10 @@ describe('check-function-length', () => {
       expect(run(root).status).toBe(0)
     })
 
+    /**
+     * A suite titled like a nesting path must not take over the entry of the test
+     * that is really nested, which would admit a new long test.
+     */
     it('does not let a suite title spell the path of nested suites', () => {
       const test = (lines: number): string => `it('case', () => {\n${statements(lines)}})\n`
       const nested = (lines: number): string =>
@@ -287,6 +342,10 @@ describe('check-function-length', () => {
       expect(result.output).toContain('over the 50-line limit')
     })
 
+    /**
+     * A literal `<dynamic>` title must not reuse the entry of a computed title,
+     * or a new long test would pass the base check.
+     */
     it('does not let a title spell the placeholder of a dynamic title', () => {
       const dynamic = `it(title, () => {\n${statements(49)}})\n`
       const literal = `it('<dynamic>', () => {\n${statements(49)}})\n`
@@ -301,6 +360,10 @@ describe('check-function-length', () => {
       expect(result.output).toContain('over the 50-line limit')
     })
 
+    /**
+     * The second `same` displays as `same #2`, like a test literally titled so.
+     * Their keys must differ so growth is charged to the right one.
+     */
     it('keeps a test titled like an ordinal apart from the second test of that title', () => {
       const long = (title: string, lines: number): string =>
         `  it('${title}', () => {\n${statements(lines)}  })\n`
@@ -317,6 +380,10 @@ describe('check-function-length', () => {
       expect(result.output).toContain('describe Suite > it same #2 grew from')
     })
 
+    /**
+     * Numbering short namesakes would shift ordinals whenever one is added or
+     * removed, breaking entries for tests nobody touched.
+     */
     it('numbers only the tests over the limit, so a short test with the same title changes nothing', () => {
       const long = (): string => `  it('same', () => {\n${statements(49)}  })\n`
       const short = "  it('same', () => {\n    work()\n  })\n"
@@ -337,6 +404,10 @@ describe('check-function-length', () => {
       expect(run(root).status).toBe(0)
     })
 
+    /**
+     * Adding a small callback must not renumber the long anonymous one, which would
+     * turn an unrelated edit into a new offender.
+     */
     it('does not rename a baselined function when a small function is added before it', () => {
       const big = `  return [2].map((v) => {\n${statements(55)}  })\n`
       const before = `function f() {\n  [1].map((v) => v)\n${big}}\n`
@@ -352,6 +423,10 @@ describe('check-function-length', () => {
       expect(run(root).output).not.toContain('<anonymous> #')
     })
 
+    /**
+     * Without the class in the key, equally named property arrows would be
+     * confused with each other in the baseline and in messages.
+     */
     it('keys a class property arrow with its class, so two classes with one member name differ', () => {
       const member = (cls: string): string =>
         `class ${cls} {\n  run = () => {\n${statements(49)}  }\n}\n`
@@ -362,6 +437,10 @@ describe('check-function-length', () => {
       expect(result.output).toContain('src/a.ts::B.run spans 51 lines')
     })
 
+    /**
+     * Two long tests may share a title. Each needs its own entry, or one would
+     * hide behind the other.
+     */
     it('numbers two tests with one title', () => {
       const long = (): string => `  it('same', () => {\n${statements(49)}  })\n`
       const spec = `describe('Suite', () => {\n${long()}${long()}})\n`

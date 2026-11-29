@@ -4,30 +4,10 @@
  * The spec that reads it is a template of the shared CI repository and is not compared with this file.
  * @layer tests
  */
-import type { Exclusion } from './stryker-scope.spec'
+import type { Exclusion } from './stryker-scope.types'
 
 /** Every shipped source file that `mutate` leaves out. */
 export const EXCLUSIONS: readonly Exclusion[] = [
-  {
-    kind: 'barrel',
-    reason: 'Re-exports only: there is no statement to mutate, and a barrel that gains logic fails this spec.',
-    files: [
-      'src/prices/index.ts',
-      'src/shared/index.ts',
-      'src/shared/normalizers/index.ts',
-      'src/server/index.ts',
-      'src/server/config/index.ts',
-      'src/server/enforcement/index.ts',
-      'src/server/errors/index.ts',
-      'src/server/interfaces/index.ts',
-      'src/server/services/index.ts',
-    ],
-  },
-  {
-    kind: 'types',
-    reason: 'Types only: it compiles to nothing, and a runtime declaration added to it fails this spec.',
-    files: ['src/server/config/resolved-options.ts', 'src/server/interfaces/*.interface.ts'],
-  },
   {
     kind: 'e2e-owned',
     reason:
@@ -41,7 +21,13 @@ export const EXCLUSIONS: readonly Exclusion[] = [
 /** What the package entries of `tsup.config.ts` must yield. */
 export const EXPECTED = {
   entries: 5,
-  includes: ['src/server/index.ts', 'src/redis/index.ts', 'src/prisma/index.ts'],
+  includes: [
+    'src/server/index.ts',
+    'src/shared/index.ts',
+    'src/prices/index.ts',
+    'src/redis/index.ts',
+    'src/prisma/index.ts',
+  ],
   shipped: 158,
 } as const
 

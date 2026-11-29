@@ -10,10 +10,10 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PRICE_COLUMNS, USAGE_COLUMNS } from './adapter-sql'
-import { BUDGET_COLUMNS } from './budget-rows'
+import { PRICE_COLUMNS, USAGE_COLUMNS } from '../../src/prisma/adapter-sql'
+import { BUDGET_COLUMNS } from '../../src/prisma/budget-rows'
 
-const SRC = join(__dirname)
+const SRC = join(__dirname, '../../src/prisma')
 const sources = ['index.ts', 'wallet-writes.ts', 'adapter-sql.ts', 'budget-rows.ts', 'budget-statements.ts', 'effects-owed-sql.ts'].map((file) => ({
   file,
   text: readFileSync(join(SRC, file), 'utf8'),

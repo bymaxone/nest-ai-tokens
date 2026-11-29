@@ -59,6 +59,15 @@ declare global {
   type PrismaService = HostPrismaClient
   const PrismaService: new () => HostPrismaClient
 
+  /** The type of a provider client a snippet's class injects; only the non-streaming call it makes. */
+  interface HostOpenAi {
+    chat: {
+      completions: {
+        create(args: { model: string; messages: unknown[] }): Promise<{ choices: { message: { content: string | null } }[] }>
+      }
+    }
+  }
+
   /** A provider client the host owns; only the call shape the snippets use. */
   const openai: {
     chat: {

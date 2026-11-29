@@ -11,8 +11,10 @@ import type { Config } from 'jest'
 const config: Config = {
   rootDir: '.',
   testEnvironment: 'node',
-  roots: ['<rootDir>/src'],
-  testMatch: ['<rootDir>/src/**/*.spec.ts'],
+  // `test/tooling` holds the specs that read the source text or run it in another process: they judge no mutant, so the
+  // mutation run leaves that root out.
+  roots: ['<rootDir>/src', '<rootDir>/test/tooling'],
+  testMatch: ['<rootDir>/src/**/*.spec.ts', '<rootDir>/test/tooling/**/*.spec.ts'],
   moduleFileExtensions: ['ts', 'js', 'json'],
   transform: {
     '^.+\\.ts$': [
@@ -38,7 +40,6 @@ const config: Config = {
   // against PostgreSQL, and `src/prisma/wallet-writes.ts`, the wallet-transaction statements it calls, are owned by the
   // Testcontainers e2e suite and are excluded from the unit gate by name.
   collectCoverageFrom: ['src/**/*.ts', '!src/prisma/index.ts', '!src/prisma/wallet-writes.ts', '!**/*.spec.ts'],
-  coveragePathIgnorePatterns: ['/node_modules/', '/dist/'],
   coverageThreshold: {
     global: {
       branches: 100,

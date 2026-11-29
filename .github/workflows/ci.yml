@@ -37,6 +37,10 @@ jobs:
       unit-command: NODE_OPTIONS=--experimental-vm-modules pnpm test:cov
       peer-latest: >-
         @nestjs/common @nestjs/core reflect-metadata rxjs @prisma/client ioredis @nestjs/event-emitter
+      # Each named peer runs at the lowest version its range declares. `@prisma/client` is not named: the job moves
+      # only the peers listed here, and the client has to match the `prisma` CLI that generates it. Its floor runs in
+      # the `prisma-floor` job below.
+      peer-floor: ioredis
       run-mutation: true
       mutation-source-globs: '^(src/)'
       # The per-push run reuses the cached baseline, so its cost follows what the push changed:
@@ -46,6 +50,22 @@ jobs:
       # workflow to rebuild the baseline. The job is CANCELLED rather than failed at the ceiling,
       # which reads as an infrastructure blip instead of a budget.
       mutation-timeout-minutes: 180
+
+  # `@prisma/client` at the lowest version its range declares, with the CLI that generates it.
+  prisma-floor:
+    name: Declared Prisma floor
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: bymaxone/.github/.github/actions/setup-node-pnpm@v1
+      - name: Install the client and its CLI at the floor
+        run: node scripts/prisma-floor.mjs
+      - run: pnpm typecheck
+      - run: NODE_OPTIONS=--experimental-vm-modules pnpm test:cov
 
   verify:
     name: Verify build + size
@@ -212,7 +232,7 @@ jobs:
   ci-pass:
     name: CI passed
     if: always()
-    needs: [ci, verify, e2e, secret-scan, security]
+    needs: [ci, prisma-floor, verify, e2e, secret-scan, security]
     runs-on: ubuntu-latest
     # A hung runner would hold every merge behind this check for the six-hour default.
     timeout-minutes: 5
@@ -221,14 +241,19 @@ jobs:
       - name: Fail unless every job succeeded
         env:
           CI_RESULT: ${{ needs.ci.result }}
+          PRISMA_FLOOR_RESULT: ${{ needs.prisma-floor.result }}
           VERIFY_RESULT: ${{ needs.verify.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           SECRET_SCAN_RESULT: ${{ needs.secret-scan.result }}
           SECURITY_RESULT: ${{ needs.security.result }}
+          # The condition of the `security` job: where it holds, a skipped result fails the check.
+          SECURITY_RUNS: ${{ github.event_name == 'pull_request' && github.event.repository.visibility == 'public' }}
         run: |
-          echo "ci: $CI_RESULT, verify: $VERIFY_RESULT, e2e: $E2E_RESULT"
+          echo "ci: $CI_RESULT, prisma-floor: $PRISMA_FLOOR_RESULT, verify: $VERIFY_RESULT, e2e: $E2E_RESULT"
           echo "secret-scan: $SECRET_SCAN_RESULT, security: $SECURITY_RESULT"
           # `security` runs only on pull requests of a public repository, so it is skipped elsewhere.
-          [[ "$CI_RESULT" == success && "$VERIFY_RESULT" == success && "$E2E_RESULT" == success \
+          SECURITY_EXPECTED=skipped
+          [[ "$SECURITY_RUNS" == true ]] && SECURITY_EXPECTED=success
+          [[ "$CI_RESULT" == success && "$PRISMA_FLOOR_RESULT" == success && "$VERIFY_RESULT" == success && "$E2E_RESULT" == success \
             && "$SECRET_SCAN_RESULT" == success \
-            && ( "$SECURITY_RESULT" == success || "$SECURITY_RESULT" == skipped ) ]]
+            && "$SECURITY_RESULT" == "$SECURITY_EXPECTED" ]]

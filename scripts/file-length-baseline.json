@@ -1,6 +1,5 @@
 {
   "files": {
-    "scripts/check-published-surface.mjs": 815,
     "src/server/services/metering.service.spec.ts": 1672
   }
 }

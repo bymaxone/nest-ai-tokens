@@ -96,16 +96,6 @@ needs them is enabled. OpenTelemetry is not a dependency at all: you hand the li
 
 > The `./shared` subpath is framework-free and edge-safe — use it in frontends, workers, and edge functions that must not pull NestJS.
 
-### Artifact sizes (brotli)
-
-| Artifact                                    | Brotli size | Budget  |
-| ------------------------------------------- | ----------- | ------- |
-| server (`@bymax-one/nest-ai-tokens`)        | 41 KB       | < 42 KB |
-| shared (`@bymax-one/nest-ai-tokens/shared`) | 5 KB        | < 10 KB |
-| prisma (`@bymax-one/nest-ai-tokens/prisma`) | 12 KB       | < 15 KB |
-| redis (`@bymax-one/nest-ai-tokens/redis`)   | 1.3 KB      | < 5 KB  |
-| prices (data-only, exempt from budget)      | 1.3 KB      | exempt  |
-
 ---
 
 ## 🚀 Quick Start
@@ -217,7 +207,10 @@ import { deriveIdempotencyKey } from '@bymax-one/nest-ai-tokens/shared'
 
 @Injectable()
 export class WorkoutAiService {
-  constructor(private readonly metering: MeteringService) {}
+  constructor(
+    private readonly metering: MeteringService,
+    private readonly openai: HostOpenAi, // your own provider client
+  ) {}
 
   async generate(tenantId: string, userId: string, jobId: string) {
     const res = await this.openai.chat.completions.create({ model: 'gpt-5-mini', messages: [] })
@@ -951,7 +944,9 @@ specific to security is below.
 
 - **Runtime:** Node.js 24+
 - **Framework:** NestJS 11 (guard + interceptor, `Symbol()` tokens)
-- **Persistence:** `@prisma/client ^6 || ^7` (peer) over PostgreSQL — both majors supported
+- **Persistence:** `@prisma/client ^6 || ^7` (peer) over PostgreSQL — both majors supported.
+  Known limit: the declared floor, `@prisma/client` 6.0.0, is not CI-tested. CI tests the locked 7.x,
+  and the Prisma matrix workflow tests a later 6.x release on the pull requests its scope job selects
 - **Budget acceleration:** `ioredis ^6` (peer), optional
 - **Events:** `@nestjs/event-emitter >=2` (peer), optional
 - **Telemetry:** optional `ITelemetrySink` port; the library imports nothing from `@opentelemetry/api`

@@ -12,7 +12,7 @@
  * @layer scripts
  */
 
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -132,7 +132,20 @@ export function checkRepository(root) {
   return { ok: true, messages: [`${steps} TruffleHog step(s) run the release their pin names.`] }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/**
+ * Whether Node was started on this file. Both sides are resolved to real paths: a symlinked
+ * spelling that compared unequal would skip the run and still exit 0.
+ */
+function isEntryPoint() {
+  const entry = process.argv[1]
+  return (
+    entry !== undefined &&
+    existsSync(entry) &&
+    realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url))
+  )
+}
+
+if (isEntryPoint()) {
   const { ok, messages } = checkRepository(resolve(process.argv[2] ?? '.'))
   for (const message of messages) (ok ? console.log : console.error)(message)
   process.exitCode = ok ? 0 : 1

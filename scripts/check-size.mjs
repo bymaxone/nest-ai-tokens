@@ -9,7 +9,7 @@ import { brotliCompressSync, constants as zlibConstants } from 'node:zlib'
  * (NestJS, Prisma, ioredis, the event emitter, OpenTelemetry) stays external, so
  * each shipped bundle is library code only. The `shared` entry is pure types,
  * constants, normalizers, and cost math; the `prices` entry is a data-only price
- * snapshot and is EXEMPT from a budget (its size is reported for visibility).
+ * snapshot.
  * Measured at maximum brotli quality.
  */
 const BUDGETS = [
@@ -72,10 +72,9 @@ const BUDGETS = [
   { name: 'shared (types + normalizers + cost math)', path: 'dist/shared/index.mjs', brotli: 10_000 },
   { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 19_572 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 5_000 },
+  // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
+  { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 },
 ]
-
-// Reported for visibility only — the price snapshot is data and grows with model coverage.
-const EXEMPT = [{ name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs' }]
 
 let failed = false
 
@@ -122,16 +121,6 @@ for (const { name, path, brotli: budget } of BUDGETS) {
     `${ok ? '✔' : '✖'} ${name} — ${size} B brotli / ${budget} B budget (${ok ? 'within budget' : 'OVER BUDGET'})`,
   )
   if (!ok) failed = true
-}
-
-for (const { name, path } of EXEMPT) {
-  const size = brotliSize(path)
-  if (size === null) {
-    console.error(`✖ ${name} — ${path} missing (run "pnpm build" first)`)
-    failed = true
-    continue
-  }
-  console.log(`• ${name} — ${size} B brotli (exempt: reported only)`)
 }
 
 if (failed) {

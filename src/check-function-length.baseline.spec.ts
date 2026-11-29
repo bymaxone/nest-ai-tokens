@@ -21,6 +21,15 @@ interface Result {
 
 const roots: string[] = []
 
+/**
+ * The environment without git's variables. A git hook exports GIT_DIR and others, and a fixture's git command
+ * would then write to that repository. Passed to every child: deleting from Jest's `process.env` does not
+ * reach them.
+ */
+const ENV = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
+)
+
 /** A segment of a key, as the format specifies them: a kind first, then its strings. */
 type Segment = string[]
 
@@ -51,14 +60,14 @@ function declaration(name: string, lines: number): string {
 function repo(files: Record<string, string>, functions: Record<string, number> = {}): string {
   const root = mkdtempSync(join(tmpdir(), 'function-length-spec-'))
   roots.push(root)
-  spawnSync('git', ['init', '-q'], { cwd: root })
+  spawnSync('git', ['init', '-q'], { cwd: root, env: ENV })
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(root, dirname(path)), { recursive: true })
     writeFileSync(join(root, path), text)
   }
   mkdirSync(join(root, 'scripts'), { recursive: true })
   writeBaseline(root, functions)
-  spawnSync('git', ['add', '-A'], { cwd: root })
+  spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
   return root
 }
 
@@ -73,7 +82,8 @@ function writeBaseline(root: string, functions: unknown): void {
 /** Runs the script in `root` and returns its exit status and combined output. */
 function run(root: string, ...args: string[]): Result {
   const result = spawnSync(process.execPath, [SCRIPT, '--root', root, ...args], {
-    encoding: 'utf8'
+    encoding: 'utf8',
+    env: ENV
   })
   return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
@@ -83,7 +93,7 @@ function commitBase(root: string): void {
   spawnSync(
     'git',
     ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'base'],
-    { cwd: root }
+    { cwd: root, env: ENV }
   )
 }
 
@@ -96,10 +106,18 @@ describe('check-function-length', () => {
     const KEY = fnKey('big')
     const NAME = 'src/a.ts::big'
 
+    /**
+     * An offender frozen at its recorded length must not block a change,
+     * or adopting the gate would require splitting every long function first.
+     */
     it('passes a function at its recorded length', () => {
       expect(run(repo({ 'src/a.ts': declaration('big', 60) }, { [KEY]: 60 })).status).toBe(0)
     })
 
+    /**
+     * The baseline only tolerates what already exists. Letting a listed function
+     * grow would turn its entry into a licence to keep adding to it.
+     */
     it('fails a baselined function that grew', () => {
       const result = run(repo({ 'src/a.ts': declaration('big', 61) }, { [KEY]: 60 }))
 
@@ -109,6 +127,10 @@ describe('check-function-length', () => {
       )
     })
 
+    /**
+     * An entry left above the real length is headroom to grow back into,
+     * so a shrink has to be recorded.
+     */
     it('fails until the entry of a function that shrank is lowered', () => {
       const result = run(repo({ 'src/a.ts': declaration('big', 55) }, { [KEY]: 60 }))
 
@@ -116,6 +138,10 @@ describe('check-function-length', () => {
       expect(result.output).toContain('Lower its baseline entry from 60 to 55')
     })
 
+    /**
+     * At exactly 50 lines the function is fixed. A leftover entry would let it
+     * cross the limit again unnoticed.
+     */
     it('fails until the entry of a function now within the limit is removed', () => {
       const result = run(repo({ 'src/a.ts': declaration('big', 50) }, { [KEY]: 60 }))
 
@@ -125,6 +151,7 @@ describe('check-function-length', () => {
       )
     })
 
+    /** A dead entry could later admit a new long function that takes the same name. */
     it('fails until the entry of a function that no longer exists is removed', () => {
       const result = run(repo({ 'src/a.ts': 'export {}\n' }, { [KEY]: 60 }))
 
@@ -134,6 +161,10 @@ describe('check-function-length', () => {
       )
     })
 
+    /**
+     * Same-named offenders are told apart by number. Losing one must retire only
+     * the numbered entry, not report the survivor as new.
+     */
     it('reports the stale entry of a numbered offender that is gone while its namesake stays', () => {
       const baseline = { [KEY]: 60, [fnKey('big', 2)]: 60 }
 
@@ -145,6 +176,10 @@ describe('check-function-length', () => {
       expect(result.output).not.toContain(`${NAME} spans`)
     })
 
+    /**
+     * With the numbered function gone and its name short, the advice is that the
+     * name is within the limit, not that the function vanished.
+     */
     it('says a numbered entry is within the limit when its name no longer has two offenders', () => {
       const baseline = { [fnKey('big')]: 60, [fnKey('big', 2)]: 60 }
 
@@ -153,6 +188,10 @@ describe('check-function-length', () => {
       expect(result.output).toContain(`src/a.ts::big #2 now spans 40 lines, within the limit.`)
     })
 
+    /**
+     * A namesake at 51 lines is still an offender, so the extra entry must not be
+     * described as a function that came within the limit.
+     */
     it('calls a numbered entry gone, not within the limit, while its namesake spans 51 lines', () => {
       const baseline = { [KEY]: 60, [fnKey('big', 2)]: 60 }
 
@@ -164,6 +203,10 @@ describe('check-function-length', () => {
       expect(result.output).not.toContain('within the limit')
     })
 
+    /**
+     * A rename shows up as one new offender plus one stale entry. Each message must
+     * point at the other, or they read as two unrelated problems.
+     */
     it('names both sides of a rename', () => {
       const result = run(repo({ 'src/a.ts': declaration('renamed', 60) }, { [KEY]: 60 }))
 
@@ -174,6 +217,10 @@ describe('check-function-length', () => {
       expect(result.output).toContain('2 function-length problem(s).')
     })
 
+    /**
+     * The rename hint matches by file. Pairing entries across files would suggest
+     * a connection the gate has no evidence for.
+     */
     it('does not link a stale entry in one file to a new offender in another', () => {
       const result = run(
         repo({ 'src/a.ts': 'export {}\n', 'src/b.ts': declaration('other', 60) }, { [KEY]: 60 })
@@ -182,6 +229,10 @@ describe('check-function-length', () => {
       expect(result.output).not.toContain('If it was renamed')
     })
 
+    /**
+     * Each row is a recorded count that is not an integer above 50.
+     * Accepting one would leave a corrupt baseline silently in force.
+     */
     it.each([
       ['a count of fifty or less', { [KEY]: 50 }],
       ['a count that is not an integer', { [KEY]: 60.5 }],
@@ -195,6 +246,10 @@ describe('check-function-length', () => {
       expect(result.output).toContain('must record an integer above 50 lines')
     })
 
+    /**
+     * A `functions` value that is not a table must stop the run with the expected
+     * shape, not be read as a baseline.
+     */
     it('refuses a baseline that is not the expected shape', () => {
       const root = repo({ 'src/a.ts': 'export {}\n' })
       writeFileSync(
@@ -213,6 +268,10 @@ describe('check-function-length', () => {
     const nested = (inner: number): string =>
       `export function outer() {\n  const run = () => {\n${statements(inner - 2)}  }\n${statements(5)}}\n`
 
+    /**
+     * The review counts a nested function by itself and within its parent. The note
+     * keeps the two reports from being read as two separate offences.
+     */
     it('is measured on its own and inside its container, and says the two entries move together', () => {
       const result = run(repo({ 'src/a.ts': nested(52) }))
 
@@ -223,6 +282,10 @@ describe('check-function-length', () => {
       )
     })
 
+    /**
+     * One edit inside the inner function lengthens both spans, and neither
+     * baseline entry may absorb the growth silently.
+     */
     it('reports growth of the inner function against both baseline entries', () => {
       const baseline = {
         [fnKey('outer')]: 59,
@@ -241,6 +304,10 @@ describe('check-function-length', () => {
   })
 
   describe('against a base revision', () => {
+    /**
+     * A string-joined key can be ambiguous, so the working baseline must be refused
+     * with the bad key named rather than compared.
+     */
     it('refuses a baseline key that is not a structured key, naming it', () => {
       const result = run(repo({ 'src/a.ts': declaration('big', 60) }, { 'src/a.ts::big': 60 }))
 
@@ -248,6 +315,10 @@ describe('check-function-length', () => {
       expect(result.output).toContain('src/a.ts::big is not a function key')
     })
 
+    /**
+     * A `--base` with no value, taken as absent, would drop the widening check
+     * while the run still looked successful.
+     */
     it('refuses an option that has no value instead of skipping the base comparison', () => {
       const root = repo({ 'src/a.ts': declaration('big', 60) }, { [fnKey('big')]: 60 })
       commitBase(root)
@@ -268,6 +339,10 @@ describe('check-function-length', () => {
         return root
       }
 
+      /**
+       * Moving to structured keys must not fail a repository whose base still holds
+       * string keys when no function changed.
+       */
       it('reads the base from its sources, so an unchanged entry passes', () => {
         const root = legacyBase({ 'src/a.ts': declaration('big', 60) }, { 'src/a.ts::big': 60 })
         writeBaseline(root, { [fnKey('big')]: 60 })
@@ -275,6 +350,10 @@ describe('check-function-length', () => {
         expect(run(root, '--base', 'HEAD').status).toBe(0)
       })
 
+      /**
+       * The legacy format must not become a way around the ratchet: raised and added
+       * entries are still measured against the base sources.
+       */
       it('still refuses an entry raised above the base and one the base did not have', () => {
         const root = legacyBase({ 'src/a.ts': declaration('big', 60) }, { 'src/a.ts::big': 60 })
         writeFileSync(join(root, 'src/a.ts'), declaration('big', 70) + declaration('other', 60))
@@ -290,10 +369,14 @@ describe('check-function-length', () => {
         )
       })
 
+      /**
+       * The base table is rebuilt from the base tree. Reading the current file list
+       * instead would let a new long function count as already there.
+       */
       it('does not take a file added since the base for part of the base', () => {
         const root = legacyBase({ 'src/a.ts': declaration('big', 60) }, { 'src/a.ts::big': 60 })
         writeFileSync(join(root, 'src/b.ts'), declaration('added', 60))
-        spawnSync('git', ['add', '-A'], { cwd: root })
+        spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
         writeBaseline(root, {
           [fnKey('big')]: 60,
           [keyOf('src/b.ts', [['fn', 'added']])]: 60
@@ -306,6 +389,10 @@ describe('check-function-length', () => {
         )
       })
 
+      /**
+       * In joined keys, the title `x #2` collides with the second `x`. The new test
+       * must not inherit that old entry.
+       */
       it('does not admit a new test whose title spells the ordinal of an old one', () => {
         const test = (title: string): string => `it('${title}', () => {\n${statements(60)}})\n`
         const root = legacyBase(
@@ -321,6 +408,10 @@ describe('check-function-length', () => {
         expect(result.output).toContain('the base revision does not have it')
       })
 
+      /**
+       * The earlier format escaped `#` in titles. Comparing those strings literally
+       * would report an unchanged test as new.
+       */
       it('keeps passing a title the earlier format escaped', () => {
         const root = legacyBase(
           { 'src/a.spec.ts': `it('foo#bar', () => {\n${statements(60)}})\n` },
@@ -332,6 +423,10 @@ describe('check-function-length', () => {
       })
     })
 
+    /**
+     * The baseline is part of the change under review, so without this a change
+     * could list the long function it introduces.
+     */
     it('refuses a baseline entry the base did not have', () => {
       const root = repo({ 'src/a.ts': declaration('big', 60) })
       commitBase(root)
@@ -343,6 +438,10 @@ describe('check-function-length', () => {
       expect(result.output).toContain('the base revision does not have it')
     })
 
+    /**
+     * Raising a recorded count is the other way a change could widen its own
+     * baseline to admit growth.
+     */
     it('refuses a baseline entry raised above the base', () => {
       const root = repo({ 'src/a.ts': declaration('big', 70) }, { [fnKey('big')]: 60 })
       commitBase(root)
@@ -355,6 +454,10 @@ describe('check-function-length', () => {
       )
     })
 
+    /**
+     * The base check must allow unchanged and lowered entries, not break on a base
+     * without a baseline file, and never pass on a mistyped revision.
+     */
     it('accepts an entry kept or lowered, imposes nothing when the base has no baseline, and fails on an unknown revision', () => {
       const root = repo({ 'src/a.ts': declaration('big', 60) }, { [fnKey('big')]: 60 })
       commitBase(root)
@@ -369,10 +472,10 @@ describe('check-function-length', () => {
 
       const bare = mkdtempSync(join(tmpdir(), 'function-length-spec-'))
       roots.push(bare)
-      spawnSync('git', ['init', '-q'], { cwd: bare })
+      spawnSync('git', ['init', '-q'], { cwd: bare, env: ENV })
       mkdirSync(join(bare, 'src'), { recursive: true })
       writeFileSync(join(bare, 'src', 'a.ts'), 'export {}\n')
-      spawnSync('git', ['add', '-A'], { cwd: bare })
+      spawnSync('git', ['add', '-A'], { cwd: bare, env: ENV })
       commitBase(bare)
       mkdirSync(join(bare, 'scripts'), { recursive: true })
       writeBaseline(bare, {})
@@ -382,6 +485,10 @@ describe('check-function-length', () => {
   })
 
   describe('--write-baseline', () => {
+    /**
+     * The generated file is the only permitted baseline, so it must hold exactly the
+     * offenders, 50 lines excluded, in a stable order that keeps diffs readable.
+     */
     it('writes every offender and nothing else, sorted, and the result passes the check', () => {
       const root = repo({
         'src/b.ts': declaration('second', 70),
@@ -413,6 +520,10 @@ describe('check-function-length', () => {
       expect(run(root).status).toBe(0)
     })
 
+    /**
+     * Regenerating with no source change must produce no diff, or every rerun would
+     * create noise that hides real changes.
+     */
     it('round-trips: writing again over a passing baseline leaves the file byte for byte the same', () => {
       const root = repo({ 'src/a.ts': declaration('first', 60) })
       run(root, '--write-baseline')
@@ -424,6 +535,10 @@ describe('check-function-length', () => {
       expect(second).toBe(first)
     })
 
+    /**
+     * A clean repository still needs a readable baseline file, since the check
+     * fails without a `functions` table.
+     */
     it('writes an empty table for a repository with no offender', () => {
       const root = repo({ 'src/a.ts': declaration('fine', 10) })
 
@@ -438,6 +553,10 @@ describe('check-function-length', () => {
   })
 
   describe('the committed baseline', () => {
+    /**
+     * A hand edit could admit or hide a function, so the committed file has to match
+     * a fresh generation byte for byte.
+     */
     it('is the one the script would generate for this repository, so it is never edited by hand', () => {
       const repoRoot = resolve(__dirname, '..')
       const committed = readFileSync(
@@ -450,7 +569,7 @@ describe('check-function-length', () => {
       const result = spawnSync(
         process.execPath,
         [SCRIPT, '--root', repoRoot, '--baseline', scratch, '--write-baseline'],
-        { encoding: 'utf8' }
+        { encoding: 'utf8', env: ENV }
       )
 
       expect(result.status).toBe(0)
