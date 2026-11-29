@@ -945,7 +945,8 @@ specific to security is below.
 - **Runtime:** Node.js 24+
 - **Framework:** NestJS 11 (guard + interceptor, `Symbol()` tokens)
 - **Persistence:** `@prisma/client ^6 || ^7` (peer) over PostgreSQL — both majors supported.
-  Known limit: the declared floor, `@prisma/client` 6.0.0, is not CI-tested. CI tests the locked 7.x,
+  CI typechecks and unit-tests the declared floor, `@prisma/client` 6.0.0. Known limit: the e2e suite does not run
+  at the floor. CI runs that suite on the locked 7.x,
   and the Prisma matrix workflow tests a later 6.x release on the pull requests its scope job selects
 - **Budget acceleration:** `ioredis ^6` (peer), optional
 - **Events:** `@nestjs/event-emitter >=2` (peer), optional
