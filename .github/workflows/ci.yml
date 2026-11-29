@@ -40,7 +40,7 @@ jobs:
       # Each named peer runs at the lowest version its range declares. `@prisma/client` is not named: the job moves
       # only the peers listed here, and the client has to match the `prisma` CLI that generates it. Its floor runs in
       # the `prisma-floor` job below.
-      peer-floor: ioredis
+      peer-floor: ioredis @nestjs/event-emitter
       run-mutation: true
       mutation-source-globs: '^(src/)'
       # The per-push run reuses the cached baseline, so its cost follows what the push changed:

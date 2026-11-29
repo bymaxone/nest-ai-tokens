@@ -948,7 +948,7 @@ specific to security is below.
   at the floor. CI runs that suite on the locked 7.x,
   and the Prisma matrix workflow tests a later 6.x release on the pull requests its scope job selects
 - **Budget acceleration:** `ioredis ^6` (peer), optional
-- **Events:** `@nestjs/event-emitter >=2` (peer), optional
+- **Events:** `@nestjs/event-emitter >=3 <13` (peer), optional
 - **Telemetry:** optional `ITelemetrySink` port; the library imports nothing from `@opentelemetry/api`
 - **Build:** tsup — ESM + CJS per subpath, with `.d.ts` _and_ `.d.cts` declarations
 - **Tests:** Jest + Testcontainers (PostgreSQL, end-to-end) + Stryker (mutation)

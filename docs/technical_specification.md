@@ -1989,7 +1989,7 @@ Following the family (`@bymax-one/nest-storage`, `nest-queue`): the target is `"
     "reflect-metadata": "^0.2.0",
     "@prisma/client": ">=6.0.0",
     "ioredis": "^6.0.0",
-    "@nestjs/event-emitter": ">=2.0.0",
+    "@nestjs/event-emitter": ">=3.0.0 <13.0.0",
     "@opentelemetry/api": "^1.9.0"
   },
   "peerDependenciesMeta": {
