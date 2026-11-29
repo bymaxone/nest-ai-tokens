@@ -10,6 +10,15 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Changed
+
+- The optional peer `@nestjs/event-emitter` is now `>=3.0.0 <13.0.0`; it was `>=2.0.0`. Every 2.x release declares NestJS 8 to 10
+  only, while this library requires NestJS 11, and 3.0.0 is the first release that declares NestJS 11. CI now runs the unit suite
+  at 3.0.0.
+  - **Apply:** no code change. An install with 2.x already needed npm's peer conflict override: `npm install` of
+    `@nestjs/common` and `@nestjs/core` 11 beside `@nestjs/event-emitter` 2.0.0 or 2.1.1 fails with `ERESOLVE`. Move to 3.0.0
+    or later.
+
 ### Fixed
 
 - `SECURITY.md` no longer says that every GitHub Action is pinned by commit SHA: third-party actions are, and some of the organisation's
