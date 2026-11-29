@@ -83,10 +83,10 @@ async function build(): Promise<{
 type Built = Awaited<ReturnType<typeof build>>
 
 /**
- * Run `seed` as a release that accepted any scope type ran it, so that what it stores is what such a release left behind. The checks
- * are back before it returns.
+ * Run `seed` with the scope type and owner type checks switched off, so that it can store rows under a type entry refuses. Both checks
+ * are restored before it returns.
  */
-async function asBefore<T>(seed: () => Promise<T>): Promise<T> {
+async function withoutTypeChecks<T>(seed: () => Promise<T>): Promise<T> {
   const spies = [jest.spyOn(guards, 'assertScopeType'), jest.spyOn(guards, 'assertOwnerType')]
   for (const spy of spies) spy.mockImplementation(() => undefined)
   try {
@@ -99,14 +99,14 @@ async function asBefore<T>(seed: () => Promise<T>): Promise<T> {
 /** A funded wallet of the legacy owner. */
 async function funded(): Promise<Built> {
   const built = await build()
-  await asBefore(() => built.wallets.grant(WALLET, { amountNanoUsd: GRANT, idempotencyKey: 'g', reason: 'seed' }))
+  await withoutTypeChecks(() => built.wallets.grant(WALLET, { amountNanoUsd: GRANT, idempotencyKey: 'g', reason: 'seed' }))
   return built
 }
 
 /** A funded wallet with one pending hold of the legacy scope. */
 async function held(): Promise<Built & { hold: Hold }> {
   const built = await funded()
-  const hold = await asBefore(() => built.metering.hold(context(), ESTIMATE))
+  const hold = await withoutTypeChecks(() => built.metering.hold(context(), ESTIMATE))
   expect(await built.balance()).toBeLessThan(GRANT)
   expect(await built.spent()).toBeGreaterThan(0n)
   return { ...built, hold }
@@ -280,7 +280,7 @@ describe('a row stored under another scope type drains', () => {
   it('sweeps a debit no row stands behind', async () => {
     const built = await funded()
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('connection reset'))
-    await asBefore(async () => {
+    await withoutTypeChecks(async () => {
       await expect(built.metering.hold(context({ idempotencyKey: 'k' }), ESTIMATE)).rejects.toThrow('connection reset')
     })
     expect(await built.balance()).toBeLessThan(GRANT)
