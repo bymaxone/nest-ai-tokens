@@ -14,25 +14,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, posix, resolve } from 'node:path'
 import * as ts from 'typescript'
 import { E2E_OWNED, EXCLUSIONS, EXPECTED, SHIPPED_DATA } from './stryker-scope.data'
+import type { Exclusion, ExclusionKind } from './stryker-scope.types'
 
-/**
- * Why shipped files are not mutated, and the property that justifies it, checked against the files:
- * - `barrel`: re-exports only.
- * - `types`: compiles to nothing.
- * - `constants`: constant data with no logic, checked by the constants-logic check below.
- * - `const-table`: types and frozen `as const` literals only.
- * - `e2e-owned`: judged by an end-to-end suite, not by a unit spec.
- */
-export type ExclusionKind = 'barrel' | 'types' | 'constants' | 'const-table' | 'e2e-owned'
-
-/** One reason a group of shipped files is not mutated. */
-export interface Exclusion {
-  readonly kind: ExclusionKind
-  readonly reason: string
-  readonly files: readonly string[]
-  /** A script that owns the excluded files, when the exclusion is only honest while that script exists. */
-  readonly ownedBy?: { readonly packageScript: string; readonly file: string }
-}
+export type { Exclusion, ExclusionKind } from './stryker-scope.types'
 
 const ROOT = resolve(__dirname, '..')
 
