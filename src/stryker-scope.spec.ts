@@ -190,6 +190,9 @@ const LOGIC_KINDS: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.CallExpression,
   ts.SyntaxKind.TaggedTemplateExpression,
   ts.SyntaxKind.DeleteExpression,
+  ts.SyntaxKind.TypeOfExpression,
+  ts.SyntaxKind.VoidExpression,
+  ts.SyntaxKind.AwaitExpression,
   ts.SyntaxKind.PostfixUnaryExpression,
   ts.SyntaxKind.MethodDeclaration,
   ts.SyntaxKind.GetAccessor,
@@ -236,13 +239,18 @@ function isRuntimeLookup(node: ts.Node): boolean {
   return ts.isIdentifier(node) && RUNTIME_GLOBALS.has(node.text)
 }
 
-/** A prefix `++x` or `--x`: an update, unlike the prefix minus of `-1`, which is a constant written out. */
-function isIncrementOrDecrement(node: ts.Node): boolean {
-  return (
-    ts.isPrefixUnaryExpression(node) &&
-    (node.operator === ts.SyntaxKind.PlusPlusToken ||
-      node.operator === ts.SyntaxKind.MinusMinusToken)
-  )
+/** A number a sign can be written in front of: a numeric literal, `Infinity`, or arithmetic over literals alone. */
+function isSignable(node: ts.Node): boolean {
+  if (ts.isParenthesizedExpression(node)) return isSignable(node.expression)
+  if (ts.isIdentifier(node)) return node.text === 'Infinity'
+  return ts.isBigIntLiteral(node) || isLiteralArithmetic(node)
+}
+
+/** A prefix operator that computes or updates a value (`!x`, `-x`, `++x`), unlike the sign of `-1`. */
+function isPrefixOperation(node: ts.Node): boolean {
+  if (!ts.isPrefixUnaryExpression(node)) return false
+  const isSign = [ts.SyntaxKind.MinusToken, ts.SyntaxKind.PlusToken].includes(node.operator)
+  return !(isSign && isSignable(node.operand))
 }
 
 /** The names of the logic constructs a source file contains: none for a file that is only constant data. */
@@ -250,7 +258,7 @@ function logicIn(text: string): string[] {
   const found: string[] = []
   const visit = (node: ts.Node): void => {
     if (isRuntimeLookup(node)) found.push(`global ${node.getText()}`)
-    if (isIncrementOrDecrement(node)) found.push('update expression')
+    if (isPrefixOperation(node)) found.push('prefix operation')
     if (LOGIC_KINDS.has(node.kind) && !isLiteralArithmetic(node) && !isSymbolToken(node)) {
       found.push(ts.SyntaxKind[node.kind])
     }
@@ -411,6 +419,18 @@ describe('mutation scope', () => {
     expect(logicIn('export const A = --counter')).not.toEqual([])
     expect(logicIn('export const A = delete table.key')).not.toEqual([])
     expect(logicIn('export const A = -1')).toEqual([])
+    expect(logicIn('export const A = +1')).toEqual([])
+    expect(logicIn('export const A = -1n')).toEqual([])
+    expect(logicIn('export const A = -Infinity')).toEqual([])
+    expect(logicIn('export const A = -(24 * 3600)')).toEqual([])
+    expect(logicIn('export const A = !FLAG')).not.toEqual([])
+    expect(logicIn('export const A = -B')).not.toEqual([])
+    expect(logicIn('export const A = +B')).not.toEqual([])
+    expect(logicIn('export const A = ~1')).not.toEqual([])
+    expect(logicIn('export const A = !0')).not.toEqual([])
+    expect(logicIn('export const A = typeof B')).not.toEqual([])
+    expect(logicIn('export const A = void 0')).not.toEqual([])
+    expect(logicIn('export const A = await load')).not.toEqual([])
   })
 
   /** A runtime extension is resolved to the source that backs it, and a directory to its index, `.tsx` included. */
