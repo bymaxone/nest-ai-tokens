@@ -12,6 +12,9 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
 
+// A git hook exports GIT_DIR and others. Left set, the fixtures' git commands would write to that repository.
+for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name]
+
 // Long enough for a slow runner to start a fixture; only the rows that hang wait for it.
 const LIMIT_MS = 5000
 process.env.CONST_TABLES_TIMEOUT_MS = String(LIMIT_MS)
