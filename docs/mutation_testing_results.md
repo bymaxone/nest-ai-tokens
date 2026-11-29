@@ -124,10 +124,10 @@ convention to remember:
 - **No `process.on('unhandledRejection')` in a spec.** Inside a spec, `process` is Jest's sandbox copy, so that listener never
   fires. Jest itself fails the test whose async context left a rejection unhandled, or the file when no test owns it.
   `test/tooling/jest-unhandled-attribution.spec.ts` pins this in a child Jest run.
-- **A client the store created ends inside the test.** A test with a real connection waits for its clients to end before it
+- **A client the store created ends inside the test.** The test waits for those clients to end before it
   returns. A rejection that a mutant leaves unheard then lands while the test runs, and fails it, instead of crashing the worker
   after the file ends.
-- **A forged `then` settles.** A promise given a `then` of its own, to check that the library refuses it, has that `then` reject.
+- **A forged `then` settles.** A promise given a `then` of its own, to check that the library refuses it, has that `then` settle.
   A mutant that waits for it then fails by assertion instead of timing out.
 
 A mutant whose src code runs while the module loads (a capture of built-ins, a table computed at import) fails every suite that
