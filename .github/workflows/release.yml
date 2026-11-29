@@ -217,11 +217,24 @@ jobs:
       PACKAGE_NAME: '@bymax-one/nest-ai-tokens'
     steps:
       - name: Harden runner
-        # Egress is audited, not blocked: the report lists every host the job reached, which is how a
-        # new outbound call from a dependency shows up.
+        # Egress is blocked: a connection to a host that is not listed below is refused. The agent's own
+        # endpoints are always allowed, and the githubapp, actions and blob hosts serve GitHub Actions.
+        # api.github.com serves the GitHub calls, the Release included; the registry takes the package,
+        # and Fulcio and Rekor sign and log its provenance. A step that needs another host (a Node
+        # version the runner does not cache, say) adds it here, or the release fails.
+        # The hosts a release is expected to reach are in egress-baseline.json, in the bymaxone/.github
+        # repository next to this template (.github/workflow-templates).
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            registry.npmjs.org:443
+            fulcio.sigstore.dev:443
+            rekor.sigstore.dev:443
+            *.githubapp.com:443
+            *.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
 
       # No checkout and no install in this job: nothing from the package runs while the token exists.
       - name: Setup Node.js
