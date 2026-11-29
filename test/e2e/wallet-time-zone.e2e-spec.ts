@@ -44,7 +44,7 @@ function migrationStatements(): string[] {
 /** A store on a fresh database whose sessions use `zone`. */
 async function storeInZone(zone: string): Promise<PrismaAiTokensStore> {
   databases += 1
-  const name = `tz_${databases}_${zone.replace(/[^a-z]/gi, '_').toLowerCase()}`
+  const name = `tz_${String(databases)}_${zone.replace(/[^a-z]/gi, '_').toLowerCase()}`
   await pg.prisma.$executeRawUnsafe(`CREATE DATABASE "${name}"`)
   await pg.prisma.$executeRawUnsafe(`ALTER DATABASE "${name}" SET timezone TO '${zone}'`)
   const url = pg.url.replace(/\/[^/?]+(\?|$)/, `/${name}$1`)

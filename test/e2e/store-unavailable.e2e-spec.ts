@@ -27,7 +27,7 @@ const ref: WalletRef = { tenantId: 'down', ownerType: 'user', ownerId: 'u' }
 /** The wallet service of a module over a fresh client whose pool gives up on a connection after three seconds. */
 async function walletsOver(url: string): Promise<{ booted: Booted; client: PrismaClient }> {
   const client = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, connectionTimeoutMillis: 3_000 }) })
-  return { booted: await bootMeteringModule({ store: new PrismaAiTokensStore(client as never) }), client }
+  return { booted: await bootMeteringModule({ store: new PrismaAiTokensStore(client) }), client }
 }
 
 /** A grant under a fresh key, the call every mode below makes. */
@@ -54,7 +54,7 @@ describe('a database that goes away', () => {
     try {
       const result = await outcome(grant(booted, 'paused'))
       expect(result).toMatchObject({ status: 503, code: 'AI_TOKENS_STORE_UNAVAILABLE' })
-      expect(result.cause).toMatchObject({ code: 'P2028', message: expect.stringContaining('Unable to start a transaction in the given time') })
+      expect(result.cause).toMatchObject({ code: 'P2028', message: expect.stringContaining('Unable to start a transaction in the given time') as unknown })
     } finally {
       execSync(`docker unpause ${pg.container.getId()}`)
       await booted.close()

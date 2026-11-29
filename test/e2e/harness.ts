@@ -15,7 +15,7 @@ import { PrismaClient } from '@prisma/client'
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { GenericContainer, type StartedTestContainer } from 'testcontainers'
 import { Redis } from 'ioredis'
-import type { Budget, MeteringScope, NormalizedUsage, WalletRef } from '@bymax-one/nest-ai-tokens/shared'
+import type { Budget, NormalizedUsage, WalletRef } from '@bymax-one/nest-ai-tokens/shared'
 import {
   BudgetService,
   BymaxAiTokensModule,
@@ -70,7 +70,7 @@ export interface PostgresFixture {
 
 /** Start PostgreSQL, apply the migration, and open two client connections. */
 export async function startPostgres(): Promise<PostgresFixture> {
-  const container = await new PostgreSqlContainer(process.env['AI_TOKENS_E2E_PG_IMAGE'] ?? POSTGRES_IMAGE).start()
+  const container = await new PostgreSqlContainer(process.env.AI_TOKENS_E2E_PG_IMAGE ?? POSTGRES_IMAGE).start()
   const url = container.getConnectionUri()
   const prisma = clientFor(url)
   const prismaB = clientFor(url)
@@ -219,7 +219,7 @@ export function grantWallet(wallets: WalletService, amountNanoUsd: bigint, over:
 export function upsertBudget(budgets: BudgetService, over: Partial<Budget> = {}): Promise<Budget> {
   const input: UpsertBudgetInput = {
     tenantId: 'e2e',
-    scope: (over.scope ?? { type: 'tenant', id: 'e2e' }) as MeteringScope,
+    scope: (over.scope ?? { type: 'tenant', id: 'e2e' }),
     window: over.window ?? 'month',
     ...(over.limitNanoUsd !== undefined ? { limitNanoUsd: over.limitNanoUsd } : {}),
     ...(over.limitTokens !== undefined ? { limitTokens: over.limitTokens } : {}),

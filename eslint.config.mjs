@@ -2,26 +2,17 @@
 import eslint from '@eslint/js'
 import tseslint from 'typescript-eslint'
 import prettier from 'eslint-config-prettier'
+import globals from 'globals'
 
 /**
- * Flat ESLint configuration (v9). Type-aware linting on the source tree with the
- * strict + stylistic typescript-eslint presets. Prettier is applied last to
+ * Flat ESLint configuration (v9). Type-aware linting on every TypeScript file with
+ * the strict + stylistic typescript-eslint presets; the JavaScript scripts are
+ * linted without type information. Prettier is applied last to
  * disable formatting rules that would conflict with the formatter.
  */
 export default tseslint.config(
-  {
-    ignores: [
-      'dist/**',
-      'coverage/**',
-      'node_modules/**',
-      '.stryker-tmp/**',
-      'reports/**',
-      '**/*.mjs',
-      '**/*.cjs',
-      '*.config.ts',
-      'jest.*.config.ts',
-    ],
-  },
+  // Generated output only.
+  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', '.stryker-tmp/**', 'reports/**'] },
   eslint.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
@@ -60,6 +51,16 @@ export default tseslint.config(
       '@typescript-eslint/no-confusing-void-expression': 'off',
       '@typescript-eslint/require-await': 'off',
     },
+  },
+  {
+    // Plain JavaScript has no types to check against and no place to write a return type.
+    files: ['**/*.mjs', '**/*.cjs'],
+    ...tseslint.configs.disableTypeChecked,
+  },
+  {
+    files: ['**/*.mjs', '**/*.cjs'],
+    languageOptions: { globals: globals.node },
+    rules: { '@typescript-eslint/explicit-function-return-type': 'off' },
   },
   prettier,
 )

@@ -12,7 +12,7 @@ declare class ConfigService {
   get(key: string): string
 }
 
-type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
+type Equal<A, B> = (<T>(probe?: T) => T extends A ? 1 : 2) extends <T>(probe?: T) => T extends B ? 1 : 2 ? true : false
 type Expect<T extends true> = T
 
 // A factory with a typed parameter must be accepted inline.
@@ -24,10 +24,10 @@ BymaxAiTokensModule.forRootAsync({
 // An async factory with several typed parameters must be accepted too.
 BymaxAiTokensModule.forRootAsync({
   inject: [ConfigService, 'EXTRA'],
-  useFactory: async (config: ConfigService, extra: { flag: boolean }) => ({
-    store,
-    markup: extra.flag ? 2 : Number(config.get('MARKUP')),
-  }),
+  useFactory: async (config: ConfigService, extra: { flag: boolean }) => {
+    await Promise.resolve()
+    return { store, markup: extra.flag ? 2 : Number(config.get('MARKUP')) }
+  },
 })
 
 /** A variadic `(...args: unknown[])` factory must be accepted. */

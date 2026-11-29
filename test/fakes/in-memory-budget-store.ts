@@ -72,7 +72,7 @@ export class InMemoryBudgetStore implements IBudgetStore {
 
   findBudgetById(key: BudgetKey): Promise<Budget | null> {
     const budget = this.budgets.get(key.id)
-    return Promise.resolve(budget === undefined || budget.tenantId !== key.tenantId ? null : { ...budget })
+    return Promise.resolve(budget?.tenantId !== key.tenantId ? null : { ...budget })
   }
 
   findMatching(tenantId: string, scope: MeteringScope): Promise<Budget[]> {

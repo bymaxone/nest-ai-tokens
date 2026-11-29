@@ -13,6 +13,7 @@ import { sql } from '../../src/prisma/sql'
 import type { Sql } from '../../src/prisma/sql'
 import { debitEntry, grantEntry } from '../contracts/wallet-store.contract'
 import { startPostgres, type PostgresFixture } from './harness'
+import { defined } from '../fakes/defined'
 
 let pg: PostgresFixture
 beforeAll(async () => {
@@ -44,12 +45,12 @@ async function referenceOpenGrants(walletId: string, order: 'expiry' | 'priority
 
 /** The spendable balance, with the expired remainder taken by a correlated sum per grant. */
 async function referenceBalance(walletId: string): Promise<bigint> {
-  const result = await rows<{ balance: bigint }>(sql`
+  const result = await rows<{ balance: { toString(): string } }>(sql`
     SELECT ${SIGNED_BALANCE_SQL} - (
       SELECT COALESCE(SUM(${GRANT_REMAINING_SQL}), 0) FROM "ai_wallet_entries" g
       WHERE g."walletId" = w."id" AND g."type" = 'grant' AND ${CREDITED_SQL} AND g."expiresAt" IS NOT NULL AND g."expiresAt" <= ${DB_NOW_SQL}
     ) AS "balance" FROM "ai_wallets" w WHERE w."id" = ${walletId}`)
-  return BigInt(result[0]!.balance)
+  return BigInt(defined(result[0]).balance.toString())
 }
 
 /** Seed one wallet with every kind of grant, with allocations on several. */
@@ -59,7 +60,7 @@ async function seed(ref: WalletRef, tag: string): Promise<string> {
   await store.appendEntry(ref, grantEntry({ idempotencyKey: `${tag}-partly`, amountNanoUsd: 900n, expiresAt: new Date('2039-01-01T00:00:00.000Z') }))
   await store.appendEntry(ref, grantEntry({ idempotencyKey: `${tag}-spent`, amountNanoUsd: 300n, expiresAt: new Date('2038-01-01T00:00:00.000Z') }))
   await store.appendEntry(ref, grantEntry({ idempotencyKey: `${tag}-notdue`, amountNanoUsd: 700n, effectiveAt: FAR, expiresAt: new Date('2041-01-01T00:00:00.000Z') }))
-  const walletId = (await store.getWallet(ref))!.id
+  const walletId = defined(await store.getWallet(ref)).id
   // Expired with a remainder, and due-later-then-activated: shapes the store itself only produces over time.
   await prisma.$executeRawUnsafe(
     `INSERT INTO "ai_wallet_entries" ("id","walletId","type","amountNanoUsd","priority","effectiveAt","expiresAt","idempotencyKey","reason","createdAt")
@@ -70,11 +71,11 @@ async function seed(ref: WalletRef, tag: string): Promise<string> {
   const spend = async (grant: string, amounts: number[]): Promise<void> => {
     for (const [i, amount] of amounts.entries()) {
       await prisma.$executeRawUnsafe(
-        `INSERT INTO "ai_wallet_debit_allocations" ("id","debitEntryId","grantEntryId","amountNanoUsd") VALUES ('${tag}-${grant}-${i}','${tag}-dx','${grant}',${amount})`,
+        `INSERT INTO "ai_wallet_debit_allocations" ("id","debitEntryId","grantEntryId","amountNanoUsd") VALUES ('${tag}-${grant}-${String(i)}','${tag}-dx','${grant}',${String(amount)})`,
       )
     }
   }
-  const idOf = async (key: string): Promise<string> => (await rows<{ id: string }>(sql`SELECT "id" FROM "ai_wallet_entries" WHERE "walletId" = ${walletId} AND "idempotencyKey" = ${key}`))[0]!.id
+  const idOf = async (key: string): Promise<string> => defined((await rows<{ id: string }>(sql`SELECT "id" FROM "ai_wallet_entries" WHERE "walletId" = ${walletId} AND "idempotencyKey" = ${key}`))[0]).id
   await spend(await idOf(`${tag}-partly`), [100, 150, 50])
   await spend(await idOf(`${tag}-spent`), [100, 100, 100])
   await spend(`${tag}-expired`, [120, 80])
@@ -94,7 +95,7 @@ describe('set-based grant remainder', () => {
       const expected = await referenceOpenGrants(walletId, order)
       const actual = await pg.store.openGrants(A, order)
       expect(actual.map((grant) => grant.id)).toEqual(expected.map((grant) => grant.id))
-      expect(actual.map((grant) => grant.remainingNanoUsd)).toEqual(expected.map((grant) => BigInt(grant.remaining)))
+      expect(actual.map((grant) => grant.remainingNanoUsd)).toEqual(expected.map((grant) => grant.remaining))
     }
     // The wallet holds an open, a partly spent and an activated grant; spent, expired and not-yet-due ones are absent.
     const keys = (await pg.store.openGrants(A, 'expiry')).map((grant) => grant.idempotencyKey).sort()
@@ -103,23 +104,23 @@ describe('set-based grant remainder', () => {
 
   /** Reconcile subtracts the same expired remainder, and does not read the other wallet's allocations. */
   it('reconciles to the balance the per-grant sum gives, ignoring other wallets', async () => {
-    const walletId = (await pg.store.getWallet(A))!.id
+    const walletId = defined(await pg.store.getWallet(A)).id
     const reconciled = await pg.store.reconcile(A)
     expect(reconciled.balanceNanoUsd).toBe(await referenceBalance(walletId))
     const other = await pg.store.reconcile(B)
-    expect(other.balanceNanoUsd).toBe(await referenceBalance((await pg.store.getWallet(B))!.id))
+    expect(other.balanceNanoUsd).toBe(await referenceBalance(defined(await pg.store.getWallet(B)).id))
   })
 
   /** A debit across three grants writes the trail the per-grant sum's rows imply. */
   it('leaves the allocation trail the per-grant query would have produced', async () => {
-    const wallet = (await pg.store.getWallet(A))!
+    const wallet = defined(await pg.store.getWallet(A))
     const expected = await referenceOpenGrants(wallet.id, 'expiry')
     const cost = 1_000n
     const trail: { grantEntryId: string; amountNanoUsd: bigint }[] = []
     let remaining = cost
     for (const grant of expected) {
       if (remaining <= 0n) break
-      const take = BigInt(grant.remaining) < remaining ? BigInt(grant.remaining) : remaining
+      const take = grant.remaining < remaining ? grant.remaining : remaining
       trail.push({ grantEntryId: grant.id, amountNanoUsd: take })
       remaining -= take
     }
@@ -127,7 +128,7 @@ describe('set-based grant remainder', () => {
 
     const debit = await pg.store.conditionalDebit(A, debitEntry(cost, { idempotencyKey: 'span' }), 0n)
     const written = await rows<{ grantEntryId: string; amountNanoUsd: bigint }>(
-      sql`SELECT "grantEntryId", "amountNanoUsd" FROM "ai_wallet_debit_allocations" WHERE "debitEntryId" = ${debit!.id} ORDER BY "id"`,
+      sql`SELECT "grantEntryId", "amountNanoUsd" FROM "ai_wallet_debit_allocations" WHERE "debitEntryId" = ${defined(debit).id} ORDER BY "id"`,
     )
     const byGrant = (list: { grantEntryId: string; amountNanoUsd: bigint | number }[]): [string, bigint][] =>
       list.map((row): [string, bigint] => [row.grantEntryId, BigInt(row.amountNanoUsd)]).sort((x, y) => x[0].localeCompare(y[0]))

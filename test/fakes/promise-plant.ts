@@ -1,15 +1,16 @@
+import { defined } from './defined'
 /**
  * @fileoverview A plant on `Promise.prototype` that a host driver makes while its call runs and that undoes itself when it is first read: the
  * `constructor` getter answers `Object` once, and the `then` answers `forged` once, so a later check of the realm finds nothing.
  * @layer test
  */
 
-const prototype = Object.getPrototypeOf((async (): Promise<void> => undefined)()) as {
+const prototype = Object.getPrototypeOf((async (): Promise<void> => { await Promise.resolve() })()) as {
   constructor: unknown
   then: (...args: unknown[]) => unknown
 }
 const nativeThen = prototype.then
-const constructorDescriptor = Object.getOwnPropertyDescriptor(prototype, 'constructor') as PropertyDescriptor
+const constructorDescriptor = defined(Object.getOwnPropertyDescriptor(prototype, 'constructor'))
 
 /** Plant a `constructor` and `then` that hand `forged` to the next native `await` of a promise, the constructor answering for `reads` reads before it restores itself. */
 export function plantOnce(forged: unknown, reads = 1): void {

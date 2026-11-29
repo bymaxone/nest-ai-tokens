@@ -98,7 +98,7 @@ describe('the give-back of an orphan debit in PostgreSQL', () => {
     expect(await refundsOf(E2E_WALLET)).toBe(1)
     const claim = await pg.store.findByIdempotencyKey('e2e', 'orphan-1')
     expect(claim?.status).toBe('released')
-    expect(await pg.store.findEffectsOwedFor?.(claim?.id ?? '')).toBeNull()
+    expect(await pg.store.findEffectsOwedFor(claim?.id ?? '')).toBeNull()
     let refused = false
     try {
       await b.metering.hold(e2eContext({ idempotencyKey: 'orphan-1' }), ESTIMATE)

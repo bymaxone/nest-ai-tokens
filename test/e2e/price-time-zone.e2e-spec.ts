@@ -43,7 +43,7 @@ function migrationStatements(): string[] {
 /** A store on a fresh database whose sessions use `zone`. */
 async function storeInZone(zone: string): Promise<PrismaAiTokensStore> {
   databases += 1
-  const name = `pt_${databases}_${zone.replace(/[^a-z]/gi, '_').toLowerCase()}`
+  const name = `pt_${String(databases)}_${zone.replace(/[^a-z]/gi, '_').toLowerCase()}`
   await pg.prisma.$executeRawUnsafe(`CREATE DATABASE "${name}"`)
   await pg.prisma.$executeRawUnsafe(`ALTER DATABASE "${name}" SET timezone TO '${zone}'`)
   const url = pg.url.replace(/\/[^/?]+(\?|$)/, `/${name}$1`)
@@ -68,7 +68,7 @@ describe.each(ZONES)('price effective dates on a database whose session zone is 
   it('finds a price from its effectiveFrom and not before it', async () => {
     const store = await storeInZone(zone)
     await store.upsertPrice(price(10n, FROM))
-    const lookup = (at: Date) => store.resolveRate('openai', 'gpt-5', 'chat', 'standard', at)
+    const lookup = (at: Date): ReturnType<typeof store.resolveRate> => store.resolveRate('openai', 'gpt-5', 'chat', 'standard', at)
     expect(await lookup(new Date(FROM.getTime() - HOUR_MS))).toBeNull()
     expect((await lookup(new Date(FROM.getTime() + HOUR_MS)))?.inputNanoUsdPerMillion).toBe(10n)
   })
@@ -79,7 +79,7 @@ describe.each(ZONES)('price effective dates on a database whose session zone is 
     const next = new Date(FROM.getTime() + 24 * HOUR_MS)
     await store.upsertPrice(price(10n, FROM))
     await store.upsertPrice(price(20n, next))
-    const lookup = (at: Date) => store.resolveRate('openai', 'gpt-5', 'chat', 'standard', at)
+    const lookup = (at: Date): ReturnType<typeof store.resolveRate> => store.resolveRate('openai', 'gpt-5', 'chat', 'standard', at)
     expect((await lookup(new Date(next.getTime() - HOUR_MS)))?.inputNanoUsdPerMillion).toBe(10n)
     expect((await lookup(new Date(next.getTime() + HOUR_MS)))?.inputNanoUsdPerMillion).toBe(20n)
     const history = await store.getPriceHistory('openai', 'gpt-5', 'chat', 'standard')

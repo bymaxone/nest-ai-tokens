@@ -124,33 +124,35 @@ const _collector = new StreamUsageCollector({ provider: 'openai-chat', model: 'g
 const _collectorUsage: NormalizedUsage = await _collector.finalize()
 
 // — suppress unused-variable warnings for the fixture constants —
-void _perMillion
-void _floatToNano
-void _formatted
-void _formatted2
-void _multiplier
-void _billed
-void _totalNanoUsd
-void _tokenNanoUsd
-void _surchargeNanoUsd
-void _openaiChat
-void _openaiCompat
-void _anthropic
-void _gemini
-void _mistral
-void _responses
-void _openrouter
-void _vercel
-void _bedrock
-void _key
-void _exCode
-void _ex
-void _exMsg
-void _safeValue
-void _collector
-void _collectorUsage
+export {
+  _perMillion,
+  _floatToNano,
+  _formatted,
+  _formatted2,
+  _multiplier,
+  _billed,
+  _totalNanoUsd,
+  _tokenNanoUsd,
+  _surchargeNanoUsd,
+  _openaiChat,
+  _openaiCompat,
+  _anthropic,
+  _gemini,
+  _mistral,
+  _responses,
+  _openrouter,
+  _vercel,
+  _bedrock,
+  _key,
+  _exCode,
+  _ex,
+  _exMsg,
+  _safeValue,
+  _collector,
+  _collectorUsage,
+}
 
 // — server: `record` handed to a caller that passes more than one argument —
 import type { MeteringService as RecordingService } from '@bymax-one/nest-ai-tokens'
 
-export const _recordEach = (metering: RecordingService, inputs: Parameters<RecordingService['record']>[0][]): Promise<unknown>[] => inputs.map(metering.record, metering)
+export const _recordEach = (metering: RecordingService, inputs: Parameters<RecordingService['record']>[0][]): Promise<unknown>[] => inputs.map(metering.record.bind(metering))

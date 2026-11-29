@@ -8,6 +8,7 @@
 import type { HoldEstimate } from '@bymax-one/nest-ai-tokens'
 import type { MeteringScope } from '@bymax-one/nest-ai-tokens/shared'
 import { bootMeteringModule, e2eContext, e2eUsage, grantWallet, seedPrice, startPostgres, upsertBudget, type Booted, type PostgresFixture } from './harness'
+import { defined } from '../fakes/defined'
 
 const PAYER: MeteringScope = { type: 'user', id: 'u1' }
 const WINDOW = new Date('2026-06-01T00:00:00.000Z')
@@ -233,14 +234,14 @@ describe('two payers reusing one key under a tenant-wide budget, raced over two 
         Array.from({ length: 12 }, (_, i) =>
           (i % 2 === 0 ? c : d).metering.record({
             usage: e2eUsage(),
-            context: e2eContext({ scope: PAYERS[i % 3 === 0 ? 0 : 1]!, idempotencyKey: 'two-payers', enforce: true }),
+            context: e2eContext({ scope: defined(PAYERS[i % 3 === 0 ? 0 : 1]), idempotencyKey: 'two-payers', enforce: true }),
             occurredAt: new Date('2026-06-15T12:00:00.000Z'),
           }),
         ),
       )
       const rows = await pg.prisma.$queryRawUnsafe<{ n: bigint }[]>('SELECT count(*) AS n FROM "ai_usage_records" WHERE "idempotencyKey" = \'two-payers\'')
       expect(Number(rows[0]?.n)).toBe(1)
-      const [status] = await c.budgets.status('e2e', PAYERS[0]!)
+      const [status] = await c.budgets.status('e2e', defined(PAYERS[0]))
       expect(status?.spent.count).toBe(1)
     } finally {
       await c.close()
@@ -257,12 +258,12 @@ describe('two payers reusing one key under a tenant-wide budget, raced over two 
       await upsertBudget(c.budgets, { scope: TENANT_WIDE, window: 'total', limitNanoUsd: 1_000_000_000_000n })
       await Promise.allSettled(
         Array.from({ length: 12 }, (_, i) =>
-          (i % 2 === 0 ? c : d).metering.hold(e2eContext({ scope: PAYERS[i % 3 === 0 ? 0 : 1]!, idempotencyKey: 'two-payers-hold' }), ESTIMATE),
+          (i % 2 === 0 ? c : d).metering.hold(e2eContext({ scope: defined(PAYERS[i % 3 === 0 ? 0 : 1]), idempotencyKey: 'two-payers-hold' }), ESTIMATE),
         ),
       )
       const rows = await pg.prisma.$queryRawUnsafe<{ n: bigint }[]>('SELECT count(*) AS n FROM "ai_usage_records" WHERE "idempotencyKey" = \'two-payers-hold\' AND "status" = \'pending\'')
       expect(Number(rows[0]?.n)).toBe(1)
-      const [status] = await c.budgets.status('e2e', PAYERS[0]!)
+      const [status] = await c.budgets.status('e2e', defined(PAYERS[0]))
       expect(status?.spent.count).toBe(1)
     } finally {
       await c.close()

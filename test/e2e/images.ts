@@ -7,12 +7,13 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { defined } from '../fakes/defined'
 
 /** The pinned reference of the stage `name` in the images file, as `repository:tag@sha256:digest`. */
 function pinned(name: string): string {
   const text = readFileSync(join(__dirname, '../../test/ci-images/Dockerfile'), 'utf8')
   for (const match of text.matchAll(/^FROM\s+(\S+)\s+AS\s+(\S+)\s*$/gim)) {
-    if (match[2] === name) return match[1]!
+    if (match[2] === name) return defined(match[1])
   }
   throw new Error(`no image named ${name} in test/ci-images/Dockerfile`)
 }

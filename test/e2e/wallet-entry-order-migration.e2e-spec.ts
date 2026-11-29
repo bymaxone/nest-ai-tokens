@@ -39,7 +39,7 @@ let container: StartedPostgreSqlContainer
 let prisma: PrismaClient
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer(process.env['AI_TOKENS_E2E_PG_IMAGE'] ?? POSTGRES_IMAGE).start()
+  container = await new PostgreSqlContainer(process.env.AI_TOKENS_E2E_PG_IMAGE ?? POSTGRES_IMAGE).start()
   prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: container.getConnectionUri() }) })
 }, 180_000)
 

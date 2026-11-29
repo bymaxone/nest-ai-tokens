@@ -46,7 +46,7 @@ describe('E2E — a later boot leaves price history alone (§6.4)', () => {
   /** A rate the host set is the open row before a restart and still is after it. */
   it('keeps a host price override as the open row across a boot', async () => {
     const seeded = MODEL_PRICES_SEED.find(
-      (row) => row.model === 'gpt-5' && (row.serviceTier ?? 'standard') === 'standard',
+      (row) => row.model === 'gpt-5' && row.serviceTier === 'standard',
     )
     if (seeded === undefined) throw new Error('seed row for gpt-5 not found')
     const host = await bootMeteringModule({ store: pg.store, seedFromSnapshot: true })

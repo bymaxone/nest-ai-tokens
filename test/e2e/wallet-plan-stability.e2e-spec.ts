@@ -14,6 +14,7 @@ import { GRANT_REMAINING_SQL, CREDITED_SQL, DB_NOW_SQL } from '../../src/prisma/
 import { sql, type Sql } from '../../src/prisma/sql'
 import { grantEntry } from '../contracts/wallet-store.contract'
 import { startPostgres, type PostgresFixture } from './harness'
+import { defined } from '../fakes/defined'
 
 let pg: PostgresFixture
 beforeAll(async () => {
@@ -67,10 +68,10 @@ async function explain(text: string, values: unknown[]): Promise<Explained> {
       `EXPLAIN (ANALYZE, FORMAT JSON) ${text}`,
       ...values,
     )
-    const explained = result[0]!['QUERY PLAN'][0]!
+    const explained = defined(defined(result[0])['QUERY PLAN'][0])
     if (best === undefined || explained['Execution Time'] < best['Execution Time']) best = explained
   }
-  return best!
+  return defined(best)
 }
 
 /** Small wallets analysed, then one wallet grown past the last ANALYZE; returns the grown wallet's id. */
@@ -86,19 +87,19 @@ async function seedStaleStatistics(): Promise<string> {
   )
   for (let i = 0; i < 30; i++) {
     await pg.store.appendEntry(
-      { tenantId: 'plan', ownerType: 'user', ownerId: `small-${i}` },
-      grantEntry({ idempotencyKey: `s-${i}`, amountNanoUsd: 100n }),
+      { tenantId: 'plan', ownerType: 'user', ownerId: `small-${String(i)}` },
+      grantEntry({ idempotencyKey: `s-${String(i)}`, amountNanoUsd: 100n }),
     )
   }
   await pg.store.appendEntry(BIG, grantEntry({ idempotencyKey: 'seed', amountNanoUsd: 100n }))
   await pg.prisma.$executeRawUnsafe('ANALYZE "ai_wallet_entries"')
   await pg.prisma.$executeRawUnsafe('ANALYZE "ai_wallet_debit_allocations"')
 
-  const walletId = (await pg.store.getWallet(BIG))!.id
+  const walletId = defined(await pg.store.getWallet(BIG)).id
   await pg.prisma.$executeRawUnsafe(
     `INSERT INTO "ai_wallet_entries" ("id","walletId","type","amountNanoUsd","priority","effectiveAt","expiresAt","idempotencyKey","reason","createdAt")
        SELECT 'g-' || n, '${walletId}', 'grant', 100, 0, TIMESTAMP '2020-01-01', TIMESTAMP '2040-01-01' + n * interval '1 second', 'g-' || n, 'seed', (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 day'
-       FROM generate_series(1, ${GRANTS}) AS n`,
+       FROM generate_series(1, ${String(GRANTS)}) AS n`,
   )
   await pg.prisma.$executeRawUnsafe(
     `INSERT INTO "ai_wallet_entries" ("id","walletId","type","amountNanoUsd","priority","effectiveAt","idempotencyKey","reason","createdAt")
@@ -106,7 +107,7 @@ async function seedStaleStatistics(): Promise<string> {
   )
   await pg.prisma.$executeRawUnsafe(
     `INSERT INTO "ai_wallet_debit_allocations" ("id","debitEntryId","grantEntryId","amountNanoUsd")
-       SELECT 'a-' || n, 'dx', 'g-' || n, 100 FROM generate_series(${OPEN + 1}, ${GRANTS}) AS n`,
+       SELECT 'a-' || n, 'dx', 'g-' || n, 100 FROM generate_series(${String(OPEN + 1)}, ${String(GRANTS)}) AS n`,
   )
   return walletId
 }

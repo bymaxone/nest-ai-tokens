@@ -22,7 +22,7 @@ let owners = 0
 /** A wallet of its own for each row. */
 function freshRef(): WalletRef {
   owners += 1
-  return { tenantId: 'tenant-clock', ownerType: 'user', ownerId: `owner-${owners}` }
+  return { tenantId: 'tenant-clock', ownerType: 'user', ownerId: `owner-${String(owners)}` }
 }
 
 /** The service on an application clock `skewMs` away from this machine's, which the database container shares. */
@@ -61,7 +61,7 @@ describe.each([
     const wallets = walletsAt(skew, 'fifo')
     const ref = freshRef()
     await wallets.grant(ref, { amountNanoUsd: 1n, idempotencyKey: 'first', reason: 'allowance' })
-    await Promise.all([1, 2, 3, 4, 5].map((n) => wallets.grant(ref, { amountNanoUsd: 10n, idempotencyKey: `g${n}`, reason: 'allowance' })))
+    await Promise.all([1, 2, 3, 4, 5].map((n) => wallets.grant(ref, { amountNanoUsd: 10n, idempotencyKey: `g${String(n)}`, reason: 'allowance' })))
     const rows = await entriesOf(ref)
     expect(rows.map((row) => row.seq)).toEqual([1n, 2n, 3n, 4n, 5n, 6n])
     expect(rows.map((row) => row.balanceAfterNanoUsd)).toEqual([1n, 11n, 21n, 31n, 41n, 51n])

@@ -55,7 +55,7 @@ declare global {
   const subscription: { renewalDate: Date }
 
   /** The host's Prisma module and service, introduced by the surrounding prose. */
-  class PrismaModule {}
+  const PrismaModule: new () => object
   type PrismaService = HostPrismaClient
   const PrismaService: new () => HostPrismaClient
 
