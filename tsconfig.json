@@ -22,7 +22,6 @@
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true,
     "esModuleInterop": true,
-    "skipLibCheck": true,
     "resolveJsonModule": true,
     "verbatimModuleSyntax": false,
     // The subpath entries reach the shared graph by package specifier so the
