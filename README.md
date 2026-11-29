@@ -951,7 +951,8 @@ specific to security is below.
 
 - **Runtime:** Node.js 24+
 - **Framework:** NestJS 11 (guard + interceptor, `Symbol()` tokens)
-- **Persistence:** `@prisma/client ^6 || ^7` (peer) over PostgreSQL — both majors supported
+- **Persistence:** `@prisma/client ^6 || ^7` (peer) over PostgreSQL — both majors supported.
+  Known limit: the `@prisma/client` 6.x floor is declared but not CI-tested; CI tests the locked 7.x
 - **Budget acceleration:** `ioredis ^6` (peer), optional
 - **Events:** `@nestjs/event-emitter >=2` (peer), optional
 - **Telemetry:** optional `ITelemetrySink` port; the library imports nothing from `@opentelemetry/api`
