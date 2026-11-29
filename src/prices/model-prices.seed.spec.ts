@@ -1,3 +1,9 @@
+/**
+ * @fileoverview The pinned price snapshot: it matches its golden fixture, every row is a valid price version, and the required
+ * model families are covered.
+ * @layer prices
+ */
+
 import { SERVICE_TIERS } from '../shared/constants/service-tiers.constants'
 import { AI_OPERATIONS } from '../shared/constants/operations.constants'
 import { computeCostNanoUsd } from '../shared/pricing/compute-cost'

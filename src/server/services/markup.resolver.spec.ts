@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Markup resolution: which multiplier applies to a metered call.
+ * @layer server
+ */
+
 import type { AiTokensErrorResponse } from '../../shared'
 import type { IMarkupPolicy } from '../interfaces'
 import { AiTokensException } from '../errors'

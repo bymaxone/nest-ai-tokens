@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Model id normalization for price lookup.
+ * @layer server
+ */
+
 import { normalizeModelId } from './model-id'
 
 describe('normalizeModelId', () => {

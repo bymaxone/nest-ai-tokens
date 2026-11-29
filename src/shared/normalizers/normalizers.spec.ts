@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The provider usage normalizers: how each raw usage object maps to the normalized token counts.
+ * @layer shared
+ */
+
 import fc from 'fast-check'
 import type { NormalizedUsage } from '../types/normalized-usage'
 import { floatUsdToNanoUsd } from '../pricing/money'

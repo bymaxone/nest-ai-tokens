@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The stand-in injected for a disabled feature and the helper that tells it apart from a live service.
+ * @layer server
+ */
+
 import 'reflect-metadata'
 import { inspect } from 'node:util'
 import { AiTokensException } from './errors'

@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The library exception: the status, message and response body of each error code.
+ * @layer server
+ */
+
 import { HttpStatus } from '@nestjs/common'
 import { AI_TOKENS_ERROR_CODES } from '../../shared'
 import type { AiTokensErrorResponse } from '../../shared'

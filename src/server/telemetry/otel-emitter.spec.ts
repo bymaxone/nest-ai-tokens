@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Telemetry: the GenAI span attributes built from a usage record and how the emitter hands them to the sink.
+ * @layer server
+ */
+
 import type { UsageRecord } from '../../shared'
 import type { ITelemetrySink } from '../interfaces'
 import { NO_OP_TELEMETRY } from './no-op-telemetry'

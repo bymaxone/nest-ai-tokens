@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The money helpers: per-million rates, float USD input and nano-USD formatting.
+ * @layer shared
+ */
+
 import fc from 'fast-check'
 import { floatUsdToNanoUsd, formatNanoUsd, perMillion } from './money'
 

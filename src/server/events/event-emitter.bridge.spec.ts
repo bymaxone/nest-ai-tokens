@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The optional EventEmitter2 bridge: when a channel is resolved and when there is none.
+ * @layer server
+ */
+
 import type { ModuleRef } from '@nestjs/core'
 import { EventEmitter2 } from '@nestjs/event-emitter'
 import { resolveEmitterChannel } from './event-emitter.bridge'

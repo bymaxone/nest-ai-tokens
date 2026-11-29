@@ -1,3 +1,9 @@
+/**
+ * @fileoverview The Redis budget counter: bounded increments and floored decrements, key prefixing, safe-integer limits, and how
+ * script failures reach the caller.
+ * @layer redis
+ */
+
 import { inspect } from 'node:util'
 import type { Redis } from 'ioredis'
 import { CounterValueOutOfRangeError, RedisBudgetCounterStore } from './index'

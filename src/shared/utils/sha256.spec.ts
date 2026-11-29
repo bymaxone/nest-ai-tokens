@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The dependency-free SHA-256 against published test vectors.
+ * @layer shared
+ */
+
 import { sha256Hex } from './sha256'
 
 describe('sha256Hex', () => {

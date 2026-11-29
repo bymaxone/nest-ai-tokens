@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Budget window anchoring: where a window starts and when it resets.
+ * @layer server
+ */
+
 import type { BudgetWindowKind } from '../../shared'
 import { resetsAtFor, windowStartFor, type WindowAnchorBudget } from './window-anchor'
 

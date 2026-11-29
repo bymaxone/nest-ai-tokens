@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The hold reaper: its timer lifecycle and how it reclaims expired holds, once each and with failures isolated.
+ * @layer server
+ */
+
 import { AiTokensException } from '../errors'
 import { Logger } from '@nestjs/common'
 import type { NormalizedUsage } from '../../shared'

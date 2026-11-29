@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The branded idempotency-conflict error of the ledger and the guard that recognizes it.
+ * @layer server
+ */
+
 import { isLedgerIdempotencyConflict, LedgerIdempotencyConflict } from './ledger-idempotency-conflict'
 
 describe('LedgerIdempotencyConflict', () => {

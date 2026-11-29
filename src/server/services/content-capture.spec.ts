@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The opt-in content sidecar: what reaches the content store and how its failures are contained.
+ * @layer server
+ */
+
 import { Logger } from '@nestjs/common'
 import type { ResolvedContentOptions } from '../config'
 import type { IContentStore } from '../interfaces'

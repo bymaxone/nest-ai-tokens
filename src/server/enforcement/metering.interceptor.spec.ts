@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The metering interceptor: how it holds, captures and releases around a handler decorated for metering.
+ * @layer server
+ */
+
 import { Logger } from '@nestjs/common'
 import type { CallHandler, ExecutionContext } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'

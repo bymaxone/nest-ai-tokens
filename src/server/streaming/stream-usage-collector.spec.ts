@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The stream usage collector: how usage is accumulated from the chunks of a streamed response.
+ * @layer server
+ */
+
 import type { AiTokensErrorResponse } from '../../shared'
 import { providerPresets } from '../config/provider-presets'
 import { AiTokensException } from '../errors'

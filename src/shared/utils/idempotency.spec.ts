@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Idempotency key derivation.
+ * @layer shared
+ */
+
 import fc from 'fast-check'
 import { deriveIdempotencyKey } from './idempotency'
 

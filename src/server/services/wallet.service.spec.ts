@@ -1,3 +1,9 @@
+/**
+ * @fileoverview The wallet service: debits, settlement adjustments, grant burn-down, refunds to their source grants, balances
+ * and refusals.
+ * @layer server
+ */
+
 import type { AiTokensErrorResponse, Wallet, WalletEntry, WalletRef } from '../../shared'
 import type { IWalletStore } from '../interfaces'
 import { AiTokensException } from '../errors'

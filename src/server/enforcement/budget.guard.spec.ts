@@ -1,3 +1,9 @@
+/**
+ * @fileoverview The budget guard: how it reads the handler decorators, estimates a request, and allows or refuses it before the
+ * handler runs.
+ * @layer server
+ */
+
 import type { ExecutionContext } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import type { AiTokensErrorResponse, MeteringScope } from '../../shared'
