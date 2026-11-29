@@ -98,13 +98,13 @@ needs them is enabled. OpenTelemetry is not a dependency at all: you hand the li
 
 ### Artifact sizes (brotli)
 
-| Artifact                                    | Brotli size | Budget  |
-| ------------------------------------------- | ----------- | ------- |
-| server (`@bymax-one/nest-ai-tokens`)        | 41 KB       | < 42 KB |
-| shared (`@bymax-one/nest-ai-tokens/shared`) | 5 KB        | < 10 KB |
-| prisma (`@bymax-one/nest-ai-tokens/prisma`) | 12 KB       | < 15 KB |
-| redis (`@bymax-one/nest-ai-tokens/redis`)   | 1.3 KB      | < 5 KB  |
-| prices (data-only, exempt from budget)      | 1.3 KB      | exempt  |
+| Artifact                                    | Brotli size | Budget   |
+| ------------------------------------------- | ----------- | -------- |
+| server (`@bymax-one/nest-ai-tokens`)        | 41 KB       | < 42 KB  |
+| shared (`@bymax-one/nest-ai-tokens/shared`) | 5 KB        | < 10 KB  |
+| prisma (`@bymax-one/nest-ai-tokens/prisma`) | 12 KB       | < 15 KB  |
+| redis (`@bymax-one/nest-ai-tokens/redis`)   | 1.3 KB      | < 5 KB   |
+| prices (data-only snapshot)                 | 1.5 KB      | < 1.6 KB |
 
 ---
 
@@ -217,7 +217,10 @@ import { deriveIdempotencyKey } from '@bymax-one/nest-ai-tokens/shared'
 
 @Injectable()
 export class WorkoutAiService {
-  constructor(private readonly metering: MeteringService) {}
+  constructor(
+    private readonly metering: MeteringService,
+    private readonly openai: HostOpenAi, // your own provider client
+  ) {}
 
   async generate(tenantId: string, userId: string, jobId: string) {
     const res = await this.openai.chat.completions.create({ model: 'gpt-5-mini', messages: [] })

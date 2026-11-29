@@ -115,7 +115,7 @@ export class InMemoryWalletStore implements IWalletStore {
     return Promise.resolve(this.wallets.get(InMemoryWalletStore.keyOf(ref)) ?? null)
   }
 
-  // eslint-disable-next-line @typescript-eslint/require-await -- async so a conflict throw surfaces as a rejected promise; the body stays synchronous (atomic).
+  // Async so a conflict throw surfaces as a rejected promise; the body stays synchronous (atomic).
   async appendEntry(
     ref: WalletRef,
     entry: NewWalletEntry,
@@ -133,7 +133,7 @@ export class InMemoryWalletStore implements IWalletStore {
     return this.insert(wallet, due, allocations)
   }
 
-  // eslint-disable-next-line @typescript-eslint/require-await -- async so a conflict throw surfaces as a rejected promise; the reserve critical section below stays synchronous (atomic).
+  // Async so a conflict throw surfaces as a rejected promise; the reserve critical section below stays synchronous (atomic).
   async conditionalDebit(ref: WalletRef, entry: NewWalletEntry, overdraftNanoUsd: bigint, now?: Date): Promise<WalletEntry | null> {
     assertCallerKey(entry.idempotencyKey)
     const at = now ?? this.now()

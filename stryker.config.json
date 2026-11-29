@@ -25,6 +25,7 @@
   "mutate": [
     "src/server/**/*.ts",
     "src/shared/**/*.ts",
+    "src/prices/index.ts",
     "src/prices/model-prices.seed.ts",
     "src/redis/index.ts",
     "src/redis/command-errors.ts",
@@ -40,18 +41,7 @@
     "src/prisma/raw-client.ts",
     "src/prisma/refund-split.ts",
     "src/prisma/store-boundary.ts",
-    "!src/**/*.spec.ts",
-    "!src/prices/index.ts",
-    "!src/shared/index.ts",
-    "!src/shared/normalizers/index.ts",
-    "!src/server/index.ts",
-    "!src/server/config/index.ts",
-    "!src/server/enforcement/index.ts",
-    "!src/server/errors/index.ts",
-    "!src/server/interfaces/index.ts",
-    "!src/server/services/index.ts",
-    "!src/server/interfaces/*.interface.ts",
-    "!src/server/config/resolved-options.ts"
+    "!src/**/*.spec.ts"
   ],
   "thresholds": {
     "high": 100,

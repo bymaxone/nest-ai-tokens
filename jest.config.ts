@@ -38,7 +38,6 @@ const config: Config = {
   // against PostgreSQL, and `src/prisma/wallet-writes.ts`, the wallet-transaction statements it calls, are owned by the
   // Testcontainers e2e suite and are excluded from the unit gate by name.
   collectCoverageFrom: ['src/**/*.ts', '!src/prisma/index.ts', '!src/prisma/wallet-writes.ts', '!**/*.spec.ts'],
-  coveragePathIgnorePatterns: ['/node_modules/', '/dist/'],
   coverageThreshold: {
     global: {
       branches: 100,

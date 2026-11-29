@@ -495,7 +495,7 @@ function publicImports() {
   const taken = new Set()
   return PUBLIC_ENTRIES.map(([suffix, file]) => {
     const entry = join(ROOT, file)
-    const program = ts.createProgram({ rootNames: [entry], options: { skipLibCheck: true } })
+    const program = ts.createProgram({ rootNames: [entry], options: {} })
     const checker = program.getTypeChecker()
     const source = program.getSourceFile(entry)
     const moduleSymbol = source && checker.getSymbolAtLocation(source)
@@ -522,15 +522,11 @@ function publicImports() {
 function prepareSnippet(code, importsPkg) {
   const importPattern = /^import\s[\s\S]*?from\s+['"][^'"]+['"]\s*;?\n/gm
   const imports = code.match(importPattern) ?? []
-  // `{ ... }` is how a snippet says "the usual arguments". Left alone it is a parse
-  // error, and a parse error in a call hides every semantic error around it.
-  //
   // An object literal returned from a contextually typed arrow function is not
   // checked for unknown properties, so a misspelt option inside `useFactory` would
   // pass. Giving the factory its declared return type makes the literal fresh.
   const body = code
     .replace(importPattern, '')
-    .replaceAll('{ ... }', '{} as never')
     .replace(
       /(useFactory:\s*(?:async\s*)?\([^)]*\))\s*=>/g,
       `$1: import('${PKG.name}').BymaxAiTokensModuleOptions | Promise<import('${PKG.name}').BymaxAiTokensModuleOptions> =>`,
@@ -588,7 +584,6 @@ function scaffoldConsumer() {
         compilerOptions: {
           noEmit: true,
           rootDir: '..',
-          baseUrl: '.',
           paths: {},
           noUnusedLocals: false,
           // A README snippet may name a handler parameter it does not use; that is
@@ -606,37 +601,9 @@ function scaffoldConsumer() {
   )
   // The names a snippet uses without introducing them, typed for real so a call made through one is checked
   // instead of silently resolving to `any`: the prelude, and the host's own `./ai.service` wrapper. Copied with a
-  // `.ts` extension: the repository tsconfig sets `skipLibCheck`, a declaration file is never diagnosed, and a
-  // type that stopped resolving would turn into `any` without a word.
+  // `.ts` extension, so each is diagnosed as source: a type that stopped resolving would otherwise turn into `any`
+  // without a word under a consumer setting that skips declaration files.
   for (const [from, to] of [['readme-prelude.d.ts', 'prelude.ts'], ['readme-ai-service.d.ts', 'ai.service.ts']]) copyFileSync(join(ROOT, 'scripts', from), join(GATE_DIR, to))
-}
-
-/**
- * Where a snippet leaves an argument, an element or a property out with a bare `...`, as
- * the positions of the diagnostics the parser reports for it. The parse tree decides, not
- * the text: regular expressions, template literals, JSX text, comments and strings are
- * already resolved there, so none of them can pass for an elision. An elision is a spread
- * whose expression is missing, and the parser reports the missing expression at the next
- * token, which is where the position is taken. Returns `line:column` keys, both 1-based,
- * in the numbering of the compiled text.
- */
-function elisionPositions(code, ext) {
-  const kind = ext === 'tsx' ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  const file = ts.createSourceFile('snippet', code, ts.ScriptTarget.Latest, true, kind)
-  const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, file.languageVariant, code)
-  const positions = new Set()
-  const visit = (node) => {
-    const spread = node.kind === ts.SyntaxKind.SpreadElement || ts.isSpreadAssignment(node)
-    if (spread && node.expression.pos === node.expression.end) {
-      scanner.resetTokenState(node.expression.pos)
-      scanner.scan()
-      const { line, character } = file.getLineAndCharacterOfPosition(scanner.getTokenStart())
-      positions.add(`${String(line + 1)}:${String(character + 1)}`)
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(file)
-  return positions
 }
 
 // ---------------------------------------------------------------------------
@@ -660,95 +627,26 @@ function checkSnippets() {
   // that shows a `forRoot({ ... })` call without repeating the import still makes a
   // claim about the options. One that does not import the package gets every public
   // name imported for it, so it is checked against the real types.
-  const subjects = blocks.map((b) => ({
-    ...b,
-    raw: b.code,
-    code: prepareSnippet(b.code, importsPackage(b.code)),
-  }))
+  const subjects = blocks.map((b) => ({ ...b, code: prepareSnippet(b.code, importsPackage(b.code)) }))
 
   scaffoldConsumer()
-  /** file name → its source, so a diagnostic can be traced back to the snippet. */
-  const sources = new Map()
-  /** file name → positions of the bare-ellipsis elisions in what was compiled. */
-  const elisions = new Map()
-  subjects.forEach(({ ext, raw, code }, i) => {
-    const name = `snippet-${String(i + 1).padStart(2, '0')}.${ext}`
-    // The abbreviated-type check below reads what the author wrote, not the header
-    // this script added, which names every public type.
-    sources.set(name, raw)
-    elisions.set(name, elisionPositions(code, ext))
-    writeFileSync(join(GATE_DIR, name), code)
+  subjects.forEach(({ ext, code }, i) => {
+    writeFileSync(join(GATE_DIR, `snippet-${String(i + 1).padStart(2, '0')}.${ext}`), code)
   })
 
   // The names a snippet uses without introducing them are declared, typed, in
   // `readme-prelude.d.ts`, so a call through one of them is checked and an
-  // undeclared name is an error. Held against a snippet are neither the parse error a
-  // bare `...` elision leaves in an argument, element or property position nor an
-  // optional peer the fixture does not install; those are counted and reported, never
-  // dropped silently.
-  const PARSE_ELISION = new Set(['TS1108', 'TS1109'])
-  const fileOf = (line) => (/^([^(]+)\(/.exec(line)?.[1] ?? '').split(/[\\/]/).pop() ?? ''
-  /** Whether a parse diagnostic is the one the parser reports for an elision. Decided by
-   * the diagnostic's own position, so an ellipsis elsewhere in the snippet, or on the same
-   * line, says nothing about a missing expression somewhere else. */
-  const isParseElision = (line) => {
-    if (!PARSE_ELISION.has((/error (TS\d+)/.exec(line) ?? [])[1])) return false
-    const at = /\((\d+),(\d+)\)/.exec(line)
-    return at !== null && (elisions.get(fileOf(line))?.has(`${at[1]}:${at[2]}`) ?? false)
-  }
-  /** `Property 'x' does not exist on type 'Y'` is an API defect when `Y` comes
-   * from the package, and snippet noise when `Y` is a class the snippet declares
-   * itself and abbreviates — a README example routinely writes `this.repo`
-   * without spelling out the constructor that injects it. Decided by looking for
-   * the declaration in the same snippet rather than by guessing from the code. */
-  const isAbbreviatedLocalType = (line, sources) => {
-    const m = /Property '[^']+' does not exist on type '([^']+)'/.exec(line)
-    // Only a plain identifier can name a class the snippet declares; anything else
-    // (`Foo<T>`, a literal type, a union) is never a local declaration.
-    if (!m || !/^[A-Za-z_$][\w$]*$/.test(m[1])) return false
-    const file = /^([^(]+)\(/.exec(line)?.[1]
-    // Paths may carry backslashes on Windows, so the basename is taken on either.
-    const own = sources.get(file?.split(/[\\/]/).pop() ?? '') ?? ''
-    // A declaration starts a line. `import { type X }` also contains `type X`, and
-    // an imported type is the package's, not the snippet's.
-    return new RegExp(
-      `^\\s*(export\\s+)?(declare\\s+)?(abstract\\s+)?(class|interface|type|enum)\\s+${m[1]}\\b`,
-      'm',
-    ).test(own)
-  }
-  /** An import of an optional peer the fixture does not install. Only the peers
-   * `package.json` marks optional are ignorable, so a relative import or a mistyped
-   * package name stays an error instead of resolving to `any`. */
-  const OPTIONAL_PEERS = Object.entries(PKG.peerDependenciesMeta ?? {})
-    .filter(([, meta]) => meta.optional === true)
-    .map(([name]) => name)
-  const isOptionalPeer = (line) => {
-    const specifier = /error TS2307: Cannot find module '([^']+)'/.exec(line)?.[1]
-    return (
-      specifier !== undefined &&
-      OPTIONAL_PEERS.some((name) => specifier === name || specifier.startsWith(`${name}/`))
-    )
-  }
-
+  // undeclared name is an error. Every diagnostic is held against the README.
   try {
     const lines = compileGate()
     if (process.env.GATE_DEBUG) console.log(lines.join('\n'))
-    const real = lines.filter(
-      (l) => !isParseElision(l) && !isOptionalPeer(l) && !isAbbreviatedLocalType(l, sources),
-    )
-    const context = lines.length - real.length
-    if (real.length > 0) {
+    if (lines.length > 0) {
       fail(
         'snippets',
-        `${real.length} README snippet error(s) about the published API:\n${real.map((l) => `      ${l}`).join('\n')}`,
+        `${lines.length} README snippet error(s) about the published API:\n${lines.map((l) => `      ${l}`).join('\n')}`,
       )
     }
-    console.log(
-      `  snippets: ${subjects.length} README snippets compiled against dist/` +
-        (context > 0
-          ? ` (${context} diagnostic(s) ignored: an abbreviated local class, an optional peer the fixture does not install, or a bare ellipsis)`
-          : ''),
-    )
+    console.log(`  snippets: ${subjects.length} README snippets compiled against dist/`)
   } finally {
     rmSync(GATE_DIR, { recursive: true, force: true })
   }
