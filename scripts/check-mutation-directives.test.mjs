@@ -299,6 +299,44 @@ test('fails a block comment whose reason wraps', () => {
   assert.match(output, /probe\.ts:1 — reason continues on the next line/)
 })
 
+const HALF = '/* Stryker disable all: equivalent because'
+
+for (const [form, source] of [
+  ['closed on its line', above(`${HALF} */\n// the value is unused`)],
+  ['closed on the next line', above(`${HALF}\n */\n// the value is unused`)],
+  ['after code', trailing(`${HALF} */\n// the value is unused`)],
+  ['in a CRLF file', above(`${HALF} */\r\n// the value is unused`)],
+  ['above an indented line', above(`${HALF} */\n  // the value is unused`)]
+]) {
+  // Scenario: a reason carried from a block comment onto a "//" line is cut like any other.
+  test(`fails a block comment ${form} whose reason wraps onto a "//" line`, () => {
+    const { status, output } = run(tree(source))
+    assert.equal(status, 1, output)
+    assert.match(output, /probe\.ts:1 — reason continues on the next line/)
+  })
+}
+
+for (const [form, source] of [
+  [
+    'a new sentence below it',
+    above('/* Stryker disable all: a reason */\n// The value is unused.')
+  ],
+  [
+    'another tool below it',
+    above('/* Stryker disable all: a reason */\n// eslint-disable-next-line')
+  ],
+  ['a comment a blank line away', above(`${HALF} */\n\n// the value is unused`)],
+  ['an empty line before it closes', above(`${HALF}\n *\n */\n// the value is unused`)],
+  ['a sentence inside it', above(`${HALF}\n * Another sentence. */\n// the value is unused`)],
+  ['code after it on its line', above(`probe(${HALF} */ 'x')\n// the next statement`)]
+]) {
+  // Scenario: only the line the comment closes onto can carry the rest of a reason.
+  test(`passes a block comment with ${form}`, () => {
+    const { status, output } = run(tree(source))
+    assert.equal(status, 0, output)
+  })
+}
+
 for (const comment of [
   '/* Stryker disable next-line StringLiteral: a reason */',
   '/* Stryker disable next-line StringLiteral: a reason\n */',
