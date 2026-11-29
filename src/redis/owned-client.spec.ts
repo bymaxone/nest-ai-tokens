@@ -10,6 +10,7 @@ import type { Redis } from 'ioredis'
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import { RedisBudgetCounterStore } from './index'
 import { defined } from '../../test/fakes/defined'
+import { heard } from '../../test/fakes/settled'
 
 /** A client with the surface the store uses at shutdown; `quitMode` decides how `quit()` behaves. */
 class MockClient {
@@ -94,7 +95,7 @@ describe('RedisBudgetCounterStore shutdown of the client it created', () => {
       const [client] = mockCreated
       if (client === undefined) throw new Error('no client')
       client.quitMode = 'hang'
-      const closing = store.onModuleDestroy()
+      const closing = heard(store.onModuleDestroy())
       await jest.advanceTimersByTimeAsync(499)
       expect(client.disconnects).toBe(0)
       await jest.advanceTimersByTimeAsync(1)
@@ -115,7 +116,7 @@ describe('RedisBudgetCounterStore shutdown of the client it created', () => {
       const [client] = mockCreated
       if (client === undefined) throw new Error('no client')
       client.quitMode = 'hang'
-      const closing = store.onModuleDestroy()
+      const closing = heard(store.onModuleDestroy())
       await jest.advanceTimersByTimeAsync(100)
       client.status = 'end'
       await jest.advanceTimersByTimeAsync(500)
@@ -300,22 +301,15 @@ describe('RedisBudgetCounterStore refusals while it connects and while it waits 
    * call that started the connection fails closed, and closing again stays safe.
    */
   it('opens no client when it is closed while the client library loads, and says the store is closed', async () => {
-    const unhandled: unknown[] = []
-    const onUnhandled = (reason: unknown): void => void unhandled.push(reason)
-    process.on('unhandledRejection', onUnhandled)
-    try {
-      const store = new RedisBudgetCounterStore('redis://localhost:6379')
-      const call = store.incrIfBelow('k', 1n, 10n, 60)
-      const closing = store.onModuleDestroy()
-      await expect(call).rejects.toThrow('counter store is closed')
-      await closing
-      await store.onModuleDestroy()
-      await new Promise<void>((done) => setImmediate(done))
-      expect(mockCreated).toHaveLength(0)
-      expect(unhandled).toEqual([])
-    } finally {
-      process.off('unhandledRejection', onUnhandled)
-    }
+    const store = new RedisBudgetCounterStore('redis://localhost:6379')
+    const call = heard(store.incrIfBelow('k', 1n, 10n, 60))
+    const closing = heard(store.onModuleDestroy())
+    await expect(call).rejects.toThrow('counter store is closed')
+    await closing
+    await store.onModuleDestroy()
+    // A rejection left unhandled fails this test (jest-unhandled-attribution.spec.ts); this turn lets it be reported.
+    await new Promise<void>((done) => setImmediate(done))
+    expect(mockCreated).toHaveLength(0)
   })
 })
 

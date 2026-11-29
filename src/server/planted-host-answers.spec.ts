@@ -221,20 +221,16 @@ describe('what a call to the host may answer with, by the kind of call', () => {
   })
 })
 
-/** The rejections the process reports as unhandled while `run` and the turns after it go by. */
-async function unhandledDuring(run: () => Promise<unknown>): Promise<{ unhandled: unknown[]; error: unknown }> {
-  const unhandled: unknown[] = []
-  const onUnhandled = (reason: unknown): void => void unhandled.push(reason)
-  process.on('unhandledRejection', onUnhandled)
+/**
+ * What `run` rejected with, read after two more turns. A rejection left unhandled meanwhile fails the calling test: Jest attributes it
+ * (pinned by jest-unhandled-attribution.spec.ts), and the turns keep the test open until it would be reported.
+ */
+async function errorAfterTurns(run: () => Promise<unknown>): Promise<{ error: unknown }> {
   let error: unknown
-  try {
-    await run().catch((caught: unknown) => { error = caught })
-    await new Promise<void>((done) => setImmediate(done))
-    await new Promise<void>((done) => setImmediate(done))
-  } finally {
-    process.off('unhandledRejection', onUnhandled)
-  }
-  return { unhandled, error }
+  await run().catch((caught: unknown) => { error = caught })
+  await new Promise<void>((done) => setImmediate(done))
+  await new Promise<void>((done) => setImmediate(done))
+  return { error }
 }
 
 class SdkPromise<T> extends Promise<T> {}
@@ -263,24 +259,21 @@ describe.each(REJECTIONS)('a host callback that pollutes the realm and rejects w
   })
 
   it('refuses the answer of settled with the realm error and handles the rejection it will not wait for', async () => {
-    const outcome = await unhandledDuring(() => settled(pollutingAndRejecting(reject)()))
+    const outcome = await errorAfterTurns(() => settled(pollutingAndRejecting(reject)()))
     expect(outcome.error).toMatchObject({ response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } } })
-    expect(outcome.unhandled).toEqual([])
   })
 
   it('does the same for a markup policy', async () => {
     const resolver = new MarkupResolver({ markup: { resolve: pollutingAndRejecting(reject) } })
-    const outcome = await unhandledDuring(() => resolver.resolve({ ...context(), provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard' } as never))
+    const outcome = await errorAfterTurns(() => resolver.resolve({ ...context(), provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard' } as never))
     expect(outcome.error).toBeInstanceOf(AiTokensException)
-    expect(outcome.unhandled).toEqual([])
   })
 
   it('does the same for a tokenizer', async () => {
     const collector = new StreamUsageCollector({ provider: 'openai', model: 'gpt-5', tokenizer: { countTokens: pollutingAndRejecting(reject) } })
     collector.push({ choices: [{ delta: { content: 'one two three' } }] })
-    const outcome = await unhandledDuring(() => collector.finalize())
+    const outcome = await errorAfterTurns(() => collector.finalize())
     expect(outcome.error).toBeInstanceOf(AiTokensException)
-    expect(outcome.unhandled).toEqual([])
   })
 
   it('does the same for the scope resolver of a guard', async () => {
@@ -288,8 +281,7 @@ describe.each(REJECTIONS)('a host callback that pollutes the realm and rejects w
     const built = makeService()
     const guard = new BudgetGuard(built.service, { holdFor: () => undefined } as never, new Reflector(), { scopeResolver: pollutingAndRejecting(reject) })
     const executionContext = { getHandler: () => () => undefined, getClass: () => Object, switchToHttp: () => ({ getRequest: () => ({}) }) } as unknown as ExecutionContext
-    const outcome = await unhandledDuring(() => guard.canActivate(executionContext))
+    const outcome = await errorAfterTurns(() => guard.canActivate(executionContext))
     expect(outcome.error).toBeInstanceOf(AiTokensException)
-    expect(outcome.unhandled).toEqual([])
   })
 })

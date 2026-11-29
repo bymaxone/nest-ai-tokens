@@ -118,17 +118,17 @@ describe('isSameCall', () => {
 
   /** One case per condition, each the only thing that differs from the accepted call above. */
   it.each([
-    ['another tenant', budget({ tenantId: 't2' }), stale(), row()],
-    ['another payer', budget({ scope: { type: 'user', id: 'u2' } }), stale(), row()],
-    ['another feature', budget({ features: ['other'] }), stale(), row()],
-    ['an unenforced row', budget(), stale(), row({ enforced: false })],
-    ['a system cost', budget(), stale(), row({ isSystemCost: true })],
-    ['another window', budget(), stale({ windowStart: new Date('2026-05-01T00:00:00.000Z') }), row()],
-    ['another billed amount', budget(), stale({ delta: { nanoUsd: 26n, tokens: 100, count: 1 } }), row()],
-    ['other tokens', budget(), stale({ delta: { nanoUsd: 25n, tokens: 99, count: 1 } }), row()],
-    ['another count', budget(), stale({ delta: { nanoUsd: 25n, tokens: 100, count: 2 } }), row()],
-  ])('rejects a record reference when the row differs by %s', (_name, b, ref, r) => {
-    expect(isSameCall('record', ref, b, r)).toBe(false)
+    ['another tenant', budget({ tenantId: 't2' }), stale(), () => row()],
+    ['another payer', budget({ scope: { type: 'user', id: 'u2' } }), stale(), () => row()],
+    ['another feature', budget({ features: ['other'] }), stale(), () => row()],
+    ['an unenforced row', budget(), stale(), () => row({ enforced: false })],
+    ['a system cost', budget(), stale(), () => row({ isSystemCost: true })],
+    ['another window', budget(), stale({ windowStart: new Date('2026-05-01T00:00:00.000Z') }), () => row()],
+    ['another billed amount', budget(), stale({ delta: { nanoUsd: 26n, tokens: 100, count: 1 } }), () => row()],
+    ['other tokens', budget(), stale({ delta: { nanoUsd: 25n, tokens: 99, count: 1 } }), () => row()],
+    ['another count', budget(), stale({ delta: { nanoUsd: 25n, tokens: 100, count: 2 } }), () => row()],
+  ])('rejects a record reference when the row differs by %s', (_name, b, ref, rowOf) => {
+    expect(isSameCall('record', ref, b, rowOf())).toBe(false)
   })
 
   it('accepts a tenant-wide budget for any payer of the tenant, and a budget whose feature list holds the row\'s feature', () => {

@@ -17,7 +17,7 @@ import { computePayloadHash } from '../utils/payload-hash'
 import { BudgetService, LedgerService, MeteringService, PricingService, WalletService } from './index'
 import type { LedgerAppendInput } from './ledger.service'
 import { defined } from '../../../test/fakes/defined'
-import { resolved } from '../../../test/fakes/settled'
+import { resolved, heard } from '../../../test/fakes/settled'
 
 const SCOPE = { type: 'user' as const, id: 'u' }
 const WALLET: WalletRef = { tenantId: 't', ownerType: 'user', ownerId: 'u' }
@@ -386,8 +386,8 @@ describe('record(): calls with one idempotency key run one at a time', () => {
   it('records normally when the call ahead of it failed before appending', async () => {
     const booted = await boot()
     const serializer = watchSerializer()
-    const failing = booted.metering.record({ usage: { ...RAW, model: 'unpriced-model' }, preset: providerPresets.openaiChat, context: CONTEXT })
-    const following = booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: CONTEXT })
+    const failing = heard(booted.metering.record({ usage: { ...RAW, model: 'unpriced-model' }, preset: providerPresets.openaiChat, context: CONTEXT }))
+    const following = heard(booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: CONTEXT }))
 
     await expect(failing).rejects.toBeInstanceOf(AiTokensException)
     const record = await following
@@ -410,7 +410,7 @@ describe('record(): calls with one idempotency key run one at a time', () => {
       return null
     })
 
-    const held = booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: { ...CONTEXT, idempotencyKey: 'held' } })
+    const held = heard(booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: { ...CONTEXT, idempotencyKey: 'held' } }))
     const other = await booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: { ...CONTEXT, idempotencyKey: 'other' } })
 
     expect(other.idempotencyKey).toBe('other')

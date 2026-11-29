@@ -303,7 +303,10 @@ describe('walletBalanceDelta', () => {
 })
 
 describe('walletEntryMatches', () => {
-  const row = entryRow()
+  let row: ReturnType<typeof entryRow>
+  beforeAll(() => {
+    row = entryRow()
+  })
   const same: NewWalletEntry = { walletId: 'w1', type: 'grant', amountNanoUsd: 100n, priority: 2, effectiveAt: new Date('2030-01-01T00:00:00.000Z'), expiresAt: T2, usageRecordId: 'rec-1', reason: 'welcome', idempotencyKey: 'k1' }
 
   /** A replay matches on the business payload; `effectiveAt` is not part of it. */

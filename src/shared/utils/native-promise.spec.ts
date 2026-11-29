@@ -95,16 +95,13 @@ describe('a promise a native await runs alone', () => {
   })
 
   it('answers whether to refuse a native promise that has a then of its own', async () => {
-    const handled = jest.fn()
-    process.once('unhandledRejection', handled)
     const rejected = Promise.reject(new Error('refused'))
     rejected.catch(() => undefined)
     Reflect.defineProperty(rejected, 'then', { value: Reflect.get(Promise.prototype, 'then'), configurable: true })
     expect(refusesPromise(rejected)).toBe(true)
     expect(refusesPromise(Promise.resolve(1))).toBe(false)
+    // A rejection left unhandled fails this test (jest-unhandled-attribution.spec.ts); this wait lets it be reported.
     await new Promise((resolve) => setTimeout(resolve, 5))
-    process.removeListener('unhandledRejection', handled)
-    expect(handled).not.toHaveBeenCalled()
   })
 
   /** A `Promise[Symbol.species]` that holds a plain value instead of the engine's getter is not the engine's. */
@@ -350,19 +347,14 @@ describe('the limits of the chain a decision path walks, and what it takes for a
 })
 
 describe('marking the rejection of a promise nobody will wait for as handled', () => {
-  /** The rejections the process reports as unhandled while `run` and the turns after it go by. */
-  async function unhandledDuring(run: () => void): Promise<unknown[]> {
-    const seen: unknown[] = []
-    const onUnhandled = (reason: unknown): void => void seen.push(reason)
-    process.on('unhandledRejection', onUnhandled)
-    try {
-      run()
-      await new Promise<void>((done) => setImmediate(done))
-      await new Promise<void>((done) => setImmediate(done))
-    } finally {
-      process.off('unhandledRejection', onUnhandled)
-    }
-    return seen
+  /**
+   * Runs `run`, then lets two turns go by. A rejection left unhandled meanwhile fails the calling test: Jest attributes it (pinned by
+   * jest-unhandled-attribution.spec.ts), and the turns keep the test open until it would be reported.
+   */
+  async function runThenTurns(run: () => void): Promise<void> {
+    run()
+    await new Promise<void>((done) => setImmediate(done))
+    await new Promise<void>((done) => setImmediate(done))
   }
   const kept = Object.getOwnPropertyDescriptor(Promise.prototype, 'then') as { value: (...args: unknown[]) => unknown } & PropertyDescriptor
   afterEach(() => {
@@ -374,7 +366,7 @@ describe('marking the rejection of a promise nobody will wait for as handled', (
     const lookups: string[] = []
     const failed = new Error('callback failed')
     // The plant is lifted before the test awaits anything: a `then` that never calls back would end the wait for the turns that follow.
-    const seen = await unhandledDuring(() => {
+    await runThenTurns(() => {
       Reflect.defineProperty(Promise.prototype, 'then', { ...kept, value: () => void lookups.push('then') })
       ;(Object.prototype as Record<string, unknown>).accidentalExtension = 1
       try {
@@ -383,7 +375,6 @@ describe('marking the rejection of a promise nobody will wait for as handled', (
         Reflect.defineProperty(Promise.prototype, 'then', kept)
       }
     })
-    expect(seen).toEqual([])
     expect(lookups).toEqual([])
   })
 
@@ -392,32 +383,32 @@ describe('marking the rejection of a promise nobody will wait for as handled', (
     const named = Promise.reject(new Error('callback failed'))
     Reflect.defineProperty(named, 'constructor', { value: Promise })
     const subclassed = Sub.reject(new Error('callback failed'))
-    expect(await unhandledDuring(() => { absorbRejection(named); absorbRejection(subclassed) })).toEqual([])
+    await runThenTurns(() => { absorbRejection(named); absorbRejection(subclassed) })
   })
 
   it('leaves no unhandled rejection of a native promise with a then of its own', async () => {
     const own = Promise.reject(new Error('callback failed'))
     Reflect.defineProperty(own, 'then', { value: kept.value })
-    expect(await unhandledDuring(() => { absorbRejection(own); })).toEqual([])
+    await runThenTurns(() => { absorbRejection(own); })
   })
 
   it('leaves no unhandled rejection of a native promise while the then of Promise.prototype is an accessor', async () => {
     const failed = Promise.reject(new Error('callback failed'))
-    expect(await unhandledDuring(() => {
+    await runThenTurns(() => {
       Reflect.defineProperty(Promise.prototype, 'then', { get: () => kept.value as unknown, configurable: true })
       try {
         absorbRejection(failed)
       } finally {
         Reflect.defineProperty(Promise.prototype, 'then', kept)
       }
-    })).toEqual([])
+    })
   })
 
   it('leaves no unhandled rejection of a native promise while Promise[Symbol.species] is planted, and reads that getter 0 times', async () => {
     const speciesKept = defined(Object.getOwnPropertyDescriptor(Promise, Symbol.species))
     let reads = 0
     const failed = Promise.reject(new Error('callback failed'))
-    const seen = await unhandledDuring(() => {
+    await runThenTurns(() => {
       Reflect.defineProperty(Promise, Symbol.species, { get: () => { reads += 1; return Promise }, configurable: true })
       try {
         absorbRejection(failed)
@@ -425,7 +416,6 @@ describe('marking the rejection of a promise nobody will wait for as handled', (
         Reflect.defineProperty(Promise, Symbol.species, speciesKept)
       }
     })
-    expect(seen).toEqual([])
     expect(reads).toBe(0)
   })
 

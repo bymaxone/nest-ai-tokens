@@ -26,8 +26,11 @@ function planted<T>(key: string, value: unknown, run: () => T): T {
 const SHAPE = { fields: { id: true, tags: true, extraUnits: true, unitRates: true, inner: true }, nested: { inner: { fields: { n: true } } } }
 const INPUT = { id: 'r1', tags: ['a'], extraUnits: { web_search: 7 }, unitRates: { web_search: 5n }, inner: { n: 1 } }
 
-/** The snapshot of the input as the shape describes it, with nothing planted. */
-const CLEAN = readShape(INPUT, SHAPE, '')
+/** The snapshot of the input as the shape describes it, with nothing planted; read in beforeAll, so a failure fails the tests. */
+let CLEAN: ReturnType<typeof readShape>
+beforeAll(() => {
+  CLEAN = readShape(INPUT, SHAPE, '')
+})
 
 describe('readShape beneath a polluted realm', () => {
   it.each([

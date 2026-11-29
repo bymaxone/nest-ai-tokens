@@ -9,7 +9,10 @@ import { makeFullStore } from '../../../test/fakes/full-store'
 import { withoutNullish } from './without-nullish'
 
 describe('withoutNullish', () => {
-  const store = makeFullStore(true)
+  let store: ReturnType<typeof makeFullStore>
+  beforeAll(() => {
+    store = makeFullStore(true)
+  })
 
   /** A key holding undefined or null is absent from the copy, not present with that value. */
   it.each([undefined, null])('leaves a top-level key that holds %p out of the copy', (value) => {

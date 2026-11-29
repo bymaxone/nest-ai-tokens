@@ -150,8 +150,6 @@ describe('the seeded snapshot and the web searches of a call', () => {
     }
   })
 
-  const unratedChat = MODEL_PRICES_SEED.filter((row) => RATED[keyOf(row)] === undefined && row.operation === 'chat')
-
   /** Under strict mode a call with 7 searches on a rated model is billed its tokens and 7 searches at the rate, not refused. */
   it.each(Object.keys(RATED))('prices a call with web searches on %s under strict mode', async (key) => {
     const row = defined(MODEL_PRICES_SEED.find((candidate) => keyOf(candidate) === key))
@@ -165,6 +163,7 @@ describe('the seeded snapshot and the web searches of a call', () => {
 
   /** Under strict mode a call with searches on a model with no rate is refused before anything is debited. */
   it('refuses a call with web searches on each unrated chat model under strict mode, before any debit', async () => {
+    const unratedChat = MODEL_PRICES_SEED.filter((row) => RATED[keyOf(row)] === undefined && row.operation === 'chat')
     expect(unratedChat.length).toBeGreaterThan(0)
     for (const row of unratedChat) {
       const built = await seeded()

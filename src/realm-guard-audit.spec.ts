@@ -22,7 +22,7 @@ import { PricingService } from './server/services/pricing.service'
 import { BUILT_INS, pollutedNames, recordFunctions } from './server/utils/prototype-guard'
 import { makeFullStore } from '../test/fakes/full-store'
 import { defined } from '../test/fakes/defined'
-import { resolved } from '../test/fakes/settled'
+import { heard, resolved } from '../test/fakes/settled'
 
 /** The code of the typed refusal a call raises, or `undefined` when it returns. */
 async function codeOf(run: () => unknown): Promise<string | undefined> {
@@ -350,8 +350,8 @@ describe('the realm guard and Promise', () => {
         return original.resolve.call(Promise, value)
       }) as never
       read = await store.read()
-      const first = serial.run('k', () => resolved(order.push(1)))
-      const second = serial.run('k', () => resolved(order.push(2)))
+      const first = heard(serial.run('k', () => resolved(order.push(1))))
+      const second = heard(serial.run('k', () => resolved(order.push(2))))
       await first
       await second
     } finally {

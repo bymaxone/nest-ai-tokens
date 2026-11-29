@@ -10,6 +10,7 @@ import { inspect } from 'node:util'
 import { Logger } from '@nestjs/common'
 import RedisClient, { type Redis } from 'ioredis'
 import { RedisBudgetCounterStore } from './index'
+import { heard } from '../../test/fakes/settled'
 
 /** A stand-in secret that must appear on no rejection. */
 const PASSWORD = 'dummy-pw-3f9a'
@@ -49,7 +50,8 @@ function expectOwnError(error: Error & { code?: unknown; cause?: unknown }, code
 function failingClient(failure: unknown): Redis {
   // A client may reject with anything; the cast only satisfies the rule about rejection reasons.
   const reason = failure as Error
-  const fail = (): Promise<never> => Promise.reject(reason)
+  // Heard at creation, so code that never waits for the command leaves no unhandled rejection: reporting one reads `name`, which can throw.
+  const fail = (): Promise<never> => heard(Promise.reject(reason))
   return { status: 'ready', eval: fail, del: fail } as unknown as Redis
 }
 
@@ -105,7 +107,36 @@ async function loopbackServer(error: (parts: string[]) => string, refused: reado
   }
 }
 
+/** The clients created from now on, read when called: ioredis connects each one from its constructor, and the spy keeps every `this`. */
+function watchCreatedClients(): () => readonly Redis[] {
+  const connect = jest.spyOn(RedisClient.prototype, 'connect')
+  return () => connect.mock.contexts as Redis[]
+}
+
+/**
+ * Resolves once every client in `clients` has ended and one more turn has run. A rejection of their closing that nothing heard is then
+ * reported while the test that made them still runs, and fails it (jest-unhandled-attribution.spec.ts).
+ */
+async function allEnded(clients: readonly Redis[]): Promise<void> {
+  const open = clients.filter((client) => client.status !== 'end')
+  await Promise.all(
+    open.map(
+      (client) =>
+        new Promise<void>((done) => {
+          client.once('end', () => {
+            done()
+          })
+        }),
+    ),
+  )
+  await new Promise<void>((done) => setImmediate(done))
+}
+
 describe('a failed command of the client the store created', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
   const replies: readonly (readonly [string, (parts: string[]) => string, string])[] = [
     ['out of memory', () => "OOM command not allowed when used memory > 'maxmemory'.", 'OOM'],
     ['an unknown command that echoes its arguments', (parts) => `ERR unknown command 'AUTH', with args beginning with: '${PASSWORD}' '${parts.join("' '").replace(/[\r\n]+/g, ' ')}'`, 'ERR'],
@@ -113,12 +144,14 @@ describe('a failed command of the client the store created', () => {
 
   it.each(replies)('rejects %s with the reply code only', async (_name, error, code) => {
     const server = await loopbackServer(error)
+    const created = watchCreatedClients()
     const store = new RedisBudgetCounterStore(`redis://:${PASSWORD}@127.0.0.1:${String(server.port)}`)
     try {
       for (const [, operation] of OPERATIONS) expectOwnError(await rejectionOf(operation(store)), code)
     } finally {
       await store.onModuleDestroy()
       server.close()
+      await allEnded(created())
     }
   })
 
@@ -157,12 +190,14 @@ describe('an error event of the client the store created', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const others = (['log', 'error', 'debug', 'verbose', 'fatal'] as const).map((level) => jest.spyOn(Logger.prototype, level).mockImplementation(() => undefined))
     const printed = (['log', 'error', 'warn', 'info', 'debug'] as const).map((level) => jest.spyOn(console, level).mockImplementation(() => undefined))
+    const created = watchCreatedClients()
     const store = new RedisBudgetCounterStore(url)
     try {
       await rejectionOf(store.reset(KEY))
     } finally {
       await store.onModuleDestroy()
       server.close()
+      await allEnded(created())
     }
     expect(warn.mock.calls.length).toBeGreaterThan(0)
     for (const call of warn.mock.calls) expect(call).toEqual(['ai_tokens.redis_counter.client_error code=WRONGPASS'])

@@ -109,7 +109,7 @@ describe('the reason a refused host answer carries', () => {
 
   it('names a promise that reads a constructor or then of its own when it is refused before the wait', async () => {
     const planted = Promise.resolve(1)
-    void Object.defineProperty(planted, 'then', { value: () => undefined })
+    void Object.defineProperty(planted, 'then', { value: (_resolve: unknown, reject: (reason: Error) => void): void => { reject(new Error('the planted then ran')) } })
     await expect(reasonOf(settled(planted))).resolves.toBe('what a host returned reads a constructor or then of its own, or the arrays the library reads were replaced')
   })
 
@@ -141,14 +141,14 @@ describe('a host that resolves with a Proxy', () => {
 describe('a host whose promise is no longer what the engine made', () => {
   it('still refuses a native promise with a then of its own', async () => {
     const planted = Promise.resolve(1)
-    void Object.defineProperty(planted, 'then', { value: () => undefined })
+    void Object.defineProperty(planted, 'then', { value: (_resolve: unknown, reject: (reason: Error) => void): void => { reject(new Error('the planted then ran')) } })
     await expect(settled(planted)).rejects.toBeInstanceOf(AiTokensException)
   })
 
   /** The statement of the Prisma adapter is refused with the typed store error, and the reason it was refused rides on the cause. */
   it('types the refusal of a statement that is a native promise with a then of its own and says why on the cause', async () => {
     const planted = Promise.resolve([1])
-    void Object.defineProperty(planted, 'then', { value: () => undefined })
+    void Object.defineProperty(planted, 'then', { value: (_resolve: unknown, reject: (reason: Error) => void): void => { reject(new Error('the planted then ran')) } })
     const error: unknown = await awaitStatement(planted).catch((failure: unknown) => failure)
     expect(error).toBeInstanceOf(AiTokensException)
     expect(((error as AiTokensException).cause as Error).message).toBe('a promise a statement returned reads a constructor or then of its own')

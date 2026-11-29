@@ -140,7 +140,7 @@ describe('guardStoreErrors', () => {
   /** A native promise with a `then` of its own is refused with the typed error, and the reason it was refused rides on the cause. */
   it('types the refusal of a native promise that has a then of its own and says why on the cause', async () => {
     const planted = Promise.resolve(1)
-    void Object.defineProperty(planted, 'then', { value: () => undefined })
+    void Object.defineProperty(planted, 'then', { value: (_resolve: unknown, reject: (reason: Error) => void): void => { reject(new Error('the planted then ran')) } })
     class Reader {
       read(): Promise<number> {
         return planted

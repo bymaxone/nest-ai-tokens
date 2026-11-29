@@ -14,7 +14,11 @@ import { AI_TOKENS_ERROR_MESSAGES } from './server/errors/ai-tokens-error-messag
 import { setRealmGuard } from './server/utils/prototype-guard'
 import { defined } from '../test/fakes/defined'
 
-const OPTIONS = { store: makeFullStore(), scopeResolver: (): never => undefined as never } as BymaxAiTokensModuleOptions
+/** Options built in beforeAll, so a failure to build the store fails the tests rather than the loading of this file. */
+let OPTIONS: BymaxAiTokensModuleOptions
+beforeAll(() => {
+  OPTIONS = { store: makeFullStore(), scopeResolver: (): never => undefined as never }
+})
 
 /** The typed refusal a call raises while it runs, or `undefined` when it returns. */
 async function refusalOf(run: () => unknown): Promise<{ code: string; reason: string } | undefined> {

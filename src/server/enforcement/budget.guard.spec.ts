@@ -335,9 +335,10 @@ describe('BudgetGuard and an estimate that names no model', () => {
 
   /** A price lookup that fails for another reason is that failure, not a missing price: the guard does not rename it. */
   it.each([
-    ['a plain error', new Error('store down')],
-    ['another typed code', new AiTokensException('AI_TOKENS_INVALID_CONFIG')],
-  ])('passes on %s from the price lookup', async (_name, failure) => {
+    ['a plain error', (): Error => new Error('store down')],
+    ['another typed code', (): Error => new AiTokensException('AI_TOKENS_INVALID_CONFIG')],
+  ])('passes on %s from the price lookup', async (_name, make) => {
+    const failure = make()
     const { guard, pricing, ledgerStore } = makeGuard(context(), true)
     jest.spyOn(pricing, 'resolveRate').mockRejectedValueOnce(failure)
     await expect(guard.canActivate(executionContext(Reflect.get(fixture, 'withPresetEstimate')))).rejects.toBe(failure)
