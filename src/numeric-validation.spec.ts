@@ -47,7 +47,11 @@ async function expectRefused(run: () => unknown, field: string): Promise<void> {
   expect(body).not.toContain(MARKER)
 }
 
-const withStore = { store: makeFullStore() } as never
+/** A store built in beforeAll, so a failure to build it fails the tests rather than the loading of this file. */
+let withStore: never
+beforeAll(() => {
+  withStore = { store: makeFullStore() } as never
+})
 
 describe('module options that hold money or limits', () => {
   it.each(BAD_OPTION_BIGINTS)('refuses wallets.creditRateNanoUsd %p', async (value) => {

@@ -21,6 +21,7 @@ import { PricingService } from './pricing.service'
 import { WalletService } from './wallet.service'
 import { LedgerIdempotencyConflict } from './ledger-idempotency-conflict'
 import { defined } from '../../../test/fakes/defined'
+import { heard } from '../../../test/fakes/settled'
 
 /** A representative metering context; `over` replaces any field. */
 function context(over: Partial<MeteringContext> = {}): MeteringContext {
@@ -508,7 +509,7 @@ describe('hold() with one idempotency key racing itself', () => {
       await gate
       return debit(...args)
     })
-    const blocked = built.service.hold(context(first === undefined ? {} : { idempotencyKey: first }), ESTIMATE_A)
+    const blocked = heard(built.service.hold(context(first === undefined ? {} : { idempotencyKey: first }), ESTIMATE_A))
 
     const other = await built.service.hold(context(second === undefined ? {} : { idempotencyKey: second }), ESTIMATE_A)
 

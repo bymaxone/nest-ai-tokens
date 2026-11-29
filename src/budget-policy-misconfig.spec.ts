@@ -16,7 +16,11 @@ import { AiTokensException } from './server/errors'
 const MARKER = 'blocc-9876543'
 const BAD_POLICIES: readonly unknown[] = ['blocc', 'BLOCK', '', ' block', 'block ', MARKER, 5, true, {}, []]
 const POLICIES = ['block', 'throttle', 'allow'] as const
-const withStore = { store: makeFullStore(true) }
+/** A store built in beforeAll, so a failure to build it fails the tests rather than the loading of this file. */
+let withStore: { store: ReturnType<typeof makeFullStore> }
+beforeAll(() => {
+  withStore = { store: makeFullStore(true) }
+})
 
 /** The exception `run` throws or rejects with; fails when it neither throws nor rejects. */
 async function refusal(run: () => unknown): Promise<AiTokensException> {

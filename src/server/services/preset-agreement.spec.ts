@@ -66,15 +66,15 @@ interface Sample {
 const OPENAI_CHAT = { model: 'gpt-5-mini', usage: { prompt_tokens: 1000, completion_tokens: 500 } }
 
 /** One priced sample per preset whose seeded provider matches the provider its normalizer stamps. */
-const PRICED: [string, ProviderPreset, Sample][] = [
-  ['openaiChat', providerPresets.openaiChat, { raw: OPENAI_CHAT, model: 'gpt-5-mini' }],
-  ['openaiResponses', providerPresets.openaiResponses, { raw: { model: 'gpt-5-mini', usage: { input_tokens: 1000, output_tokens: 500 } }, model: 'gpt-5-mini' }],
-  ['azureOpenai', providerPresets.azureOpenai, { raw: OPENAI_CHAT, model: 'gpt-5-mini' }],
-  ['anthropic', providerPresets.anthropic, { raw: { model: 'claude-sonnet-4', usage: { input_tokens: 1000, output_tokens: 500 } }, model: 'claude-sonnet-4' }],
-  ['gemini', providerPresets.gemini, { raw: { modelVersion: 'gemini-2.5-flash', usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 500 } }, model: 'gemini-2.5-flash' }],
-  ['vertex', providerPresets.vertex, { raw: { modelVersion: 'gemini-2.5-flash', usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 500 } }, model: 'gemini-2.5-flash' }],
-  ['mistral', providerPresets.mistral, { raw: { model: 'mistral-large-latest', usage: { prompt_tokens: 1000, completion_tokens: 500 } }, model: 'mistral-large-latest' }],
-  ['openaiCompatible("deepseek")', providerPresets.openaiCompatible('deepseek'), { raw: { model: 'deepseek-chat', usage: { prompt_tokens: 1000, completion_tokens: 500 } }, model: 'deepseek-chat' }],
+const PRICED: [string, () => ProviderPreset, Sample][] = [
+  ['openaiChat', () => providerPresets.openaiChat, { raw: OPENAI_CHAT, model: 'gpt-5-mini' }],
+  ['openaiResponses', () => providerPresets.openaiResponses, { raw: { model: 'gpt-5-mini', usage: { input_tokens: 1000, output_tokens: 500 } }, model: 'gpt-5-mini' }],
+  ['azureOpenai', () => providerPresets.azureOpenai, { raw: OPENAI_CHAT, model: 'gpt-5-mini' }],
+  ['anthropic', () => providerPresets.anthropic, { raw: { model: 'claude-sonnet-4', usage: { input_tokens: 1000, output_tokens: 500 } }, model: 'claude-sonnet-4' }],
+  ['gemini', () => providerPresets.gemini, { raw: { modelVersion: 'gemini-2.5-flash', usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 500 } }, model: 'gemini-2.5-flash' }],
+  ['vertex', () => providerPresets.vertex, { raw: { modelVersion: 'gemini-2.5-flash', usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 500 } }, model: 'gemini-2.5-flash' }],
+  ['mistral', () => providerPresets.mistral, { raw: { model: 'mistral-large-latest', usage: { prompt_tokens: 1000, completion_tokens: 500 } }, model: 'mistral-large-latest' }],
+  ['openaiCompatible("deepseek")', () => providerPresets.openaiCompatible('deepseek'), { raw: { model: 'deepseek-chat', usage: { prompt_tokens: 1000, completion_tokens: 500 } }, model: 'deepseek-chat' }],
 ]
 
 const CONTEXT: MeteringContext = { tenantId: 'tenant-1', scope: { type: 'user', id: 'user-1' }, feature: 'agreement' }
@@ -98,7 +98,8 @@ describe('every preset names the provider its normalizer stamps', () => {
    * provider the normalizer stamped. Any preset where the two differ prices one path from rows the
    * other never reads.
    */
-  it.each(PRICED)('%s', (_name, preset, sample) => {
+  it.each(PRICED)('%s', (_name, presetOf, sample) => {
+    const preset = presetOf()
     expect(preset.normalizer(sample.raw).provider).toBe(preset.provider)
   })
 
@@ -118,7 +119,8 @@ describe('record() and hold + capture agree per preset', () => {
    * Both paths must store the same provider and model and price the call from the same row, with the
    * model resolved by `baseModel` on the hold side exactly as `record()` resolves it from the response.
    */
-  it.each(PRICED)('%s', async (_name, preset, sample) => {
+  it.each(PRICED)('%s', async (_name, presetOf, sample) => {
+    const preset = presetOf()
     const recorded = await (await boot(true)).metering.record({ usage: sample.raw, preset, context: CONTEXT })
     const settled = await holdCapture((await boot(true)).metering, { ...CONTEXT, baseModel: sample.model }, preset, sample.raw)
 

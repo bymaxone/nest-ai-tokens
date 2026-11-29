@@ -202,15 +202,15 @@ describe('HoldReaper', () => {
 
   /** The log line carries the `name`, keeps no message, repeats a `code` only when it has the shape of one, and never dumps a non-`Error` value. */
   it.each([
-    [Object.assign(new TypeError('bad'), { code: 57 }), 'ai_tokens.hold_reaper.scan_failed name=TypeError'],
-    [Object.assign(new Error('bad'), { code: { host: 'db' } }), 'ai_tokens.hold_reaper.scan_failed name=Error'],
-    [new Error('bad'), 'ai_tokens.hold_reaper.scan_failed name=Error'],
-    [{ password: 'secret' }, 'ai_tokens.hold_reaper.scan_failed non-Error rejection'],
-    [Object.assign(new Error('connect ECONNREFUSED 10.0.0.1 password=s3cr3t'), { code: 'ECONNREFUSED 10.0.0.1' }), 'ai_tokens.hold_reaper.scan_failed name=Error'],
-    [new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, { code: 'P2010' }), 'ai_tokens.hold_reaper.scan_failed name=AiTokensException code=AI_TOKENS_STORE_ERROR'],
-  ])('summarises a scan rejection safely (%#)', async (rejection, expected) => {
+    [(): unknown => Object.assign(new TypeError('bad'), { code: 57 }), 'ai_tokens.hold_reaper.scan_failed name=TypeError'],
+    [(): unknown => Object.assign(new Error('bad'), { code: { host: 'db' } }), 'ai_tokens.hold_reaper.scan_failed name=Error'],
+    [(): unknown => new Error('bad'), 'ai_tokens.hold_reaper.scan_failed name=Error'],
+    [(): unknown => ({ password: 'secret' }), 'ai_tokens.hold_reaper.scan_failed non-Error rejection'],
+    [(): unknown => Object.assign(new Error('connect ECONNREFUSED 10.0.0.1 password=s3cr3t'), { code: 'ECONNREFUSED 10.0.0.1' }), 'ai_tokens.hold_reaper.scan_failed name=Error'],
+    [(): unknown => new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, { code: 'P2010' }), 'ai_tokens.hold_reaper.scan_failed name=AiTokensException code=AI_TOKENS_STORE_ERROR'],
+  ])('summarises a scan rejection safely (%#)', async (make, expected) => {
     const built = build(60)
-    jest.spyOn(built.ledger, 'findExpiredHolds').mockRejectedValueOnce(rejection)
+    jest.spyOn(built.ledger, 'findExpiredHolds').mockRejectedValueOnce(make())
     const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     try {
       await expect(built.reaper().sweep()).resolves.toBeUndefined()
@@ -222,8 +222,6 @@ describe('HoldReaper', () => {
 
   /** No rejection out of a timer-driven sweep can escape as an unhandled rejection. */
   it('contains a rejected sweep inside the timer callback', async () => {
-    const unhandled = jest.fn()
-    process.on('unhandledRejection', unhandled)
     const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     jest.useFakeTimers()
     const reaper = build().reaper()
@@ -235,11 +233,10 @@ describe('HoldReaper', () => {
     } finally {
       reaper.onApplicationShutdown()
       jest.useRealTimers()
+      // A rejection left unhandled fails this test (jest-unhandled-attribution.spec.ts); this turn lets it be reported.
       await new Promise((resolve) => setImmediate(resolve))
-      process.off('unhandledRejection', unhandled)
       warnSpy.mockRestore()
     }
-    expect(unhandled).not.toHaveBeenCalled()
   })
 
   /**

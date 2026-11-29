@@ -105,3 +105,30 @@ Where a `// Stryker disable next-line` directive was found not to apply — abov
 builder chain — it was replaced with the block `disable`/`restore` form, or, where that does not
 work either, with a plain comment at the line so the reasoning is visible rather than silently
 ineffective.
+
+---
+
+## RuntimeError mutants — spec shapes that hide an assertion kill
+
+Stryker counts a mutant as `RuntimeError` when any suite of its run fails to run or takes the process down. The mutant is detected,
+but no assertion measured it. These rules keep the specs from producing that outcome; each one is a guard or a pattern, not a
+convention to remember:
+
+- **No package code while a spec file loads.** A call of package code at module scope, in a `describe` body or in an `it.each`
+  table runs outside every test. When a mutant makes it throw, the whole file fails to run. Build such fixtures in `beforeAll`, in
+  the test, or as a thunk in the table. `test/tooling/spec-load-calls.spec.ts` scans every spec and fails on such a call.
+- **A promise a test holds is heard when it is created.** When an `expect` runs between creating a promise and awaiting it, a
+  failed `expect` would leave the promise unhandled. `heard()` (`test/fakes/settled.ts`) attaches a handler through the engine's
+  own `then`, and the test's later `await` still sees the rejection. Do not use it where the point of the test is that the library
+  hears the promise.
+- **No `process.on('unhandledRejection')` in a spec.** Inside a spec, `process` is Jest's sandbox copy, so that listener never
+  fires. Jest itself fails the test whose async context left a rejection unhandled, or the file when no test owns it.
+  `test/tooling/jest-unhandled-attribution.spec.ts` pins this in a child Jest run.
+- **A client the store created ends inside the test.** The test waits for those clients to end before it
+  returns. A rejection that a mutant leaves unheard then lands while the test runs, and fails it, instead of crashing the worker
+  after the file ends.
+- **A forged `then` settles.** A promise given a `then` of its own, to check that the library refuses it, has that `then` settle.
+  A mutant that waits for it then fails by assertion instead of timing out.
+
+A mutant whose src code runs while the module loads (a capture of built-ins, a table computed at import) fails every suite that
+imports it. That is a `RuntimeError` no spec can turn into an assertion kill.

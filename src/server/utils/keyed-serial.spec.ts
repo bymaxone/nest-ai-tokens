@@ -5,6 +5,7 @@
  * @layer server
  */
 import { KeyedSerial } from './keyed-serial'
+import { heard } from '../../../test/fakes/settled'
 
 /** A promise settled from outside, so a test controls when a piece of work finishes. */
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (reason: unknown) => void } {
@@ -23,16 +24,20 @@ describe('KeyedSerial', () => {
     const serial = new KeyedSerial()
     const log: string[] = []
     const first = deferred<undefined>()
-    const a = serial.run('k', async () => {
-      log.push('a:start')
-      await first.promise
-      log.push('a:end')
-      return undefined
-    })
-    const b = serial.run('k', () => {
-      log.push('b:start')
-      return Promise.resolve(undefined)
-    })
+    const a = heard(
+      serial.run('k', async () => {
+        log.push('a:start')
+        await first.promise
+        log.push('a:end')
+        return undefined
+      }),
+    )
+    const b = heard(
+      serial.run('k', () => {
+        log.push('b:start')
+        return Promise.resolve(undefined)
+      }),
+    )
 
     await Promise.resolve()
     expect(log).toEqual(['a:start'])
@@ -45,7 +50,7 @@ describe('KeyedSerial', () => {
   it('lets work under another key run while one key is held', async () => {
     const serial = new KeyedSerial()
     const held = deferred<undefined>()
-    const a = serial.run('a', () => held.promise)
+    const a = heard(serial.run('a', () => held.promise))
 
     await expect(serial.run('b', () => Promise.resolve('b done'))).resolves.toBe('b done')
     expect(serial.size).toBe(1)
@@ -58,8 +63,8 @@ describe('KeyedSerial', () => {
   it('runs the next piece after a failure, which it does not inherit', async () => {
     const serial = new KeyedSerial()
     const failure = new Error('first failed')
-    const a = serial.run('k', () => Promise.reject(failure))
-    const b = serial.run('k', () => Promise.resolve('second'))
+    const a = heard(serial.run('k', () => Promise.reject(failure)))
+    const b = heard(serial.run('k', () => Promise.resolve('second')))
 
     await expect(a).rejects.toBe(failure)
     await expect(b).resolves.toBe('second')
@@ -92,8 +97,8 @@ describe('KeyedSerial', () => {
   it('keeps the key held until the newest piece settles', async () => {
     const serial = new KeyedSerial()
     const gate = deferred<undefined>()
-    const a = serial.run('k', () => Promise.resolve(undefined))
-    const b = serial.run('k', () => gate.promise)
+    const a = heard(serial.run('k', () => Promise.resolve(undefined)))
+    const b = heard(serial.run('k', () => gate.promise))
 
     await a
     expect(serial.size).toBe(1)
