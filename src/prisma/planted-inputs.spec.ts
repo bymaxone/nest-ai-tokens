@@ -10,6 +10,7 @@ import { TENANT, USER_SCOPE, usageRecord } from '../../test/fakes/budget-fixture
 import { grantEntry } from '../../test/contracts/wallet-store.contract'
 import { entryRow, T0 } from '../../test/fakes/prisma-rows'
 import { PrismaAiTokensStore } from './index'
+import { defined } from '../../test/fakes/defined'
 
 const WALLET = { tenantId: TENANT, ownerType: 'user', ownerId: 'u1' } as const
 const NOW = new Date('2026-06-01T00:00:00.000Z')
@@ -100,7 +101,7 @@ describe('what a method of the PostgreSQL store reads of its input', () => {
   it.each(Object.keys(CALLS))('%s reads no name off Object.prototype', async (name) => {
     const { client } = recordingClient()
     const store = new PrismaAiTokensStore(client)
-    const call = CALLS[name]!
+    const call = defined(CALLS[name])
     expect(await readsDuring(OPTIONAL_NAMES, () => call(store))).toEqual([])
   })
 })
@@ -139,7 +140,7 @@ describe('what a method of the PostgreSQL store binds into a statement', () => {
   it.each(PLANTED)('%s binds nothing of a %s planted on Object.prototype', async (name, key, value, shows) => {
     const { client, statements } = recordingClient()
     const store = new PrismaAiTokensStore(client)
-    const call = CALLS[name]!
+    const call = defined(CALLS[name])
     Object.defineProperty(Object.prototype, key, { value, configurable: true, writable: true, enumerable: false })
     try {
       await call(store).catch(() => undefined)

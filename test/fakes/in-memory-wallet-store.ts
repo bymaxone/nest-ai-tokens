@@ -209,7 +209,7 @@ export class InMemoryWalletStore implements IWalletStore {
     return Promise.resolve(wallet)
   }
 
-  // `async` so a refusal surfaces as a rejected promise; the body stays synchronous, so the whole refund is atomic.
+  // Settled so a refusal surfaces as a rejected promise; the body stays synchronous, so the whole refund is atomic.
   refundToSource(ref: WalletRef, input: RefundToSourceInput): Promise<WalletEntry> {
     return settle(() => {
       const { entry, debitEntryId, now } = input

@@ -20,6 +20,7 @@ import { MarkupResolver } from './markup.resolver'
 import { MeteringService, type MeteringEventHooks } from './metering.service'
 import { PricingService } from './pricing.service'
 import { WalletService } from './wallet.service'
+import { defined } from '../../../test/fakes/defined'
 
 /** Read the typed error code from a thrown `AiTokensException`. */
 function codeOf(error: unknown): string {
@@ -138,7 +139,7 @@ async function grant(built: Built, amountNanoUsd: bigint, ownerId = 'u1'): Promi
 
 /** Upsert a tenant-wide budget with the given limits. */
 function upsertBudget(built: Built, over: Partial<Budget> = {}): Promise<Budget> {
-  return (built.budgets!).upsertBudget({
+  return defined(built.budgets).upsertBudget({
     tenantId: 'tenant-1',
     scope: { type: 'tenant', id: 'tenant-1' },
     window: 'month',
@@ -155,7 +156,7 @@ const WALLET = { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' } as con
 
 /** The wallet balance in nano-USD. */
 async function balance(built: Built): Promise<bigint> {
-  return (await built.wallets!.getBalance(WALLET)).nanoUsd
+  return (await defined(built.wallets).getBalance(WALLET)).nanoUsd
 }
 
 /** The error code a rejected promise carries, or `'ok'` when it resolved. */
@@ -220,8 +221,8 @@ describe('record({ enforce: true }) retries', () => {
     await built.service.record(input)
     await built.service.record(input)
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(first.billedCostNanoUsd)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(first.billedCostNanoUsd)
   })
 
   it('charges the wallet once when a keyed call whose ledger append failed is retried', async () => {
@@ -233,14 +234,14 @@ describe('record({ enforce: true }) retries', () => {
     const input = { usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-5' }) }
 
     await expect(built.service.record(input)).rejects.toThrow('connection reset')
-    const [released] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(released!.spent.nanoUsd).toBe(0n)
+    const [released] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(released).spent.nanoUsd).toBe(0n)
 
     const retried = await built.service.record(input)
 
     expect(await balance(built)).toBe(10_000_000_000n - retried.billedCostNanoUsd)
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(retried.billedCostNanoUsd)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(retried.billedCostNanoUsd)
   })
 
   it('refunds the wallet and releases the budget when a call without a key fails to append', async () => {
@@ -253,8 +254,8 @@ describe('record({ enforce: true }) retries', () => {
     await expect(built.service.record({ usage: normalized(), context: context({ enforce: true }) })).rejects.toThrow('connection reset')
 
     expect(await balance(built)).toBe(10_000_000_000n)
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(0n)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(0n)
   })
 
   it('keeps the charge of a call whose ledger append committed before the error reached the caller, and replays it on retry', async () => {
@@ -274,8 +275,8 @@ describe('record({ enforce: true }) retries', () => {
 
     expect(retried.enforced).toBe(true)
     expect(await balance(built)).toBe(10_000_000_000n - retried.billedCostNanoUsd)
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(retried.billedCostNanoUsd)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(retried.billedCostNanoUsd)
   })
 
   /*
@@ -297,9 +298,9 @@ describe('record({ enforce: true }) retries', () => {
     await expect(built.service.record(input)).rejects.toThrow('timed out after commit')
     const retried = await built.service.record(input)
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(retried.billedCostNanoUsd)
-    expect(status!.spent.count).toBe(1)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(retried.billedCostNanoUsd)
+    expect(defined(status).spent.count).toBe(1)
   })
 
   /** A row of the same payer that carries another instant is not this attempt's own: a call without a key gives its own wallet debit back. */
@@ -312,7 +313,7 @@ describe('record({ enforce: true }) retries', () => {
     const other = await built.service.record({ usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-other' }) })
     const stored = await built.ledgerStore.findById(other.id)
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('connection reset'))
-    jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce({ ...stored!, occurredAt: new Date(clock().getTime() + 1) })
+    jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce({ ...defined(stored), occurredAt: new Date(clock().getTime() + 1) })
 
     await expect(built.service.record({ usage: normalized(), context: context({ enforce: true }) })).rejects.toThrow('connection reset')
 
@@ -329,7 +330,7 @@ describe('record({ enforce: true }) retries', () => {
     const other = await built.service.record({ usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-other' }) })
     const stored = await built.ledgerStore.findById(other.id)
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('connection reset'))
-    jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce({ ...stored!, scope: { type: 'user', id: 'u2' } })
+    jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce({ ...defined(stored), scope: { type: 'user', id: 'u2' } })
 
     await expect(built.service.record({ usage: normalized(), context: context({ enforce: true }) })).rejects.toThrow('connection reset')
 
@@ -353,7 +354,7 @@ describe('record({ enforce: true }) retries', () => {
       built.service.record({ usage: normalized(), context: context({ scope: { type: 'user', id: 'u2' }, enforce: true, idempotencyKey: 'k-shared' }) }),
     ).rejects.toThrow('connection reset')
 
-    const statuses = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
+    const statuses = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
     expect(statuses.find((status) => status.spent.nanoUsd > 0n)?.spent.nanoUsd).toBe(winner.billedCostNanoUsd)
   })
 
@@ -367,16 +368,16 @@ describe('record({ enforce: true }) retries', () => {
     await upsertBudget(built, { limitNanoUsd: 1_000_000_000n })
     const input = { usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-owned' }) }
     const winner = await built.service.record(input)
-    await built.budgets!.release(context(), { nanoUsd: winner.billedCostNanoUsd, tokens: winner.totalTokens, count: 1 }, winner.occurredAt, 'record:k-owned')
+    await defined(built.budgets).release(context(), { nanoUsd: winner.billedCostNanoUsd, tokens: winner.totalTokens, count: 1 }, winner.occurredAt, 'record:k-owned')
     jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce(null)
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('connection reset'))
     await new Promise((resolve) => setTimeout(resolve, 5))
 
     await expect(built.service.record(input)).rejects.toThrow('connection reset')
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(winner.billedCostNanoUsd)
-    expect(status!.spent.count).toBe(1)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(winner.billedCostNanoUsd)
+    expect(defined(status).spent.count).toBe(1)
   })
 
   /*
@@ -398,7 +399,7 @@ describe('record({ enforce: true }) retries', () => {
       built.service.record({ usage: normalized(), context: context({ feature: 'foo', enforce: true, idempotencyKey: 'k-features' }) }),
     ).rejects.toThrow('connection reset')
 
-    const spent = (await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })).map((status) => status.spent.nanoUsd).sort()
+    const spent = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })).map((status) => status.spent.nanoUsd).sort()
     expect(spent).toEqual([0n, winner.billedCostNanoUsd].sort())
   })
 
@@ -424,9 +425,9 @@ describe('record({ enforce: true }) retries', () => {
 
     const record = await built.service.record({ usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-slow' }) })
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(record.billedCostNanoUsd)
-    expect(status!.spent.count).toBe(1)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(record.billedCostNanoUsd)
+    expect(defined(status).spent.count).toBe(1)
   })
 
   /*
@@ -445,11 +446,11 @@ describe('record({ enforce: true }) retries', () => {
     const loser = await built.service.record(input)
 
     expect(loser.id).toBe(winner.id)
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(winner.billedCostNanoUsd)
-    expect(status!.spent.count).toBe(1)
-    await built.budgets!.release(context(), { nanoUsd: winner.billedCostNanoUsd, tokens: winner.totalTokens, count: 1 }, winner.occurredAt, 'record:k-twin')
-    expect((await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' }))[0]!.spent.count).toBe(0)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(winner.billedCostNanoUsd)
+    expect(defined(status).spent.count).toBe(1)
+    await defined(built.budgets).release(context(), { nanoUsd: winner.billedCostNanoUsd, tokens: winner.totalTokens, count: 1 }, winner.occurredAt, 'record:k-twin')
+    expect(defined((await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]).spent.count).toBe(0)
   })
 
   it('leaves the winner budget consumption alone when the loser meets its row and no wallet is bound', async () => {
@@ -464,9 +465,9 @@ describe('record({ enforce: true }) retries', () => {
 
     await expect(built.service.record(input)).rejects.toThrow('connection reset')
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(winner.billedCostNanoUsd)
-    expect(status!.spent.count).toBe(1)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(winner.billedCostNanoUsd)
+    expect(defined(status).spent.count).toBe(1)
   })
 
   it('gives its budget consumption back when the row found after a generic append error belongs to another attempt', async () => {
@@ -483,8 +484,8 @@ describe('record({ enforce: true }) retries', () => {
 
     await expect(built.service.record(input)).rejects.toThrow('connection reset')
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(winner.billedCostNanoUsd)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(winner.billedCostNanoUsd)
     expect(await balance(built)).toBe(10_000_000_000n - winner.billedCostNanoUsd)
   })
 
@@ -520,14 +521,14 @@ describe('record({ enforce: true }) retries', () => {
     const first = new Date()
     const winner = await built.service.record({ usage: normalized(), context: call, occurredAt: first })
     const delta = { nanoUsd: winner.billedCostNanoUsd, tokens: winner.totalTokens, count: 1 }
-    await built.budgets!.release(context(), delta, winner.occurredAt, 'record:k-instant')
+    await defined(built.budgets).release(context(), delta, winner.occurredAt, 'record:k-instant')
     jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce(null)
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('connection reset'))
 
     await expect(built.service.record({ usage: normalized(), context: call, occurredAt: new Date(first.getTime() + 1) })).rejects.toThrow('connection reset')
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.count).toBe(0)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.count).toBe(0)
   })
 
   it('keeps the charge of a call without a key whose ledger append committed before the error reached the caller', async () => {
@@ -544,7 +545,7 @@ describe('record({ enforce: true }) retries', () => {
 
     const [row] = await built.ledgerStore.query({ tenantId: 'tenant-1' })
     expect(row).toBeDefined()
-    expect(await balance(built)).toBe(10_000_000_000n - row!.billedCostNanoUsd)
+    expect(await balance(built)).toBe(10_000_000_000n - defined(row).billedCostNanoUsd)
   })
 
   it('charges and records every call without a key, so the generated ledger key is never a replay key', async () => {
@@ -560,8 +561,8 @@ describe('record({ enforce: true }) retries', () => {
     expect(second.id).not.toBe(first.id)
     expect(second.idempotencyKey).not.toBe(first.idempotencyKey)
     expect(await balance(built)).toBe(10_000_000_000n - first.billedCostNanoUsd - second.billedCostNanoUsd)
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(first.billedCostNanoUsd + second.billedCostNanoUsd)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(first.billedCostNanoUsd + second.billedCostNanoUsd)
   })
 
   it('refunds the record debit of a losing enforced call when the winning row is a pending hold', async () => {
@@ -595,7 +596,7 @@ describe('record({ enforce: true }) retries', () => {
       built.service.record({ usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-17', scope: { type: 'user', id: 'u2' } }), occurredAt: instant }),
     ).rejects.toThrow('connection reset')
 
-    const u2 = await built.wallets!.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u2' })
+    const u2 = await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u2' })
     expect(u2.nanoUsd).toBe(10_000_000_000n)
   })
 
@@ -608,8 +609,8 @@ describe('record({ enforce: true }) retries', () => {
 
     await expect(built.service.record({ usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-10' }) })).rejects.toThrow('connection reset')
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBeGreaterThan(0n)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBeGreaterThan(0n)
   })
 
   it('rethrows a ledger failure of a call that was not enforced, and moves nothing', async () => {

@@ -22,6 +22,7 @@ import { MarkupResolver } from '../server/services/markup.resolver'
 import { MeteringService, type MeteringEventHooks } from '../server/services/metering.service'
 import { PricingService } from '../server/services/pricing.service'
 import { WalletService } from '../server/services/wallet.service'
+import { defined } from '../../test/fakes/defined'
 
 /** The event hooks as jest mocks. */
 type MockEvents = { [K in keyof MeteringEventHooks]: jest.Mock }
@@ -122,7 +123,7 @@ const WALLET = { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' } as con
 async function seeded(): Promise<Built> {
   const built = build({ wallets: true, strict: true })
   for (const row of MODEL_PRICES_SEED) await built.pricingStore.upsertPrice({ ...row, effectiveFrom: new Date(0) })
-  await built.wallets!.grant(WALLET, { amountNanoUsd: 10_000_000_000_000n, idempotencyKey: 'grant-1', reason: 'seed' })
+  await defined(built.wallets).grant(WALLET, { amountNanoUsd: 10_000_000_000_000n, idempotencyKey: 'grant-1', reason: 'seed' })
   return built
 }
 
@@ -153,13 +154,13 @@ describe('the seeded snapshot and the web searches of a call', () => {
 
   /** Under strict mode a call with 7 searches on a rated model is billed its tokens and 7 searches at the rate, not refused. */
   it.each(Object.keys(RATED))('prices a call with web searches on %s under strict mode', async (key) => {
-    const row = MODEL_PRICES_SEED.find((candidate) => keyOf(candidate) === key)!
+    const row = defined(MODEL_PRICES_SEED.find((candidate) => keyOf(candidate) === key))
     const built = await seeded()
     const context = { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply', serviceTier: row.serviceTier } as const
     const tokensOnly = await built.service.record({ usage: usageOf(row, 0), context: { ...context, idempotencyKey: 'a' } })
     const searched = await built.service.record({ usage: usageOf(row, 7), context: { ...context, idempotencyKey: 'b' } })
     expect(searched.priceMissing).toBe(false)
-    expect(searched.billedCostNanoUsd - tokensOnly.billedCostNanoUsd).toBe(7n * RATED[key]!)
+    expect(searched.billedCostNanoUsd - tokensOnly.billedCostNanoUsd).toBe(7n * defined(RATED[key]))
   })
 
   /** Under strict mode a call with searches on a model with no rate is refused before anything is debited. */
@@ -167,10 +168,10 @@ describe('the seeded snapshot and the web searches of a call', () => {
     expect(unratedChat.length).toBeGreaterThan(0)
     for (const row of unratedChat) {
       const built = await seeded()
-      const before = (await built.wallets!.getBalance(WALLET)).nanoUsd
+      const before = (await defined(built.wallets).getBalance(WALLET)).nanoUsd
       const context = { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply', serviceTier: row.serviceTier, enforce: true } as const
       expect(await refusalCode(() => built.service.record({ usage: usageOf(row, 7), context }))).toBe('AI_TOKENS_PRICE_NOT_FOUND')
-      expect((await built.wallets!.getBalance(WALLET)).nanoUsd).toBe(before)
+      expect((await defined(built.wallets).getBalance(WALLET)).nanoUsd).toBe(before)
     }
   })
 })

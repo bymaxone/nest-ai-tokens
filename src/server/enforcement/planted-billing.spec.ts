@@ -22,8 +22,8 @@ import { MeteringInterceptor } from './metering.interceptor'
 import { setRealmGuard } from '../utils/prototype-guard'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
 
 const WALLET = { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' } as const
 const CONTEXT: MeteringContext = { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply' }
@@ -102,9 +102,9 @@ describe('what a handler returned', () => {
   /** A result with no usage is refused; a `usage` found on `Object.prototype` is not the handler's. */
   it('refuses a result with no usage when a usage is planted, and bills nothing', async () => {
     const { wallets, interceptor } = await world()
-    const call = planted('usage', normalized(), () => lastValueFrom(interceptor.intercept(executionContext(fixture.metered), handlerOf({}))))
+    const call = planted('usage', normalized(), () => lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered')), handlerOf({}))))
     await expect(call).rejects.toMatchObject({})
-    await planted('usage', normalized(), () => lastValueFrom(interceptor.intercept(executionContext(fixture.metered), handlerOf({})))).catch((error: unknown) => expect(codeOf(error)).toBe('AI_TOKENS_USAGE_MALFORMED'))
+    await planted('usage', normalized(), () => lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered')), handlerOf({})))).catch((error: unknown) => { expect(codeOf(error)).toBe('AI_TOKENS_USAGE_MALFORMED'); })
     expect((await wallets.getBalance(WALLET)).nanoUsd).toBe(100_000_000n)
   })
 })
@@ -114,7 +114,7 @@ describe('the hold the guard put on the request', () => {
   it('records and bills 6,250,000 when a hold is planted and the guard placed none', async () => {
     const { wallets, interceptor } = await world()
     const request = { aiTokens: { status: [], context: CONTEXT } }
-    await planted('hold', { id: 'planted', tenantId: 'tenant-1', scope: CONTEXT.scope, estimatedTokens: 1, estimatedCostNanoUsd: 1n, expiresAt: new Date() }, () => lastValueFrom(interceptor.intercept(executionContext(fixture.metered, request), handlerOf({ usage: normalized() }))))
+    await planted('hold', { id: 'planted', tenantId: 'tenant-1', scope: CONTEXT.scope, estimatedTokens: 1, estimatedCostNanoUsd: 1n, expiresAt: new Date() }, () => lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered'), request), handlerOf({ usage: normalized() }))))
     expect((await wallets.getBalance(WALLET)).nanoUsd).toBe(93_750_000n)
   })
 })
@@ -125,11 +125,11 @@ describe('the budgets a store returned', () => {
     const { budgets, guard } = await world()
     await budgets.upsertBudget({ tenantId: 'tenant-1', scope: CONTEXT.scope, limitNanoUsd: 100n, window: 'month' })
     await budgets.consume(CONTEXT, { nanoUsd: 100n, tokens: 0, count: 0 })
-    await planted('features', ['other.feature'], () => guard.canActivate(executionContext(fixture.metered))).then(
+    await planted('features', ['other.feature'], () => guard.canActivate(executionContext(Reflect.get(fixture, 'metered')))).then(
       () => {
         throw new Error('the call was not blocked')
       },
-      (error: unknown) => expect(codeOf(error)).toBe('AI_TOKENS_BUDGET_EXCEEDED'),
+      (error: unknown) => { expect(codeOf(error)).toBe('AI_TOKENS_BUDGET_EXCEEDED'); },
     )
   })
 
@@ -137,14 +137,14 @@ describe('the budgets a store returned', () => {
   it.each([['limitTokens', 0], ['limitCount', 0], ['limitNanoUsd', 0n]])('does not block a budget that sets no limit when %s is planted', async (key, value) => {
     const { budgets, guard } = await world()
     await budgets.upsertBudget({ tenantId: 'tenant-1', scope: CONTEXT.scope, ...(key === 'limitNanoUsd' ? { limitTokens: 1_000_000 } : { limitNanoUsd: 100_000_000n }), window: 'month' })
-    await expect(planted(key, value, () => guard.canActivate(executionContext(fixture.metered)))).resolves.toBe(true)
+    await expect(planted(key, value, () => guard.canActivate(executionContext(Reflect.get(fixture, 'metered'))))).resolves.toBe(true)
   })
 
   /** The status of a budget with no tokens limit has none: a planted `tokens` is not a limit of 0. */
   it('does not block when tokens is planted on the status of a budget without a tokens limit', async () => {
     const { budgets, guard } = await world()
     await budgets.upsertBudget({ tenantId: 'tenant-1', scope: CONTEXT.scope, limitNanoUsd: 100_000_000n, window: 'month' })
-    await expect(planted('tokens', 0, () => guard.canActivate(executionContext(fixture.metered)))).resolves.toBe(true)
+    await expect(planted('tokens', 0, () => guard.canActivate(executionContext(Reflect.get(fixture, 'metered'))))).resolves.toBe(true)
   })
 })
 
@@ -163,7 +163,7 @@ describe('the request the guard enriched', () => {
   /** An `aiTokens` that is not an object (null, text, a number) is no enrichment: the call is settled as one with no guard. */
   it.each([[null], ['text'], [5]])('records and bills 6,250,000 when the request carries an aiTokens of %p', async (aiTokens) => {
     const { wallets, interceptor } = await world()
-    await lastValueFrom(interceptor.intercept(executionContext(fixture.metered, { aiTokens }), handlerOf({ usage: normalized() })))
+    await lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered'), { aiTokens }), handlerOf({ usage: normalized() })))
     expect((await wallets.getBalance(WALLET)).nanoUsd).toBe(93_750_000n)
   })
 })
@@ -173,7 +173,7 @@ describe('the context a hold is placed for', () => {
   it('reserves the wallet for a hold when isSystemCost is planted', async () => {
     const { guard, wallets } = await world()
     const before = await wallets.getBalance(WALLET)
-    await planted('isSystemCost', true, () => guard.canActivate(executionContext(fixture.held)))
+    await planted('isSystemCost', true, () => guard.canActivate(executionContext(Reflect.get(fixture, 'held'))))
     expect(await wallets.getBalance(WALLET)).not.toEqual(before)
   })
 

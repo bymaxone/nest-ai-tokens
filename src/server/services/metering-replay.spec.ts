@@ -16,6 +16,8 @@ import { KeyedSerial } from '../utils/keyed-serial'
 import { computePayloadHash } from '../utils/payload-hash'
 import { BudgetService, LedgerService, MeteringService, PricingService, WalletService } from './index'
 import type { LedgerAppendInput } from './ledger.service'
+import { defined } from '../../../test/fakes/defined'
+import { resolved } from '../../../test/fakes/settled'
 
 const SCOPE = { type: 'user' as const, id: 'u' }
 const WALLET: WalletRef = { tenantId: 't', ownerType: 'user', ownerId: 'u' }
@@ -278,7 +280,7 @@ describe('record(): a key that belongs to a hold', () => {
 
   /** A hold that has not settled is not a recorded call, so reusing its key to record is a different request. */
   it.each([
-    ['pending', async (_booted: Booted, _hold: Awaited<ReturnType<MeteringService['hold']>>): Promise<void> => undefined],
+    ['pending', (_booted: Booted, _hold: Awaited<ReturnType<MeteringService['hold']>>): Promise<void> => resolved(undefined)],
     ['released', async (booted: Booted, hold: Awaited<ReturnType<MeteringService['hold']>>): Promise<void> => booted.metering.release(hold, CONTEXT, 'test')],
   ])('conflicts with a %s hold and leaves it as it was', async (status, settle) => {
     const booted = await boot()
@@ -477,7 +479,7 @@ describe('record(): what a replay, a keyless call and a store failure must not d
     })
     const held = booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: keyless }).catch(() => undefined)
 
-    const waited = new Promise<'waited'>((resolve) => setTimeout(() => resolve('waited'), 300))
+    const waited = new Promise<'waited'>((resolve) => setTimeout(() => { resolve('waited'); }, 300))
     const other = await Promise.race([booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: keyless }), waited])
 
     release()
@@ -506,7 +508,7 @@ describe('record(): what a replay, a keyless call and a store failure must not d
     await booted.metering.record({ usage, preset, context: { ...CONTEXT, ...extra, enforce: false }, occurredAt: OCCURRED_AT })
 
     const call = seen[0]
-    expect(call?.hash).toBe(computePayloadHash({ ...call!.record, model: hashedModel }))
+    expect(call?.hash).toBe(computePayloadHash({ ...defined(call).record, model: hashedModel }))
   })
 
   /** A replay resolved from the store's conflict did no work, so it has no duration to record. */

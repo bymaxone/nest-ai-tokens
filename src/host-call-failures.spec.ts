@@ -21,8 +21,8 @@ const FAILURES: readonly (readonly [string, () => unknown, string])[] = [
   ['throws', (): never => { throw new Error(SECRET) }, 'name=Error'],
   ['returns a rejecting promise', (): unknown => Promise.reject(new Error(SECRET)), 'name=Error'],
   ['returns a thenable whose then throws', (): unknown => ({ then: (): never => { throw new Error(SECRET) } }), 'name=Error'],
-  ['returns a thenable that rejects', (): unknown => ({ then: (_ok: unknown, no: (error: unknown) => void): void => no(new Error(SECRET)) }), 'name=Error'],
-  ['returns a thenable that rejects with a value that is not an Error', (): unknown => ({ then: (_ok: unknown, no: (error: unknown) => void): void => no(SECRET) }), 'non-Error rejection'],
+  ['returns a thenable that rejects', (): unknown => ({ then: (_ok: unknown, no: (error: unknown) => void): void => { no(new Error(SECRET)); } }), 'name=Error'],
+  ['returns a thenable that rejects with a value that is not an Error', (): unknown => ({ then: (_ok: unknown, no: (error: unknown) => void): void => { no(SECRET); } }), 'non-Error rejection'],
   ['returns a value whose then getter throws', (): unknown => Object.defineProperty({}, 'then', { get: (): never => { throw new Error(SECRET) } }), 'name=Error'],
 ]
 
@@ -104,7 +104,7 @@ describe('a telemetry sink that fails', () => {
     expect(warned).toEqual([`${SINK_LINE} ${described}`, `${SINK_LINE} ${described}`])
   })
 
-  it('does not fail when the method itself cannot be read', async () => {
+  it('does not fail when the method itself cannot be read', () => {
     const sink = Object.defineProperty({}, 'recordUsage', { get: (): never => { throw new Error(SECRET) } }) as unknown as ITelemetrySink
     expect(() => { new TelemetryEmitter(sink).recordUsage(record) }).not.toThrow()
     expect(warned).toHaveLength(1)

@@ -12,6 +12,7 @@
 import { inspect } from 'node:util'
 import { rig } from '../test/fakes/call-registry'
 import { AiTokensException } from './server/errors'
+import { defined } from '../test/fakes/defined'
 
 /** The value every hostile argument converts to, so that finding it in an error shows the error repeated the argument. */
 const SENTINEL = 'SENTINEL_7c3f91'
@@ -52,7 +53,7 @@ function pathsOf(args: unknown[]): (string | number)[][] {
 function setAt(args: unknown[], path: (string | number)[], value: unknown): void {
   let target: unknown = args
   for (const step of path.slice(0, -1)) target = (target as Record<string | number, unknown>)[step]
-  ;(target as Record<string | number, unknown>)[path.at(-1)!] = value
+  ;(target as Record<string | number, unknown>)[defined(path.at(-1))] = value
 }
 
 /** The text a surface of an error shows, or an empty string when reading the surface itself throws. */

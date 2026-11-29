@@ -12,6 +12,7 @@ import type { BymaxAiTokensModuleOptions } from './server/interfaces'
 import { AiTokensException } from './server/errors'
 import { AI_TOKENS_ERROR_MESSAGES } from './server/errors/ai-tokens-error-messages'
 import { setRealmGuard } from './server/utils/prototype-guard'
+import { defined } from '../test/fakes/defined'
 
 const OPTIONS = { store: makeFullStore(), scopeResolver: (): never => undefined as never } as BymaxAiTokensModuleOptions
 
@@ -43,7 +44,7 @@ describe('every public method of the services under a polluted realm', () => {
     const names = Object.keys(calls)
     expect(names.length).toBeGreaterThan(25)
     for (const name of names) {
-      const call = calls[name]!
+      const call = defined(calls[name])
       const refused = await planted(async () => refusalOf(async () => call.run(await call.base())))
       expect({ name, code: refused?.code }).toEqual({ name, code: 'AI_TOKENS_INVALID_CONFIG' })
       expect(refused?.reason).toContain('1 name(s) on the Object.prototype')
@@ -55,8 +56,8 @@ describe('every public method of the services under a polluted realm', () => {
 
   it('writes no record and moves no money while it refuses', async () => {
     const { calls } = await rig()
-    const record = calls['metering.record']!
-    const query = calls['ledger.query']!
+    const record = defined(calls['metering.record'])
+    const query = defined(calls['ledger.query'])
     const before = ((await query.run(await query.base())) as unknown[]).length
     expect((await planted(async () => refusalOf(async () => record.run(await record.base()))))?.code).toBe('AI_TOKENS_INVALID_CONFIG')
     expect(((await query.run(await query.base())) as unknown[]).length).toBe(before)
@@ -64,7 +65,7 @@ describe('every public method of the services under a polluted realm', () => {
 
   it('refuses a built-in that is replaced, with the count', async () => {
     const { calls } = await rig()
-    const hold = calls['metering.hold']!
+    const hold = defined(calls['metering.hold'])
     const base = await hold.base()
     const keys = Object.keys
     let refused: { code: string; reason: string } | undefined
@@ -79,10 +80,10 @@ describe('every public method of the services under a polluted realm', () => {
   })
 
   it('does not let the module start beside a planted key', async () => {
-    const refused = await planted(async () => refusalOf(() => validateOptions(OPTIONS)))
+    const refused = await planted(async () => refusalOf(() => { validateOptions(OPTIONS); }))
     expect(refused?.code).toBe('AI_TOKENS_INVALID_CONFIG')
     expect(refused?.reason).not.toContain('zzSecretName')
-    expect(await refusalOf(() => validateOptions(OPTIONS))).toBeUndefined()
+    expect(await refusalOf(() => { validateOptions(OPTIONS); })).toBeUndefined()
   })
 })
 
@@ -133,7 +134,7 @@ describe('the refusal of the guard and the exception it throws', () => {
 
   it.each([...PLANTS, ...READ_ONLY])('refuses with the typed code and a count, and no planted value, when %s is planted on Object.prototype', async (key, descriptor) => {
     const { calls } = await rig()
-    const hold = calls['metering.hold']!
+    const hold = defined(calls['metering.hold'])
     const base = await hold.base()
     let thrown: unknown
     Object.defineProperty(Object.prototype, key, { ...descriptor, configurable: true })
@@ -157,7 +158,7 @@ describe('the refusal of the guard and the exception it throws', () => {
 
   it('refuses with the typed error when the global String or Object is rebound after the library loaded, with a key planted or not', async () => {
     const { calls } = await rig()
-    const hold = calls['metering.hold']!
+    const hold = defined(calls['metering.hold'])
     const base = await hold.base()
     const original = { String: globalThis.String, Object: globalThis.Object }
     for (const plant of [true, false]) {

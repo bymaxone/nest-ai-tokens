@@ -126,8 +126,8 @@ describe('MeteringService.meter() when settling fails after the function served'
     const holdId = (built.events.settleFailed.mock.calls[0] as [unknown, unknown, { holdId?: string }])[2].holdId
     const subject = estimate === undefined ? 'a metered call' : `hold ${String(holdId)}`
     expect(holdId === undefined).toBe(estimate === undefined)
-    expect(Logger.prototype.warn).toHaveBeenCalledWith(`ai_tokens.settle.failed ${subject} was not settled: name=Error`)
-    expect(Logger.prototype.warn).toHaveBeenCalledWith(`ai_tokens.settle.failed the event for ${subject} was not delivered: name=Error`)
+    expect(Reflect.get(Logger.prototype, 'warn')).toHaveBeenCalledWith(`ai_tokens.settle.failed ${subject} was not settled: name=Error`)
+    expect(Reflect.get(Logger.prototype, 'warn')).toHaveBeenCalledWith(`ai_tokens.settle.failed the event for ${subject} was not delivered: name=Error`)
   })
 
   /** With no hold the payload has no `holdId` key at all, and no key for the other values it lacks. */

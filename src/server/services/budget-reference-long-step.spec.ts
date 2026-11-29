@@ -22,6 +22,7 @@ import { MarkupResolver } from './markup.resolver'
 import { MeteringService } from './metering.service'
 import { PricingService } from './pricing.service'
 import { WalletService } from './wallet.service'
+import { defined } from '../../../test/fakes/defined'
 
 const GRACE = 300
 const ESTIMATE: HoldEstimate = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 }
@@ -94,7 +95,7 @@ async function rig(withWallet = true): Promise<Rig> {
 /** What the window holds and which references stand, the two things a run is compared by. */
 async function outcome(r: Rig): Promise<{ spent: bigint; tokens: number; count: number; references: string[] }> {
   const [status] = await r.budgets.status('tenant-1', { type: 'user', id: 'u1' })
-  return { spent: status!.spent.nanoUsd, tokens: status!.spent.tokens, count: status!.spent.count, references: r.budgetStore.heldReferences() }
+  return { spent: defined(status).spent.nanoUsd, tokens: defined(status).spent.tokens, count: defined(status).spent.count, references: r.budgetStore.heldReferences() }
 }
 
 type Call = 'hold' | 'record'

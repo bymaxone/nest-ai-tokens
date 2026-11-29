@@ -8,6 +8,7 @@
  */
 
 import { providerPresets } from './server/config/provider-presets'
+import { defined } from '../test/fakes/defined'
 
 type Normalizer = (raw: unknown) => { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWrite5mTokens: number; cacheWrite1hTokens: number; reasoningTokens: number; serverToolUse?: Record<string, number> }
 
@@ -39,7 +40,7 @@ function withValue(response: Record<string, unknown>, path: (string | number)[],
   const copy: Record<string, unknown> = structuredClone(response)
   let target: Record<string | number, unknown> = copy
   for (const key of path.slice(0, -1)) target = target[key] as Record<string | number, unknown>
-  target[path.at(-1)!] = replacement
+  target[defined(path.at(-1))] = replacement
   return copy
 }
 

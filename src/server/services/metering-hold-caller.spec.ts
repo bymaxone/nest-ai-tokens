@@ -21,6 +21,7 @@ import { MarkupResolver } from './markup.resolver'
 import { MeteringService, type MeteringEventHooks } from './metering.service'
 import { PricingService } from './pricing.service'
 import { WalletService } from './wallet.service'
+import { defined } from '../../../test/fakes/defined'
 
 /** A representative metering context; `over` replaces any field. */
 function context(over: Partial<MeteringContext> = {}): MeteringContext {
@@ -166,7 +167,7 @@ describe('capture() and release() act only for the caller of the hold', () => {
     const { built, hold } = await pendingHold()
     const stranger = { ...hold, tenantId: caller.tenantId, scope: caller.scope }
     const unknown = { ...hold, id: 'unknown-hold' }
-    const before = await built.wallets!.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })
+    const before = await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })
 
     const captured = await rejection(built.service.capture(stranger, caller, normalized()))
     const released = await rejection(built.service.release(stranger, caller, 'x'))
@@ -176,7 +177,7 @@ describe('capture() and release() act only for the caller of the hold', () => {
     expect(released?.code).toBe('AI_TOKENS_HOLD_NOT_FOUND')
     expect(captured).toEqual(capturedUnknown)
     expect((await built.ledgerStore.findById(hold.id))?.status).toBe('pending')
-    expect(await built.wallets!.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).toEqual(before)
+    expect(await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).toEqual(before)
   })
 
   /** The caller decides, so a Hold object with other claims still settles for its real owner. */

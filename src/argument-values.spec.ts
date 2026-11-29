@@ -12,10 +12,11 @@ import { AiTokensException } from './server/errors'
 import { assertWalletRef, keysOf, readField } from './server/utils/argument-guards'
 import { snapshotOf } from './server/utils/date-guards'
 import { setRealmGuard } from './server/utils/prototype-guard'
+import { defined } from '../test/fakes/defined'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
 
 const MAX = 9_223_372_036_854_775_807n
 /** The same bound as the text of a refusal. */
@@ -60,7 +61,7 @@ const BIGINT_ROWS: Row[] = [
 function dateThatAnswersOnce(ms: number): Date {
   const date = new Date(ms)
   for (const method of ['getTime', 'valueOf', 'toISOString'] as const) {
-    const original = Date.prototype[method] as (this: Date) => unknown
+    const original = Reflect.get(Date.prototype, method) as (this: Date) => unknown
     let calls = 0
     Object.defineProperty(date, method, {
       value(this: Date): unknown {
@@ -192,7 +193,7 @@ function at(args: unknown[], path: (string | number)[]): Record<string | number,
 }
 
 function setAt(args: unknown[], path: (string | number)[], value: unknown): void {
-  at(args, path.slice(0, -1))[path.at(-1)!] = value
+  at(args, path.slice(0, -1))[defined(path.at(-1))] = value
 }
 
 /** The reason of the typed refusal `run` raises, or `undefined` when it is accepted; any other failure is rethrown. */
@@ -290,7 +291,7 @@ describe('an input read by the names of its type', () => {
   it.each(SNAPSHOT_ROWS)('does not list the keys of the input of %s at %j', async (name, path) => {
     const { run, args } = await callOf(name)
     let listed = 0
-    const original = at(args, path.slice(0, -1))[path.at(-1)!] as object
+    const original = at(args, path.slice(0, -1))[defined(path.at(-1))] as object
     setAt(args, path, new Proxy(original, { ownKeys(target) { listed += 1; return Reflect.ownKeys(target) } }))
     await reasonOf(() => run(args))
     expect(listed).toBe(0)
@@ -715,7 +716,7 @@ describe('an object that answers by a get trap and holds no key of its own', () 
     ['budgets.list', [1], { type: 'user', id: 'u' }],
   ] as const)('is read by %s at %j', async (name, path, source) => {
     const { run, args } = await callOf(name)
-    const own = { ...at(args, path.slice(0, -1))[path.at(-1)!] as object, ...source }
+    const own = { ...at(args, path.slice(0, -1))[defined(path.at(-1))] as object, ...source }
     setAt(args, [...path], lazy(own))
     expect(await reasonOf(() => run(args))).toBeUndefined()
   })
@@ -759,8 +760,8 @@ describe('a chain that ends in an object the host built', () => {
         return 'own'
       }
     }
-    expect(readField(new Shared(), 'toString', 'input')).toBe(Shared.prototype.toString)
-    expect(readField(Object.prototype, 'hasOwnProperty', 'input')).toBe(Object.prototype.hasOwnProperty)
+    expect(readField(new Shared(), 'toString', 'input')).toBe(Reflect.get(Shared.prototype, 'toString'))
+    expect(readField(Object.prototype, 'hasOwnProperty', 'input')).toBe(Reflect.get(Object.prototype, 'hasOwnProperty'))
   })
 
   /** A realm: its `Object.prototype`, and a host object that is made in that same realm, so that the pollution is the one the object inherits. */

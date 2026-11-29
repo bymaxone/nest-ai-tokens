@@ -10,6 +10,7 @@ import { TENANT, USER_SCOPE, usageRecord } from '../../test/fakes/budget-fixture
 import { grantEntry } from '../../test/contracts/wallet-store.contract'
 import { AiTokensException } from '../server/errors'
 import { PrismaAiTokensStore } from './index'
+import { attempted } from '../../test/fakes/settled'
 
 /** A word no valid value contains, put into every field of every poison. */
 const S = 'SENTINEL-1118-P4'
@@ -111,9 +112,9 @@ function poisonedClient(poison: () => unknown): { client: ConstructorParameters<
   let calls = 0
   const fail = (): Promise<never> => {
     calls += 1
-    return (async (): Promise<never> => {
+    return attempted<never>(() => {
       throw poison()
-    })()
+    })
   }
   const client: ConstructorParameters<typeof PrismaAiTokensStore>[0] = { $queryRawUnsafe: fail, $executeRawUnsafe: fail, $transaction: fail }
   return { client, calls: () => calls }

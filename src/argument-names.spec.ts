@@ -8,6 +8,7 @@
 
 import { rig } from '../test/fakes/call-registry'
 import { AiTokensException } from './server/errors'
+import { defined } from '../test/fakes/defined'
 
 /** A number: the wrong kind for an identifier and for an object. */
 const NUMBER = 5
@@ -160,7 +161,7 @@ const IDENTIFIER_ROWS: Row[] = [
 function setAt(args: unknown[], path: (string | number)[], value: unknown): void {
   let target: unknown = args
   for (const step of path.slice(0, -1)) target = (target as Record<string | number, unknown>)[step]
-  ;(target as Record<string | number, unknown>)[path.at(-1)!] = value
+  ;(target as Record<string | number, unknown>)[defined(path.at(-1))] = value
 }
 
 /** The reason of the typed refusal `run` raises, or `undefined` when it is accepted. */
@@ -186,7 +187,7 @@ describe('the reason of a refused argument', () => {
 
   /** A bad name field is named before a bad count, though the rate lookup would refuse the name later. */
   it.each(['provider', 'model', 'operation'])('names a bad %s of an estimate before its bad inputTokens', async (field) => {
-    const def = (await rig()).calls['metering.estimateCost']!
+    const def = defined((await rig()).calls['metering.estimateCost'])
     const args = await def.base()
     setAt(args, [0, field], NUMBER)
     setAt(args, [0, 'inputTokens'], STRING)

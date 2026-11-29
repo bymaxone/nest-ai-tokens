@@ -24,12 +24,14 @@ import { settled } from './server/utils/host-settled'
 import { HoldReaper } from './server/enforcement/hold-reaper'
 import { plantOnce, unplant } from '../test/fakes/promise-plant'
 import type { UsageRecord } from './shared'
+import { defined } from '../test/fakes/defined'
+import { attempted, resolved } from '../test/fakes/settled'
 
-const speciesKept = Object.getOwnPropertyDescriptor(Promise, Symbol.species)!
+const speciesKept = defined(Object.getOwnPropertyDescriptor(Promise, Symbol.species))
 
 // The rows plant a species on `Promise`, which the realm guard does not name; the guard is off only so that a planted slot is not refused early.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
 
 /** A constructor that runs the executor it is given and hands back `answer` as the promise the chain resolves to. */
 function forging(answer: Promise<unknown>): new (executor: (resolve: () => void, reject: () => void) => void) => Promise<unknown> {
@@ -42,7 +44,7 @@ function forging(answer: Promise<unknown>): new (executor: (resolve: () => void,
 /** Plant the species on `Promise`, call `start` (which chains before it first awaits), remove the species, and give back what `start` returned. */
 function whileSpeciesPlanted<T>(answer: unknown, start: () => T): T {
   const forged = forging(Promise.resolve(answer))
-  const kept = Object.getOwnPropertyDescriptor(Promise, Symbol.species)!
+  const kept = defined(Object.getOwnPropertyDescriptor(Promise, Symbol.species))
   Object.defineProperty(Promise, Symbol.species, { configurable: true, get: () => forged })
   try {
     return start()
@@ -54,9 +56,9 @@ function whileSpeciesPlanted<T>(answer: unknown, start: () => T): T {
 /** A driver that answers every query with `rows` and runs a transaction on itself. */
 function driver(rows: (text: string) => unknown): ConstructorParameters<typeof PrismaAiTokensStore>[0] {
   const client = {
-    // `async` functions, so that no row of this driver goes through the live `Promise.resolve` that one row replaces.
-    $queryRawUnsafe: async (text: string): Promise<unknown> => rows(text),
-    $executeRawUnsafe: async (): Promise<number> => 0,
+    // Built by the constructor itself, so that no row of this driver goes through the live `Promise.resolve` that one row replaces.
+    $queryRawUnsafe: (text: string): Promise<unknown> => attempted(() => rows(text)),
+    $executeRawUnsafe: (): Promise<number> => resolved(0),
     $transaction: <R>(fn: (tx: unknown) => Promise<R>): Promise<R> => fn(client),
   }
   return client as unknown as ConstructorParameters<typeof PrismaAiTokensStore>[0]
@@ -109,7 +111,7 @@ describe('a promise on a decision path is not chained', () => {
       driver((text) => (text.includes('COUNT(*)') ? [{ total: 1n }] : text.includes('"ai_wallet_entries"') ? [entryRow()] : [wallet])),
     )
     const ref = { tenantId: TENANT, ownerType: 'user', ownerId: 'u1' } as const
-    const kept = Promise.resolve
+    const kept = Reflect.get(Promise, 'resolve')
     // `Promise.all` asks `Promise.resolve` for every element, so a host that replaces it answers for the page and the count.
     let asked = 0
     Object.defineProperty(Promise, 'resolve', { configurable: true, writable: true, value: () => kept.call(Promise, (asked += 1) === 1 ? [] : [{ total: 99n }]) })
@@ -196,7 +198,7 @@ describe('a promise on a decision path is not chained', () => {
   })
 
   describe('a native await of what a host call returned runs no code the host planted for it', () => {
-    afterEach(() => unplant())
+    afterEach(() => { unplant(); })
 
     it('the store boundary refuses a promise whose constructor and then the driver planted while it ran', async () => {
       const guarded = guardStoreErrors(
@@ -218,7 +220,7 @@ describe('a promise on a decision path is not chained', () => {
         $queryRawUnsafe: (): Promise<unknown> => {
           return rejectedThenPlanted([], 'connection lost')
         },
-        $executeRawUnsafe: async (): Promise<number> => 0,
+        $executeRawUnsafe: (): Promise<number> => resolved(0),
         $transaction: <R>(fn: (tx: unknown) => Promise<R>): Promise<R> => fn(client),
       }
       const store = guardedStore(new PrismaAiTokensStore(client as unknown as ConstructorParameters<typeof PrismaAiTokensStore>[0]))
@@ -228,11 +230,11 @@ describe('a promise on a decision path is not chained', () => {
     })
 
     it('a driver whose own then chains reads a species getter the host left planted, and the store refuses with the guard on', () => {
-      const kept = Object.getOwnPropertyDescriptor(Promise, Symbol.species)!
+      const kept = defined(Object.getOwnPropertyDescriptor(Promise, Symbol.species))
       const forged = forging(Promise.resolve([]))
       const client = {
         $queryRawUnsafe: (): PromiseLike<unknown> => ({ then: (resolve) => Promise.resolve([usageRow()]).then(resolve) }),
-        $executeRawUnsafe: async (): Promise<number> => 0,
+        $executeRawUnsafe: (): Promise<number> => resolved(0),
         $transaction: <R>(fn: (tx: unknown) => Promise<R>): Promise<R> => fn(client),
       }
       const store = guardedStore(new PrismaAiTokensStore(client as unknown as ConstructorParameters<typeof PrismaAiTokensStore>[0]))
@@ -280,7 +282,7 @@ describe('a promise on a decision path is not chained', () => {
     }
     let sweeps = 0
     let clock = 0
-    const ledger = { findExpiredHolds: async (): Promise<never[]> => { sweeps += 1; return [] }, supportsOwedEffects: (): boolean => false }
+    const ledger = { findExpiredHolds: (): Promise<never[]> => { sweeps += 1; return resolved([]) }, supportsOwedEffects: (): boolean => false }
     const reaper = new HoldReaper(ledger as never, {} as never, { holds: { reaperIntervalSeconds: 60, ttlSeconds: 60 } }, () => new Date(clock)) as unknown as { tick: () => void }
     for (let round = 0; round < 3; round += 1) {
       Object.defineProperty(Promise, Symbol.species, { configurable: true, get: () => never })

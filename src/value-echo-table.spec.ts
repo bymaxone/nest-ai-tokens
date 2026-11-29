@@ -60,10 +60,10 @@ const ROWS: readonly Row[] = [
     return service.upsertBudget(budgetInput({ id: s }))
   } },
   { name: 'a policy that is not documented, at upsertBudget', run: (s) => makeService().service.upsertBudget(budgetInput({ policy: s } as never)) },
-  { name: 'a rating mode that is not documented', run: (s) => validateOptions({ store: makeFullStore(), ratingMode: s } as never) },
+  { name: 'a rating mode that is not documented', run: (s) => { validateOptions({ store: makeFullStore(), ratingMode: s } as never); } },
   { name: 'a tenant id and a feature on a budget refused for its limit', run: (s) => makeService().service.upsertBudget(budgetInput({ tenantId: s, limitNanoUsd: -1n })) },
   { name: 'a markup policy that returns a string', run: async (s) => new MarkupResolver({ markup: { resolve: () => s as never } }).resolve({ scope: USER_SCOPE, provider: 'openai', model: s, operation: 'chat', serviceTier: 'standard', feature: s }) },
-  { name: 'a numeric option given as a string', run: (s) => validateOptions({ store: makeFullStore(), holds: { ttlSeconds: s } } as never) },
+  { name: 'a numeric option given as a string', run: (s) => { validateOptions({ store: makeFullStore(), holds: { ttlSeconds: s } } as never); } },
   { name: 'a record with a date that is not valid, under a tenant and a key that are the sentinel', run: async (s) => (await rig()).metering.record({ usage, context: { ...call(s), idempotencyKey: s }, occurredAt: s } as never) },
   { name: 'a wallet grant that is not valid, for an owner that is the sentinel', run: async (s) => (await rig()).wallets.grant(walletRef(s), { amountNanoUsd: -1n, idempotencyKey: s, reason: s }) },
   { name: 'a wallet debit with no funds, for an owner that is the sentinel', run: async (s) => (await rig()).wallets.debit(walletRef(s), { amountNanoUsd: 5n, idempotencyKey: s, reason: s }) },
@@ -98,7 +98,7 @@ const ROWS: readonly Row[] = [
   } },
   { name: 'a provider the library has no normalizer for', echoes: 'provider', run: async (s) => (await rig()).metering.record({ usage: { ...usage, provider: s }, context: call(TENANT) }) },
   { name: 'a model with no price, on a strict pricing', echoes: 'model', run: async (s) => (await rig()).metering.estimateCost({ provider: 'openai', model: s, operation: 'chat', inputTokens: 1, maxOutputTokens: 1 }) },
-  { name: 'a currency other than USD with no fx, a refusal at boot', run: (s) => validateOptions({ store: makeFullStore(), currency: s }) },
+  { name: 'a currency other than USD with no fx, a refusal at boot', run: (s) => { validateOptions({ store: makeFullStore(), currency: s }); } },
 ]
 
 /** The typed error a row raises; fails when the row does not raise one. */

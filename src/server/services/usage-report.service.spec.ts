@@ -7,6 +7,7 @@ import type { ILedgerStore } from '../interfaces'
 import type { AiTokensException } from '../errors'
 import { LedgerService, type LedgerAppendInput } from './ledger.service'
 import { UsageReportService, type UsageReportOptions } from './usage-report.service'
+import { defined } from '../../../test/fakes/defined'
 
 /** Read the typed error code from a thrown `AiTokensException`. */
 function codeOf(error: unknown): string {
@@ -314,7 +315,7 @@ describe('UsageReportService.export', () => {
     const built = build()
     await built.ledger.append(appendInput(), 'a')
     const csv = await collect(await built.service.export(FILTER, 'csv'))
-    const headers = csv.trim().split('\n')[0]!.split(',')
+    const headers = defined(csv.trim().split('\n')[0]).split(',')
     expect(headers).toEqual([
       'tenantId', 'scopeType', 'scopeId',
       'beneficiaryType', 'beneficiaryId', 'requestedBy',
@@ -377,7 +378,7 @@ describe('UsageReportService.export', () => {
     const built = build()
     await built.ledger.append(appendInput({ beneficiary: { type: 'user', id: 'client-1' }, requestedBy: 'actor-1', requestedModel: 'gpt-5', extraUnits: { web_search_requests: 2 }, correlationId: 'corr-1', requestId: 'req-1', systemCostCategory: 'cat', isSystemCost: true }), 'a')
     const ndjson = (await collect(await built.service.export(FILTER, 'json'))).trim().split('\n')
-    const row = JSON.parse(ndjson[0]!) as Record<string, string>
+    const row = JSON.parse(defined(ndjson[0])) as Record<string, string>
     expect(row.beneficiaryId).toBe('client-1')
     expect(row.requestedBy).toBe('actor-1')
     expect(row.requestedModel).toBe('gpt-5')
@@ -399,7 +400,7 @@ describe('UsageReportService.export', () => {
     // (Omit optional fields entirely — exactOptionalPropertyTypes disallows passing `undefined`)
     await built.ledger.append(appendInput(), 'a')
     const ndjson = (await collect(await built.service.export(FILTER, 'json'))).trim().split('\n')
-    const row = JSON.parse(ndjson[0]!) as Record<string, string>
+    const row = JSON.parse(defined(ndjson[0])) as Record<string, string>
     expect(row.beneficiaryType).toBe('')
     expect(row.beneficiaryId).toBe('')
     expect(row.requestedBy).toBe('')
@@ -417,7 +418,7 @@ describe('UsageReportService.export', () => {
     await built.ledger.append(appendInput({ billedCostNanoUsd: 1_000_000n }), 'b')
     const ndjson = (await collect(await built.service.export(FILTER, 'json'))).trim().split('\n')
     expect(ndjson).toHaveLength(2)
-    const first = JSON.parse(ndjson[0]!) as Record<string, string>
+    const first = JSON.parse(defined(ndjson[0])) as Record<string, string>
     expect(first.billedCostNanoUsd).toBe('6250000')
   })
 
@@ -472,7 +473,7 @@ describe('UsageReportService.export', () => {
     const built = build({ currency: 'BRL', fx: () => 5_000_000_000n })
     await built.ledger.append(appendInput(), 'a')
     const lines = (await collect(await built.service.export(FILTER, 'json'))).trim().split('\n')
-    const row = JSON.parse(lines[0]!) as Record<string, string>
+    const row = JSON.parse(defined(lines[0])) as Record<string, string>
     // 6_250_000n × 5_000_000_000n / 1_000_000_000n = 31_250_000 (exact)
     // Check all four converted JSON keys (kills SL mutations in rowOf — 'presentationCurrency', 'rawCostConverted', 'surchargeConverted', 'billedCostConverted'):
     expect(row.billedCostConverted).toBe('31250000')
@@ -486,7 +487,7 @@ describe('UsageReportService.export', () => {
     const built = build()
     await built.ledger.append(appendInput({ tags: [] }), 'a')
     const csv = await collect(await built.service.export(FILTER, 'csv'))
-    const row = csv.trim().split('\n')[1]!
+    const row = defined(csv.trim().split('\n')[1])
     // 'tenant-1' has no special chars — must not be wrapped in quotes
     expect(row).toContain('tenant-1')
     expect(row).not.toContain('"tenant-1"')

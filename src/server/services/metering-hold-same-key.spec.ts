@@ -20,6 +20,7 @@ import { MeteringService, type MeteringEventHooks } from './metering.service'
 import { PricingService } from './pricing.service'
 import { WalletService } from './wallet.service'
 import { LedgerIdempotencyConflict } from './ledger-idempotency-conflict'
+import { defined } from '../../../test/fakes/defined'
 
 /** A representative metering context; `over` replaces any field. */
 function context(over: Partial<MeteringContext> = {}): MeteringContext {
@@ -133,7 +134,7 @@ async function grant(built: Built, amountNanoUsd: bigint, ownerId = 'u1'): Promi
 
 /** Upsert a tenant-wide budget with the given limits. */
 function upsertBudget(built: Built, over: Partial<Budget> = {}): Promise<Budget> {
-  return (built.budgets!).upsertBudget({
+  return defined(built.budgets).upsertBudget({
     tenantId: 'tenant-1',
     scope: { type: 'tenant', id: 'tenant-1' },
     window: 'month',
@@ -150,7 +151,7 @@ const WALLET = { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' } as con
 
 /** The wallet balance in nano-USD. */
 async function balance(built: Built): Promise<bigint> {
-  return (await built.wallets!.getBalance(WALLET)).nanoUsd
+  return (await defined(built.wallets).getBalance(WALLET)).nanoUsd
 }
 
 /** A clock that moves on every read, so two attempts never carry the same instant. */
@@ -171,7 +172,7 @@ describe('hold() with one idempotency key racing itself', () => {
     const holds = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
     expect(holds).toHaveLength(3)
     expect(new Set(holds.map((h) => h.id)).size).toBe(1)
-    expect(await balance(built)).toBe(10_000_000_000n - holds[0]!.estimatedCostNanoUsd)
+    expect(await balance(built)).toBe(10_000_000_000n - defined(holds[0]).estimatedCostNanoUsd)
   })
 
   it('does not credit the wallet twice when the winner released before the loser recovered', async () => {
@@ -198,8 +199,8 @@ describe('hold() with one idempotency key racing itself', () => {
     await expect(built.service.hold(context({ idempotencyKey: 'h-3' }), ESTIMATE_A)).rejects.toThrow()
 
     expect(await balance(built)).toBe(10_000_000_000n - winner.estimatedCostNanoUsd)
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(winner.estimatedCostNanoUsd)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(winner.estimatedCostNanoUsd)
   })
 
   it('charges once for a keyed hold whose append failed and is retried', async () => {
@@ -214,8 +215,8 @@ describe('hold() with one idempotency key racing itself', () => {
     const retried = await built.service.hold(ctx, ESTIMATE_A)
 
     expect(await balance(built)).toBe(10_000_000_000n - retried.estimatedCostNanoUsd)
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(retried.estimatedCostNanoUsd)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(retried.estimatedCostNanoUsd)
   })
 
   it('refunds a hold without a key whose append failed', async () => {
@@ -228,8 +229,8 @@ describe('hold() with one idempotency key racing itself', () => {
     await expect(built.service.hold(context(), ESTIMATE_A)).rejects.toThrow('connection reset')
 
     expect(await balance(built)).toBe(10_000_000_000n)
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(0n)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(0n)
   })
 
   it('keeps the reservation of a hold whose append committed before the error reached the caller, and replays it on retry', async () => {
@@ -248,8 +249,8 @@ describe('hold() with one idempotency key racing itself', () => {
     const retried = await built.service.hold(ctx, ESTIMATE_A)
 
     expect(await balance(built)).toBe(10_000_000_000n - retried.estimatedCostNanoUsd)
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(retried.estimatedCostNanoUsd)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(retried.estimatedCostNanoUsd)
   })
 
   /** The reservation recorded under a hold's key belongs to the stored row whether or not a wallet is bound. */
@@ -267,12 +268,12 @@ describe('hold() with one idempotency key racing itself', () => {
     await expect(built.service.hold(ctx, ESTIMATE_A)).rejects.toThrow('timed out after commit')
     const retried = await built.service.hold(ctx, ESTIMATE_A)
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(retried.estimatedCostNanoUsd)
-    expect(status!.spent.count).toBe(1)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(retried.estimatedCostNanoUsd)
+    expect(defined(status).spent.count).toBe(1)
     // The reservation is the committed hold's: its release gives it back.
     await built.service.release(retried, context(), 'done')
-    expect((await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' }))[0]!.spent.count).toBe(0)
+    expect(defined((await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]).spent.count).toBe(0)
   })
 
   it('gives back the budget reservation of a keyed hold whose append failed with no row, so a retry reserves again', async () => {
@@ -283,13 +284,13 @@ describe('hold() with one idempotency key racing itself', () => {
     const ctx = context({ idempotencyKey: 'h-b2' })
 
     await expect(built.service.hold(ctx, ESTIMATE_A)).rejects.toThrow('connection reset')
-    const [after] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(after!.spent.nanoUsd).toBe(0n)
+    const [after] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(after).spent.nanoUsd).toBe(0n)
     const retried = await built.service.hold(ctx, ESTIMATE_A)
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(retried.estimatedCostNanoUsd)
-    expect(status!.spent.count).toBe(1)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(retried.estimatedCostNanoUsd)
+    expect(defined(status).spent.count).toBe(1)
   })
 
   /*
@@ -313,8 +314,8 @@ describe('hold() with one idempotency key racing itself', () => {
     await expect(built.service.hold(context(), ESTIMATE_A)).rejects.toThrow('timed out after commit')
 
     expect(await balance(built)).toBeLessThan(10_000_000_000n)
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.count).toBe(1)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.count).toBe(1)
   })
 
   it('refunds a hold without a key when the row found after the error carries another instant', async () => {
@@ -325,7 +326,7 @@ describe('hold() with one idempotency key racing itself', () => {
     const other = await built.service.hold(context({ idempotencyKey: 'h-other' }), ESTIMATE_A)
     const stored = await built.ledgerStore.findById(other.id)
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('connection reset'))
-    jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce({ ...stored!, occurredAt: new Date(FIXED.getTime() + 1) })
+    jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce({ ...defined(stored), occurredAt: new Date(FIXED.getTime() + 1) })
 
     await expect(built.service.hold(context(), ESTIMATE_A)).rejects.toThrow('connection reset')
 
@@ -340,13 +341,13 @@ describe('hold() with one idempotency key racing itself', () => {
     const other = await built.service.hold(context({ idempotencyKey: 'h-other' }), ESTIMATE_A)
     const stored = await built.ledgerStore.findById(other.id)
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new LedgerIdempotencyConflict('tenant-1', 'whatever'))
-    jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce({ ...stored!, enforced: false })
+    jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce({ ...defined(stored), enforced: false })
 
     await expect(built.service.hold(context(), ESTIMATE_A)).rejects.toThrow()
 
     expect(await balance(built)).toBe(10_000_000_000n - other.estimatedCostNanoUsd)
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(other.estimatedCostNanoUsd)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(other.estimatedCostNanoUsd)
   })
 
   /** A late reservation that reactivates the key after the winner released it is given back when its append meets the released row. */
@@ -360,9 +361,9 @@ describe('hold() with one idempotency key racing itself', () => {
 
     await expect(built.service.hold(context({ idempotencyKey: 'h-late' }), ESTIMATE_A)).rejects.toThrow()
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(0n)
-    expect(status!.spent.count).toBe(0)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(0n)
+    expect(defined(status).spent.count).toBe(0)
   })
 
   /** The same rule for a hold: a reservation the loser applied stays when the winner's pending row stands. */
@@ -371,13 +372,13 @@ describe('hold() with one idempotency key racing itself', () => {
     await seedGpt5(built.pricingStore)
     await upsertBudget(built, { limitNanoUsd: 1_000_000_000n })
     const winner = await built.service.hold(context({ idempotencyKey: 'h-owned' }), ESTIMATE_A)
-    await built.budgets!.release(context(), { nanoUsd: winner.estimatedCostNanoUsd, tokens: 1500, count: 1 }, undefined, 'reserve:h-owned')
+    await defined(built.budgets).release(context(), { nanoUsd: winner.estimatedCostNanoUsd, tokens: 1500, count: 1 }, undefined, 'reserve:h-owned')
     jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce(null)
 
     await expect(built.service.hold(context({ idempotencyKey: 'h-owned' }), ESTIMATE_A)).rejects.toThrow()
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.count).toBe(1)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.count).toBe(1)
   })
 
   /*
@@ -402,8 +403,8 @@ describe('hold() with one idempotency key racing itself', () => {
 
     await expect(built.service.hold(context({ idempotencyKey: 'h-8' }), ESTIMATE_A)).rejects.toThrow()
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.count).toBe(count)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.count).toBe(count)
   })
 
   /** A system-cost hold reserves nothing, so there is no budget reference to commit. */
@@ -411,7 +412,7 @@ describe('hold() with one idempotency key racing itself', () => {
     const built = build({ budgets: true, clock: advancing() })
     await seedGpt5(built.pricingStore)
     await upsertBudget(built, { limitNanoUsd: 1_000_000_000n })
-    const commit = jest.spyOn(built.budgets!, 'commit')
+    const commit = jest.spyOn(defined(built.budgets), 'commit')
 
     await built.service.hold(context({ isSystemCost: true, systemCostCategory: 'retry' }), ESTIMATE_A)
 
@@ -429,8 +430,8 @@ describe('hold() with one idempotency key racing itself', () => {
     await expect(built.service.hold(context({ idempotencyKey: 'h-6' }), ESTIMATE_A)).rejects.toThrow('connection reset')
 
     expect(await balance(built)).toBeLessThan(10_000_000_000n)
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBeGreaterThan(0n)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBeGreaterThan(0n)
   })
 
   /**
@@ -472,8 +473,8 @@ describe('hold() with one idempotency key racing itself', () => {
 
     await expect(built.service.hold(context({ idempotencyKey: 'h-8' }), ESTIMATE_A)).rejects.toThrow('connection reset')
 
-    const [status] = await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' })
-    expect(status!.spent.nanoUsd).toBe(winner.estimatedCostNanoUsd)
+    const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
+    expect(defined(status).spent.nanoUsd).toBe(winner.estimatedCostNanoUsd)
   })
 
   it('refunds the debit of a losing hold whose key was won by another payer', async () => {
@@ -486,7 +487,7 @@ describe('hold() with one idempotency key racing itself', () => {
 
     await expect(built.service.hold(context({ idempotencyKey: 'h-9', scope: { type: 'user', id: 'u2' } }), ESTIMATE_A)).rejects.toThrow()
 
-    const u2 = await built.wallets!.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u2' })
+    const u2 = await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u2' })
     expect(u2.nanoUsd).toBe(10_000_000_000n)
   })
 
@@ -502,8 +503,8 @@ describe('hold() with one idempotency key racing itself', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    const debit = built.wallets!.debit.bind(built.wallets)
-    jest.spyOn(built.wallets!, 'debit').mockImplementationOnce(async (...args) => {
+    const debit = defined(built.wallets).debit.bind(built.wallets)
+    jest.spyOn(defined(built.wallets), 'debit').mockImplementationOnce(async (...args) => {
       await gate
       return debit(...args)
     })
@@ -528,7 +529,7 @@ describe('hold() with one idempotency key racing itself', () => {
 
     await expect(built.service.hold(context({ idempotencyKey: 'h-12', scope: { type: 'user', id: 'u2' } }), ESTIMATE_A)).rejects.toThrow('connection reset')
 
-    const u2 = await built.wallets!.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u2' })
+    const u2 = await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u2' })
     expect(u2.nanoUsd).toBe(10_000_000_000n)
   })
 })

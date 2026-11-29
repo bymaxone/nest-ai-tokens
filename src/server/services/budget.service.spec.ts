@@ -4,6 +4,7 @@ import { InMemoryBudgetStore } from '../../../test/fakes/in-memory-budget-store'
 import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import { runBudgetStoreContract, delta } from '../../../test/contracts/budget-store.contract'
 import { NOW, TENANT, USER_SCOPE, budgetInput, context, expectRejectCode, makeService, usageRecord } from '../../../test/fakes/budget-fixtures'
+import { defined } from '../../../test/fakes/defined'
 
 describe('BudgetService — CRUD (§10.5)', () => {
   /** upsertBudget defaults softThresholds/policy from options and emits audit. */
@@ -425,7 +426,7 @@ describe('BudgetService — reconcile & status (§10.6/§10.7)', () => {
     const budget = await service.upsertBudget(budgetInput({ window: 'month', limitNanoUsd: 1_000n }))
     const query = jest.spyOn(ledgerStore, 'query')
     await service.reconcileWindow(budget.id, TENANT, new Date('2026-06-01T00:00:00.000Z'))
-    expect(query.mock.calls[0]![0]).toMatchObject({ from: new Date('2026-06-01T00:00:00.000Z'), to: new Date('2026-07-01T00:00:00.000Z') })
+    expect(defined(query.mock.calls[0])[0]).toMatchObject({ from: new Date('2026-06-01T00:00:00.000Z'), to: new Date('2026-07-01T00:00:00.000Z') })
   })
 
   /** reconcileWindow handles a 'total' window (no upper bound). */

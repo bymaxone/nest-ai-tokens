@@ -12,6 +12,8 @@ import { runInNewContext } from 'node:vm'
 import type * as GuardModule from './prototype-guard'
 import { createRequire } from 'node:module'
 import { BUILT_INS, assertCleanRealm, recordFunctions, pollutedNames, withoutRealmGuard } from './prototype-guard'
+import { defined } from '../../../test/fakes/defined'
+import { resolved } from '../../../test/fakes/settled'
 
 /** Captured here, because the rows below rebind `Reflect` and must still be able to put it back. */
 const getOf = Reflect.get
@@ -29,9 +31,9 @@ function refusal(run: () => void): { code: string; reason: string } | undefined 
 }
 
 describe('the realm guard and the constructor and then of Promise.prototype', () => {
-  const constructorKept = Object.getOwnPropertyDescriptor(Promise.prototype, 'constructor')!
-  const thenKept = Object.getOwnPropertyDescriptor(Promise.prototype, 'then')!
-  const speciesKept = Object.getOwnPropertyDescriptor(Promise, Symbol.species)!
+  const constructorKept = defined(Object.getOwnPropertyDescriptor(Promise.prototype, 'constructor'))
+  const thenKept = defined(Object.getOwnPropertyDescriptor(Promise.prototype, 'then'))
+  const speciesKept = defined(Object.getOwnPropertyDescriptor(Promise, Symbol.species))
   afterEach(() => {
     Reflect.defineProperty(Promise.prototype, 'constructor', constructorKept)
     Reflect.defineProperty(Promise.prototype, 'then', thenKept)
@@ -42,12 +44,12 @@ describe('the realm guard and the constructor and then of Promise.prototype', ()
     Reflect.defineProperty(Promise, Symbol.species, { get: () => Object, configurable: true })
     const original = Math.max
     try {
-      const alone = refusal(() => assertCleanRealm())
+      const alone = refusal(() => { assertCleanRealm(); })
       expect(alone?.code).toBe('AI_TOKENS_INVALID_CONFIG')
       expect(alone?.reason).toContain('0 name(s) on the Object.prototype')
       expect(alone?.reason).toContain('1 built-in(s)')
       ;(Math as unknown as Record<string, unknown>).max = (...values: number[]): number => original(...values)
-      expect(refusal(() => assertCleanRealm())?.reason).toContain('2 built-in(s)')
+      expect(refusal(() => { assertCleanRealm(); })?.reason).toContain('2 built-in(s)')
     } finally {
       Reflect.defineProperty(Promise, Symbol.species, speciesKept)
       ;(Math as unknown as Record<string, unknown>).max = original
@@ -56,29 +58,29 @@ describe('the realm guard and the constructor and then of Promise.prototype', ()
 
   it('refuses while Promise.prototype.constructor is a value that is not Promise', () => {
     Reflect.defineProperty(Promise.prototype, 'constructor', { value: Object, configurable: true, writable: true })
-    expect(refusal(() => assertCleanRealm())?.code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(refusal(() => { assertCleanRealm(); })?.code).toBe('AI_TOKENS_INVALID_CONFIG')
   })
 
   it('refuses while Promise.prototype.then is an accessor', () => {
     Reflect.defineProperty(Promise.prototype, 'then', { get: () => thenKept.value as unknown, configurable: true })
-    expect(refusal(() => assertCleanRealm())?.code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(refusal(() => { assertCleanRealm(); })?.code).toBe('AI_TOKENS_INVALID_CONFIG')
   })
 
   it('passes while Promise.prototype.then is a function a tracing agent wrapped', () => {
     const original = thenKept.value as (...args: unknown[]) => unknown
     Reflect.defineProperty(Promise.prototype, 'then', { ...thenKept, value: function wrapped(this: unknown, ...args: unknown[]) { return original.apply(this, args) } })
-    expect(() => assertCleanRealm()).not.toThrow()
+    expect(() => { assertCleanRealm(); }).not.toThrow()
   })
 
   it('passes again once both are the engine’s', () => {
-    expect(() => assertCleanRealm()).not.toThrow()
+    expect(() => { assertCleanRealm(); }).not.toThrow()
   })
 })
 
 describe('the realm guard', () => {
   it('finds a clean process clean', () => {
     expect(pollutedNames()).toBe(0)
-    expect(() => assertCleanRealm()).not.toThrow()
+    expect(() => { assertCleanRealm(); }).not.toThrow()
   })
 
   it.each([['assigned', false], ['defined and hidden', true]])('counts a string name that is %s and refuses with the count only', (_how, hidden) => {
@@ -87,7 +89,7 @@ describe('the realm guard', () => {
     else (Object.prototype as unknown as Record<string, unknown>)[name] = 'secret-value'
     try {
       expect(pollutedNames()).toBe(1)
-      const refused = refusal(() => assertCleanRealm())
+      const refused = refusal(() => { assertCleanRealm(); })
       expect(refused?.code).toBe('AI_TOKENS_INVALID_CONFIG')
       expect(refused?.reason).toContain('1 name(s) on the Object.prototype')
       expect(refused?.reason).not.toContain(name)
@@ -107,7 +109,7 @@ describe('the realm guard', () => {
       expect(pollutedNames()).toBe(2)
       // The mark of the runner is there and hidden: it is not counted. Made enumerable, it is.
       const mark = Symbol.for('$$jest-protect-from-deletion')
-      const kept = Object.getOwnPropertyDescriptor(Object.prototype, mark)!
+      const kept = defined(Object.getOwnPropertyDescriptor(Object.prototype, mark))
       Object.defineProperty(Object.prototype, mark, { ...kept, enumerable: true })
       try {
         expect(pollutedNames()).toBe(3)
@@ -122,9 +124,9 @@ describe('the realm guard', () => {
   })
 
   it.each(['get', 'set'] as const)('counts a standard accessor whose %s alone was replaced', (side) => {
-    const kept = Object.getOwnPropertyDescriptor(Object.prototype, '__proto__')!
+    const kept = defined(Object.getOwnPropertyDescriptor(Object.prototype, '__proto__'))
     try {
-      Object.defineProperty(Object.prototype, '__proto__', { ...kept, [side]: function replaced(): void {} })
+      Object.defineProperty(Object.prototype, '__proto__', { ...kept, [side]: function replaced(): void { /* Never called: only the function itself is read. */ } })
       expect(pollutedNames()).toBe(1)
     } finally {
       Object.defineProperty(Object.prototype, '__proto__', kept)
@@ -133,9 +135,9 @@ describe('the realm guard', () => {
   })
 
   it('counts a standard name that is deleted, overwritten by another function, or a constructor that no longer names Object', () => {
-    const toString = Object.getOwnPropertyDescriptor(Object.prototype, 'toString')!
-    const constructor = Object.getOwnPropertyDescriptor(Object.prototype, 'constructor')!
-    const valueOf = Object.getOwnPropertyDescriptor(Object.prototype, 'valueOf')!
+    const toString = defined(Object.getOwnPropertyDescriptor(Object.prototype, 'toString'))
+    const constructor = defined(Object.getOwnPropertyDescriptor(Object.prototype, 'constructor'))
+    const valueOf = defined(Object.getOwnPropertyDescriptor(Object.prototype, 'valueOf'))
     try {
       Reflect.deleteProperty(Object.prototype, 'toString')
       expect(pollutedNames()).toBe(1)
@@ -154,7 +156,7 @@ describe('the realm guard', () => {
   })
 
   it('counts a standard function swapped for the same native function of another realm, which has the same text and not the same identity', () => {
-    const original = Object.getOwnPropertyDescriptor(Object.prototype, 'valueOf')!
+    const original = defined(Object.getOwnPropertyDescriptor(Object.prototype, 'valueOf'))
     const foreign = runInNewContext('Object.prototype.valueOf') as () => boolean
     let counted = 0
     try {
@@ -337,11 +339,11 @@ describe('the realm guard', () => {
   it('turns off only inside withoutRealmGuard, for a synchronous and an asynchronous run, and turns on again after a throw', async () => {
     Object.defineProperty(Object.prototype, 'zzPlanted', { value: 1, configurable: true, writable: true, enumerable: false })
     try {
-      expect(refusal(() => assertCleanRealm())).toBeDefined()
-      expect(withoutRealmGuard(() => refusal(() => assertCleanRealm()))).toBeUndefined()
-      expect(await withoutRealmGuard(async () => refusal(() => assertCleanRealm()))).toBeUndefined()
+      expect(refusal(() => { assertCleanRealm(); })).toBeDefined()
+      expect(withoutRealmGuard(() => refusal(() => { assertCleanRealm(); }))).toBeUndefined()
+      expect(await withoutRealmGuard(() => resolved(refusal(() => { assertCleanRealm(); })))).toBeUndefined()
       expect(() => withoutRealmGuard(() => { throw new Error('boom') })).toThrow('boom')
-      expect(refusal(() => assertCleanRealm())).toBeDefined()
+      expect(refusal(() => { assertCleanRealm(); })).toBeDefined()
     } finally {
       Reflect.deleteProperty(Object.prototype, 'zzPlanted')
     }
@@ -350,7 +352,7 @@ describe('the realm guard', () => {
 
 describe('the realm guard and a change of enumerability alone', () => {
   it('counts a standard name made enumerable and counts it no more once restored', () => {
-    const was = Object.getOwnPropertyDescriptor(Object.prototype, 'toString')!
+    const was = defined(Object.getOwnPropertyDescriptor(Object.prototype, 'toString'))
     Object.defineProperty(Object.prototype, 'toString', { ...was, enumerable: true })
     try {
       expect(pollutedNames()).toBe(1)
@@ -363,7 +365,7 @@ describe('the realm guard and a change of enumerability alone', () => {
 
 describe('the realm guard and a function planted over a name the engine holds as an accessor', () => {
   it('counts a function value where the engine holds none, and counts it no more once restored', () => {
-    const was = Object.getOwnPropertyDescriptor(Object.prototype, '__proto__')!
+    const was = defined(Object.getOwnPropertyDescriptor(Object.prototype, '__proto__'))
     Object.defineProperty(Object.prototype, '__proto__', { value: (): number => 1, enumerable: false, configurable: true, writable: true })
     try {
       expect(pollutedNames()).toBe(1)
@@ -381,7 +383,7 @@ describe('the refusal when a name and a built-in are both changed', () => {
     ;(Object.prototype as unknown as Record<string, unknown>)[planted] = 1
     ;(Math as unknown as Record<string, unknown>).max = (...values: number[]): number => original(...values)
     try {
-      const refused = refusal(() => assertCleanRealm())
+      const refused = refusal(() => { assertCleanRealm(); })
       expect(refused?.reason).toContain('1 name(s) on the Object.prototype')
       expect(refused?.reason).toContain('1 built-in(s)')
     } finally {
@@ -402,7 +404,7 @@ describe('the refusal when a name and a built-in are both changed', () => {
       Reflect.deleteProperty(Object.prototype, 'zzFieldName')
     }
     for (const field of ['response', 'status', 'message', 'name']) {
-      const described = Object.getOwnPropertyDescriptor(caught, field)!
+      const described = defined(Object.getOwnPropertyDescriptor(caught, field))
       expect([described.writable, described.configurable, described.enumerable]).toEqual([true, true, false])
     }
   })
@@ -427,14 +429,14 @@ describe('the realm guard when a fresh realm cannot be built', () => {
       guard = await import('./prototype-guard')
     })
     jest.dontMock('node:vm')
-    return guard!
+    return defined(guard)
   }
 
   it('counts the process as polluted while no fresh realm can be built, and compares again once one can', async () => {
     // The build at load fails, and so do the retries of the first two uses; the retry of the third works.
     const guard = await loadedWithFailingVm(3)
     expect(guard.pollutedNames()).toBe(1)
-    expect(() => guard.assertCleanRealm()).toThrow()
+    expect(() => { guard.assertCleanRealm(); }).toThrow()
     expect(guard.pollutedNames()).toBe(0)
   })
 
@@ -453,14 +455,14 @@ describe('the realm guard and a name changed before the module loaded', () => {
       await jest.isolateModulesAsync(async () => {
         guard = await import('./prototype-guard')
       })
-      return guard!.pollutedNames()
+      return defined(guard).pollutedNames()
     } finally {
       undo()
     }
   }
 
   it('counts a function whose text is not the engine\'s although it is the very one the module met', async () => {
-    const original = Object.prototype.hasOwnProperty
+    const original = Reflect.get(Object.prototype, 'hasOwnProperty')
     const count = await countLoadedUnder(() => {
       Object.defineProperty(Object.prototype, 'hasOwnProperty', {
         value: function (this: unknown, key: PropertyKey): boolean {
@@ -478,7 +480,7 @@ describe('the realm guard and a name changed before the module loaded', () => {
   })
 
   it('counts an accessor changed to a data property before the load', async () => {
-    const original = Object.getOwnPropertyDescriptor(Object.prototype, '__proto__')!
+    const original = defined(Object.getOwnPropertyDescriptor(Object.prototype, '__proto__'))
     const count = await countLoadedUnder(() => {
       Object.defineProperty(Object.prototype, '__proto__', { value: 5, configurable: true, writable: true, enumerable: false })
       return () => {
@@ -494,7 +496,7 @@ describe('recordFunctions and a planted value', () => {
   it('records no function for an accessor, whatever Object.prototype holds under value', () => {
     const owner = {}
     Object.defineProperty(owner, 'slot', { get: () => 1, configurable: true })
-    Object.defineProperty(Object.prototype, 'value', { value: function planted(): void {}, configurable: true, writable: true, enumerable: false })
+    Object.defineProperty(Object.prototype, 'value', { value: function planted(): void { /* Never called: only the function itself is read. */ }, configurable: true, writable: true, enumerable: false })
     try {
       expect(recordFunctions([owner])).toEqual([])
     } finally {

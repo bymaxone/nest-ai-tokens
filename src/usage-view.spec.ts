@@ -110,7 +110,9 @@ describe('the view of a raw provider response', () => {
   })
 
   it('reads a prototype as the object has it, and as none when the host cannot say', () => {
-    class Response {}
+    class Response {
+      readonly status = 200
+    }
     expect(Object.getPrototypeOf(viewOf(new Response()))).toBe(Response.prototype)
     const hostile = new Proxy({}, { getPrototypeOf: (): never => { throw new Error('host-private-text') } })
     expect(viewOf(hostile) instanceof Object).toBe(false)

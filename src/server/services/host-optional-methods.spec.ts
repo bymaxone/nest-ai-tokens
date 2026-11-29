@@ -17,8 +17,8 @@ import { UsageReportService } from './usage-report.service'
 import { setRealmGuard } from '../utils/prototype-guard'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
 
 /** A copy of `store` as a plain object that has every method of it except `names`, so those are found nowhere but on `Object.prototype`. */
 function without<T extends object>(store: T, ...names: string[]): T {
@@ -59,7 +59,7 @@ describe('the owed-effects methods of a ledger store', () => {
     expect(spy).not.toHaveBeenCalled()
   })
 
-  it('still finds a method the store defines', async () => {
+  it('still finds a method the store defines', () => {
     const ledger = new LedgerService(new InMemoryLedgerStore())
     expect(ledger.supportsOwedEffects()).toBe(true)
   })

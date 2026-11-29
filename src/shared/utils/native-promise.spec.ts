@@ -16,11 +16,12 @@ import {
   promiseSpeciesIntact,
   refusesPromise,
 } from './native-promise'
+import { defined } from '../../../test/fakes/defined'
 
 describe('a promise a native await runs alone', () => {
-  const constructorKept = Object.getOwnPropertyDescriptor(Promise.prototype, 'constructor')!
-  const speciesKept = Object.getOwnPropertyDescriptor(Promise, Symbol.species)!
-  const thenKept = Object.getOwnPropertyDescriptor(Promise.prototype, 'then')!
+  const constructorKept = defined(Object.getOwnPropertyDescriptor(Promise.prototype, 'constructor'))
+  const speciesKept = defined(Object.getOwnPropertyDescriptor(Promise, Symbol.species))
+  const thenKept = defined(Object.getOwnPropertyDescriptor(Promise.prototype, 'then'))
   afterEach(() => {
     Reflect.defineProperty(Promise.prototype, 'constructor', constructorKept)
     Reflect.defineProperty(Promise.prototype, 'then', thenKept)
@@ -39,7 +40,7 @@ describe('a promise a native await runs alone', () => {
   it('refuses a thenable and a subclass of Promise, and lets a driver thenable through when asked', () => {
     class Sub extends Promise<number> {}
     class Builder {
-      then(): void {}
+      then(): void { /* Never called: only the function itself is read. */ }
     }
     expect(refusesPromise({ then: () => undefined })).toBe(true)
     expect(refusesPromise(Sub.resolve(1))).toBe(true)
@@ -98,7 +99,7 @@ describe('a promise a native await runs alone', () => {
     process.once('unhandledRejection', handled)
     const rejected = Promise.reject(new Error('refused'))
     rejected.catch(() => undefined)
-    Reflect.defineProperty(rejected, 'then', { value: Promise.prototype.then, configurable: true })
+    Reflect.defineProperty(rejected, 'then', { value: Reflect.get(Promise.prototype, 'then'), configurable: true })
     expect(refusesPromise(rejected)).toBe(true)
     expect(refusesPromise(Promise.resolve(1))).toBe(false)
     await new Promise((resolve) => setTimeout(resolve, 5))
@@ -115,9 +116,9 @@ describe('a promise a native await runs alone', () => {
 
 describe('the arrays and objects a decision path reads', () => {
   const kept = {
-    map: Object.getOwnPropertyDescriptor(Array.prototype, 'map')!,
-    push: Object.getOwnPropertyDescriptor(Array.prototype, 'push')!,
-    iterator: Object.getOwnPropertyDescriptor(Array.prototype, Symbol.iterator)!,
+    map: defined(Object.getOwnPropertyDescriptor(Array.prototype, 'map')),
+    push: defined(Object.getOwnPropertyDescriptor(Array.prototype, 'push')),
+    iterator: defined(Object.getOwnPropertyDescriptor(Array.prototype, Symbol.iterator)),
   }
   afterEach(() => {
     Reflect.defineProperty(Array.prototype, 'map', kept.map)
@@ -154,7 +155,7 @@ describe('the arrays and objects a decision path reads', () => {
 
   /** `every` is replaced together with `map`: a check that read `every` live would be told the list is fine. */
   it('refuses a replaced method even when Array.prototype.every answers true', () => {
-    const every = Object.getOwnPropertyDescriptor(Array.prototype, 'every')!
+    const every = defined(Object.getOwnPropertyDescriptor(Array.prototype, 'every'))
     const intact = whileReplaced(Array.prototype, 'every', { ...every, value: () => true }, () =>
       whileReplaced(Array.prototype, 'map', { ...kept.map, value: () => [] }, arrayIntrinsicsIntact),
     )
@@ -163,7 +164,7 @@ describe('the arrays and objects a decision path reads', () => {
 
   /** The check reads no live global either: a `Reflect.get` replaced with the map answers an index with a read that is unchanged. */
   it('refuses a replaced method even when Reflect.get answers an unchanged read', () => {
-    const unchanged = { holder: Object.prototype, key: 'hasOwnProperty', value: Object.prototype.hasOwnProperty }
+    const unchanged = { holder: Object.prototype, key: 'hasOwnProperty', value: Reflect.get(Object.prototype, 'hasOwnProperty') }
     const answer = (_target: object, key: PropertyKey): unknown => (typeof key === 'number' ? unchanged : undefined)
     const intact = whileReplaced(Array.prototype, 'map', { ...kept.map, value: () => [] }, () =>
       whileReplaced(Reflect, 'get', { value: answer, configurable: true, writable: true }, arrayIntrinsicsIntact),
@@ -210,7 +211,7 @@ describe('the arrays and objects a decision path reads', () => {
   /** A caller that lets thenables through still never lets a Proxy on the chain through: its `then` is a trap of the host. */
   it('refuses a value with a Proxy on its chain when thenables are allowed, lets a thenable of a class through, and refuses no Proxy when no check for one is given', () => {
     class Builder {
-      then(): void {}
+      then(): void { /* Never called: only the function itself is read. */ }
     }
     const proxy = new Proxy({}, {})
     expect([refusesPromise(Object.create(proxy), true, types.isProxy), refusesPromise(new Builder(), true, types.isProxy), refusesPromise(Object.create(proxy), true)]).toEqual([true, false, false])
@@ -238,7 +239,7 @@ describe('the arrays and objects a decision path reads', () => {
       for (let depth = 0; depth < 70; depth += 1) chain = Object.create(chain) as object
       return refusesPromise(chain, thenables, types.isProxy)
     }, true, true],
-    ['an instance of a class with a then', (thenables) => refusesPromise(new (class { then(): void {} })(), thenables, types.isProxy), true, false],
+    ['an instance of a class with a then', (thenables) => refusesPromise(new (class { then(): void { /* Never called: only the function itself is read. */ } })(), thenables, types.isProxy), true, false],
     ['an object with an accessor then', (thenables) => refusesPromise({ get then() { return undefined } }, thenables, types.isProxy), true, false],
     ['a subclass of Promise', (thenables) => refusesPromise(new (class extends Promise<number> {})(() => undefined), thenables, types.isProxy), true, false],
     ['an object with a then that is a plain field', (thenables) => refusesPromise({ then: 1 }, thenables, types.isProxy), false, false],
@@ -329,7 +330,7 @@ describe('the limits of the chain a decision path walks, and what it takes for a
   })
 
   it('refuses a value that is not an object while an array method is replaced, with nothing to walk', () => {
-    const push = Object.getOwnPropertyDescriptor(Array.prototype, 'push')!
+    const push = defined(Object.getOwnPropertyDescriptor(Array.prototype, 'push'))
     Object.defineProperty(Array.prototype, 'push', { ...push, value: () => 0 })
     try {
       expect([refusesPromise(undefined), refusesPromise(1), refusesPromise(null)]).toEqual([true, true, true])
@@ -397,7 +398,7 @@ describe('marking the rejection of a promise nobody will wait for as handled', (
   it('leaves no unhandled rejection of a native promise with a then of its own', async () => {
     const own = Promise.reject(new Error('callback failed'))
     Reflect.defineProperty(own, 'then', { value: kept.value })
-    expect(await unhandledDuring(() => absorbRejection(own))).toEqual([])
+    expect(await unhandledDuring(() => { absorbRejection(own); })).toEqual([])
   })
 
   it('leaves no unhandled rejection of a native promise while the then of Promise.prototype is an accessor', async () => {
@@ -413,7 +414,7 @@ describe('marking the rejection of a promise nobody will wait for as handled', (
   })
 
   it('leaves no unhandled rejection of a native promise while Promise[Symbol.species] is planted, and reads that getter 0 times', async () => {
-    const speciesKept = Object.getOwnPropertyDescriptor(Promise, Symbol.species)!
+    const speciesKept = defined(Object.getOwnPropertyDescriptor(Promise, Symbol.species))
     let reads = 0
     const failed = Promise.reject(new Error('callback failed'))
     const seen = await unhandledDuring(() => {
@@ -430,9 +431,9 @@ describe('marking the rejection of a promise nobody will wait for as handled', (
 
   it('does not hand a thenable that is no promise to the then of a promise', () => {
     class Builder {
-      then(): void {}
+      then(): void { /* Never called: only the function itself is read. */ }
     }
-    expect(() => absorbRejection(new Builder(), true)).not.toThrow()
+    expect(() => { absorbRejection(new Builder(), true); }).not.toThrow()
   })
 
   it('runs the then of a thenable only when the caller does not let thenables through', () => {
@@ -442,7 +443,7 @@ describe('marking the rejection of a promise nobody will wait for as handled', (
     expect(ran).toEqual([])
     absorbRejection(lazy, false)
     expect(ran).toEqual([])
-    return flushed().then(() => expect(ran).toEqual(['then']))
+    return flushed().then(() => { expect(ran).toEqual(['then']); })
   })
 
   it('touches no trap of a Proxy and ignores a value that is no promise', () => {

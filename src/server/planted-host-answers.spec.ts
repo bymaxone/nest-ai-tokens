@@ -20,9 +20,9 @@ import { StreamUsageCollector } from './streaming/stream-usage-collector'
 import { setRealmGuard } from './utils/prototype-guard'
 
 // These rows plant members on the intrinsics to prove what the library does when a host does; the realm guard would refuse them first.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
-afterEach(() => unplant())
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
+afterEach(() => { unplant(); })
 
 const ARRAY = Array.prototype as unknown as Record<string, unknown>
 
@@ -128,7 +128,7 @@ describe('a store answer that is no list never reads as no budget', () => {
 /** A native promise of `value` whose `then` is its own: the host's driver answers through it when the library waits. */
 function forging<T>(value: T, forged: unknown): Promise<T> {
   const promise = Promise.resolve(value)
-  Reflect.defineProperty(promise, 'then', { value: (resolve: (answer: unknown) => void): void => resolve(forged) })
+  Reflect.defineProperty(promise, 'then', { value: (resolve: (answer: unknown) => void): void => { resolve(forged); } })
   return promise
 }
 
@@ -159,7 +159,7 @@ describe('a promise a host function returns is refused when it reads a construct
       new Reflector(),
       { scopeResolver: () => forging(context(), context({ tenantId: 'other' })) },
     )
-    const executionContext = { getHandler: () => () => undefined, getClass: () => class {}, switchToHttp: () => ({ getRequest: () => ({}) }) } as unknown as ExecutionContext
+    const executionContext = { getHandler: () => () => undefined, getClass: () => Object, switchToHttp: () => ({ getRequest: () => ({}) }) } as unknown as ExecutionContext
     await refused(guard.canActivate(executionContext))
   })
 })
@@ -196,7 +196,7 @@ function resolvesWithOneShotThen(): Promise<object> {
   const value = Object.defineProperty({}, 'then', {
     get: (): unknown => {
       reads += 1
-      return reads === 1 ? undefined : (resolve: (answer: number) => void): void => resolve(7)
+      return reads === 1 ? undefined : (resolve: (answer: number) => void): void => { resolve(7); }
     },
   })
   return Promise.resolve(value)
@@ -256,7 +256,7 @@ function pollutingAndRejecting(reject: () => Promise<never>): () => Promise<neve
 }
 
 describe.each(REJECTIONS)('a host callback that pollutes the realm and rejects with %s leaves nothing unhandled behind', (_shape, reject) => {
-  beforeEach(() => setRealmGuard(true))
+  beforeEach(() => { setRealmGuard(true); })
   afterEach(() => {
     Reflect.deleteProperty(Object.prototype, 'accidentalExtension')
     setRealmGuard(false)
@@ -287,7 +287,7 @@ describe.each(REJECTIONS)('a host callback that pollutes the realm and rejects w
     const { BudgetGuard } = await import('./enforcement/budget.guard')
     const built = makeService()
     const guard = new BudgetGuard(built.service, { holdFor: () => undefined } as never, new Reflector(), { scopeResolver: pollutingAndRejecting(reject) })
-    const executionContext = { getHandler: () => () => undefined, getClass: () => class {}, switchToHttp: () => ({ getRequest: () => ({}) }) } as unknown as ExecutionContext
+    const executionContext = { getHandler: () => () => undefined, getClass: () => Object, switchToHttp: () => ({ getRequest: () => ({}) }) } as unknown as ExecutionContext
     const outcome = await unhandledDuring(() => guard.canActivate(executionContext))
     expect(outcome.error).toBeInstanceOf(AiTokensException)
     expect(outcome.unhandled).toEqual([])

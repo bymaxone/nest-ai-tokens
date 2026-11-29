@@ -7,6 +7,7 @@
 
 import { BudgetApplications } from './budget-applications'
 import { SqlClient, type PrismaRawClient, type RawExecutor } from './raw-client'
+import { defined } from '../../test/fakes/defined'
 
 const WINDOW = new Date('2026-06-01T00:00:00.000Z')
 const OTHER_WINDOW = new Date('2026-07-01T00:00:00.000Z')
@@ -192,9 +193,9 @@ describe('BudgetApplications.drop', () => {
     }
     const client: PrismaRawClient = { ...executor, $transaction: (fn) => fn(executor) }
     expect(await new BudgetApplications(new SqlClient(client)).drop(REFERENCE)).toBe('unapplied')
-    const adjust = ran.find((call) => call.text.includes('GREATEST'))!
+    const adjust = defined(ran.find((call) => call.text.includes('GREATEST')))
     expect(adjust.values).toEqual([-30n, -7n, -2, 'b1', OTHER_WINDOW.toISOString()])
-    expect(ran.find((call) => call.text.includes(WINDOW_ROW))!.values).toContain(OTHER_WINDOW.toISOString())
+    expect(defined(ran.find((call) => call.text.includes(WINDOW_ROW))).values).toContain(OTHER_WINDOW.toISOString())
   })
 
   /** Another reference on the application keeps the movement in place. */

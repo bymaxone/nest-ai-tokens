@@ -32,6 +32,7 @@ import { BudgetGuard, Meter, RequireBudget } from './enforcement'
 import { HoldReaper } from './enforcement/hold-reaper'
 import type { IAiTokensStore, IBudgetCounterStore } from './interfaces'
 import { BudgetService, LedgerService, MeteringService, PricingService, UsageReportService, WalletService } from './services'
+import { defined } from '../../test/fakes/defined'
 
 /** A store passing validation for every feature: real pricing, stubbed ledger/wallet/budget. */
 function makeStore(): IAiTokensStore {
@@ -327,9 +328,9 @@ describe('BymaxAiTokensModule', () => {
   /** The guard the module builds carries the pricing service, so its settle preflight runs on a host that takes the guard from the module. */
   it('builds a guard that refuses a model-less estimate under strict pricing before any hold', async () => {
     class Handler {
-      run(): void {}
+      run(): void { /* Never called: only the function itself is read. */ }
     }
-    const descriptor = Object.getOwnPropertyDescriptor(Handler.prototype, 'run')!
+    const descriptor = defined(Object.getOwnPropertyDescriptor(Handler.prototype, 'run'))
     RequireBudget({ estimate: { tokens: 3000 } })(Handler.prototype, 'run', descriptor)
     Meter({ feature: 'f', preset: providerPresets.anthropic })(Handler.prototype, 'run', descriptor)
     const moduleRef = await Test.createTestingModule({
@@ -343,7 +344,7 @@ describe('BymaxAiTokensModule', () => {
         }),
       ],
     }).compile()
-    const executionContext = new ExecutionContextHost([{}], Handler, Handler.prototype.run)
+    const executionContext = new ExecutionContextHost([{}], Handler, Reflect.get(Handler.prototype, 'run'))
     await expect(moduleRef.get(BudgetGuard).canActivate(executionContext)).rejects.toMatchObject({
       response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } },
     })

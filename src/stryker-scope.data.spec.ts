@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { EXPECTED, SHIPPED_DATA } from './stryker-scope.data'
+import { defined } from '../test/fakes/defined'
 
 const ROOT = resolve(__dirname, '..')
 const read = (path: string): string => readFileSync(join(ROOT, path), 'utf8')
@@ -20,7 +21,7 @@ function publishedEntries(): string[] {
 
 /** Every path `tsup.config.ts` copies into the build output. */
 function copiedByTheBuild(): string[] {
-  return [...read('tsup.config.ts').matchAll(/cpSync\(\s*'([^']+)'/g)].map((match) => match[1]!)
+  return [...read('tsup.config.ts').matchAll(/cpSync\(\s*'([^']+)'/g)].map((match) => defined(match[1]))
 }
 
 describe('mutation scope data', () => {

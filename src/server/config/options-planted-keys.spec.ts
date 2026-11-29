@@ -12,8 +12,8 @@ import { GROUP_KEYS, OPTION_KEYS, withoutNullish } from './without-nullish'
 import { setRealmGuard } from '../utils/prototype-guard'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
 
 /** A structurally complete store: validation checks the presence of the methods. */
 function store(): IAiTokensStore {
@@ -101,10 +101,10 @@ describe('a key planted on Object.prototype is not an option', () => {
     ['content', 'ttlSeconds'],
     ['ledger', 'hashChain'],
   ] as const)('does not refuse a group of the host because %s.%s is planted with a bad value', (group, name) => {
-    expect(() => planted(name, 'not-valid', () => validateOptions({ ...BASE, [group]: {} }))).not.toThrow()
+    expect(() => { planted(name, 'not-valid', () => { validateOptions({ ...BASE, [group]: {} }); }); }).not.toThrow()
   })
 
   it.each(['ratingMode', 'currency', 'markup', 'pricing', 'wallets', 'budgets', 'holds', 'settlement', 'ledger', 'events', 'fx', 'scopeResolver'])('does not refuse the options because the top-level option %s is planted with a bad value', (name) => {
-    expect(() => planted(name, 'not-valid', () => validateOptions({ ...BASE }))).not.toThrow()
+    expect(() => { planted(name, 'not-valid', () => { validateOptions({ ...BASE }); }); }).not.toThrow()
   })
 })

@@ -14,10 +14,11 @@ import type { RequestAiTokens } from './budget.guard'
 import { BudgetGuard } from './budget.guard'
 import { AiFeature, Meter, RequireBudget } from './decorators'
 import { setRealmGuard } from '../utils/prototype-guard'
+import { defined } from '../../../test/fakes/defined'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
 
 /** A MeteringService over the shared ledger + the budget service (no wallets). */
 function makeMetering(ledger: LedgerService, budgets: BudgetService, now: () => Date, strict = false): MeteringService {
@@ -153,7 +154,7 @@ describe('BudgetGuard', () => {
     const { guard, service } = makeGuard()
     await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, limitNanoUsd: 100n, window: 'month' })
     await service.consume(context(), { nanoUsd: 100n, tokens: 0, count: 0 })
-    await expectRejectCode(guard.canActivate(executionContext(fixture.plain)), 'AI_TOKENS_BUDGET_EXCEEDED')
+    await expectRejectCode(guard.canActivate(executionContext(Reflect.get(fixture, 'plain'))), 'AI_TOKENS_BUDGET_EXCEEDED')
   })
 
   /** An exhausted token budget blocks with 429. */
@@ -161,7 +162,7 @@ describe('BudgetGuard', () => {
     const { guard, service } = makeGuard()
     await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, limitTokens: 100, window: 'month' })
     await service.consume(context(), { nanoUsd: 0n, tokens: 100, count: 0 })
-    await expectRejectCode(guard.canActivate(executionContext(fixture.plain)), 'AI_TOKENS_QUOTA_EXCEEDED')
+    await expectRejectCode(guard.canActivate(executionContext(Reflect.get(fixture, 'plain'))), 'AI_TOKENS_QUOTA_EXCEEDED')
   })
 
   /** An exhausted count budget blocks with 429. */
@@ -169,7 +170,7 @@ describe('BudgetGuard', () => {
     const { guard, service } = makeGuard()
     await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, limitCount: 1, window: 'month' })
     await service.consume(context(), { nanoUsd: 0n, tokens: 0, count: 1 })
-    await expectRejectCode(guard.canActivate(executionContext(fixture.plain)), 'AI_TOKENS_QUOTA_EXCEEDED')
+    await expectRejectCode(guard.canActivate(executionContext(Reflect.get(fixture, 'plain'))), 'AI_TOKENS_QUOTA_EXCEEDED')
   })
 
   /** With headroom the guard passes and enriches the request with status + context. */
@@ -178,7 +179,7 @@ describe('BudgetGuard', () => {
     await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, limitNanoUsd: 100n, window: 'month' })
     await service.consume(context(), { nanoUsd: 40n, tokens: 0, count: 0 })
     const request: Record<string, unknown> = {}
-    await expect(guard.canActivate(executionContext(fixture.plain, request))).resolves.toBe(true)
+    await expect(guard.canActivate(executionContext(Reflect.get(fixture, 'plain'), request))).resolves.toBe(true)
     const enriched = request.aiTokens as { status: unknown[]; context: MeteringContext }
     expect(enriched.status).toHaveLength(1)
     expect(enriched.context.feature).toBe('default.feat')
@@ -189,7 +190,7 @@ describe('BudgetGuard', () => {
     const { guard, service } = makeGuard()
     await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, policy: 'allow', limitNanoUsd: 100n, window: 'month' })
     await service.consume(context(), { nanoUsd: 150n, tokens: 0, count: 0 })
-    await expect(guard.canActivate(executionContext(fixture.plain))).resolves.toBe(true)
+    await expect(guard.canActivate(executionContext(Reflect.get(fixture, 'plain')))).resolves.toBe(true)
   })
 
   /**
@@ -202,7 +203,7 @@ describe('BudgetGuard', () => {
     const { guard, service } = makeGuard()
     await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, features: [], limitNanoUsd: 100n, window: 'month' })
     await service.consume(context(), { nanoUsd: 100n, tokens: 0, count: 0 })
-    await expectRejectCode(guard.canActivate(executionContext(fixture.plain)), 'AI_TOKENS_BUDGET_EXCEEDED')
+    await expectRejectCode(guard.canActivate(executionContext(Reflect.get(fixture, 'plain'))), 'AI_TOKENS_BUDGET_EXCEEDED')
   })
 
   /** A budget whose feature filter excludes the request feature is ignored. */
@@ -210,7 +211,7 @@ describe('BudgetGuard', () => {
     const { guard, service } = makeGuard(context({ feature: 'other.feat' }))
     await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, features: ['workout.generate'], limitNanoUsd: 100n, window: 'month' })
     await service.consume(context({ feature: 'workout.generate' }), { nanoUsd: 100n, tokens: 0, count: 0 })
-    await expect(guard.canActivate(executionContext(fixture.plain))).resolves.toBe(true)
+    await expect(guard.canActivate(executionContext(Reflect.get(fixture, 'plain')))).resolves.toBe(true)
   })
 
   /** @Meter.feature wins over @AiFeature: the guard checks the meter feature's budget. */
@@ -219,7 +220,7 @@ describe('BudgetGuard', () => {
     await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, features: ['meter.feat'], limitNanoUsd: 100n, window: 'month' })
     await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, features: ['ai.feat'], limitNanoUsd: 100n, window: 'month' })
     await service.consume(context({ feature: 'meter.feat' }), { nanoUsd: 100n, tokens: 0, count: 0 })
-    await expectRejectCode(guard.canActivate(executionContext(fixture.metered)), 'AI_TOKENS_BUDGET_EXCEEDED')
+    await expectRejectCode(guard.canActivate(executionContext(Reflect.get(fixture, 'metered'))), 'AI_TOKENS_BUDGET_EXCEEDED')
   })
 
   /** @RequireBudget.feature wins over @Meter.feature. */
@@ -227,20 +228,20 @@ describe('BudgetGuard', () => {
     const { guard, service } = makeGuard()
     await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, features: ['req.feat'], limitNanoUsd: 100n, window: 'month' })
     await service.consume(context({ feature: 'req.feat' }), { nanoUsd: 100n, tokens: 0, count: 0 })
-    await expectRejectCode(guard.canActivate(executionContext(fixture.required)), 'AI_TOKENS_BUDGET_EXCEEDED')
+    await expectRejectCode(guard.canActivate(executionContext(Reflect.get(fixture, 'required'))), 'AI_TOKENS_BUDGET_EXCEEDED')
   })
 
   /** A bare @RequireBudget() with no config falls back to the context feature and passes. */
   it('falls back to the context feature for a bare @RequireBudget', async () => {
     const { guard } = makeGuard()
-    await expect(guard.canActivate(executionContext(fixture.bare))).resolves.toBe(true)
+    await expect(guard.canActivate(executionContext(Reflect.get(fixture, 'bare')))).resolves.toBe(true)
   })
 
   /** A @RequireBudget with an estimate places a hold and attaches it to the request. */
   it('places a hold for a @RequireBudget estimate', async () => {
     const { guard, ledgerStore } = makeGuard()
     const request: { aiTokens?: RequestAiTokens } = {}
-    await guard.canActivate(executionContext(fixture.withEstimate, request))
+    await guard.canActivate(executionContext(Reflect.get(fixture, 'withEstimate'), request))
     expect(request.aiTokens?.hold?.estimatedCostNanoUsd).toBe(5_000_000n)
     expect(ledgerStore.all().filter((r) => r.status === 'pending')).toHaveLength(1)
   })
@@ -249,7 +250,7 @@ describe('BudgetGuard', () => {
   it('carries the @Meter preset into the placed hold', async () => {
     const { guard } = makeGuard()
     const request: { aiTokens?: RequestAiTokens } = {}
-    await guard.canActivate(executionContext(fixture.withPresetEstimate, request))
+    await guard.canActivate(executionContext(Reflect.get(fixture, 'withPresetEstimate'), request))
     expect(request.aiTokens?.hold).toBeDefined()
     expect(request.aiTokens?.context.preset?.provider).toBe('openai')
   })
@@ -263,7 +264,7 @@ describe('BudgetGuard and an estimate that names no model', () => {
     const request: { aiTokens?: RequestAiTokens } = {}
     let thrown: unknown
     try {
-      await guard.canActivate(executionContext(fixture.withPresetEstimate, request))
+      await guard.canActivate(executionContext(Reflect.get(fixture, 'withPresetEstimate'), request))
     } catch (error) {
       thrown = error
     }
@@ -277,7 +278,7 @@ describe('BudgetGuard and an estimate that names no model', () => {
   /** An amountNanoUsd estimate on the default rate table is the same model-less case. */
   it('refuses an { amountNanoUsd } estimate with no preset in strict pricing', async () => {
     const { guard, ledgerStore } = makeGuard(context(), true)
-    await expectRejectCode(guard.canActivate(executionContext(fixture.withEstimate)), 'AI_TOKENS_INVALID_CONFIG')
+    await expectRejectCode(guard.canActivate(executionContext(Reflect.get(fixture, 'withEstimate'))), 'AI_TOKENS_INVALID_CONFIG')
     expect(ledgerStore.all()).toHaveLength(0)
   })
 
@@ -285,7 +286,7 @@ describe('BudgetGuard and an estimate that names no model', () => {
   it('passes a { tokens } estimate on a provider-reported preset in strict pricing', async () => {
     const { guard, ledgerStore } = makeGuard(context(), true)
     const request: { aiTokens?: RequestAiTokens } = {}
-    await guard.canActivate(executionContext(fixture.withReportedEstimate, request))
+    await guard.canActivate(executionContext(Reflect.get(fixture, 'withReportedEstimate'), request))
     expect(request.aiTokens?.hold).toBeDefined()
     expect(ledgerStore.all().filter((r) => r.status === 'pending')).toHaveLength(1)
   })
@@ -294,7 +295,7 @@ describe('BudgetGuard and an estimate that names no model', () => {
   it('places the hold of a { tokens } estimate on a rate-table preset when pricing is not strict', async () => {
     const { guard, ledgerStore } = makeGuard(context(), false)
     const request: { aiTokens?: RequestAiTokens } = {}
-    await guard.canActivate(executionContext(fixture.withPresetEstimate, request))
+    await guard.canActivate(executionContext(Reflect.get(fixture, 'withPresetEstimate'), request))
     expect(request.aiTokens?.hold).toBeDefined()
     expect(ledgerStore.all().filter((r) => r.status === 'pending')).toHaveLength(1)
   })
@@ -306,11 +307,11 @@ describe('BudgetGuard and an estimate that names no model', () => {
   ] as const)('places the hold and settles a %s estimate when baseModel is a listed model in strict pricing', async (_shape, handler) => {
     const { guard, metering, ledgerStore } = makeGuard(context({ baseModel: 'gpt-4o' }), true)
     const request: { aiTokens?: RequestAiTokens } = {}
-    await guard.canActivate(executionContext(fixture[handler], request))
+    await guard.canActivate(executionContext(Reflect.get(fixture, handler), request))
     const hold = request.aiTokens?.hold
     expect(hold).toBeDefined()
     const usage = { provider: 'openai', model: 'gpt-4o', operation: 'chat', inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, reasoningTokens: 0, audioInTokens: 0, audioOutTokens: 0, imageInTokens: 0, imageOutTokens: 0 }
-    const posted = await metering.capture(hold!, { tenantId: TENANT, scope: USER_SCOPE }, usage, providerPresets.openaiChat)
+    const posted = await metering.capture(defined(hold), { tenantId: TENANT, scope: USER_SCOPE }, usage, providerPresets.openaiChat)
     expect(posted.status).toBe('posted')
     expect(posted.rawCostNanoUsd).toBe(7_500_000n)
     expect(ledgerStore.all().filter((r) => r.status === 'pending')).toHaveLength(0)
@@ -322,7 +323,7 @@ describe('BudgetGuard and an estimate that names no model', () => {
     ['{ amountNanoUsd }', 'withPresetAmount'],
   ] as const)('refuses a %s estimate when baseModel is not a listed model in strict pricing', async (_shape, handler) => {
     const { guard, ledgerStore } = makeGuard(context({ baseModel: 'not-listed' }), true)
-    await expectRejectCode(guard.canActivate(executionContext(fixture[handler])), 'AI_TOKENS_INVALID_CONFIG')
+    await expectRejectCode(guard.canActivate(executionContext(Reflect.get(fixture, handler))), 'AI_TOKENS_INVALID_CONFIG')
     expect(ledgerStore.all()).toHaveLength(0)
   })
 
@@ -333,21 +334,21 @@ describe('BudgetGuard and an estimate that names no model', () => {
   ])('passes on %s from the price lookup', async (_name, failure) => {
     const { guard, pricing, ledgerStore } = makeGuard(context(), true)
     jest.spyOn(pricing, 'resolveRate').mockRejectedValueOnce(failure)
-    await expect(guard.canActivate(executionContext(fixture.withPresetEstimate))).rejects.toBe(failure)
+    await expect(guard.canActivate(executionContext(Reflect.get(fixture, 'withPresetEstimate')))).rejects.toBe(failure)
     expect(ledgerStore.all()).toHaveLength(0)
   })
 
   /** A rating mode the resolver puts on its context is read by record() only; the settle and the guard both read the preset's, else the module's. */
   it('decides from the preset and module rating mode, not from a ratingMode the scope resolver supplies', async () => {
     const { guard } = makeGuard(context({ ratingMode: 'provider-reported' }), true)
-    await expectRejectCode(guard.canActivate(executionContext(fixture.withPresetEstimate)), 'AI_TOKENS_INVALID_CONFIG')
+    await expectRejectCode(guard.canActivate(executionContext(Reflect.get(fixture, 'withPresetEstimate'))), 'AI_TOKENS_INVALID_CONFIG')
   })
 
   /** An estimate that names provider and model is rated at capture, so strict pricing passes it. */
   it('passes an estimate that names the model in strict pricing', async () => {
     const { guard, ledgerStore } = makeGuard(context(), true)
     const request: { aiTokens?: RequestAiTokens } = {}
-    await guard.canActivate(executionContext(fixture.withNamedEstimate, request))
+    await guard.canActivate(executionContext(Reflect.get(fixture, 'withNamedEstimate'), request))
     expect(request.aiTokens?.hold).toBeDefined()
     expect(ledgerStore.all().filter((r) => r.status === 'pending')).toHaveLength(1)
   })
@@ -368,7 +369,7 @@ describe('BudgetGuard reads the decorators of a handler as the handler\'s own', 
   it('places no hold for a handler without an estimate when estimate is planted on Object.prototype', async () => {
     const { guard, ledgerStore } = makeGuard()
     const request: { aiTokens?: RequestAiTokens } = {}
-    await planted('estimate', { amountNanoUsd: 5_000_000n }, () => guard.canActivate(executionContext(fixture.bare, request)))
+    await planted('estimate', { amountNanoUsd: 5_000_000n }, () => guard.canActivate(executionContext(Reflect.get(fixture, 'bare'), request)))
     expect(request.aiTokens?.hold).toBeUndefined()
     expect(await ledgerStore.query({ tenantId: TENANT })).toEqual([])
   })
@@ -376,14 +377,14 @@ describe('BudgetGuard reads the decorators of a handler as the handler\'s own', 
   it('keeps the feature of the context for a handler that names none when feature is planted', async () => {
     const { guard } = makeGuard()
     const request: { aiTokens?: RequestAiTokens } = {}
-    await planted('feature', 'planted.feat', () => guard.canActivate(executionContext(fixture.bare, request)))
+    await planted('feature', 'planted.feat', () => guard.canActivate(executionContext(Reflect.get(fixture, 'bare'), request)))
     expect(request.aiTokens?.context.feature).toBe('default.feat')
   })
 
   it('carries no preset into the context of a handler that declares none when preset is planted', async () => {
     const { guard } = makeGuard()
     const request: { aiTokens?: RequestAiTokens } = {}
-    await planted('preset', providerPresets.openaiChat, () => guard.canActivate(executionContext(fixture.required, request)))
+    await planted('preset', providerPresets.openaiChat, () => guard.canActivate(executionContext(Reflect.get(fixture, 'required'), request)))
     expect(request.aiTokens?.context.preset).toBeUndefined()
   })
 
@@ -391,7 +392,7 @@ describe('BudgetGuard reads the decorators of a handler as the handler\'s own', 
   it('still places the hold a handler declares when a different estimate is planted', async () => {
     const { guard } = makeGuard()
     const request: { aiTokens?: RequestAiTokens } = {}
-    await planted('estimate', { amountNanoUsd: 1n }, () => guard.canActivate(executionContext(fixture.withEstimate, request)))
+    await planted('estimate', { amountNanoUsd: 1n }, () => guard.canActivate(executionContext(Reflect.get(fixture, 'withEstimate'), request)))
     expect(request.aiTokens?.hold?.estimatedCostNanoUsd).toBe(5_000_000n)
   })
 })

@@ -13,10 +13,11 @@ import { BudgetService } from './budget.service'
 import { LedgerService } from './ledger.service'
 import { PricingService } from './pricing.service'
 import { setRealmGuard } from '../utils/prototype-guard'
+import { defined } from '../../../test/fakes/defined'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
 
 const SCOPE = { type: 'user', id: 'u1' } as const
 
@@ -49,7 +50,7 @@ describe('the budget a service hands a store to write', () => {
   it.each([['limitTokens', 0], ['limitCount', 0], ['limitNanoUsd', 0n], ['features', ['planted.feature']], ['expiresAt', new Date(0)], ['anchorAt', new Date(0)]] as const)('upsertBudget: a %s planted on Object.prototype is not read from a copy of the argument', async (key, value) => {
     const { service, handed } = budgetWorld()
     await planted(key, value, () => service.upsertBudget({ tenantId: 't1', scope: SCOPE, ...(key === 'limitNanoUsd' ? { limitCount: 5 } : { limitNanoUsd: 100n }), window: 'month' }))
-    const copy = { ...handed[0]! }
+    const copy = { ...defined(handed[0]) }
     expect(copy[key]).toBeUndefined()
     for (const name of BUDGET_NAMES) expect(name in copy).toBe(true)
   })
@@ -59,7 +60,7 @@ describe('the budget a service hands a store to write', () => {
     const budget = await service.upsertBudget({ tenantId: 't1', scope: SCOPE, limitNanoUsd: 100n, window: 'month' })
     handed.length = 0
     await planted('limitTokens', 0, () => service.rotateWindow(budget.id, 't1'))
-    const copy = { ...handed[0]! }
+    const copy = { ...defined(handed[0]) }
     // The key is the budget's own, so a store that reads it from the copy is not answered by Object.prototype.
     expect('limitTokens' in copy).toBe(true)
     expect(copy.limitTokens).toBeUndefined()

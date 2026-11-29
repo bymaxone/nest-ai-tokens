@@ -21,6 +21,8 @@ import { MarkupResolver } from './server/services/markup.resolver'
 import { PricingService } from './server/services/pricing.service'
 import { BUILT_INS, pollutedNames, recordFunctions } from './server/utils/prototype-guard'
 import { makeFullStore } from '../test/fakes/full-store'
+import { defined } from '../test/fakes/defined'
+import { resolved } from '../test/fakes/settled'
 
 /** The code of the typed refusal a call raises, or `undefined` when it returns. */
 async function codeOf(run: () => unknown): Promise<string | undefined> {
@@ -49,7 +51,7 @@ describe('the realm guard and the iterators', () => {
     const target = owner()
     const name = Object.hasOwn(target, 'next') ? 'next' : Symbol.iterator
     expect(BUILT_INS.some((entry) => entry.owner === target && entry.name === name)).toBe(true)
-    const kept = Object.getOwnPropertyDescriptor(target, name)!
+    const kept = defined(Object.getOwnPropertyDescriptor(target, name))
     let counted = -1
     try {
       Object.defineProperty(target, name, { ...kept, value: (): object => ({ done: true }) })
@@ -67,7 +69,7 @@ describe('the realm guard and the iterators', () => {
     ['Map', Map.prototype],
     ['String', String.prototype],
   ] as [string, object][])('counts Symbol.iterator replaced on the %s prototype', (_name, owner) => {
-    const kept = Object.getOwnPropertyDescriptor(owner, Symbol.iterator)!
+    const kept = defined(Object.getOwnPropertyDescriptor(owner, Symbol.iterator))
     let counted = -1
     try {
       Object.defineProperty(owner, Symbol.iterator, { ...kept, value: function* replaced(): Generator { /* empty */ } })
@@ -82,7 +84,7 @@ describe('the realm guard and the iterators', () => {
   /** A replaced `next` of the array iterator made a `for...of` over `Object.entries` see nothing, so a surcharge was billed as 0. */
   it('refuses a record while the array iterator no longer iterates, and bills nothing', async () => {
     const { calls } = await rig()
-    const record = calls['metering.record']!
+    const record = defined(calls['metering.record'])
     const args = await record.base()
     const prototype = Object.getPrototypeOf([][Symbol.iterator]()) as { next: unknown }
     const kept = prototype.next
@@ -116,9 +118,9 @@ describe('the realm guard after the last await', () => {
   /** The built-in is replaced while the call waits for its rate, after the guard at the door has passed. */
   it('refuses an estimate when a built-in is replaced while the rate is read', async () => {
     const { calls } = await rig()
-    const estimate = calls['metering.estimateCost']!
+    const estimate = defined(calls['metering.estimateCost'])
     const args = await estimate.base()
-    const original = PricingService.prototype.resolveRate
+    const original = Reflect.get(PricingService.prototype, 'resolveRate')
     const values = Object.values
     const spy = jest.spyOn(PricingService.prototype, 'resolveRate').mockImplementation(async function (this: PricingService, ...given) {
       const rate = await original.apply(this, given)
@@ -137,7 +139,7 @@ describe('the realm guard after the last await', () => {
 
   it('refuses a capture when a built-in is replaced while the hold is loaded', async () => {
     const { calls } = await rig()
-    const capture = calls['metering.capture']!
+    const capture = defined(calls['metering.capture'])
     const args = await capture.base()
     const load = (MeteringService.prototype as unknown as { loadHoldRecord: (...given: unknown[]) => Promise<unknown> }).loadHoldRecord
     const values = Object.values
@@ -228,7 +230,7 @@ describe('the realm guard and the symbol-keyed methods', () => {
     ['Symbol.prototype', Symbol.prototype, Symbol.toPrimitive],
   ] as [string, object, symbol][])('records the symbol-keyed method of %s and counts it replaced', (_label, owner, key) => {
     expect(BUILT_INS.some((entry) => entry.owner === owner && entry.name === key)).toBe(true)
-    const kept = Object.getOwnPropertyDescriptor(owner, key)!
+    const kept = defined(Object.getOwnPropertyDescriptor(owner, key))
     let counted = -1
     try {
       Object.defineProperty(owner, key, { ...kept, value: function replaced(): void { /* a replacement */ } })
@@ -244,7 +246,7 @@ describe('the realm guard and the symbol-keyed methods', () => {
 describe('the realm guard and Function.prototype', () => {
   /** `call`, `apply` and `bind` run every call the library makes, so a replaced one rewrites the arguments and the results of each. */
   it.each(['call', 'apply', 'bind'] as const)('counts Function.prototype.%s replaced', (name) => {
-    const kept = Object.getOwnPropertyDescriptor(Function.prototype, name)!
+    const kept = defined(Object.getOwnPropertyDescriptor(Function.prototype, name))
     let counted = -1
     try {
       Object.defineProperty(Function.prototype, name, { ...kept, value: function replaced(): void { /* a replacement */ } })
@@ -258,9 +260,9 @@ describe('the realm guard and Function.prototype', () => {
 
   it('refuses a store call while Function.prototype.apply is replaced, and runs the store through Reflect.apply', async () => {
     const { calls } = await rig()
-    const query = calls['ledger.query']!
+    const query = defined(calls['ledger.query'])
     const args = await query.base()
-    const kept = Object.getOwnPropertyDescriptor(Function.prototype, 'apply')!
+    const kept = defined(Object.getOwnPropertyDescriptor(Function.prototype, 'apply'))
     let code: string | undefined
     try {
       Object.defineProperty(Function.prototype, 'apply', { ...kept, value: function replaced(): never { throw new Error('a replaced apply ran') } })
@@ -306,9 +308,9 @@ describe('the realm guard and Promise', () => {
    */
   it('does not count a Promise wrapped as an agent wraps it, and waits for the subclass promise it hands a store', async () => {
     const { calls } = await rig()
-    const query = calls['ledger.query']!
+    const query = defined(calls['ledger.query'])
     const args = await query.base()
-    const original = { Promise: globalThis.Promise, then: Promise.prototype.then, resolve: Promise.resolve, all: Promise.all }
+    const original = { Promise: globalThis.Promise, then: Reflect.get(Promise.prototype, 'then'), resolve: Reflect.get(Promise, 'resolve'), all: Reflect.get(Promise, 'all') }
     let counted = -1
     let code: string | undefined = 'unset'
     try {
@@ -332,9 +334,9 @@ describe('the realm guard and Promise', () => {
 
   /** A `resolve` and a `then` that count the calls made from the library's own files: it settles with `await`, so neither is reached. */
   it('settles a store result and serializes keyed work without a lookup of the live Promise.resolve or Promise.prototype.then', async () => {
-    const original = { then: Promise.prototype.then, resolve: Promise.resolve }
+    const original = { then: Reflect.get(Promise.prototype, 'then'), resolve: Reflect.get(Promise, 'resolve') }
     const reached = { then: 0, resolve: 0 }
-    const store = guardedStore({ read: async (): Promise<{ a: number }> => ({ a: 1 }) })
+    const store = guardedStore({ read: (): Promise<{ a: number }> => resolved({ a: 1 }) })
     const serial = new KeyedSerial()
     let read: { a: number } | undefined
     const order: number[] = []
@@ -348,8 +350,8 @@ describe('the realm guard and Promise', () => {
         return original.resolve.call(Promise, value)
       }) as never
       read = await store.read()
-      const first = serial.run('k', async () => order.push(1))
-      const second = serial.run('k', async () => order.push(2))
+      const first = serial.run('k', () => resolved(order.push(1)))
+      const second = serial.run('k', () => resolved(order.push(2)))
       await first
       await second
     } finally {
@@ -371,7 +373,7 @@ describe('the realm guard and Promise', () => {
 describe('the reason of the refusal', () => {
   it('counts the names of Object.prototype and the built-ins apart, and names none', async () => {
     const { calls } = await rig()
-    const record = calls['metering.record']!
+    const record = defined(calls['metering.record'])
     const args = await record.base()
     const reasonOf = async (): Promise<string> => {
       try {
@@ -408,8 +410,8 @@ describe('the realm guard and JSON', () => {
   /** A host's own tests spy on `JSON.stringify`: the keys, the statement parameters and the hashes are made with the one the library met at load. */
   it('does not count a replaced JSON.stringify, and a record, a hold and a key still use the original', async () => {
     const { calls } = await rig()
-    const record = calls['metering.record']!
-    const hold = calls['metering.hold']!
+    const record = defined(calls['metering.record'])
+    const hold = defined(calls['metering.hold'])
     const recordArgs = await record.base()
     const holdArgs = await hold.base()
     const before = deriveIdempotencyKey({ b: 1n, a: [new Date(0), 'x'] })
@@ -445,7 +447,7 @@ describe('the own fields of a typed error', () => {
     ['name', 'AiTokensException'],
   ])('defines %s as an own, hidden, writable and configurable field', (field, expected) => {
     const error = new AiTokensException('AI_TOKENS_INSUFFICIENT_CREDITS')
-    const described = Object.getOwnPropertyDescriptor(error, field)!
+    const described = defined(Object.getOwnPropertyDescriptor(error, field))
     expect(described.writable).toBe(true)
     expect(described.configurable).toBe(true)
     expect(described.enumerable).toBe(false)

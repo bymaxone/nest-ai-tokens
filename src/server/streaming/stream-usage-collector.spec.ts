@@ -137,7 +137,7 @@ describe('StreamUsageCollector', () => {
   })
 
   /** A throwing extractor during push is caught and counted, never propagated. */
-  it('counts a chunk whose extractor throws', async () => {
+  it('counts a chunk whose extractor throws', () => {
     const collector = new StreamUsageCollector({
       provider: 'openai',
       model: 'gpt-5',
@@ -146,7 +146,7 @@ describe('StreamUsageCollector', () => {
         throw new Error('extractor boom')
       },
     })
-    expect(() => collector.push({ choices: [{ delta: { content: 'x' } }] })).not.toThrow()
+    expect(() => { collector.push({ choices: [{ delta: { content: 'x' } }] }); }).not.toThrow()
     expect(collector.malformedCount).toBe(1)
   })
 

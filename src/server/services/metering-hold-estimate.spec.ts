@@ -21,6 +21,7 @@ import { MarkupResolver } from './markup.resolver'
 import { MeteringService, type MeteringEventHooks } from './metering.service'
 import { PricingService } from './pricing.service'
 import { WalletService } from './wallet.service'
+import { defined } from '../../../test/fakes/defined'
 
 /** A representative metering context; `over` replaces any field. */
 function context(over: Partial<MeteringContext> = {}): MeteringContext {
@@ -102,7 +103,7 @@ const rated = (inputTokens: number, maxOutputTokens: number): HoldEstimate => ({
 async function world(): Promise<Built> {
   const built = build({ wallets: true, strict: true })
   await seed(built.pricingStore)
-  await built.wallets!.grant(WALLET, { amountNanoUsd: 100_000_000_000_000n, idempotencyKey: 'grant-1', reason: 'seed' })
+  await defined(built.wallets).grant(WALLET, { amountNanoUsd: 100_000_000_000_000n, idempotencyKey: 'grant-1', reason: 'seed' })
   return built
 }
 
@@ -128,10 +129,10 @@ describe('the estimate of a hold', () => {
     ['a tokens estimate', { tokens: 2_147_483_648 }],
   ])('refuses %s over 2,147,483,647 before it reserves', async (_name, estimate) => {
     const built = await world()
-    const before = (await built.wallets!.getBalance(WALLET)).nanoUsd
+    const before = (await defined(built.wallets).getBalance(WALLET)).nanoUsd
     const outcome = await refusal(() => built.service.hold(context({ preset: providerPresets.openaiChat, baseModel: 'gpt-5' }), estimate))
     expect(outcome).toMatchObject({ code: 'AI_TOKENS_INVALID_CONFIG', reason: REASON })
-    expect((await built.wallets!.getBalance(WALLET)).nanoUsd).toBe(before)
+    expect((await defined(built.wallets).getBalance(WALLET)).nanoUsd).toBe(before)
     expect(await built.ledgerStore.query({ tenantId: 'tenant-1' })).toEqual([])
   })
 
@@ -173,14 +174,14 @@ describe('a hold replayed under the same idempotency key', () => {
     const caller = { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' } } as const
     const captured = await built.service.hold(ctx({ web_search_requests: 3 }), rated(1000, 500))
     const settled = await built.service.capture(captured, caller, { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, reasoningTokens: 0, audioInTokens: 0, audioOutTokens: 0, imageInTokens: 0, imageOutTokens: 0 })
-    const balance = (await built.wallets!.getBalance(WALLET)).nanoUsd
+    const balance = (await defined(built.wallets).getBalance(WALLET)).nanoUsd
     expect((await built.service.hold(ctx({ web_search_requests: 9, code_run: 4 }), rated(1000, 500))).id).toBe(captured.id)
-    expect((await built.wallets!.getBalance(WALLET)).nanoUsd).toBe(balance)
+    expect((await defined(built.wallets).getBalance(WALLET)).nanoUsd).toBe(balance)
     const released = await built.service.hold(context({ idempotencyKey: 'hold-key-4', extraUnits: { web_search_requests: 3 } }), rated(1000, 500))
     await built.service.release(released, caller, 'not needed')
-    const afterRelease = (await built.wallets!.getBalance(WALLET)).nanoUsd
+    const afterRelease = (await defined(built.wallets).getBalance(WALLET)).nanoUsd
     expect((await built.service.hold(context({ idempotencyKey: 'hold-key-4', extraUnits: { code_run: 7 } }), rated(1000, 500))).id).toBe(released.id)
-    expect((await built.wallets!.getBalance(WALLET)).nanoUsd).toBe(afterRelease)
+    expect((await defined(built.wallets).getBalance(WALLET)).nanoUsd).toBe(afterRelease)
     expect(settled.extraUnits).toEqual({ web_search_requests: 3 })
   })
 
@@ -204,10 +205,10 @@ describe('a hold replayed under the same idempotency key', () => {
   ])('raises the idempotency conflict for %s', async (_name, first, second) => {
     const built = await world()
     const held = await built.service.hold(ctx(first), rated(1000, 500))
-    const balance = (await built.wallets!.getBalance(WALLET)).nanoUsd
+    const balance = (await defined(built.wallets).getBalance(WALLET)).nanoUsd
     const outcome = await refusal(() => built.service.hold(ctx(second), rated(1000, 500)))
     expect(outcome).toMatchObject({ code: 'AI_TOKENS_IDEMPOTENCY_CONFLICT', details: { tenantId: 'tenant-1', idempotencyKey: 'hold-key-1' } })
-    expect((await built.wallets!.getBalance(WALLET)).nanoUsd).toBe(balance)
+    expect((await defined(built.wallets).getBalance(WALLET)).nanoUsd).toBe(balance)
     expect((await built.ledgerStore.findById(held.id))?.extraUnits).toEqual(first)
   })
 })

@@ -15,6 +15,7 @@ import { InMemoryPricingStore } from '../../../test/fakes/in-memory-pricing-stor
 import { BudgetGuard } from './budget.guard'
 import { Meter, RequireBudget } from './decorators'
 import { assertSettlePriceable } from './settle-priceable'
+import { defined } from '../../../test/fakes/defined'
 
 const context: MeteringContext & { preset: typeof providerPresets.openaiChat } = {
   tenantId: 't1',
@@ -86,13 +87,13 @@ describe('a guard built by hand without a pricing service', () => {
     const metering = new MeteringService(ledger, pricing, new MarkupResolver(options), options, undefined, undefined, budgets)
     const guard = new BudgetGuard(budgets, metering, new Reflector(), { ...options, scopeResolver: () => context })
     class Handler {
-      run(): void {}
+      run(): void { /* Never called: only the function itself is read. */ }
     }
-    const descriptor = Object.getOwnPropertyDescriptor(Handler.prototype, 'run')!
+    const descriptor = defined(Object.getOwnPropertyDescriptor(Handler.prototype, 'run'))
     RequireBudget({ estimate: { tokens: 10 } })(Handler.prototype, 'run', descriptor)
     Meter({ feature: 'f', preset: providerPresets.openaiChat })(Handler.prototype, 'run', descriptor)
     const request: { aiTokens?: { hold?: unknown } } = {}
-    await expect(guard.canActivate(new ExecutionContextHost([request], Handler, Handler.prototype.run))).resolves.toBe(true)
+    await expect(guard.canActivate(new ExecutionContextHost([request], Handler, Reflect.get(Handler.prototype, 'run')))).resolves.toBe(true)
     expect(request.aiTokens?.hold).toBeDefined()
   })
 })
@@ -176,13 +177,13 @@ function guardOf(
   const metering = new MeteringService(ledger, pricing, new MarkupResolver(options), options, undefined, undefined, budgets)
   const guard = new BudgetGuard(budgets, metering, new Reflector(), { ...options, scopeResolver: () => ({ ...context, preset: resolverPreset }) }, pricing)
   class Handler {
-    run(): void {}
+    run(): void { /* Never called: only the function itself is read. */ }
   }
-  const descriptor = Object.getOwnPropertyDescriptor(Handler.prototype, 'run')!
+  const descriptor = defined(Object.getOwnPropertyDescriptor(Handler.prototype, 'run'))
   RequireBudget({ estimate: { amountNanoUsd: 5_000_000n } })(Handler.prototype, 'run', descriptor)
   Meter({ feature: 'f', ...(meterPreset !== undefined ? { preset: meterPreset } : {}) })(Handler.prototype, 'run', descriptor)
   const request: { aiTokens?: { hold?: Parameters<MeteringService['capture']>[0] } } = {}
-  return { metering, request, run: () => guard.canActivate(new ExecutionContextHost([request], Handler, Handler.prototype.run)) }
+  return { metering, request, run: () => guard.canActivate(new ExecutionContextHost([request], Handler, Reflect.get(Handler.prototype, 'run'))) }
 }
 
 describe('the guard decides from the preset the interceptor settles with', () => {
@@ -191,7 +192,7 @@ describe('the guard decides from the preset the interceptor settles with', () =>
     const { metering, request, run } = guardOf('provider-reported', providerPresets.openaiChat)
     await expect(run()).resolves.toBe(true)
     const usage = { provider: 'x', model: 'x', operation: 'chat', inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, reasoningTokens: 0, audioInTokens: 0, audioOutTokens: 0, imageInTokens: 0, imageOutTokens: 0, providerReportedCostNanoUsd: 12_345n }
-    const posted = await metering.capture(request.aiTokens!.hold!, context, usage, undefined)
+    const posted = await metering.capture(defined(defined(request.aiTokens).hold), context, usage, undefined)
     expect(posted.status).toBe('posted')
   })
 

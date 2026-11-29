@@ -39,7 +39,7 @@ async function expectRefused(run: () => unknown, option: string): Promise<void> 
 
 describe('budget policy at startup and at upsert', () => {
   it.each(BAD_POLICIES)('refuses budgets.defaultPolicy %p', async (value) => {
-    await expectRefused(() => validateOptions({ ...withStore, budgets: { defaultPolicy: value } } as never), 'budgets.defaultPolicy')
+    await expectRefused(() => { validateOptions({ ...withStore, budgets: { defaultPolicy: value } } as never); }, 'budgets.defaultPolicy')
   })
 
   it.each(BAD_POLICIES)('refuses the policy %p of a budget at upsert', async (value) => {
@@ -48,7 +48,7 @@ describe('budget policy at startup and at upsert', () => {
   })
 
   it.each([...POLICIES, undefined, null])('accepts the documented policy or none: %p', async (value) => {
-    expect(() => validateOptions({ ...withStore, budgets: { defaultPolicy: value } } as never)).not.toThrow()
+    expect(() => { validateOptions({ ...withStore, budgets: { defaultPolicy: value } } as never); }).not.toThrow()
     const { service } = makeService()
     await expect(service.upsertBudget(budgetInput({ policy: value } as never))).resolves.toBeDefined()
   })
@@ -88,11 +88,11 @@ describe('a stored policy that is not a documented value', () => {
 
 describe('rating mode', () => {
   it.each(['calc', 'Rate-Table', '', 'provider_reported', MARKER, 5, true])('refuses ratingMode %p', async (value) => {
-    await expectRefused(() => validateOptions({ ...withStore, ratingMode: value } as never), 'ratingMode')
+    await expectRefused(() => { validateOptions({ ...withStore, ratingMode: value } as never); }, 'ratingMode')
   })
 
   it.each(['rate-table', 'provider-reported', undefined, null])('accepts the documented mode or none: %p', (value) => {
-    expect(() => validateOptions({ ...withStore, ratingMode: value } as never)).not.toThrow()
+    expect(() => { validateOptions({ ...withStore, ratingMode: value } as never); }).not.toThrow()
     expect(applyDefaults({ ...withStore, ratingMode: value } as never).ratingMode).toBe(value ?? 'rate-table')
   })
 })
@@ -103,7 +103,7 @@ describe('a group of options set to null', () => {
   it.each(GROUPS)('resolves %s as absent, as undefined does', (group) => {
     const withNull = { ...withStore, [group]: null } as never
     const withUndefined = { ...withStore, [group]: undefined } as never
-    expect(() => validateOptions(withNull)).not.toThrow()
+    expect(() => { validateOptions(withNull); }).not.toThrow()
     expect(applyDefaults(withNull)).toEqual(applyDefaults(withUndefined))
   })
 
@@ -169,7 +169,7 @@ class UnsetBurnOrder {
 
 describe('a value that sits on the prototype is read as one that sits on the object', () => {
   it.each(BAD_POLICIES)('refuses the default policy %p of a group that is a class instance', async (value) => {
-    await expectRefused(() => validateOptions({ ...withStore, budgets: new BudgetsFromClass(value) } as never), 'budgets.defaultPolicy')
+    await expectRefused(() => { validateOptions({ ...withStore, budgets: new BudgetsFromClass(value) } as never); }, 'budgets.defaultPolicy')
   })
 
   it('resolves the null getters of a class-instance group to their defaults', () => {
@@ -178,7 +178,7 @@ describe('a value that sits on the prototype is read as one that sits on the obj
   })
 
   it.each(['calc', MARKER, 5])('refuses the rating mode %p of an options object that is a class instance', async (value) => {
-    await expectRefused(() => validateOptions(new OptionsFromClass(value) as never), 'ratingMode')
+    await expectRefused(() => { validateOptions(new OptionsFromClass(value) as never); }, 'ratingMode')
   })
 
   it.each([['provider-reported', 'provider-reported'], [null, 'rate-table'], [undefined, 'rate-table']])('resolves the getter %p of a class-instance options object to %p', (value, expected) => {
@@ -200,11 +200,11 @@ describe('the module entry point', () => {
 /** A protection that the library leaves off when the option is omitted: a null there is refused, never read as off. */
 describe('the integrity chain of the ledger set to null', () => {
   it('refuses ledger.hashChain null, naming the option, with the value never echoed', async () => {
-    await expectRefused(() => validateOptions({ ...withStore, ledger: { hashChain: null } } as never), 'ledger.hashChain')
+    await expectRefused(() => { validateOptions({ ...withStore, ledger: { hashChain: null } } as never); }, 'ledger.hashChain')
   })
 
   it('refuses a null that sits on the prototype of a ledger group that is a class instance', async () => {
-    await expectRefused(() => validateOptions({ ...withStore, ledger: new LedgerFromClass() } as never), 'ledger.hashChain')
+    await expectRefused(() => { validateOptions({ ...withStore, ledger: new LedgerFromClass() } as never); }, 'ledger.hashChain')
   })
 
   it('refuses it at forRoot too', async () => {
@@ -214,38 +214,38 @@ describe('the integrity chain of the ledger set to null', () => {
   /** Omitted and `undefined` keep the default, a boolean is taken as it is, and a ledger group that is itself null is absent. */
   it.each([[undefined, false], [true, true], [false, false]])('takes ledger.hashChain %p as %p', (value, expected) => {
     const options = { ...withStore, ledger: { hashChain: value } } as never
-    expect(() => validateOptions(options)).not.toThrow()
+    expect(() => { validateOptions(options); }).not.toThrow()
     expect(applyDefaults(options).ledger).toEqual({ hashChain: expected })
   })
 
   /** A ledger value that is not a group is refused as a group, naming the option, and its chain flag is never read. */
   it('refuses a ledger value that is not a group, naming the option', async () => {
-    await expectRefused(() => validateOptions({ ...withStore, ledger: 'yes' } as never), 'ledger must be an object')
+    await expectRefused(() => { validateOptions({ ...withStore, ledger: 'yes' } as never); }, 'ledger must be an object')
   })
 
   /** A ledger group that failed to load as null would leave the chain off, so it is refused as the flag is; left out or undefined keeps the default. */
   it('refuses a ledger group set to null, naming the option, and takes one left out or undefined as the default', async () => {
-    await expectRefused(() => validateOptions({ ...withStore, ledger: null } as never), 'ledger')
+    await expectRefused(() => { validateOptions({ ...withStore, ledger: null } as never); }, 'ledger')
     await expectRefused(() => BymaxAiTokensModule.forRoot({ ...withStore, ledger: null } as never), 'ledger')
     for (const ledger of [undefined]) {
-      expect(() => validateOptions({ ...withStore, ledger } as never)).not.toThrow()
+      expect(() => { validateOptions({ ...withStore, ledger } as never); }).not.toThrow()
       expect(applyDefaults({ ...withStore, ledger } as never).ledger).toEqual({ hashChain: false })
     }
-    expect(() => validateOptions(withStore as never)).not.toThrow()
+    expect(() => { validateOptions(withStore); }).not.toThrow()
   })
 })
 
 /** A group whose omission means "no limit" or "no protection" refuses null: a configuration that failed to load must not remove it. */
 describe.each(['budgets', 'wallets', 'ledger'] as const)('the %s group set to null', (group) => {
   it('is refused at startup and at forRoot, the option named and no value echoed', async () => {
-    await expectRefused(() => validateOptions({ ...withStore, [group]: null }), group)
+    await expectRefused(() => { validateOptions({ ...withStore, [group]: null }); }, group)
     await expectRefused(() => BymaxAiTokensModule.forRoot({ ...withStore, [group]: null }), group)
   })
 
   /** Left out or undefined keeps the feature off, as it is by default. */
   it.each([undefined, 'omitted'])('keeps the default when it is %p', (value) => {
     const options = value === 'omitted' ? withStore : { ...withStore, [group]: value }
-    expect(() => validateOptions(options as never)).not.toThrow()
+    expect(() => { validateOptions(options); }).not.toThrow()
     expect(applyDefaults(options as never)[group]).toEqual(applyDefaults(withStore as never)[group])
   })
 })

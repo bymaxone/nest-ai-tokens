@@ -13,6 +13,7 @@ import { BudgetService } from './budget.service'
 import { WalletService } from './wallet.service'
 import { MeteringEffects, type Enforcement } from './metering-effects'
 import type { ResolvedAiTokensOptions } from '../config'
+import { defined } from '../../../test/fakes/defined'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -124,7 +125,7 @@ async function grantToUser(wallets: WalletService, amount = 25_000_000_000n): Pr
 
 /** The enforcement of a record built with `over`, named by the call key `k-1`. */
 function enforcementFor(effects: MeteringEffects, over: Partial<UsageRecord> = {}): Enforcement {
-  return effects.enforcementOf(record(over), 'k-1')!
+  return defined(effects.enforcementOf(record(over), 'k-1'))
 }
 
 describe('MeteringEffects.enforce', () => {
