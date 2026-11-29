@@ -1987,7 +1987,8 @@ Following the family (`@bymax-one/nest-storage`, `nest-queue`): the target is `"
     "@nestjs/common": "^11.0.16",
     "@nestjs/core": "^11.1.18",
     "reflect-metadata": "^0.2.0",
-    "@prisma/client": ">=6.0.0",
+    "rxjs": "^7.8.0",
+    "@prisma/client": "^6.0.0 || ^7.0.0",
     "ioredis": "^6.0.0",
     "@nestjs/event-emitter": ">=3.0.0 <13.0.0",
     "@opentelemetry/api": "^1.9.0"
@@ -1996,6 +1997,7 @@ Following the family (`@bymax-one/nest-storage`, `nest-queue`): the target is `"
     "@nestjs/common": { "optional": false },
     "@nestjs/core": { "optional": false },
     "reflect-metadata": { "optional": false },
+    "rxjs": { "optional": false },
     "@prisma/client": { "optional": true },
     "ioredis": { "optional": true },
     "@nestjs/event-emitter": { "optional": true },
@@ -2006,7 +2008,7 @@ Following the family (`@bymax-one/nest-storage`, `nest-queue`): the target is `"
 
 ### 18.3 Rationale
 
-- `@nestjs/common` + `@nestjs/core` + `reflect-metadata` — the only required peers.
+- `@nestjs/common` + `@nestjs/core` + `reflect-metadata` + `rxjs` — the only required peers.
 - `@prisma/client` — only for the `./prisma` adapter; custom-store hosts omit it.
 - `ioredis` — only for the `./redis` counter.
 - `@nestjs/event-emitter` — only for the emitter event channel; absent → silent no-op (§12.1).
