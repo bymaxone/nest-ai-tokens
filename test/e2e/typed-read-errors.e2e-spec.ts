@@ -29,7 +29,7 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
 function expectStoreError(error: unknown): void {
   expect(error).toBeInstanceOf(AiTokensException)
   const typed = error as AiTokensException
-  expect(typed.getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_STORE_ERROR', details: { code: expect.stringMatching(/^P\d{4}$/) } } })
+  expect(typed.getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_STORE_ERROR', details: { code: expect.stringMatching(/^P\d{4}$/) as unknown } } })
   expect(typed.cause).toBeDefined()
 }
 

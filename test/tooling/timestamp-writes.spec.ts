@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PRICE_COLUMNS, USAGE_COLUMNS } from '../../src/prisma/adapter-sql'
 import { BUDGET_COLUMNS } from '../../src/prisma/budget-rows'
+import { defined } from '../fakes/defined'
 
 const SRC = join(__dirname, '../../src/prisma')
 const sources = ['index.ts', 'wallet-writes.ts', 'adapter-sql.ts', 'budget-rows.ts', 'budget-statements.ts', 'effects-owed-sql.ts'].map((file) => ({
@@ -26,8 +27,8 @@ const migration = readFileSync(join(SRC, 'migrations/0001_init.sql'), 'utf8')
 function defaultedTimestampColumns(): Map<string, string[]> {
   const byTable = new Map<string, string[]>()
   for (const block of migration.split('CREATE TABLE ').slice(1)) {
-    const table = (/^"([a-z_]+)"/.exec(block)!)[1]!
-    const columns = [...block.matchAll(/^\s+"(\w+)"\s+TIMESTAMP\(3\) NOT NULL DEFAULT CURRENT_TIMESTAMP/gm)].map((m) => m[1]!)
+    const table = defined((defined(/^"([a-z_]+)"/.exec(block)))[1])
+    const columns = [...block.matchAll(/^\s+"(\w+)"\s+TIMESTAMP\(3\) NOT NULL DEFAULT CURRENT_TIMESTAMP/gm)].map((m) => defined(m[1]))
     byTable.set(table, columns)
   }
   return byTable
@@ -43,8 +44,8 @@ function insertedColumns(list: string): string[] {
   // A list is a comma-separated mix of shared constants and quoted names, such as the usage columns and the marker's.
   return list.split(',').flatMap((part) => {
     const reference = /^\$\{(\w+)\}$/.exec(part.trim())?.[1]
-    if (reference !== undefined) return [...(constants[reference]!)]
-    return [...part.matchAll(/"(\w+)"/g)].map((m) => m[1]!)
+    if (reference !== undefined) return [...(defined(constants[reference]))]
+    return [...part.matchAll(/"(\w+)"/g)].map((m) => defined(m[1]))
   })
 }
 
@@ -63,8 +64,8 @@ describe('timestamp writes', () => {
     const seen: string[] = []
     for (const { text } of sources) {
       for (const match of text.matchAll(/INSERT INTO "(ai_\w+)" \(([^)]*)\)/g)) {
-        const table = match[1]!
-        const columns = insertedColumns(match[2]!)
+        const table = defined(match[1])
+        const columns = insertedColumns(defined(match[2]))
         seen.push(table)
         for (const column of defaulted.get(table) ?? []) {
           expect({ table, column, written: columns.includes(column) }).toEqual({ table, column, written: true })
@@ -89,11 +90,11 @@ describe('timestamp writes', () => {
     let checked = 0
     for (const { text } of sources) {
       for (const match of text.matchAll(/UPDATE "(ai_\w+)"(?:\s+\w+)?\s+SET([\s\S]*?)(?:WHERE|RETURNING|`)/g)) {
-        if (!(defaulted.get(match[1]!) ?? []).includes('updatedAt')) continue
+        if (!(defaulted.get(defined(match[1])) ?? []).includes('updatedAt')) continue
         checked += 1
         // The usage-record transition takes its SET clause from `statusAssignments`, pinned below.
-        const assignments = (match[2]!).includes('${assignments}')
-        expect({ table: match[1], stamped: assignments || (match[2]!).includes('"updatedAt" = ${DB_NOW_SQL}') }).toEqual({
+        const assignments = (defined(match[2])).includes('${assignments}')
+        expect({ table: match[1], stamped: assignments || (defined(match[2])).includes('"updatedAt" = ${DB_NOW_SQL}') }).toEqual({
           table: match[1],
           stamped: true,
         })

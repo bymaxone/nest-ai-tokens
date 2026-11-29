@@ -37,6 +37,14 @@ import type {
 import { LedgerIdempotencyConflict } from '../../src/server/services/ledger-idempotency-conflict'
 import { AiTokensException } from '../../src/server/errors'
 import { EXPIRY_KEY_PREFIX, RESERVED_KEY_REASON, activationKey, expiryKey, isReservedWalletKey } from '../../src/server/utils/wallet-keys'
+import { defined } from './defined'
+
+/** Run `body` now and hand back its result as a promise, so that a throw inside it becomes a rejection. */
+function settle<T>(body: () => T): Promise<T> {
+  return new Promise((resolve) => {
+    resolve(body())
+  })
+}
 
 /** A persisted debit→grant allocation (the audit trail of §9.3). */
 export interface WalletAllocation {
@@ -115,43 +123,47 @@ export class InMemoryWalletStore implements IWalletStore {
     return Promise.resolve(this.wallets.get(InMemoryWalletStore.keyOf(ref)) ?? null)
   }
 
-  // Async so a conflict throw surfaces as a rejected promise; the body stays synchronous (atomic).
-  async appendEntry(
+  // Settled so a conflict throw surfaces as a rejected promise; the body stays synchronous (atomic).
+  appendEntry(
     ref: WalletRef,
     entry: NewWalletEntry,
     allocations: { grantEntryId: string; amountNanoUsd: bigint }[] = [],
     options?: AppendEntryOptions,
   ): Promise<WalletEntry> {
-    assertCallerKey(entry.idempotencyKey)
-    const autoCreate = entry.type === 'grant' || (entry.type === 'adjustment' && entry.amountNanoUsd > 0n)
-    const wallet = this.resolveWallet(ref, autoCreate)
-    if (wallet === null) throw new WalletMissingError()
-    const replay = this.replayOrConflict(ref, wallet, entry)
-    if (replay !== null) return replay
-    const at = this.now()
-    const due = options?.effectiveAtDefaulted === true && at < entry.effectiveAt ? { ...entry, effectiveAt: at } : entry
-    return this.insert(wallet, due, allocations)
+    return settle(() => {
+      assertCallerKey(entry.idempotencyKey)
+      const autoCreate = entry.type === 'grant' || (entry.type === 'adjustment' && entry.amountNanoUsd > 0n)
+      const wallet = this.resolveWallet(ref, autoCreate)
+      if (wallet === null) throw new WalletMissingError()
+      const replay = this.replayOrConflict(ref, wallet, entry)
+      if (replay !== null) return replay
+      const at = this.now()
+      const due = options?.effectiveAtDefaulted === true && at < entry.effectiveAt ? { ...entry, effectiveAt: at } : entry
+      return this.insert(wallet, due, allocations)
+    })
   }
 
-  // Async so a conflict throw surfaces as a rejected promise; the reserve critical section below stays synchronous (atomic).
-  async conditionalDebit(ref: WalletRef, entry: NewWalletEntry, overdraftNanoUsd: bigint, now?: Date): Promise<WalletEntry | null> {
-    assertCallerKey(entry.idempotencyKey)
-    const at = now ?? this.now()
-    const wallet = this.wallets.get(InMemoryWalletStore.keyOf(ref))
-    if (wallet === undefined) return null
-    const replay = this.replayOrConflict(ref, wallet, entry)
-    if (replay !== null) return replay
-    // Critical section — synchronous, no await: the fake's model of the atomic §9.4
-    // conditional UPDATE. Due grants are credited and expired grants swept first so the
-    // materialized column reflects only spendable credit before the reserve is checked.
-    this.activateDueGrants(wallet, at)
-    this.sweepExpiredGrants(wallet, at)
-    // `entry.amountNanoUsd` is negative for a debit, so the reserve adds it: this is
-    // the fake's model of `balance - cost >= -overdraft` from the §9.4 conditional UPDATE.
-    if (wallet.balanceNanoUsd - this.pendingGrants(wallet, at) + entry.amountNanoUsd < -overdraftNanoUsd) return null
-    const debit = this.insert(wallet, entry, [])
-    this.allocateDebit(wallet, debit, at)
-    return debit
+  // Settled so a conflict throw surfaces as a rejected promise; the reserve critical section below stays synchronous (atomic).
+  conditionalDebit(ref: WalletRef, entry: NewWalletEntry, overdraftNanoUsd: bigint, now?: Date): Promise<WalletEntry | null> {
+    return settle(() => {
+      assertCallerKey(entry.idempotencyKey)
+      const at = now ?? this.now()
+      const wallet = this.wallets.get(InMemoryWalletStore.keyOf(ref))
+      if (wallet === undefined) return null
+      const replay = this.replayOrConflict(ref, wallet, entry)
+      if (replay !== null) return replay
+      // Critical section — synchronous, no await: the fake's model of the atomic §9.4
+      // conditional UPDATE. Due grants are credited and expired grants swept first so the
+      // materialized column reflects only spendable credit before the reserve is checked.
+      this.activateDueGrants(wallet, at)
+      this.sweepExpiredGrants(wallet, at)
+      // `entry.amountNanoUsd` is negative for a debit, so the reserve adds it: this is
+      // the fake's model of `balance - cost >= -overdraft` from the §9.4 conditional UPDATE.
+      if (wallet.balanceNanoUsd - this.pendingGrants(wallet, at) + entry.amountNanoUsd < -overdraftNanoUsd) return null
+      const debit = this.insert(wallet, entry, [])
+      this.allocateDebit(wallet, debit, at)
+      return debit
+    })
   }
 
   openGrants(ref: WalletRef, order: BurnOrder, now?: Date): Promise<OpenGrant[]> {
@@ -198,52 +210,54 @@ export class InMemoryWalletStore implements IWalletStore {
   }
 
   // `async` so a refusal surfaces as a rejected promise; the body stays synchronous, so the whole refund is atomic.
-  async refundToSource(ref: WalletRef, input: RefundToSourceInput): Promise<WalletEntry> {
-    const { entry, debitEntryId, now } = input
-    assertCallerKey(entry.idempotencyKey)
-    const wallet = this.wallets.get(InMemoryWalletStore.keyOf(ref))
-    if (wallet === undefined) throw new WalletMissingError()
-    // The replay is judged on the stored row's own fields before the source is resolved: a debit that appeared later with the same usage id
-    // cannot make a retry ambiguous.
-    const prior = this.idempotency.get(InMemoryWalletStore.replayKey(wallet.id, entry.idempotencyKey))
-    if (prior !== undefined) {
-      const linked = prior.entry.refundsEntryId
-      if (prior.hash !== InMemoryWalletStore.hashOf(entry, true) || (debitEntryId !== undefined && debitEntryId !== linked)) {
-        throw new LedgerIdempotencyConflict(ref.tenantId, entry.idempotencyKey)
+  refundToSource(ref: WalletRef, input: RefundToSourceInput): Promise<WalletEntry> {
+    return settle(() => {
+      const { entry, debitEntryId, now } = input
+      assertCallerKey(entry.idempotencyKey)
+      const wallet = this.wallets.get(InMemoryWalletStore.keyOf(ref))
+      if (wallet === undefined) throw new WalletMissingError()
+      // The replay is judged on the stored row's own fields before the source is resolved: a debit that appeared later with the same usage id
+      // cannot make a retry ambiguous.
+      const prior = this.idempotency.get(InMemoryWalletStore.replayKey(wallet.id, entry.idempotencyKey))
+      if (prior !== undefined) {
+        const linked = prior.entry.refundsEntryId
+        if (prior.hash !== InMemoryWalletStore.hashOf(entry, true) || (debitEntryId !== undefined && debitEntryId !== linked)) {
+          throw new LedgerIdempotencyConflict(ref.tenantId, entry.idempotencyKey)
+        }
+        return prior.entry
       }
-      return prior.entry
-    }
-    const all = this.entries.get(wallet.id) ?? []
-    const debit = this.sourceDebit(all, entry, debitEntryId)
-    if (debit.idempotencyKey.startsWith('hold:') || debit.idempotencyKey.startsWith('record:')) {
-      throw refusal('a debit the library wrote itself (hold: / record:) cannot be refunded to its source')
-    }
-    const amount = entry.amountNanoUsd
-    const earlier = all.filter((other) => other.type === 'refund' && other.refundsEntryId === debit.id)
-    const earlierAmount = earlier.reduce((sum, other) => sum + other.amountNanoUsd, 0n)
-    const left = -debit.amountNanoUsd - earlierAmount
-    const unlinked = debit.usageRecordId === undefined
-      ? 0n
-      : all
-          .filter((other) => other.usageRecordId === debit.usageRecordId && other.refundsEntryId === undefined && (other.type === 'refund' || (other.type === 'adjustment' && other.amountNanoUsd > 0n && !other.idempotencyKey.startsWith('activate:'))))
-          .reduce((sum, other) => sum + other.amountNanoUsd, 0n)
-    if (amount <= 0n || amount > left - unlinked) throw refusal('the refund is above what the debit has left to restore')
-    const parts = this.splitRefund(wallet, debit, earlier, left, amount)
-    const stored = this.insert(wallet, { ...entry, refundsEntryId: debit.id }, parts.map(({ grant, part }) => ({ grantEntryId: grant.id, amountNanoUsd: -part })))
-    for (const { grant, part } of parts) {
-      const expired = (grant.expiresAt !== undefined && grant.expiresAt <= now) || this.idempotency.has(InMemoryWalletStore.replayKey(wallet.id, expiryKey(grant.id)))
-      if (!expired) continue
-      this.insert(wallet, {
-        walletId: wallet.id,
-        type: 'expiry',
-        amountNanoUsd: -part,
-        priority: grant.priority,
-        effectiveAt: now,
-        idempotencyKey: `${EXPIRY_KEY_PREFIX}refund:${stored.id}:${grant.id}`,
-        reason: 'refund restored an expired grant',
-      }, [{ grantEntryId: grant.id, amountNanoUsd: part }])
-    }
-    return stored
+      const all = this.entries.get(wallet.id) ?? []
+      const debit = this.sourceDebit(all, entry, debitEntryId)
+      if (debit.idempotencyKey.startsWith('hold:') || debit.idempotencyKey.startsWith('record:')) {
+        throw refusal('a debit the library wrote itself (hold: / record:) cannot be refunded to its source')
+      }
+      const amount = entry.amountNanoUsd
+      const earlier = all.filter((other) => other.type === 'refund' && other.refundsEntryId === debit.id)
+      const earlierAmount = earlier.reduce((sum, other) => sum + other.amountNanoUsd, 0n)
+      const left = -debit.amountNanoUsd - earlierAmount
+      const unlinked = debit.usageRecordId === undefined
+        ? 0n
+        : all
+            .filter((other) => other.usageRecordId === debit.usageRecordId && other.refundsEntryId === undefined && (other.type === 'refund' || (other.type === 'adjustment' && other.amountNanoUsd > 0n && !other.idempotencyKey.startsWith('activate:'))))
+            .reduce((sum, other) => sum + other.amountNanoUsd, 0n)
+      if (amount <= 0n || amount > left - unlinked) throw refusal('the refund is above what the debit has left to restore')
+      const parts = this.splitRefund(wallet, debit, earlier, left, amount)
+      const stored = this.insert(wallet, { ...entry, refundsEntryId: debit.id }, parts.map(({ grant, part }) => ({ grantEntryId: grant.id, amountNanoUsd: -part })))
+      for (const { grant, part } of parts) {
+        const expired = (grant.expiresAt !== undefined && grant.expiresAt <= now) || this.idempotency.has(InMemoryWalletStore.replayKey(wallet.id, expiryKey(grant.id)))
+        if (!expired) continue
+        this.insert(wallet, {
+          walletId: wallet.id,
+          type: 'expiry',
+          amountNanoUsd: -part,
+          priority: grant.priority,
+          effectiveAt: now,
+          idempotencyKey: `${EXPIRY_KEY_PREFIX}refund:${stored.id}:${grant.id}`,
+          reason: 'refund restored an expired grant',
+        }, [{ grantEntryId: grant.id, amountNanoUsd: part }])
+      }
+      return stored
+    })
   }
 
   balanceAt(ref: WalletRef, asOf: Date): Promise<bigint> {
@@ -280,13 +294,13 @@ export class InMemoryWalletStore implements IWalletStore {
   private sourceDebit(all: readonly WalletEntry[], entry: NewWalletEntry, debitEntryId: string | undefined): WalletEntry {
     if (debitEntryId !== undefined) {
       const found = all.find((other) => other.id === debitEntryId)
-      if (found === undefined || found.type !== 'debit') throw refusal('the debit to restore is not a debit of this wallet')
+      if (found?.type !== 'debit') throw refusal('the debit to restore is not a debit of this wallet')
       return found
     }
     if (entry.usageRecordId === undefined) throw refusal('a source refund names a debit by id or by usageRecordId')
     const matches = all.filter((other) => other.type === 'debit' && other.usageRecordId === entry.usageRecordId)
     if (matches.length !== 1) throw refusal('the usageRecordId does not name exactly one debit of this wallet')
-    return matches[0] as WalletEntry
+    return defined(matches[0])
   }
 
   /**
@@ -307,14 +321,14 @@ export class InMemoryWalletStore implements IWalletStore {
     const byRemainder = weights.map((weight, index) => ({ index, remainder: (amount * weight) % total })).sort((a, b) => (a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1))
     for (const { index } of byRemainder) {
       if (rest === 0n) break
-      shares[index] = (shares[index] as bigint) + 1n
+      shares[index] = (defined(shares[index])) + 1n
       rest -= 1n
     }
-    return funded.flatMap((allocation, index) => ((shares[index] as bigint) > 0n ? [{ grant: this.grantOf(wallet, allocation.grantEntryId), part: shares[index] as bigint }] : []))
+    return funded.flatMap((allocation, index) => ((defined(shares[index])) > 0n ? [{ grant: this.grantOf(wallet, allocation.grantEntryId), part: defined(shares[index]) }] : []))
   }
 
   private grantOf(wallet: Wallet, grantId: string): WalletEntry {
-    return (this.entries.get(wallet.id) as WalletEntry[]).find((entry) => entry.id === grantId) as WalletEntry
+    return defined((defined(this.entries.get(wallet.id))).find((entry) => entry.id === grantId))
   }
 
   /** What a debit at `at` could spend: the column, plus due-not-credited grants, minus pending and expired remainders. */
@@ -389,7 +403,7 @@ export class InMemoryWalletStore implements IWalletStore {
     const seq = (this.sequences.get(wallet.id) ?? 0n) + 1n
     this.sequences.set(wallet.id, seq)
     const stored: WalletEntry = { ...entry, id: randomUUID(), walletId: wallet.id, createdAt: this.now(), seq, balanceAfterNanoUsd: 0n }
-    ;(this.entries.get(wallet.id) as WalletEntry[]).push(stored)
+    ;(defined(this.entries.get(wallet.id))).push(stored)
     this.idempotency.set(InMemoryWalletStore.replayKey(wallet.id, entry.idempotencyKey), {
       entry: stored,
       hash: InMemoryWalletStore.hashOf(entry, entry.refundsEntryId !== undefined),

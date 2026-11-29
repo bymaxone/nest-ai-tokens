@@ -26,7 +26,7 @@ async function serverConnections(): Promise<number> {
 }
 
 /** The connection URL of the Redis container. */
-const url = (): string => `redis://${redis.container.getHost()}:${redis.container.getMappedPort(6379)}`
+const url = (): string => `redis://${redis.container.getHost()}:${String(redis.container.getMappedPort(6379))}`
 
 describe('who closes the Redis client', () => {
   /**

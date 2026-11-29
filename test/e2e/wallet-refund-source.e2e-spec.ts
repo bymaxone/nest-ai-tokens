@@ -8,6 +8,7 @@
 import type { NewWalletEntry, WalletRef } from '@bymax-one/nest-ai-tokens/shared'
 import { debitEntry, grantEntry } from '../contracts/wallet-store.contract'
 import { startPostgres, type PostgresFixture } from './harness'
+import { defined } from '../fakes/defined'
 
 let pg: PostgresFixture
 
@@ -26,7 +27,7 @@ function refundOf(amount: bigint, key: string, usageRecordId?: string): NewWalle
 
 /** What a rejection carries that names a deadlock, wherever the driver put it. */
 function isDeadlock(error: unknown): boolean {
-  return /40P01|deadlock/i.test(`${String((error as { message?: unknown })?.message)} ${JSON.stringify((error as { cause?: unknown })?.cause ?? '', (_k, v: unknown) => (typeof v === 'bigint' ? String(v) : v))}`)
+  return /40P01|deadlock/i.test(`${String((error as { message?: unknown } | undefined)?.message)} ${JSON.stringify((error as { cause?: unknown } | undefined)?.cause ?? '', (_k, v: unknown) => (typeof v === 'bigint' ? String(v) : v))}`)
 }
 
 describe('wallet commit order and refund to source on PostgreSQL', () => {
@@ -35,7 +36,7 @@ describe('wallet commit order and refund to source on PostgreSQL', () => {
     const ref: WalletRef = { tenantId: 'chain', ownerType: 'user', ownerId: 'u1' }
     const stores = [pg.store, pg.storeB]
     const results = await Promise.allSettled(
-      Array.from({ length: 50 }, (_, index) => stores[index % 2]!.appendEntry(ref, grantEntry({ idempotencyKey: `g${index}`, amountNanoUsd: BigInt(index + 1) }))),
+      Array.from({ length: 50 }, (_, index) => defined(stores[index % 2]).appendEntry(ref, grantEntry({ idempotencyKey: `g${String(index)}`, amountNanoUsd: BigInt(index + 1) }))),
     )
     expect(results.filter((result) => result.status === 'rejected')).toHaveLength(0)
     const entries = (await pg.store.listEntries(ref, { limit: 100 })).entries
@@ -52,10 +53,10 @@ describe('wallet commit order and refund to source on PostgreSQL', () => {
   it('stops parallel refunds at the cap of the debit', async () => {
     const ref: WalletRef = { tenantId: 'cap', ownerType: 'user', ownerId: 'u1' }
     await pg.store.appendEntry(ref, grantEntry({ idempotencyKey: 'g', amountNanoUsd: 100n }))
-    const debit = (await pg.store.conditionalDebit(ref, debitEntry(100n, { idempotencyKey: 'host', usageRecordId: 'u-1' }), 0n))!
+    const debit = defined(await pg.store.conditionalDebit(ref, debitEntry(100n, { idempotencyKey: 'host', usageRecordId: 'u-1' }), 0n))
     const stores = [pg.store, pg.storeB]
     const results = await Promise.allSettled(
-      Array.from({ length: 10 }, (_, index) => stores[index % 2]!.refundToSource!(ref, { entry: refundOf(30n, `r${index}`, 'u-1'), debitEntryId: debit.id, now: new Date() })),
+      Array.from({ length: 10 }, (_, index) => defined(stores[index % 2]).refundToSource(ref, { entry: refundOf(30n, `r${String(index)}`, 'u-1'), debitEntryId: debit.id, now: new Date() })),
     )
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(3)
     expect(results.filter((result): result is PromiseRejectedResult => result.status === 'rejected').every((result) => !isDeadlock(result.reason))).toBe(true)
@@ -66,14 +67,14 @@ describe('wallet commit order and refund to source on PostgreSQL', () => {
   it('does not deadlock when appends, debits, refunds and reconciles run together', async () => {
     const ref: WalletRef = { tenantId: 'mix', ownerType: 'user', ownerId: 'u1' }
     await pg.store.appendEntry(ref, grantEntry({ idempotencyKey: 'seed', amountNanoUsd: 100_000n, expiresAt: new Date(Date.now() + 3_600_000) }))
-    const debit = (await pg.store.conditionalDebit(ref, debitEntry(50_000n, { idempotencyKey: 'host', usageRecordId: 'u-mix' }), 0n))!
+    const debit = defined(await pg.store.conditionalDebit(ref, debitEntry(50_000n, { idempotencyKey: 'host', usageRecordId: 'u-mix' }), 0n))
     const stores = [pg.store, pg.storeB]
     const jobs: Promise<unknown>[] = []
     for (let index = 0; index < 40; index += 1) {
-      const store = stores[index % 2]!
-      jobs.push(store.appendEntry(ref, grantEntry({ idempotencyKey: `a${index}`, amountNanoUsd: 5n })))
-      jobs.push(store.conditionalDebit(ref, debitEntry(3n, { idempotencyKey: `d${index}` }), 0n))
-      jobs.push(store.refundToSource!(ref, { entry: refundOf(7n, `r${index}`, 'u-mix'), debitEntryId: debit.id, now: new Date() }))
+      const store = defined(stores[index % 2])
+      jobs.push(store.appendEntry(ref, grantEntry({ idempotencyKey: `a${String(index)}`, amountNanoUsd: 5n })))
+      jobs.push(store.conditionalDebit(ref, debitEntry(3n, { idempotencyKey: `d${String(index)}` }), 0n))
+      jobs.push(store.refundToSource(ref, { entry: refundOf(7n, `r${String(index)}`, 'u-mix'), debitEntryId: debit.id, now: new Date() }))
       if (index % 5 === 0) jobs.push(store.reconcile(ref, new Date()))
     }
     const results = await Promise.allSettled(jobs)
@@ -90,7 +91,7 @@ describe('wallet commit order and refund to source on PostgreSQL', () => {
   it('sorts a row without a sequence first, and last when descending', async () => {
     const ref: WalletRef = { tenantId: 'legacy', ownerType: 'user', ownerId: 'u1' }
     await pg.store.appendEntry(ref, grantEntry({ idempotencyKey: 'new-1', amountNanoUsd: 10n }))
-    const wallet = (await pg.store.getWallet(ref))!
+    const wallet = defined(await pg.store.getWallet(ref))
     await pg.prisma.$executeRawUnsafe(
       `INSERT INTO "ai_wallet_entries" ("id","walletId","type","amountNanoUsd","priority","effectiveAt","idempotencyKey","createdAt")
        VALUES ('legacy-row', '${wallet.id}', 'adjustment', 1, 0, now() AT TIME ZONE 'UTC', 'legacy-key', now() AT TIME ZONE 'UTC' + interval '1 hour')`,
@@ -103,7 +104,7 @@ describe('wallet commit order and refund to source on PostgreSQL', () => {
   it('reads both directions of a large wallet from the order index', async () => {
     const ref: WalletRef = { tenantId: 'large', ownerType: 'user', ownerId: 'u1' }
     await pg.store.appendEntry(ref, grantEntry({ idempotencyKey: 'first', amountNanoUsd: 1n }))
-    const wallet = (await pg.store.getWallet(ref))!
+    const wallet = defined(await pg.store.getWallet(ref))
     await pg.prisma.$executeRawUnsafe(
       `INSERT INTO "ai_wallet_entries" ("id","walletId","type","amountNanoUsd","priority","effectiveAt","idempotencyKey","createdAt","seq","balanceAfterNanoUsd")
        SELECT 'bulk-' || g, '${wallet.id}', 'adjustment', 1, 0, now() AT TIME ZONE 'UTC', 'bulk-' || g, now() AT TIME ZONE 'UTC', g + 1, g + 1 FROM generate_series(1, 60000) g`,
@@ -116,7 +117,7 @@ describe('wallet commit order and refund to source on PostgreSQL', () => {
       )
       plans[name] = rows.map((row) => row['QUERY PLAN']).join('\n')
     }
-    console.info(`EXPLAIN asc:\n${plans['asc']}\nEXPLAIN desc:\n${plans['desc']}`)
+    console.info(`EXPLAIN asc:\n${String(plans.asc)}\nEXPLAIN desc:\n${String(plans.desc)}`)
     for (const plan of Object.values(plans)) {
       expect(plan).toMatch(/Index Scan/)
       expect(plan).not.toMatch(/\bSort\b/)
@@ -126,7 +127,7 @@ describe('wallet commit order and refund to source on PostgreSQL', () => {
 
   /** The cost of the lock an append takes: the p95 of same-wallet appends with and without it, measured here and printed. */
   it('reports the p95 of same-wallet appends before and after the lock', async () => {
-    const p95 = (samples: number[]): number => [...samples].sort((a, b) => a - b)[Math.floor(samples.length * 0.95)]!
+    const p95 = (samples: number[]): number => defined([...samples].sort((a, b) => a - b)[Math.floor(samples.length * 0.95)])
     const run = async (label: string, write: (ref: WalletRef, index: number) => Promise<unknown>): Promise<number> => {
       const ref: WalletRef = { tenantId: `lat-${label}`, ownerType: 'user', ownerId: 'u1' }
       await pg.store.appendEntry(ref, grantEntry({ idempotencyKey: 'seed', amountNanoUsd: 1n }))
@@ -143,16 +144,16 @@ describe('wallet commit order and refund to source on PostgreSQL', () => {
       return p95(samples)
     }
     const before = await run('before', async (ref, index) => {
-      const wallet = (await pg.store.getWallet(ref))!
+      const wallet = defined(await pg.store.getWallet(ref))
       await pg.prisma.$transaction([
         pg.prisma.$executeRawUnsafe(
           `INSERT INTO "ai_wallet_entries" ("id","walletId","type","amountNanoUsd","priority","effectiveAt","idempotencyKey","createdAt")
-           VALUES ('b-${ref.tenantId}-${index}', '${wallet.id}', 'adjustment', 1, 0, now() AT TIME ZONE 'UTC', 'b-${index}', now() AT TIME ZONE 'UTC')`,
+           VALUES ('b-${ref.tenantId}-${String(index)}', '${wallet.id}', 'adjustment', 1, 0, now() AT TIME ZONE 'UTC', 'b-${String(index)}', now() AT TIME ZONE 'UTC')`,
         ),
         pg.prisma.$executeRawUnsafe(`UPDATE "ai_wallets" SET "balanceNanoUsd" = "balanceNanoUsd" + 1 WHERE "id" = '${wallet.id}'`),
       ])
     })
-    const after = await run('after', (ref, index) => pg.store.appendEntry(ref, { ...grantEntry({ idempotencyKey: `n-${index}` }), type: 'adjustment', amountNanoUsd: 1n }))
+    const after = await run('after', (ref, index) => pg.store.appendEntry(ref, { ...grantEntry({ idempotencyKey: `n-${String(index)}` }), type: 'adjustment', amountNanoUsd: 1n }))
     console.info(`same-wallet append p95 (8 parallel, 160 appends): before ${before.toFixed(1)} ms, after ${after.toFixed(1)} ms`)
     expect(after).toBeLessThan(Math.max(before * 10, 500))
   }, 120_000)

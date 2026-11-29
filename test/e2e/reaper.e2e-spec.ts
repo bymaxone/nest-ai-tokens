@@ -39,7 +39,7 @@ class Controller {
 /** Run the interceptor over a held request whose handler returns no usage. */
 function run(interceptor: MeteringInterceptor, context: MeteringContext, hold: Hold): Promise<unknown> {
   const request = { aiTokens: { status: [], context, hold } }
-  const execution = { getHandler: () => Controller.prototype.reply, getClass: () => Controller, switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({}) }) } as unknown as ExecutionContext
+  const execution = { getHandler: () => Reflect.get(Controller.prototype, 'reply'), getClass: () => Controller, switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({}) }) } as unknown as ExecutionContext
   return lastValueFrom(interceptor.intercept(execution, { handle: () => of({ nothing: true }) }))
 }
 

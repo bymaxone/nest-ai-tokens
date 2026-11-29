@@ -2,8 +2,9 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
+    "rootDir": ".",
     "types": ["node", "jest", "reflect-metadata"]
   },
-  "include": ["src/**/*.ts", "test/tooling/**/*.ts"],
+  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.d.ts", "*.config.ts"],
   "exclude": ["node_modules", "dist", "coverage"]
 }

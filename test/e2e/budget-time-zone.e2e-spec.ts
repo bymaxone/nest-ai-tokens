@@ -16,6 +16,7 @@ import type { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import type { AiTokensErrorResponse } from '@bymax-one/nest-ai-tokens/shared'
 import { bootMeteringModule, e2eContext, e2eUsage, grantWallet, seedPrice, startPostgres, upsertBudget, type Booted, type PostgresFixture } from './harness'
 import { shippedMigrationSql } from './migration-files'
+import { defined } from '../fakes/defined'
 
 const QUERY = readFileSync(join(__dirname, 'sql/detect-shifted-budget-timestamps.sql'), 'utf8')
 const ZONES = ['UTC', 'America/Sao_Paulo', 'Asia/Tokyo'] as const
@@ -49,7 +50,7 @@ function migrationStatements(): string[] {
 /** A booted module over a fresh database whose sessions use `zone`. */
 async function appInZone(zone: string): Promise<{ app: Booted; client: PrismaClient }> {
   databases += 1
-  const name = `bt_${databases}_${zone.replace(/[^a-z]/gi, '_').toLowerCase()}`
+  const name = `bt_${String(databases)}_${zone.replace(/[^a-z]/gi, '_').toLowerCase()}`
   await pg.prisma.$executeRawUnsafe(`CREATE DATABASE "${name}"`)
   await pg.prisma.$executeRawUnsafe(`ALTER DATABASE "${name}" SET timezone TO '${zone}'`)
   const url = pg.url.replace(/\/[^/?]+(\?|$)/, `/${name}$1`)
@@ -88,7 +89,7 @@ describe.each(ZONES)('budget timestamps on a database whose session zone is %s',
     const before = (await app.budgets.status('e2e', { type: 'user', id: 'u1' }))[0]
     expect(before?.spent.tokens).toBe(800)
 
-    await app.budgets.reconcileWindow(budget.id, 'e2e', before?.windowStart as Date)
+    await app.budgets.reconcileWindow(budget.id, 'e2e', defined(before?.windowStart))
 
     const after = (await app.budgets.status('e2e', { type: 'user', id: 'u1' }))[0]
     expect(after?.spent.tokens).toBe(800)
@@ -103,7 +104,7 @@ describe.each(ZONES)('budget timestamps on a database whose session zone is %s',
     const budget = await upsertBudget(app.budgets, { window: { customSeconds: 7_200 }, limitTokens: 3000 })
     await app.metering.record({ usage: e2eUsage(), context: e2eContext({ idempotencyKey: 'c1', enforce: true }) })
     const before = (await app.budgets.status('e2e', { type: 'user', id: 'u1' }))[0]
-    const start = before?.windowStart as Date
+    const start = defined(before?.windowStart)
     expect(Date.now() - start.getTime()).toBeGreaterThanOrEqual(0)
     expect(Date.now() - start.getTime()).toBeLessThan(2 * HOUR_MS)
     expect(before?.spent.tokens).toBe(1500)

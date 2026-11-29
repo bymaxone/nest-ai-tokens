@@ -14,6 +14,7 @@ import type { NewUsageRecord } from '@bymax-one/nest-ai-tokens/shared'
 import { PrismaAiTokensStore } from '@bymax-one/nest-ai-tokens/prisma'
 import { startPostgres, type PostgresFixture } from './harness'
 import { shippedMigrationSql } from './migration-files'
+import { defined } from '../fakes/defined'
 
 const ZONES = ['UTC', 'America/Sao_Paulo', 'Asia/Tokyo'] as const
 const HOUR_MS = 3_600_000
@@ -45,7 +46,7 @@ function migrationStatements(): string[] {
 /** A store and its client on a fresh database whose sessions use `zone`. */
 async function storeInZone(zone: string): Promise<{ store: PrismaAiTokensStore; client: PrismaClient }> {
   databases += 1
-  const name = `ut_${databases}_${zone.replace(/[^a-z]/gi, '_').toLowerCase()}`
+  const name = `ut_${String(databases)}_${zone.replace(/[^a-z]/gi, '_').toLowerCase()}`
   await pg.prisma.$executeRawUnsafe(`CREATE DATABASE "${name}"`)
   await pg.prisma.$executeRawUnsafe(`ALTER DATABASE "${name}" SET timezone TO '${zone}'`)
   const url = pg.url.replace(/\/[^/?]+(\?|$)/, `/${name}$1`)
@@ -223,7 +224,7 @@ describe('the hash chain on a database east of UTC holding rows stamped in its s
     const { store, client } = await storeInZone('Asia/Tokyo')
     const first = await store.append(makeRecord({ idempotencyKey: 'A', status: 'posted' }), 'hash-a', true)
     const second = await store.append(makeRecord({ idempotencyKey: 'B', status: 'posted' }), 'hash-b', true)
-    await insertChained(client, 'fork', 'hash-of-the-fork', first.hash as string, `(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') + interval '1 minute'`)
+    await insertChained(client, 'fork', 'hash-of-the-fork', defined(first.hash), `(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') + interval '1 minute'`)
 
     const forks = await client.$queryRawUnsafe<{ tenantId: string; prevHash: string; records: bigint; ids: string[] }[]>(FORK_QUERY)
     expect(forks.map((row) => [row.tenantId, row.prevHash, Number(row.records), row.ids.length])).toEqual([['t1', first.hash, 2, 2]])

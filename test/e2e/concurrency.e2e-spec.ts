@@ -9,6 +9,7 @@
 import type { AiTokensErrorResponse, NormalizedUsage } from '@bymax-one/nest-ai-tokens/shared'
 import type { AiTokensException, HoldEstimate } from '@bymax-one/nest-ai-tokens'
 import { E2E_WALLET, bootMeteringModule, e2eContext, e2eUsage, grantWallet, seedPrice, startPostgres, startRedis, upsertBudget, type Booted, type PostgresFixture, type RedisFixture } from './harness'
+import { defined } from '../fakes/defined'
 
 const ESTIMATE: HoldEstimate = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 }
 
@@ -44,7 +45,7 @@ describe('E2E — hold→capture concurrency (§10.8)', () => {
     const [a, b] = await Promise.allSettled([run('race-a'), run('race-b')])
     const outcomes = [a, b]
     expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1)
-    const rejected = outcomes.find((o) => o.status === 'rejected') as PromiseRejectedResult
+    const rejected = defined(outcomes.find((o) => o.status === 'rejected'))
     // A count-quota block is a 429 (spec §19.2/§16) regardless of which path detected the
     // shortfall: the DB conditional consume and the Redis counter fast path both thread the
     // count dimension, so neither mislabels it as the spend 402.

@@ -10,6 +10,7 @@
  */
 
 import type { BudgetDelta, BudgetLimits, IBudgetStore } from '@bymax-one/nest-ai-tokens'
+import { defined, implementing } from '../fakes/defined'
 
 /** Build a budget delta across the three dimensions. */
 export function delta(nanoUsd: bigint, tokens = 0, count = 0): BudgetDelta {
@@ -234,8 +235,8 @@ export function runBudgetStoreContract(label: string, make: () => Promise<IBudge
       const base = { key: 'commit-key', budgetId: 'commit-' + order.join('') }
       expect(await store.consumeWindowOnce({ ...base, attempt: 'a' }, windowStart, delta(30n), {})).toBe('applied')
       expect(await store.consumeWindowOnce({ ...base, attempt: 'b' }, windowStart, delta(30n), {})).toBe('replayed')
-      expect(await store.commitReference({ ...base, attempt: order[0]! })).toBe('committed')
-      expect(await store.commitReference({ ...base, attempt: order[1]! })).toBe('already')
+      expect(await store.commitReference({ ...base, attempt: defined(order[0]) })).toBe('committed')
+      expect(await store.commitReference({ ...base, attempt: defined(order[1]) })).toBe('already')
       expect(await store.dropReference({ ...base, attempt: 'a' })).toBe('missing')
       expect(await store.dropReference({ ...base, attempt: 'b' })).toBe('missing')
       expect(await store.getWindow(base.budgetId, windowStart)).toEqual({ spentNanoUsd: 30n, spentTokens: 0, spentCount: 0 })
@@ -264,7 +265,7 @@ export function runBudgetStoreContract(label: string, make: () => Promise<IBudge
       const store = await make()
       await seedBudget(store, 'stale')
       const future = new Date(Date.now() + 3_600_000)
-      const reference = (key: string, attempt: string) => ({ key, budgetId: 'stale', attempt })
+      const reference = (key: string, attempt: string): { key: string; budgetId: string; attempt: string } => ({ key, budgetId: 'stale', attempt })
       await store.consumeWindowOnce(reference('record:orphan', 'a1'), windowStart, delta(30n, 5, 1), {})
       await store.consumeWindowOnce(reference('reserve:held', 'a2'), windowStart, delta(40n, 7, 1), {})
       await store.commitReference(reference('reserve:held', 'a2'))
@@ -272,14 +273,14 @@ export function runBudgetStoreContract(label: string, make: () => Promise<IBudge
       await store.commitReference(reference('record:kept', 'a3'))
       await store.consumeWindowOnce(reference('record:dropped', 'a4'), windowStart, delta(2n), {})
       await store.dropReference(reference('record:dropped', 'a4'))
-      const attempt = await store.findStaleReferences!({ selection: 'attempt', olderThan: future, limit: 50 })
+      const attempt = await implementing(store, 'findStaleReferences').findStaleReferences({ selection: 'attempt', olderThan: future, limit: 50 })
       expect(attempt.map(({ key, tenantId, attempt: name, windowStart: at, delta: moved }) => ({ key, tenantId, name, at, moved }))).toEqual([
         { key: 'record:orphan', tenantId: 'budget-contract', name: 'a1', at: windowStart, moved: delta(30n, 5, 1) },
       ])
-      const held = await store.findStaleReferences!({ selection: 'held', olderThan: future, limit: 50 })
+      const held = await implementing(store, 'findStaleReferences').findStaleReferences({ selection: 'held', olderThan: future, limit: 50 })
       expect(held.map(({ key, attempt: name, delta: moved }) => ({ key, name, moved }))).toEqual([{ key: 'reserve:held', name: 'row', moved: delta(40n, 7, 1) }])
-      expect(await store.findStaleReferences!({ selection: 'attempt', olderThan: new Date(0), limit: 50 })).toEqual([])
-      expect(await store.findStaleReferences!({ selection: 'held', olderThan: new Date(0), limit: 50 })).toEqual([])
+      expect(await implementing(store, 'findStaleReferences').findStaleReferences({ selection: 'attempt', olderThan: new Date(0), limit: 50 })).toEqual([])
+      expect(await implementing(store, 'findStaleReferences').findStaleReferences({ selection: 'held', olderThan: new Date(0), limit: 50 })).toEqual([])
     })
 
     /** The pages follow the order `(createdAt, key, budgetId, attempt)`: every reference appears once, whatever the page size. */
@@ -293,11 +294,11 @@ export function runBudgetStoreContract(label: string, make: () => Promise<IBudge
       const seen: string[] = []
       let after
       for (let round = 0; round < 10; round++) {
-        const page = await store.findStaleReferences!({ selection: 'attempt', olderThan: future, limit, ...(after === undefined ? {} : { after }) })
+        const page = await implementing(store, 'findStaleReferences').findStaleReferences({ selection: 'attempt', olderThan: future, limit, ...(after === undefined ? {} : { after }) })
         if (page.length === 0) break
         expect(page.length).toBeLessThanOrEqual(limit)
         seen.push(...page.map((found) => found.key))
-        const last = page[page.length - 1]!
+        const last = defined(page[page.length - 1])
         after = { createdAt: last.createdAt, key: last.key, budgetId: last.budgetId, attempt: last.attempt }
       }
       expect([...seen].sort()).toEqual(['record:a', 'record:b', 'record:c', 'record:d', 'record:e'])
@@ -309,15 +310,15 @@ export function runBudgetStoreContract(label: string, make: () => Promise<IBudge
       const store = await make()
       await seedBudget(store, 'ret')
       const future = new Date(Date.now() + 3_600_000)
-      const reference = (key: string, attempt: string) => ({ key, budgetId: 'ret', attempt })
+      const reference = (key: string, attempt: string): { key: string; budgetId: string; attempt: string } => ({ key, budgetId: 'ret', attempt })
       for (const key of ['reserve:a', 'record:b', 'capture:c']) {
         await store.consumeWindowOnce(reference(key, 'x'), windowStart, delta(1n), {})
         await store.commitReference(reference(key, 'x'))
       }
       await store.consumeWindowOnce(reference('record:open', 'x'), windowStart, delta(1n), {})
-      const listed = await store.findStaleReferences!({ selection: 'retained', olderThan: future, limit: 50 })
+      const listed = await implementing(store, 'findStaleReferences').findStaleReferences({ selection: 'retained', olderThan: future, limit: 50 })
       expect(listed.map((found) => `${found.key}/${found.attempt}`).sort()).toEqual(['capture:c/row', 'record:b/row', 'reserve:a/row'])
-      expect(await store.findStaleReferences!({ selection: 'retained', olderThan: new Date(0), limit: 50 })).toEqual([])
+      expect(await implementing(store, 'findStaleReferences').findStaleReferences({ selection: 'retained', olderThan: new Date(0), limit: 50 })).toEqual([])
     })
 
     /*
@@ -332,12 +333,12 @@ export function runBudgetStoreContract(label: string, make: () => Promise<IBudge
       await store.consumeWindowOnce({ ...application, attempt: 'a' }, windowStart, delta(30n), {})
       await store.consumeWindowOnce({ ...application, attempt: 'b' }, windowStart, delta(30n), {})
       await store.commitReference({ ...application, attempt: 'a' })
-      expect(await store.pruneApplication!(application, future)).toBe(false)
+      expect(await implementing(store, 'pruneApplication').pruneApplication(application, future)).toBe(false)
       await store.dropReference({ ...application, attempt: 'b' })
-      expect(await store.pruneApplication!(application, new Date(0))).toBe(false)
-      expect(await store.pruneApplication!(application, future)).toBe(true)
-      expect(await store.pruneApplication!(application, future)).toBe(false)
-      expect(await store.findStaleReferences!({ selection: 'retained', olderThan: future, limit: 50 })).toEqual([])
+      expect(await implementing(store, 'pruneApplication').pruneApplication(application, new Date(0))).toBe(false)
+      expect(await implementing(store, 'pruneApplication').pruneApplication(application, future)).toBe(true)
+      expect(await implementing(store, 'pruneApplication').pruneApplication(application, future)).toBe(false)
+      expect(await implementing(store, 'findStaleReferences').findStaleReferences({ selection: 'retained', olderThan: future, limit: 50 })).toEqual([])
       expect(await store.getWindow('prune', windowStart)).toEqual({ spentNanoUsd: 30n, spentTokens: 0, spentCount: 0 })
       expect(await store.consumeWindowOnce({ ...application, attempt: 'c' }, windowStart, delta(30n), {})).toBe('applied')
     })
@@ -352,10 +353,10 @@ export function runBudgetStoreContract(label: string, make: () => Promise<IBudge
         await store.dropReference({ key, budgetId: 'back2', attempt: 'a' })
       }
       await store.consumeWindowOnce({ key: 'record:live', budgetId: 'back2', attempt: 'a' }, windowStart, delta(5n), {})
-      expect(await store.pruneGivenBack!(new Date(0), 10)).toBe(0)
-      expect(await store.pruneGivenBack!(future, 2)).toBe(2)
-      expect(await store.pruneGivenBack!(future, 10)).toBe(1)
-      expect(await store.pruneGivenBack!(future, 10)).toBe(0)
+      expect(await implementing(store, 'pruneGivenBack').pruneGivenBack(new Date(0), 10)).toBe(0)
+      expect(await implementing(store, 'pruneGivenBack').pruneGivenBack(future, 2)).toBe(2)
+      expect(await implementing(store, 'pruneGivenBack').pruneGivenBack(future, 10)).toBe(1)
+      expect(await implementing(store, 'pruneGivenBack').pruneGivenBack(future, 10)).toBe(0)
       expect(await store.getWindow('back2', windowStart)).toEqual({ spentNanoUsd: 5n, spentTokens: 0, spentCount: 0 })
       expect(await store.dropReference({ key: 'record:live', budgetId: 'back2', attempt: 'a' })).toBe('unapplied')
     })
@@ -377,13 +378,13 @@ export function runBudgetStoreContract(label: string, make: () => Promise<IBudge
         await store.dropReference({ key, budgetId, attempt: 'a' })
       }
       for (const budgetId of ['ex-a', 'ex-b', 'ex-c']) await giveBack(budgetId, `record:${budgetId}`)
-      expect(await store.pruneGivenBackExcept!(new Date(0), 10, ['budget-contract'])).toBe(0)
-      expect(await store.pruneGivenBackExcept!(future, 10, ['budget-contract', 'budget-contract-c'])).toBe(1)
+      expect(await implementing(store, 'pruneGivenBackExcept').pruneGivenBackExcept(new Date(0), 10, ['budget-contract'])).toBe(0)
+      expect(await implementing(store, 'pruneGivenBackExcept').pruneGivenBackExcept(future, 10, ['budget-contract', 'budget-contract-c'])).toBe(1)
       expect(await store.dropReference({ key: 'record:ex-a', budgetId: 'ex-a', attempt: 'a' })).toBe('missing')
       expect(await store.dropReference({ key: 'record:ex-b', budgetId: 'ex-b', attempt: 'a' })).toBe('absent')
-      expect(await store.pruneGivenBackExcept!(future, 10, ['budget-contract', 'budget-contract-c'])).toBe(0)
-      expect(await store.pruneGivenBackExcept!(future, 10, [])).toBe(2)
-      expect(await store.pruneGivenBack!(future, 10)).toBe(0)
+      expect(await implementing(store, 'pruneGivenBackExcept').pruneGivenBackExcept(future, 10, ['budget-contract', 'budget-contract-c'])).toBe(0)
+      expect(await implementing(store, 'pruneGivenBackExcept').pruneGivenBackExcept(future, 10, [])).toBe(2)
+      expect(await implementing(store, 'pruneGivenBack').pruneGivenBack(future, 10)).toBe(0)
     })
 
     /** The limit counts across the tenants that are pruned. */
@@ -396,8 +397,8 @@ export function runBudgetStoreContract(label: string, make: () => Promise<IBudge
         await store.consumeWindowOnce({ key, budgetId: 'lim-b', attempt: 'a' }, windowStart, delta(5n), {})
         await store.dropReference({ key, budgetId: 'lim-b', attempt: 'a' })
       }
-      expect(await store.pruneGivenBackExcept!(future, 2, ['budget-contract'])).toBe(2)
-      expect(await store.pruneGivenBackExcept!(future, 2, ['budget-contract'])).toBe(1)
+      expect(await implementing(store, 'pruneGivenBackExcept').pruneGivenBackExcept(future, 2, ['budget-contract'])).toBe(2)
+      expect(await implementing(store, 'pruneGivenBackExcept').pruneGivenBackExcept(future, 2, ['budget-contract'])).toBe(1)
     })
   })
 }

@@ -11,7 +11,6 @@
 import type { ExecutionContext } from '@nestjs/common'
 import {
   BymaxAiTokensModule,
-  MeteringService,
   BudgetGuard,
   MeteringInterceptor,
   Meter,
@@ -21,6 +20,7 @@ import {
   toJsonSafe,
 } from '@bymax-one/nest-ai-tokens'
 import type {
+  MeteringService,
   BymaxAiTokensModuleOptions,
   IAiTokensStore,
   IMarkupPolicy,
@@ -41,7 +41,21 @@ const _moduleOptions: BymaxAiTokensModuleOptions = {
   budgets: { defaultPolicy: 'block', alertThresholds: [0.8, 1.0] },
   pricing: { seedFromSnapshot: true },
 }
-void _moduleOptions
+export {
+  _moduleOptions,
+  _key,
+  _exampleRecord,
+  BudgetGuard,
+  MeteringInterceptor,
+  Meter,
+  RequireBudget,
+  _MyMarkupPolicy,
+  _finalUsage,
+  _safe,
+  _displayUsd,
+  _displayBrl,
+  _scopeResolver,
+}
 
 // forRootAsync compiles — useFactory cast needed because NestJS types inject as unknown[]:
 declare const prismaInstance: never
@@ -65,11 +79,10 @@ declare const tenantId: string
 declare const userId: string
 
 const _key: string = deriveIdempotencyKey({ jobId })
-void _key
 
 async function _exampleRecord(): Promise<void> {
   await meteringService.record({
-    usage: {} as NormalizedUsage,
+    usage: {},
     preset: providerPresets.openaiChat,
     context: {
       tenantId,
@@ -79,16 +92,11 @@ async function _exampleRecord(): Promise<void> {
     },
   })
 }
-void _exampleRecord
 
 // ————————————————————————————————————————————————————————————————
 // §4 Quick Start: guard + interceptor decorators compile
 // ————————————————————————————————————————————————————————————————
 
-void BudgetGuard
-void MeteringInterceptor
-void Meter
-void RequireBudget
 
 // ————————————————————————————————————————————————————————————————
 // §5 Markup / IMarkupPolicy
@@ -102,7 +110,6 @@ class _MyMarkupPolicy implements IMarkupPolicy {
     return ctx.feature === 'premium.summarize' ? 5.0 : 3.0
   }
 }
-void _MyMarkupPolicy
 
 // ————————————————————————————————————————————————————————————————
 // §6 Streaming — StreamUsageCollector
@@ -113,24 +120,20 @@ const _collector = new StreamUsageCollector({
   model: 'gpt-4o',
   preset: providerPresets.openaiChat,
 })
-void _collector.push({})
+_collector.push({})
 const _finalUsage: Promise<NormalizedUsage> = _collector.finalize()
-void _finalUsage
 
 // ————————————————————————————————————————————————————————————————
 // §7 Reporting — toJsonSafe + formatNanoUsd
 // ————————————————————————————————————————————————————————————————
 
 const _safe = toJsonSafe({ balanceNanoUsd: 5_000_000_000n, tokens: 1000 })
-void _safe
 
 const _displayUsd: string = formatNanoUsd(5_000_000n)
 const _displayBrl: string = formatNanoUsd(5_000_000n, {
   currency: 'BRL',
   fxRateNano: 5_000_000_000n,
 })
-void _displayUsd
-void _displayBrl
 
 // ————————————————————————————————————————————————————————————————
 // §8 scopeResolver shape — MeteringContext
@@ -141,4 +144,3 @@ const _scopeResolver = (_ctx: ExecutionContext): MeteringContext => ({
   scope: { type: 'user', id: 'user-1' },
   feature: 'doc.summarize',
 })
-void _scopeResolver

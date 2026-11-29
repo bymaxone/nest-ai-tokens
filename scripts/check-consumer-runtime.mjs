@@ -63,7 +63,10 @@ const failures = []
 
 const absent = ${JSON.stringify(ROOT_EXPORTS)}.filter((n) => root[n] === undefined)
 if (absent.length) failures.push('root does not export: ' + absent.join(', '))
-if (prisma.PrismaAiTokensStore === undefined) failures.push('./prisma does not export PrismaAiTokensStore')
+for (const [subpath, names] of Object.entries(${JSON.stringify(SUBPATH_EXPORTS)})) {
+  const missing = names.filter((n) => loaded[subpath][n] === undefined)
+  if (missing.length) failures.push(subpath + ' does not export: ' + missing.join(', '))
+}
 
 const main = async () => {
   // A Prisma client that always reports "no such wallet", which is the documented
@@ -124,11 +127,21 @@ main().catch((error) => {
 
 const esmProbe = `import * as root from '${packageName}'
 import * as prisma from '${packageName}/prisma'
+import * as redis from '${packageName}/redis'
+import * as shared from '${packageName}/shared'
+import * as prices from '${packageName}/prices'
+const loaded = { './prisma': prisma, './redis': redis, './shared': shared, './prices': prices }
 const FORMAT = 'ESM'
 ${probeBody}`
 
 const cjsProbe = `const root = require('${packageName}')
 const prisma = require('${packageName}/prisma')
+const loaded = {
+  './prisma': prisma,
+  './redis': require('${packageName}/redis'),
+  './shared': require('${packageName}/shared'),
+  './prices': require('${packageName}/prices'),
+}
 const FORMAT = 'CJS'
 ${probeBody}`
 

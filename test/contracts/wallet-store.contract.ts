@@ -13,16 +13,17 @@
 import type { NewWalletEntry, WalletEntry, WalletRef } from '@bymax-one/nest-ai-tokens/shared'
 import type { IWalletStore } from '@bymax-one/nest-ai-tokens'
 import { runRefundToSourceContract } from './wallet-refund-source.contract'
+import { defined, implementing } from '../fakes/defined'
 
 /** A store under test plus the store-specific hooks the contract needs. */
 export interface WalletContractStore {
   store: IWalletStore
   /** Force the materialized balance to a wrong value to prove `reconcile` repairs it. */
-  skew(ref: WalletRef, value: bigint): Promise<void>
+  skew: (ref: WalletRef, value: bigint) => Promise<void>
   /** The store's own clock: the instant it stamps and compares against. */
-  now(): Promise<Date>
+  now: () => Promise<Date>
   /** Move the store's clock forward by at least `ms` (an injected clock jumps; a database clock is waited out). */
-  advance(ms: number): Promise<void>
+  advance: (ms: number) => Promise<void>
 }
 
 /** Build a grant entry for a wallet contract test. */
@@ -92,9 +93,9 @@ export function runWalletStoreContract(label: string, make: () => Promise<Wallet
       const debited = new Date('2098-02-03T04:05:06.000Z')
       const refunded = new Date('2099-03-04T05:06:07.000Z')
       await store.appendEntry(ref, grantEntry({ idempotencyKey: 'g' }))
-      const debit = (await store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'd', effectiveAt: debited }), 0n))!
+      const debit = defined(await store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'd', effectiveAt: debited }), 0n))
       const entry = grantEntry({ type: 'refund', amountNanoUsd: 40n, idempotencyKey: 'r', effectiveAt: refunded })
-      const refund = await store.refundToSource!(ref, { entry, debitEntryId: debit.id, now: await now() })
+      const refund = await implementing(store, 'refundToSource').refundToSource(ref, { entry, debitEntryId: debit.id, now: await now() })
       expect(debit.effectiveAt).toEqual(debited)
       expect(refund.effectiveAt).toEqual(refunded)
     })
@@ -419,15 +420,15 @@ export function runWalletStoreContract(label: string, make: () => Promise<Wallet
       await store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'capture:call-4' }), 0n)
       await store.appendEntry(ref, { ...grantEntry({ idempotencyKey: 'record:not-a-debit', amountNanoUsd: 5n }), type: 'refund' })
       const future = new Date((await now()).getTime() + 3_600_000)
-      const listed = await store.findDebitsBefore!({ keyPrefixes: ['hold:', 'record:'], olderThan: future, limit: 50 })
+      const listed = await implementing(store, 'findDebitsBefore').findDebitsBefore({ keyPrefixes: ['hold:', 'record:'], olderThan: future, limit: 50 })
       expect(listed.map(({ ref: wallet, entry }) => [wallet.tenantId, wallet.ownerId, entry.idempotencyKey, entry.amountNanoUsd]).sort()).toEqual([
         ['wallet-contract', 'u1', 'hold:call-1', -10n],
         ['wallet-contract', 'u2', 'record:call-2', -20n],
         ['wallet-contract-2', 'u1', 'hold:call-3', -30n],
       ])
       expect(listed.every(({ entry }) => entry.type === 'debit')).toBe(true)
-      expect((await store.findDebitsBefore!({ keyPrefixes: ['hold:'], olderThan: future, limit: 50 })).map(({ entry }) => entry.idempotencyKey).sort()).toEqual(['hold:call-1', 'hold:call-3'])
-      expect(await store.findDebitsBefore!({ keyPrefixes: [], olderThan: future, limit: 50 })).toEqual([])
+      expect((await implementing(store, 'findDebitsBefore').findDebitsBefore({ keyPrefixes: ['hold:'], olderThan: future, limit: 50 })).map(({ entry }) => entry.idempotencyKey).sort()).toEqual(['hold:call-1', 'hold:call-3'])
+      expect(await implementing(store, 'findDebitsBefore').findDebitsBefore({ keyPrefixes: [], olderThan: future, limit: 50 })).toEqual([])
     })
 
     /** The listing is bounded by the instants, strictly below the upper one and from the lower one on, on the store's own clock. */
@@ -441,7 +442,7 @@ export function runWalletStoreContract(label: string, make: () => Promise<Wallet
       await c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'hold:late' }), 0n)
       const future = new Date((await c.now()).getTime() + 3_600_000)
       const keys = async (query: { olderThan: Date; newerThan?: Date }): Promise<string[]> =>
-        (await c.store.findDebitsBefore!({ keyPrefixes: ['hold:'], limit: 50, ...query })).map(({ entry }) => entry.idempotencyKey)
+        (await implementing(c.store, 'findDebitsBefore').findDebitsBefore({ keyPrefixes: ['hold:'], limit: 50, ...query })).map(({ entry }) => entry.idempotencyKey)
       expect(await keys({ olderThan: between })).toEqual(['hold:early'])
       expect(await keys({ olderThan: future, newerThan: between })).toEqual(['hold:late'])
       expect((await keys({ olderThan: future })).sort()).toEqual(['hold:early', 'hold:late'])
@@ -457,11 +458,11 @@ export function runWalletStoreContract(label: string, make: () => Promise<Wallet
       const seen: string[] = []
       let after: { createdAt: Date; id: string } | undefined
       for (let round = 0; round < 10; round++) {
-        const page = await store.findDebitsBefore!({ keyPrefixes: ['hold:', 'record:'], olderThan: future, limit, ...(after === undefined ? {} : { after }) })
+        const page = await implementing(store, 'findDebitsBefore').findDebitsBefore({ keyPrefixes: ['hold:', 'record:'], olderThan: future, limit, ...(after === undefined ? {} : { after }) })
         if (page.length === 0) break
         expect(page.length).toBeLessThanOrEqual(limit)
         seen.push(...page.map(({ entry }) => entry.idempotencyKey))
-        const last = page[page.length - 1]!.entry
+        const last = defined(page[page.length - 1]).entry
         after = { createdAt: last.createdAt, id: last.id }
       }
       expect([...seen].sort()).toEqual(['hold:b', 'hold:c', 'hold:d', 'record:a', 'record:e'])
@@ -500,9 +501,9 @@ export function runWalletStoreContract(label: string, make: () => Promise<Wallet
         await store.appendEntry(ref, { ...grantEntry({ idempotencyKey: 'adj' }), type: 'adjustment', amountNanoUsd: -5n })
         const entries = (await store.listEntries(ref)).entries
         expect(entries.map((entry) => entry.balanceAfterNanoUsd)).toEqual([100n, 70n, 80n, 75n])
-        const seqs = entries.map((entry) => entry.seq!)
-        expect(seqs.every((seq, index) => index === 0 || seq > seqs[index - 1]!)).toBe(true)
-        expect(entries[entries.length - 1]!.balanceAfterNanoUsd).toBe((await store.getWallet(ref))?.balanceNanoUsd)
+        const seqs = entries.map((entry) => defined(entry.seq))
+        expect(seqs.every((seq, index) => index === 0 || seq > defined(seqs[index - 1]))).toBe(true)
+        expect(defined(entries[entries.length - 1]).balanceAfterNanoUsd).toBe((await store.getWallet(ref))?.balanceNanoUsd)
       })
 
       /** `desc` is the exact reverse of `asc`, and a page of it is a page of that reverse. */
@@ -543,7 +544,7 @@ export function runWalletStoreContract(label: string, make: () => Promise<Wallet
         const entries = (await c.store.listEntries(ref)).entries
         const activations = entries.filter((entry) => entry.idempotencyKey.startsWith('activate:'))
         expect(activations.map((entry) => entry.balanceAfterNanoUsd)).toEqual([110n, 130n, 160n])
-        expect(entries[entries.length - 1]!.balanceAfterNanoUsd).toBe((await c.store.getWallet(ref))?.balanceNanoUsd)
+        expect(defined(entries[entries.length - 1]).balanceAfterNanoUsd).toBe((await c.store.getWallet(ref))?.balanceNanoUsd)
       })
     })
 
@@ -555,14 +556,14 @@ export function runWalletStoreContract(label: string, make: () => Promise<Wallet
         await c.store.appendEntry(ref, grantEntry({ idempotencyKey: 'live', amountNanoUsd: 100n }))
         await c.store.appendEntry(ref, grantEntry({ idempotencyKey: 'later', amountNanoUsd: 40n, effectiveAt: new Date(start.getTime() + 3_600_000) }))
         const now = await c.now()
-        expect(await c.store.balanceAt!(ref, now)).toBe(100n)
-        const breakdown = await c.store.balanceBreakdown!(ref, now)
+        expect(await implementing(c.store, 'balanceAt').balanceAt(ref, now)).toBe(100n)
+        const breakdown = await implementing(c.store, 'balanceBreakdown').balanceBreakdown(ref, now)
         expect(breakdown.nanoUsd).toBe(100n)
         expect(breakdown.buckets.map((bucket) => [bucket.remainingNanoUsd])).toEqual([[100n]])
         expect(breakdown.unallocatedNanoUsd).toBe(0n)
         const overdrawn = await c.store.conditionalDebit(ref, debitEntry(130n, { idempotencyKey: 'over' }), 50n)
         expect(overdrawn).not.toBeNull()
-        const after = await c.store.balanceBreakdown!(ref, await c.now())
+        const after = await implementing(c.store, 'balanceBreakdown').balanceBreakdown(ref, await c.now())
         expect(after.nanoUsd).toBe(-30n)
         expect(after.buckets).toEqual([])
         expect(after.unallocatedNanoUsd).toBe(-30n)
@@ -577,15 +578,15 @@ export function runWalletStoreContract(label: string, make: () => Promise<Wallet
         await c.advance(400)
         const now = await c.now()
         expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(30n)
-        expect(await c.store.balanceAt!(ref, now)).toBe(100n)
-        const breakdown = await c.store.balanceBreakdown!(ref, now)
+        expect(await implementing(c.store, 'balanceAt').balanceAt(ref, now)).toBe(100n)
+        const breakdown = await implementing(c.store, 'balanceBreakdown').balanceBreakdown(ref, now)
         expect(breakdown.nanoUsd).toBe(100n)
         expect(breakdown.buckets.map((bucket) => bucket.remainingNanoUsd)).toEqual([100n])
         expect(breakdown.unallocatedNanoUsd).toBe(0n)
         const hour = 3_600_000
         await c.store.appendEntry(ref, grantEntry({ idempotencyKey: 'later', amountNanoUsd: 40n, effectiveAt: new Date(now.getTime() + hour) }))
-        expect(await c.store.balanceAt!(ref, now)).toBe(100n)
-        expect(await c.store.balanceAt!(ref, new Date(now.getTime() + 2 * hour))).toBe(140n)
+        expect(await implementing(c.store, 'balanceAt').balanceAt(ref, now)).toBe(100n)
+        expect(await implementing(c.store, 'balanceAt').balanceAt(ref, new Date(now.getTime() + 2 * hour))).toBe(140n)
       })
 
       /** The grants come in burn order, each with its priority, reason and expiry, and a grant with neither reason nor expiry carries neither. */
@@ -599,7 +600,7 @@ export function runWalletStoreContract(label: string, make: () => Promise<Wallet
         await c.store.appendEntry(ref, grantEntry({ idempotencyKey: 'late', amountNanoUsd: 10n, priority: 7, reason: 'late', expiresAt: at(2) }))
         await c.store.appendEntry(ref, bare)
         await c.store.appendEntry(ref, grantEntry({ idempotencyKey: 'soon', amountNanoUsd: 20n, priority: 1, reason: 'soon', expiresAt: at(1) }))
-        const breakdown = await c.store.balanceBreakdown!(ref, await c.now())
+        const breakdown = await implementing(c.store, 'balanceBreakdown').balanceBreakdown(ref, await c.now())
         expect(breakdown.buckets.map(({ remainingNanoUsd, priority, reason, expiresAt }) => ({ remainingNanoUsd, priority, reason, expiresAt }))).toEqual([
           { remainingNanoUsd: 20n, priority: 1, reason: 'soon', expiresAt: at(1) },
           { remainingNanoUsd: 10n, priority: 7, reason: 'late', expiresAt: at(2) },

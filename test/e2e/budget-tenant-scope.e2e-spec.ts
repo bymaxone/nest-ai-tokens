@@ -48,7 +48,7 @@ describe('budget admin paths are tenant-scoped on PostgreSQL', () => {
     const a = await app.budgets.upsertBudget({ tenantId: A, scope: { type: 'tenant', id: A }, window: 'month', limitNanoUsd: 100_000_000n })
     await app.budgets.consume(e2eContext(), { nanoUsd: 5n, tokens: 1, count: 1 })
     const before = await snapshot(a.id)
-    expect(JSON.parse(before).windows.length).toBeGreaterThan(0)
+    expect((JSON.parse(before) as { windows: unknown[] }).windows.length).toBeGreaterThan(0)
 
     const removed = await answer(app.budgets.removeBudget(a.id, B))
     const removedUnknown = await answer(app.budgets.removeBudget('00000000-0000-0000-0000-000000000000', B))
@@ -69,6 +69,6 @@ describe('budget admin paths are tenant-scoped on PostgreSQL', () => {
     expect(await snapshot(a.id)).toBe(before)
 
     await app.budgets.removeBudget(a.id, A)
-    expect(JSON.parse(await snapshot(a.id)).budget).toEqual([])
+    expect((JSON.parse(await snapshot(a.id)) as { budget: unknown }).budget).toEqual([])
   }, 120_000)
 })

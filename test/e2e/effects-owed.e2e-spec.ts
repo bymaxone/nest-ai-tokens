@@ -52,7 +52,7 @@ describe('the effects-owed marker in PostgreSQL', () => {
     expect(marker).toBeDefined()
     expect(marker?.tenantId).toBe('owed-t')
     expect(marker?.owedAt.getTime()).toBe(marker?.updatedAt.getTime())
-    const owed = (await pg.store.findEffectsOwed?.(FUTURE(), 100))?.find((item) => item.record.id === hold.id)
+    const owed = (await pg.store.findEffectsOwed(FUTURE(), 100)).find((item) => item.record.id === hold.id)
     expect(owed?.reservedBilledNanoUsd).toBe(25_000_000n)
     expect(owed?.reservedTokens).toBe(1500)
     expect(owed?.record.billedCostNanoUsd).toBe(10_000_000n)
@@ -63,14 +63,14 @@ describe('the effects-owed marker in PostgreSQL', () => {
     const hold = await pg.store.append(record({ idempotencyKey: 'plain-1' }), 'h')
     await pg.store.transition(hold.id, 'pending', 'released')
     expect(await markerOf(hold.id)).toBeUndefined()
-    expect((await pg.store.findEffectsOwed?.(FUTURE(), 100))?.some((item) => item.record.id === hold.id)).toBe(false)
+    expect((await pg.store.findEffectsOwed(FUTURE(), 100)).some((item) => item.record.id === hold.id)).toBe(false)
   })
 
   /** The compensating append of a reversal carries the marker from its own insert. */
   it('writes the marker with an append', async () => {
     const compensating = await pg.store.append(record({ idempotencyKey: 'reverse:x', status: 'posted', reversesRecordId: 'orig' }), 'h', false, {})
     expect(await markerOf(compensating.id)).toBeDefined()
-    const owed = (await pg.store.findEffectsOwed?.(FUTURE(), 100))?.find((item) => item.record.id === compensating.id)
+    const owed = (await pg.store.findEffectsOwed(FUTURE(), 100)).find((item) => item.record.id === compensating.id)
     expect(owed?.record.reversesRecordId).toBe('orig')
     expect(owed?.reservedBilledNanoUsd).toBeUndefined()
     expect(owed?.reason).toBeUndefined()
@@ -85,12 +85,12 @@ describe('the effects-owed marker in PostgreSQL', () => {
       ids.push(hold.id)
       await new Promise((resolve) => setTimeout(resolve, 15))
     }
-    expect((await pg.store.findEffectsOwed?.(new Date(Date.now() - 3_600_000), 100))?.some((item) => ids.includes(item.record.id))).toBe(false)
-    const listed = (await pg.store.findEffectsOwed?.(FUTURE(), 100))?.map((item) => item.record.id).filter((id) => ids.includes(id))
+    expect((await pg.store.findEffectsOwed(new Date(Date.now() - 3_600_000), 100)).some((item) => ids.includes(item.record.id))).toBe(false)
+    const listed = (await pg.store.findEffectsOwed(FUTURE(), 100)).map((item) => item.record.id).filter((id) => ids.includes(id))
     expect(listed).toEqual(ids)
-    expect((await pg.store.findEffectsOwed?.(FUTURE(), 1))).toHaveLength(1)
-    expect(await pg.store.clearEffectsOwed?.(ids[0] ?? '')).toBe(true)
-    expect(await pg.store.clearEffectsOwed?.(ids[0] ?? '')).toBe(false)
+    expect((await pg.store.findEffectsOwed(FUTURE(), 1))).toHaveLength(1)
+    expect(await pg.store.clearEffectsOwed(ids[0] ?? '')).toBe(true)
+    expect(await pg.store.clearEffectsOwed(ids[0] ?? '')).toBe(false)
     expect(await markerOf(ids[0] ?? '')).toBeUndefined()
   })
 
@@ -98,20 +98,20 @@ describe('the effects-owed marker in PostgreSQL', () => {
   it('reads the marker of one row by id', async () => {
     const hold = await pg.store.append(record({ idempotencyKey: 'for-1' }), 'h')
     await pg.store.transition(hold.id, 'pending', 'posted', { billedCostNanoUsd: 5n }, false, { reservedBilledNanoUsd: 25_000_000n, reservedTokens: 1500 })
-    const found = await pg.store.findEffectsOwedFor?.(hold.id)
+    const found = await pg.store.findEffectsOwedFor(hold.id)
     expect(found?.reservedBilledNanoUsd).toBe(25_000_000n)
     expect(found?.reservedTokens).toBe(1500)
     expect(found?.record.id).toBe(hold.id)
-    expect(await pg.store.findEffectsOwedFor?.('missing')).toBeNull()
-    await pg.store.clearEffectsOwed?.(hold.id)
-    expect(await pg.store.findEffectsOwedFor?.(hold.id)).toBeNull()
+    expect(await pg.store.findEffectsOwedFor('missing')).toBeNull()
+    await pg.store.clearEffectsOwed(hold.id)
+    expect(await pg.store.findEffectsOwedFor(hold.id)).toBeNull()
   })
 
   /** The caller's reason for a reversal rides in the marker and reads back with it, for the sweep to refund with the same payload. */
   it('keeps the reason of a reversal in the marker', async () => {
     const compensating = await pg.store.append(record({ idempotencyKey: 'reverse:reason', status: 'posted', reversesRecordId: 'orig-2' }), 'h', false, { reason: 'customer-dispute' })
-    expect((await pg.store.findEffectsOwedFor?.(compensating.id))?.reason).toBe('customer-dispute')
-    expect((await pg.store.findEffectsOwed?.(FUTURE(), 100))?.find((item) => item.record.id === compensating.id)?.reason).toBe('customer-dispute')
+    expect((await pg.store.findEffectsOwedFor(compensating.id))?.reason).toBe('customer-dispute')
+    expect((await pg.store.findEffectsOwed(FUTURE(), 100)).find((item) => item.record.id === compensating.id)?.reason).toBe('customer-dispute')
   })
 
   /** A write that matches no row leaves no marker: the transition from the wrong state returns null and writes nothing. */

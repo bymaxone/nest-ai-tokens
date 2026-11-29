@@ -49,7 +49,7 @@ describe('the balance an appended grant carries, on the clock its row is stored 
   it('credits a grant whose effectiveAt is the stored millisecond, also when the clock rounded up to it', async () => {
     let roundedUp = 0
     for (let i = 0; i < ATTEMPTS; i += 1) {
-      const { clock, delta, amount } = await deltaAtStoredClock((stored) => ({ idempotencyKey: `e${i}`, amountNanoUsd: 5n, effectiveAt: stored }))
+      const { clock, delta, amount } = await deltaAtStoredClock((stored) => ({ idempotencyKey: `e${String(i)}`, amountNanoUsd: 5n, effectiveAt: stored }))
       if (clock.roundedUp) roundedUp += 1
       expect(delta).toBe(amount)
     }
@@ -61,7 +61,7 @@ describe('the balance an appended grant carries, on the clock its row is stored 
     let roundedUp = 0
     for (let i = 0; i < ATTEMPTS; i += 1) {
       const { clock, delta } = await deltaAtStoredClock((stored) => ({
-        idempotencyKey: `x${i}`,
+        idempotencyKey: `x${String(i)}`,
         amountNanoUsd: 5n,
         effectiveAt: new Date(stored.getTime() - 60_000),
         expiresAt: stored,
