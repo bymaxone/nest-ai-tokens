@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The budget service: CRUD, enforcement, soft policies, thresholds and projection, reconciliation and status.
+ * @layer server
+ */
+
 import { LedgerService } from './ledger.service'
 import { BudgetService } from './budget.service'
 import { InMemoryBudgetStore } from '../../../test/fakes/in-memory-budget-store'

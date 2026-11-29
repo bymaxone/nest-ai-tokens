@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The predicate that decides whether a usage record counts against a budget.
+ * @layer server
+ */
+
 import type { Budget, UsageRecord } from '../../shared'
 import { recordConsumesBudget } from './budget-predicate'
 

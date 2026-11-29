@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The injection tokens of the module are distinct symbols.
+ * @layer server
+ */
+
 import * as tokens from './bymax-ai-tokens.constants'
 
 describe('injection tokens', () => {

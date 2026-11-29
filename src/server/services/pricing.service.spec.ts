@@ -1,3 +1,9 @@
+/**
+ * @fileoverview The pricing service: rate resolution and its model chain and cache, price upserts and history, and seeding from
+ * the snapshot.
+ * @layer server
+ */
+
 import type { AiTokensErrorResponse, NewPriceVersion, PriceVersion } from '../../shared'
 import type { AiTokensException } from '../errors'
 import type { ResolvedAiTokensOptions, ResolvedPricingOptions } from '../config'

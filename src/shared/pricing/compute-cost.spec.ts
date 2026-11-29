@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Cost computation in nano-USD from normalized usage and a price version.
+ * @layer shared
+ */
+
 import type { NormalizedUsage } from '../types/normalized-usage'
 import type { PriceVersion } from '../types/price-version'
 import { computeCostNanoUsd } from './compute-cost'

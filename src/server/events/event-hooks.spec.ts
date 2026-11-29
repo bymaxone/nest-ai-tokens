@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The service event hooks: the name and payload of each metering, ledger, wallet and budget event.
+ * @layer server
+ */
+
 import type { UsageRecord, WalletRef } from '../../shared'
 import type { EventDispatcher } from './event-dispatcher'
 import {

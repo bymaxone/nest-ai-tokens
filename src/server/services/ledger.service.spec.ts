@@ -1,3 +1,9 @@
+/**
+ * @fileoverview The ledger service: append and idempotency, lookups and sums, hold transitions, reversal and the effects-owed
+ * marker.
+ * @layer server
+ */
+
 import fc from 'fast-check'
 import type { AiTokensErrorResponse, UsageStatus } from '../../shared'
 import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'

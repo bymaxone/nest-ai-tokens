@@ -1,3 +1,9 @@
+/**
+ * @fileoverview Option validation and default filling: which module options are refused at startup and what an omitted option
+ * resolves to.
+ * @layer server
+ */
+
 import type { AiTokensErrorResponse } from '../../shared'
 import type { AiTokensException } from '../errors'
 import type { BymaxAiTokensModuleOptions, IAiTokensStore, IMarkupPolicy } from '../interfaces'

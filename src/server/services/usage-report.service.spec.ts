@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Usage reports: summaries, exports and the isolation of their filters.
+ * @layer server
+ */
+
 import type { Readable } from 'node:stream'
 import type { AiTokensErrorResponse, UsageSummary } from '../../shared'
 import type { ReportGroupBy } from '../interfaces'

@@ -1,3 +1,9 @@
+/**
+ * @fileoverview Module wiring under forRoot and forRootAsync: which providers and ports are registered, exported and gated by
+ * the options.
+ * @layer server
+ */
+
 import { Inject, Injectable, Module } from '@nestjs/common'
 import { DiscoveryModule, DiscoveryService } from '@nestjs/core'
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host'

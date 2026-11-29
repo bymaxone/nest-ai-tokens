@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The hash that chains each ledger record to the previous one.
+ * @layer server
+ */
+
 import type { UsageRecord } from '../../shared'
 import { chainHash } from './hash-chain'
 

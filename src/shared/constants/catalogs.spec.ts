@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The shared catalogs: providers, operations, service tiers, token categories, wallet entry types and error codes.
+ * @layer shared
+ */
+
 import { AI_OPERATIONS } from './operations.constants'
 import { AI_TOKENS_ERROR_CODES } from './error-codes.constants'
 import { PROVIDER_IDS } from './provider-ids.constants'

@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The event dispatcher: how an event reaches the configured sinks and how a failing one is contained.
+ * @layer server
+ */
+
 import { Logger } from '@nestjs/common'
 import type { ModuleRef } from '@nestjs/core'
 import type { AiTokensEvent } from '../../shared'

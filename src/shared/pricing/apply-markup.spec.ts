@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Markup arithmetic in nano-USD and the four-decimal multiplier it applies.
+ * @layer shared
+ */
+
 import fc from 'fast-check'
 import { applyMarkup, resolveMultiplier4dp } from './apply-markup'
 

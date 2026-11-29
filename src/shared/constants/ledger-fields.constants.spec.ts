@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The ledger field whitelists and the legal status transitions of a record.
+ * @layer shared
+ */
+
 import {
   AMOUNT_FIELDS,
   RELEASE_FIELDS,

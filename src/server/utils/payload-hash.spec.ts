@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The payload hash that tells a replayed idempotency key from a conflicting one.
+ * @layer server
+ */
+
 import type { NewUsageRecord } from '../../shared'
 import { computePayloadHash } from './payload-hash'
 

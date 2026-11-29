@@ -40,7 +40,7 @@ describe('a promise a native await runs alone', () => {
   it('refuses a thenable and a subclass of Promise, and lets a driver thenable through when asked', () => {
     class Sub extends Promise<number> {}
     class Builder {
-      then(): void { /* Never called: only the function itself is read. */ }
+      then(): void { /* Empty on purpose: an awaiter of it is never settled. */ }
     }
     expect(refusesPromise({ then: () => undefined })).toBe(true)
     expect(refusesPromise(Sub.resolve(1))).toBe(true)
@@ -239,7 +239,7 @@ describe('the arrays and objects a decision path reads', () => {
       for (let depth = 0; depth < 70; depth += 1) chain = Object.create(chain) as object
       return refusesPromise(chain, thenables, types.isProxy)
     }, true, true],
-    ['an instance of a class with a then', (thenables) => refusesPromise(new (class { then(): void { /* Never called: only the function itself is read. */ } })(), thenables, types.isProxy), true, false],
+    ['an instance of a class with a then', (thenables) => refusesPromise(new (class { then(): void { /* Empty on purpose: an awaiter of it is never settled. */ } })(), thenables, types.isProxy), true, false],
     ['an object with an accessor then', (thenables) => refusesPromise({ get then() { return undefined } }, thenables, types.isProxy), true, false],
     ['a subclass of Promise', (thenables) => refusesPromise(new (class extends Promise<number> {})(() => undefined), thenables, types.isProxy), true, false],
     ['an object with a then that is a plain field', (thenables) => refusesPromise({ then: 1 }, thenables, types.isProxy), false, false],

@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The helpers the normalizers use to narrow and validate raw usage fields.
+ * @layer shared
+ */
+
 import {
   asArray,
   asObject,

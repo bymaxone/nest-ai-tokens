@@ -1,3 +1,8 @@
+/**
+ * @fileoverview The JSON boundary conversion that turns bigint values into decimal strings.
+ * @layer server
+ */
+
 import { toJsonSafe } from './to-json-safe'
 
 describe('toJsonSafe', () => {
