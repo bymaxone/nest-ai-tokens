@@ -17,8 +17,8 @@ const config: Config = {
   // The third reads the tsup and Stryker configs and the shipped source text from disk to pin the mutation scope, which it cannot do on
   // instrumented files; the unit suite runs it on the files as they are. The three
   // check-function-length specs run a repository script as a child process and import nothing from
-  // src/, so they judge no mutant.
-  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/src/prisma/timestamp-writes.spec.ts', '<rootDir>/src/absorb-child.spec.ts', '<rootDir>/src/promise-chain-scan.spec.ts', '<rootDir>/src/stryker-scope.spec.ts', '<rootDir>/src/check-function-length.spec.ts', '<rootDir>/src/check-function-length.baseline.spec.ts', '<rootDir>/src/check-function-length.key.spec.ts'],
+  // src/, so they judge no mutant; neither does the Prisma matrix scope spec, which runs a workflow step.
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/src/prisma/timestamp-writes.spec.ts', '<rootDir>/src/absorb-child.spec.ts', '<rootDir>/src/promise-chain-scan.spec.ts', '<rootDir>/src/stryker-scope.spec.ts', '<rootDir>/src/check-function-length.spec.ts', '<rootDir>/src/check-function-length.baseline.spec.ts', '<rootDir>/src/check-function-length.key.spec.ts', '<rootDir>/src/prisma-matrix-scope.spec.ts'],
 }
 
 export default config

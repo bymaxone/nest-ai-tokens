@@ -6,8 +6,8 @@
 # Testcontainers PostgreSQL, using the built `dist/`. See scripts/prisma-matrix.mjs.
 #
 # It costs about 75 s per cell plus the setup, so it runs on a pull request only when the pull request can change
-# the result: it touches the store, its migration or models, the specs the matrix runs, the script or this file,
-# or it is a release pull request. It also runs on demand.
+# the result: it touches the source that is built (unit specs aside), the build or dependency files, what the specs
+# load from test/, the script or this file, or it is a release pull request. It also runs on demand.
 name: Prisma matrix
 
 on:
@@ -48,7 +48,9 @@ jobs:
             # Piped into grep, the step's shell would see only grep's status, an empty input would read as no
             # match, and the cells would be skipped on a green check.
             changed=$(git diff --name-only "origin/$BASE_REF...HEAD")
-            if grep -qE '^(src/prisma/|test/e2e/|scripts/prisma-matrix\.mjs$|\.github/workflows/prisma-matrix\.yml$)' <<< "$changed"; then
+            # The specs load every built entry, so all of src/ counts. A unit spec is not built.
+            inputs=$(grep -vE '^src/.*\.spec\.ts$' <<< "$changed" || true)
+            if grep -qE '^(src/|test/(e2e|contracts|ci-images)/|scripts/prisma-matrix\.mjs$|\.github/workflows/prisma-matrix\.yml$|(tsup\.config\.ts|tsconfig[^/]*\.json|package\.json|pnpm-lock\.yaml)$)' <<< "$inputs"; then
               run=true
             fi
           fi
