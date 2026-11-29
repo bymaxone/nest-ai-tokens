@@ -95,12 +95,12 @@ Known limits:
 
 The intrinsics guard records, when the server layer loads, which functions the standard built-ins and their global bindings hold. It compares them with what they hold at the moment of each check, not continuously: at each call of `assertCleanRealm()` (`src/server/utils/prototype-guard.ts`).
 
-A check that finds a change refuses the operation it guards, and every later check refuses for as long as the change stays. The library's own code reads the built-ins by name when it runs, so a change made between two checks is seen by the reads that follow it until the next check refuses. Host code that the library calls synchronously, or does not await through the guard, runs inside that span.
+A check that finds a change refuses the operation it guards, and every later check refuses for as long as the change stays. Apart from the guard's own scan and `JSON`, which use references taken at load, the library's own code reads the built-ins by name when it runs, so a change made between two checks is seen by the reads that follow it until the next check refuses. Host code that the library calls synchronously, or does not await through the guard, runs inside that span.
 
 Not covered by design:
 
-- The global bindings `Promise` and `JSON`. Agents and instrumentation commonly wrap `Promise`, and the library relies on `await` rather than on the global (the promise intrinsics themselves are checked); `JSON` is read through a reference taken at load.
-- `setTimeout` and `clearTimeout` in the Redis adapter.
+- The global bindings `Promise` and `JSON`. Agents and instrumentation commonly wrap `Promise`, and the code that settles a store result or serializes the writes of a call uses `await` rather than the global (the promise intrinsics themselves are checked); `JSON` is read through a reference taken at load.
+- The global timers (`setTimeout`, `setInterval` and their `clear` counterparts).
 - The `./shared` and `./prices` subpaths. Imported on their own, without the server layer, they run with no guard at all.
 
 Reading every built-in through references taken at load, and a check after each host callback (which needs a single logging path first), are candidates for the next major version.
