@@ -74,7 +74,7 @@ async function setup(): Promise<{ metering: MeteringService; interceptor: Meteri
 /** The interceptor's stream over a request with a context and, when given, a hold. */
 function stream(interceptor: MeteringInterceptor, hold: Hold | undefined, handler: CallHandler, given: MeteringContext = CONTEXT): Observable<unknown> {
   const request: { aiTokens?: RequestAiTokens } = { aiTokens: { status: [], context: given, ...(hold !== undefined ? { hold } : {}) } }
-  const context = { getHandler: () => fixture.metered, getClass: () => Fixture, switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({}) }) } as unknown as ExecutionContext
+  const context = { getHandler: () => Reflect.get(fixture, 'metered'), getClass: () => Fixture, switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({}) }) } as unknown as ExecutionContext
   return interceptor.intercept(context, handler)
 }
 
@@ -101,7 +101,7 @@ describe('MeteringInterceptor settle outcomes', () => {
         handle: () =>
           new Observable((subscriber) => {
             subscriber.next({ usage: normalized() })
-            setTimeout(() => subscriber.error(down), 5)
+            setTimeout(() => { subscriber.error(down); }, 5)
           }),
       },
     ],

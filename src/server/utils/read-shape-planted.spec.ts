@@ -10,8 +10,8 @@ import { setRealmGuard } from './prototype-guard'
 import { viewOf } from './usage-view'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
 
 /** Plant `value` as `key` on `Object.prototype`, run `run`, and remove it. */
 function planted<T>(key: string, value: unknown, run: () => T): T {

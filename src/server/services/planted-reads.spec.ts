@@ -16,8 +16,8 @@ import { LedgerService } from './ledger.service'
 import { UsageReportService } from './usage-report.service'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
 
 /** Plant `value` as `key` on `Object.prototype`, run `run`, and remove it. */
 async function planted<T>(key: string, value: unknown, run: () => Promise<T>): Promise<T> {

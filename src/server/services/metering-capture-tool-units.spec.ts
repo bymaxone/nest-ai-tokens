@@ -18,6 +18,7 @@ import { MarkupResolver } from './markup.resolver'
 import { MeteringService, type MeteringEventHooks } from './metering.service'
 import { PricingService } from './pricing.service'
 import { WalletService } from './wallet.service'
+import { defined } from '../../../test/fakes/defined'
 
 /** A representative metering context; `over` replaces any field. */
 function context(over: Partial<MeteringContext> = {}): MeteringContext {
@@ -164,7 +165,7 @@ describe('the tool units of a captured hold are billed as record() bills them', 
     const hold = await built.service.hold(ctx, ESTIMATE)
     const pending = await built.ledgerStore.findById(hold.id)
     expect(pending).not.toBeNull()
-    expect('extraUnits' in pending!).toBe(false)
+    expect('extraUnits' in defined(pending)).toBe(false)
     const captured = await built.service.capture(hold, { tenantId: ctx.tenantId, scope: ctx.scope }, normalized())
     expect('extraUnits' in captured).toBe(false)
   })

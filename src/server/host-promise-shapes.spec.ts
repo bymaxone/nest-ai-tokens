@@ -68,7 +68,7 @@ describe.each(SHAPES)('a host that answers with %s', (_name, shape) => {
 
 describe('a then planted on Object.prototype', () => {
   it('is refused for every shape, as the realm guard refuses it before anything is waited for', async () => {
-    Object.defineProperty(Object.prototype, 'then', { value: (resolve: (value: string) => void): void => resolve('forged'), configurable: true, writable: true })
+    Object.defineProperty(Object.prototype, 'then', { value: (resolve: (value: string) => void): void => { resolve('forged'); }, configurable: true, writable: true })
     const outcomes: string[] = []
     try {
       // No matcher runs, and no object is resolved into a promise, while the key is planted: every object would be a thenable.

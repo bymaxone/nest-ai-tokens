@@ -13,6 +13,7 @@ import type { Budget, LedgerFilter, NewPriceVersion } from '../shared'
 import { ACTIVATED_SQL, CREDITED_SQL, DB_NOW_SQL, DB_STORED_NOW_SQL, clockSql, pendingGrantsSql, DUE_AT_APPEND_SQL, GRANT_REMAINING_JOINED_SQL, GRANT_REMAINING_JOIN_SQL, GRANT_REMAINING_SQL, PRICE_COLUMNS, PRICE_COLUMNS_SQL, SIGNED_BALANCE_SQL, USAGE_COLUMNS, USAGE_COLUMNS_SQL, buildWhere, effectiveAtSql, mapUsageRow, priceValues, spendableBalanceSql, entryDeltaSql, walletEntryOrderSql, statusAssignments, usageValues, walletEntryWhere } from './adapter-sql'
 import { BUDGET_COLUMNS, BUDGET_COLUMNS_SQL, budgetUpdateAssignments, budgetValues, tokenLimitSql } from './budget-rows'
 import { T0, T1, bareUsageRow, newRecord, rendered, usageRow } from '../../test/fakes/prisma-rows'
+import { defined } from '../../test/fakes/defined'
 
 /** The placeholder of the `number`-th parameter when its value is a date: read as a UTC wall-clock timestamp. */
 const UTC_PARAMETER = (number: number): string => `($${number.toString()}::timestamptz AT TIME ZONE 'UTC')`
@@ -81,7 +82,7 @@ const EXPECTED_USAGE_VALUES: Partial<Record<(typeof USAGE_COLUMNS)[number], unkn
 
 describe('usageValues', () => {
   /** The fragment bound to a named column. */
-  const at = (fragments: Sql[], column: (typeof USAGE_COLUMNS)[number]): Sql => fragments[USAGE_COLUMNS.indexOf(column)]!
+  const at = (fragments: Sql[], column: (typeof USAGE_COLUMNS)[number]): Sql => defined(fragments[USAGE_COLUMNS.indexOf(column)])
 
   /** One fragment per column: the bound values follow the column order and the two timestamps use the database clock. */
   it('aligns the values with the columns and stamps both timestamps on the UTC clock', () => {
@@ -138,7 +139,7 @@ describe('priceValues', () => {
     expect(String(bound[0])).toMatch(/^[0-9a-f-]{36}$/)
     expect(bound.slice(1, 15)).toEqual(['openai', 'gpt-5', 'chat', 'batch', 1n, 2n, 3n, 4n, 5n, 6n, 7n, 8n, 9n, 10n])
     expect(bound.slice(15, 18)).toEqual([200_000, 11n, 12n])
-    expect(fragments[18]!.text).toBe('$1::jsonb')
+    expect(defined(fragments[18]).text).toBe('$1::jsonb')
     expect(bound[18]).toBe(JSON.stringify({ image: '13' }))
     expect(bound[19]).toBe('USD')
     expect(bound[20]).toEqual(T0)
@@ -152,7 +153,7 @@ describe('priceValues', () => {
     const bound = fragments.map((f) => f.values[0])
     expect(bound.slice(5, 15)).toEqual([0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n])
     expect(bound.slice(15, 18)).toEqual([null, null, null])
-    expect(fragments[18]!.text).toBe('NULL')
+    expect(defined(fragments[18]).text).toBe('NULL')
     expect(bound[22]).toBe('snapshot')
   })
 })
@@ -404,8 +405,8 @@ describe('budget values', () => {
     expect(fragments).toHaveLength(BUDGET_COLUMNS.length)
     expect(fragments.slice(-2).map((f) => f.text)).toEqual([DB_NOW_SQL.text, DB_NOW_SQL.text])
     expect(fragments.slice(0, -2).map((f) => f.values[0])).toEqual(['b1', 't1', 'user', 'u1', ['a'], 100n, 5000n, 7, 'custom:60', T0, T1, JSON.stringify([0.8, 1]), 'block'])
-    expect(fragments[4]!.text).toBe('$1::text[]')
-    expect(fragments[11]!.text).toBe('$1::jsonb')
+    expect(defined(fragments[4]).text).toBe('$1::text[]')
+    expect(defined(fragments[11]).text).toBe('$1::jsonb')
   })
 
   /** A createdAt the caller gives is written as that instant, never from the database clock; updatedAt stays on the database clock. */
@@ -413,9 +414,9 @@ describe('budget values', () => {
     const fragments = budgetValues('b1', { ...input, createdAt: T1 })
 
     expect(fragments).toHaveLength(BUDGET_COLUMNS.length)
-    expect(fragments[fragments.length - 2]!.text).toBe(UTC_PARAMETER(1))
-    expect(fragments[fragments.length - 2]!.values).toEqual([T1])
-    expect(fragments[fragments.length - 1]!.text).toBe(DB_NOW_SQL.text)
+    expect(defined(fragments[fragments.length - 2]).text).toBe(UTC_PARAMETER(1))
+    expect(defined(fragments[fragments.length - 2]).values).toEqual([T1])
+    expect(defined(fragments[fragments.length - 1]).text).toBe(DB_NOW_SQL.text)
   })
 
   /** Absent optional fields bind as null, and absent features as an empty list. */

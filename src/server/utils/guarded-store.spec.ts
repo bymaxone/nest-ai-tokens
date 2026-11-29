@@ -7,10 +7,11 @@
 import { types } from 'node:util'
 import { guardedStore } from './guarded-store'
 import { setRealmGuard } from './prototype-guard'
+import { resolved } from '../../../test/fakes/settled'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
 
 /** A store whose rows are class instances and plain objects, and that keeps what it was handed. */
 class Store {
@@ -96,7 +97,7 @@ describe('guardedStore', () => {
     const store = {
       entity: (): unknown => new Entity(),
       fieldThen: (): unknown => ({ id: 'r1', then: 1 }),
-      callableThen: (): unknown => ({ id: 'r2', then: (resolve: (value: string) => void): void => resolve('output') }),
+      callableThen: (): unknown => ({ id: 'r2', then: (resolve: (value: string) => void): void => { resolve('output'); } }),
       promise: (): Promise<{ id: string }> => Promise.resolve({ id: 'p1' }),
       builder: (): unknown => new (class Query {
         then(resolve: (value: { id: string }) => void): void {
@@ -138,7 +139,7 @@ describe('guardedStore', () => {
     expect(guarded.scalar()).toBeNull()
     expect(nameOf(() => guarded.broken())).toBe('TypeError')
     const tooDeep = { response: { error: { code: 'AI_TOKENS_INVALID_CONFIG', details: { reason: 'a record a store takes or returns is nested too deep, or its class chain is too long' } } } }
-    await expect(async () => guarded.returns()).rejects.toMatchObject(tooDeep)
+    await expect(async () => { await resolved(undefined); return guarded.returns() }).rejects.toMatchObject(tooDeep)
   })
 
   /** A promise with a `constructor` of its own would answer the await in the store's place: it is refused, and the refusal says why. */

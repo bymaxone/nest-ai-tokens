@@ -5,6 +5,7 @@
  */
 
 import { splitByWeights } from './refund-split'
+import { defined } from '../../test/fakes/defined'
 
 /** A small deterministic generator, so a failing sequence can be replayed from its seed. */
 function lcg(seed: number): () => number {
@@ -28,7 +29,7 @@ describe('splitByWeights', () => {
       expect(shares.reduce((sum, share) => sum + share, 0n)).toBe(amount)
       shares.forEach((share, index) => {
         expect(share >= 0n).toBe(true)
-        expect(share <= (weights[index]!)).toBe(true)
+        expect(share <= (defined(weights[index]))).toBe(true)
       })
     }
   })
@@ -43,7 +44,7 @@ describe('splitByWeights', () => {
       while (remaining > 0n) {
         const amount = next() < 0.3 ? remaining : 1n + BigInt(Math.floor(next() * Number(remaining)))
         const shares = splitByWeights(left, amount)
-        left = left.map((weight, index) => weight - (shares[index]!))
+        left = left.map((weight, index) => weight - (defined(shares[index])))
         expect(left.every((weight) => weight >= 0n)).toBe(true)
         remaining -= amount
       }

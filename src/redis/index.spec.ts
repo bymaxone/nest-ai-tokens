@@ -132,7 +132,7 @@ describe('RedisBudgetCounterStore', () => {
 jest.mock('ioredis', () => ({
   __esModule: true,
   default: class MockRedis {
-    on(): void {}
+    on(): void { /* The mock emits no event. */ }
     eval(): Promise<number> {
       return Promise.resolve(1)
     }

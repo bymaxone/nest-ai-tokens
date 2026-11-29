@@ -12,7 +12,17 @@ import globals from 'globals'
  */
 export default tseslint.config(
   // Generated output only.
-  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', '.stryker-tmp/**', 'reports/**'] },
+  {
+    ignores: [
+      'dist/**',
+      'coverage/**',
+      'node_modules/**',
+      '.stryker-tmp/**',
+      'reports/**',
+      '.docs-gate/**',
+      '.consumer-runtime-check/**',
+    ],
+  },
   eslint.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
@@ -38,18 +48,6 @@ export default tseslint.config(
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
-    },
-  },
-  {
-    files: ['**/*.spec.ts'],
-    rules: {
-      '@typescript-eslint/no-non-null-assertion': 'off',
-      '@typescript-eslint/unbound-method': 'off',
-      '@typescript-eslint/no-extraneous-class': 'off',
-      '@typescript-eslint/no-empty-function': 'off',
-      // Test doubles legitimately return void and are declared async for signature parity.
-      '@typescript-eslint/no-confusing-void-expression': 'off',
-      '@typescript-eslint/require-await': 'off',
     },
   },
   {

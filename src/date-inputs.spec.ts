@@ -100,13 +100,13 @@ describe('the instant of a record', () => {
 
 describe('the dates of a filter, an estimate, a reconciliation and a price', () => {
   const REF = { tenantId: TENANT, ownerType: 'user', ownerId: 'u' } as const
-  async function services(): Promise<{ ledger: LedgerService; pricing: PricingService; metering: MeteringService; wallets: WalletService }> {
+  function services(): Promise<{ ledger: LedgerService; pricing: PricingService; metering: MeteringService; wallets: WalletService }> {
     const options = applyDefaults({ store: makeFullStore(), markup: 1, pricing: { seedFromSnapshot: false, strict: false } })
     const store = new InMemoryPricingStore()
     const ledger = new LedgerService(new InMemoryLedgerStore(), options)
     const pricing = new PricingService(options, store)
     const wallets = new WalletService(new InMemoryWalletStore(), { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' })
-    return { ledger, pricing, wallets, metering: new MeteringService(ledger, pricing, new MarkupResolver(options), options) }
+    return Promise.resolve({ ledger, pricing, wallets, metering: new MeteringService(ledger, pricing, new MarkupResolver(options), options) })
   }
   const ESTIMATE = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1, maxOutputTokens: 1 } as const
 

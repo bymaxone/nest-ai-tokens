@@ -9,6 +9,7 @@ import type { AiTokensException } from '../errors'
 import { InMemoryWalletStore, WalletMissingError } from '../../../test/fakes/in-memory-wallet-store'
 import { LedgerIdempotencyConflict } from './ledger-idempotency-conflict'
 import { WalletService, type WalletEventHooks } from './wallet.service'
+import { defined } from '../../../test/fakes/defined'
 
 const REF: WalletRef = { tenantId: 't1', ownerType: 'user', ownerId: 'u1' }
 const OPTIONS = { enabled: true as const, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' as const }
@@ -167,7 +168,7 @@ describe('WalletService audit and event payloads', () => {
     const { service, granted } = makeService()
     await service.grant(REF, { amountNanoUsd: 5n, idempotencyKey: 'g', reason: 'r' })
     expect(granted).toHaveLength(1)
-    expect('expiresAt' in granted[0]!).toBe(false)
+    expect('expiresAt' in defined(granted[0])).toBe(false)
   })
 
   /** The audit of a grant and of an adjustment name the tenant, wallet, entry, amount and reason. */

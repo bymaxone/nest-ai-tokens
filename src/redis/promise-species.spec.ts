@@ -8,8 +8,9 @@
 import { RedisBudgetCounterStore } from './index'
 import { guardedStore } from '../server/utils/guarded-store'
 import { plantOnce, unplant } from '../../test/fakes/promise-plant'
+import { defined } from '../../test/fakes/defined'
 
-const speciesKept = Object.getOwnPropertyDescriptor(Promise, Symbol.species)!
+const speciesKept = defined(Object.getOwnPropertyDescriptor(Promise, Symbol.species))
 
 /** The clients the mocked ioredis constructor created. */
 const created: { status: string; quits: number; disconnects: number }[] = []
@@ -60,7 +61,7 @@ describe('the shutdown of the client a URL store created', () => {
 })
 
 describe('the client a store was given is not asked for a then', () => {
-  afterEach(() => unplant())
+  afterEach(() => { unplant(); })
 
   it('answers what Redis answered when a then is planted on the class of the client', async () => {
     class HostRedis {

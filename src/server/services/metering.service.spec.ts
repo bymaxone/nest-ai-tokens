@@ -18,6 +18,7 @@ import { MarkupResolver } from './markup.resolver'
 import { MeteringService, type MeteringEventHooks } from './metering.service'
 import { PricingService } from './pricing.service'
 import { WalletService } from './wallet.service'
+import { defined } from '../../../test/fakes/defined'
 
 /** Read the typed error code from a thrown `AiTokensException`. */
 function codeOf(error: unknown): string {
@@ -145,7 +146,7 @@ async function grant(built: Built, amountNanoUsd: bigint, ownerId = 'u1'): Promi
 
 /** Upsert a tenant-wide budget with the given limits. */
 function upsertBudget(built: Built, over: Partial<Budget> = {}): Promise<Budget> {
-  return (built.budgets!).upsertBudget({
+  return defined(built.budgets).upsertBudget({
     tenantId: 'tenant-1',
     scope: { type: 'tenant', id: 'tenant-1' },
     window: 'month',
@@ -353,8 +354,8 @@ describe('MeteringService.record', () => {
     await upsertBudget(built, { limitNanoUsd: 100_000_000n, limitTokens: 100_000, limitCount: 100 })
     const record = await built.service.record({ usage: normalized(), context: context({ enforce: true }) })
     expect(record.enforced).toBe(true)
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
-    const budget = (await (built.budgets!).status('tenant-1', { type: 'user', id: 'u1' }))[0]
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
     expect(budget?.spent.count).toBe(1)
     expect(budget?.spent.nanoUsd).toBe(6_250_000n)
   })
@@ -376,7 +377,7 @@ describe('MeteringService.record', () => {
     await grant(built, 100_000_000n)
     await upsertBudget(built)
     await built.service.record({ usage: normalized(), context: context({ enforce: true, isSystemCost: true }) })
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
   })
 
   /** A normalizer that throws a plain error becomes USAGE_MALFORMED. */
@@ -404,9 +405,7 @@ describe('MeteringService.record', () => {
 
   /** A normalizer that throws a typed error is rethrown unchanged. */
   it('rethrows a typed normalizer error', async () => {
-    const normalizer = (): NormalizedUsage => {
-      throw new AiTokensException('AI_TOKENS_STORE_ERROR')
-    }
+    const normalizer = (): NormalizedUsage => { throw new AiTokensException('AI_TOKENS_STORE_ERROR') }
     const error = await build().service.record({ usage: {}, normalizer, context: context() }).catch((e: unknown) => e)
     expect(codeOf(error)).toBe('AI_TOKENS_STORE_ERROR')
   })
@@ -464,8 +463,8 @@ describe('MeteringService.hold', () => {
     const hold = await built.service.hold(context(), ESTIMATE_A)
     expect(hold.estimatedCostNanoUsd).toBe(6_250_000n)
     expect(hold.estimatedTokens).toBe(1500)
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
-    const budget = (await (built.budgets!).status('tenant-1', { type: 'user', id: 'u1' }))[0]
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
     expect(budget?.spent).toEqual({ nanoUsd: 6_250_000n, tokens: 1500, count: 1 })
     const pending = built.ledgerStore.all()[0]
     expect(pending?.status).toBe('pending')
@@ -506,7 +505,7 @@ describe('MeteringService.hold', () => {
     await grant(built, 100_000_000n)
     const hold = await built.service.hold(context({ preset: providerPresets.openaiChat }), { amountNanoUsd: 4_000_000n })
     expect(hold.estimatedCostNanoUsd).toBe(8_000_000n)
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(92_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(92_000_000n)
   })
 
   /** A JSON round-trip of a Hold preserves capture-ability. */
@@ -528,12 +527,12 @@ describe('MeteringService.hold', () => {
     await grant(built, 100_000_000n)
     await upsertBudget(built)
     const hold = await built.service.hold(context({ isSystemCost: true, systemCostCategory: 'retry' }), ESTIMATE_A)
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
     const pending = await built.ledgerStore.findById(hold.id)
     expect(pending?.enforced).toBe(false)
     expect(pending?.systemCostCategory).toBe('retry')
     await built.service.release(hold, context(), 'system release')
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
   })
 
   /** An isSystemCost hold whose pending insert fails skips compensation and rethrows. */
@@ -545,7 +544,7 @@ describe('MeteringService.hold', () => {
     await expect(built.service.hold(context({ isSystemCost: true }), ESTIMATE_A)).rejects.toThrow('insert down')
     // isSystemCost never reserved, so it must not compensate. The `if (!isSystemCost)` guard → true (CE) would
     // wrongly refund the wallet, inflating the balance above the granted amount.
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
   })
 
   /** A wallet shortfall compensates the budget consumption and throws. */
@@ -556,7 +555,7 @@ describe('MeteringService.hold', () => {
     await upsertBudget(built, { limitNanoUsd: 100_000_000n })
     const error = await built.service.hold(context(), ESTIMATE_A).catch((e: unknown) => e)
     expect(codeOf(error)).toBe('AI_TOKENS_INSUFFICIENT_CREDITS')
-    const budget = (await (built.budgets!).status('tenant-1', { type: 'user', id: 'u1' }))[0]
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
     expect(budget?.spent.nanoUsd).toBe(0n)
   })
 
@@ -568,7 +567,7 @@ describe('MeteringService.hold', () => {
     await upsertBudget(built, { limitTokens: 100 })
     const error = await built.service.hold(context(), ESTIMATE_A).catch((e: unknown) => e)
     expect(codeOf(error)).toBe('AI_TOKENS_QUOTA_EXCEEDED')
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
   })
 
   /** A repeated hold with the same idempotency key returns the same hold without re-reserving. */
@@ -579,7 +578,7 @@ describe('MeteringService.hold', () => {
     const first = await built.service.hold(context({ idempotencyKey: 'h1' }), ESTIMATE_A)
     const second = await built.service.hold(context({ idempotencyKey: 'h1' }), ESTIMATE_A)
     expect(second.id).toBe(first.id)
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
   })
 
   /** A pending-insert failure compensates the reservation. */
@@ -590,8 +589,8 @@ describe('MeteringService.hold', () => {
     await upsertBudget(built, { limitNanoUsd: 100_000_000n })
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('store down'))
     await expect(built.service.hold(context(), ESTIMATE_A)).rejects.toThrow('store down')
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
-    const budget = (await (built.budgets!).status('tenant-1', { type: 'user', id: 'u1' }))[0]
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
     expect(budget?.spent.nanoUsd).toBe(0n)
   })
 
@@ -602,7 +601,7 @@ describe('MeteringService.hold', () => {
     await grant(built, 100_000_000n)
     await built.service.hold(context(), ESTIMATE_A)
     await built.service.hold(context(), ESTIMATE_A)
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(87_500_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(87_500_000n)
     expect(built.ledgerStore.all().filter((r) => r.status === 'pending')).toHaveLength(2)
   })
 })
@@ -618,8 +617,8 @@ describe('MeteringService.capture', () => {
     const record = await built.service.capture(hold, context(), normalized())
     expect(record.status).toBe('posted')
     expect(record.billedCostNanoUsd).toBe(6_250_000n)
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
-    const budget = (await (built.budgets!).status('tenant-1', { type: 'user', id: 'u1' }))[0]
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
     expect(budget?.spent).toEqual({ nanoUsd: 6_250_000n, tokens: 1500, count: 1 })
   })
 
@@ -631,8 +630,8 @@ describe('MeteringService.capture', () => {
     await upsertBudget(built, { limitTokens: 100_000, limitCount: 100 })
     const hold = await built.service.hold(context(), ESTIMATE_A)
     await built.service.capture(hold, context(), normalized({ inputTokens: 500, outputTokens: 250 }))
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(96_875_000n)
-    const budget = (await (built.budgets!).status('tenant-1', { type: 'user', id: 'u1' }))[0]
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(96_875_000n)
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
     expect(budget?.spent).toEqual({ nanoUsd: 3_125_000n, tokens: 750, count: 1 })
   })
 
@@ -644,8 +643,8 @@ describe('MeteringService.capture', () => {
     await upsertBudget(built, { limitTokens: 100_000, limitCount: 100 })
     const hold = await built.service.hold(context(), ESTIMATE_A)
     await built.service.capture(hold, context(), normalized({ inputTokens: 2000, outputTokens: 1000 }))
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(87_500_000n)
-    const budget = (await (built.budgets!).status('tenant-1', { type: 'user', id: 'u1' }))[0]
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(87_500_000n)
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
     expect(budget?.spent).toEqual({ nanoUsd: 12_500_000n, tokens: 3000, count: 1 })
   })
 
@@ -658,7 +657,7 @@ describe('MeteringService.capture', () => {
     const first = await built.service.capture(hold, context(), normalized())
     const second = await built.service.capture(hold, context(), normalized())
     expect(second.id).toBe(first.id)
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
   })
 
   /** A repeat capture short-circuits at the status guard and NEVER reads the second usage (even malformed). */
@@ -728,7 +727,7 @@ describe('MeteringService.capture', () => {
     await built.service.release(hold, context(), 'abort')
     // Inject a clock 30 s past the record's real createdAt — inside the 60 s TTL. With `× 1000` the hold has NOT
     // expired (expiry = createdAt + 60_000 ms); a `÷ 1000` mutation collapses the TTL to ~0.06 ms → false expiry.
-    clock = new Date(record!.createdAt.getTime() + 30_000)
+    clock = new Date(defined(record).createdAt.getTime() + 30_000)
     const error = await built.service.capture(hold, context(), normalized()).catch((e: unknown) => e)
     expect(codeOf(error)).toBe('AI_TOKENS_HOLD_ALREADY_SETTLED')
   })
@@ -748,7 +747,7 @@ describe('MeteringService.capture', () => {
     // Move the injected clock far past the (real-clock) TTL. A 'released' record would read as expired here;
     // a 'reversed' one must NOT enter that branch. The `status === 'released'` → true (CE) mutation would
     // reclassify this as HOLD_EXPIRED.
-    clock = new Date(record!.createdAt.getTime() + 3_600_000)
+    clock = new Date(defined(record).createdAt.getTime() + 3_600_000)
     const error = await built.service.capture(hold, context(), normalized()).catch((e: unknown) => e)
     expect(codeOf(error)).toBe('AI_TOKENS_HOLD_ALREADY_SETTLED')
   })
@@ -803,8 +802,8 @@ describe('MeteringService.release', () => {
     await upsertBudget(built, { limitTokens: 100_000, limitCount: 100 })
     const hold = await built.service.hold(context(), ESTIMATE_A)
     await built.service.release(hold, context(), 'user aborted')
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
-    const budget = (await (built.budgets!).status('tenant-1', { type: 'user', id: 'u1' }))[0]
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
     expect(budget?.spent).toEqual({ nanoUsd: 0n, tokens: 0, count: 0 })
     expect(built.events.holdReleased).toHaveBeenCalledWith(expect.objectContaining({ id: hold.id }), 'user aborted', false)
   })
@@ -817,7 +816,7 @@ describe('MeteringService.release', () => {
     const hold = await built.service.hold(context(), ESTIMATE_A)
     await built.service.release(hold, context(), 'a')
     await built.service.release(hold, context(), 'b')
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
     expect(built.events.holdReleased).toHaveBeenCalledTimes(1)
   })
 
@@ -834,7 +833,7 @@ describe('MeteringService.release', () => {
     await built.service.release(hold, context(), 'late')
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('release() called on an already-captured hold '))
     warnSpy.mockRestore()
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
     expect(built.events.holdReleased).not.toHaveBeenCalled()
   })
 
@@ -893,7 +892,7 @@ describe('MeteringService.meter', () => {
     await grant(built, 100_000_000n)
     const boom = new Error('llm failed')
     await expect(built.service.meter(() => Promise.reject(boom), context(), (r: { usage: unknown }) => r.usage, ESTIMATE_A)).rejects.toBe(boom)
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
     // The release carries the fixed 'metered function threw' reason — kills the StringLiteral → "" mutation.
     expect(built.events.holdReleased).toHaveBeenCalledWith(expect.anything(), 'metered function threw', false)
   })
@@ -905,7 +904,7 @@ describe('MeteringService.meter', () => {
     await grant(built, 100_000_000n)
     const error = await built.service.meter(() => Promise.resolve({ not: 'usable' }), context(), (r) => r, ESTIMATE_A).catch((e: unknown) => e)
     expect(codeOf(error)).toBe('AI_TOKENS_USAGE_MALFORMED')
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
     // The cleanup release carries the fixed 'capture failed' reason — kills the StringLiteral → "" mutation.
     expect(built.events.holdReleased).toHaveBeenCalledWith(expect.anything(), 'capture failed', false)
   })
@@ -927,7 +926,7 @@ describe('MeteringService.meter', () => {
     await grant(built, 100_000_000n)
     const { usage } = await built.service.meter(() => Promise.resolve({ usage: normalized() }), context(), (r) => r.usage)
     expect(usage.enforced).toBe(true)
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
   })
 })
 
@@ -940,8 +939,8 @@ describe('MeteringService.reverse', () => {
     await upsertBudget(built, { limitTokens: 100_000, limitCount: 100 })
     const record = await built.service.record({ usage: normalized(), context: context({ enforce: true }) })
     await built.service.reverse(record.id, 'refund')
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
-    const budget = (await (built.budgets!).status('tenant-1', { type: 'user', id: 'u1' }))[0]
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
     expect(budget?.spent).toEqual({ nanoUsd: 0n, tokens: 0, count: 0 })
     expect(built.events.usageReversed).toHaveBeenCalled()
     expect(built.events.audit).toHaveBeenCalledWith('ai_tokens.usage.reversed', expect.objectContaining({ reason: 'refund' }))
@@ -955,7 +954,7 @@ describe('MeteringService.reverse', () => {
     const record = await built.service.record({ usage: normalized(), context: context() })
     const compensating = await built.service.reverse(record.id, 'admin')
     expect(compensating.billedCostNanoUsd).toBe(-6_250_000n)
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
   })
 
   /** A second reverse of the same record is a conflict. */
@@ -1023,7 +1022,7 @@ describe('MeteringService.getStatus', () => {
     const built = build({ wallets: true, overdraft: 5_000_000n })
     // Grant exactly what we spend so balance = 0 after debit, but overdraft = 5M still available.
     await grant(built, 10_000_000n)
-    await built.wallets!.debit({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, {
+    await defined(built.wallets).debit({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, {
       amountNanoUsd: 10_000_000n,
       idempotencyKey: 'spend-all',
       reason: 'deplete-grant',
@@ -1042,9 +1041,9 @@ describe('MeteringService.getStatus', () => {
     await grant(built, 100_000_000n)
     await seedGpt5(built.pricingStore)
     // First budget: count limit 1 (will be exhausted after one record)
-    await built.budgets!.upsertBudget({ tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, window: 'month', limitCount: 1 })
+    await defined(built.budgets).upsertBudget({ tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, window: 'month', limitCount: 1 })
     // Second budget: very high cost limit (still has headroom)
-    await built.budgets!.upsertBudget({ tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, window: 'month', limitNanoUsd: 1_000_000_000_000n })
+    await defined(built.budgets).upsertBudget({ tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, window: 'month', limitNanoUsd: 1_000_000_000_000n })
     await built.service.record({ usage: normalized(), context: context({ enforce: true }) })
     const status = await built.service.getStatus('tenant-1', { type: 'user', id: 'u1' })
     // some(): true because first budget is exhausted; every() would be false (second still has headroom)
@@ -1141,8 +1140,8 @@ describe('MeteringService coverage edges', () => {
     await grant(built, 100_000_000n)
     await upsertBudget(built, { limitNanoUsd: 100_000_000n })
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('insert down'))
-    jest.spyOn(built.wallets!, 'refund').mockRejectedValueOnce(new Error('refund down'))
-    jest.spyOn(built.budgets!, 'release').mockRejectedValueOnce(new Error('release down'))
+    jest.spyOn(defined(built.wallets), 'refund').mockRejectedValueOnce(new Error('refund down'))
+    jest.spyOn(defined(built.budgets), 'release').mockRejectedValueOnce(new Error('release down'))
     await expect(built.service.hold(context(), ESTIMATE_A)).rejects.toThrow('insert down')
   })
 
@@ -1153,8 +1152,8 @@ describe('MeteringService coverage edges', () => {
     await grant(built, 100_000_000n)
     await upsertBudget(built, { limitTokens: 100_000, limitCount: 100 })
     const record = await built.service.record({ usage: normalized(), context: context({ enforce: true }) })
-    jest.spyOn(built.wallets!, 'refund').mockRejectedValueOnce(new Error('refund down'))
-    jest.spyOn(built.budgets!, 'release').mockRejectedValueOnce(new Error('release down'))
+    jest.spyOn(defined(built.wallets), 'refund').mockRejectedValueOnce(new Error('refund down'))
+    jest.spyOn(defined(built.budgets), 'release').mockRejectedValueOnce(new Error('release down'))
     const compensating = await built.service.reverse(record.id, 'refund')
     expect(compensating.reversesRecordId).toBe(record.id)
   })
@@ -1264,7 +1263,7 @@ describe('MeteringService additional edges', () => {
     await upsertBudget(built, { limitTokens: 100_000, limitCount: 100 })
     const hold = await built.service.hold(context({ scope: { type: 'key', id: 'k1' } }), ESTIMATE_A)
     expect(hold.estimatedCostNanoUsd).toBe(6_250_000n)
-    const budget = (await (built.budgets!).status('tenant-1', { type: 'key', id: 'k1' }))[0]
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'key', id: 'k1' }))[0]
     expect(budget?.spent.count).toBe(1)
   })
 
@@ -1274,7 +1273,7 @@ describe('MeteringService additional edges', () => {
     await grant(built, 100_000_000n)
     const hold = await built.service.hold(context({ preset: providerPresets.openaiChat }), { amountNanoUsd: 0n })
     await built.service.release(hold, context(), 'x')
-    expect((await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
   })
 
   /** getStatus treats a soft (allow) budget as never hard-blocking. */
@@ -1321,7 +1320,7 @@ describe('MeteringService additional edges', () => {
     await grant(built, 100_000_000n)
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('insert down'))
     await expect(built.service.hold(context(), ESTIMATE_A)).rejects.toThrow('insert down')
-    expect((await built.wallets!.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
   })
 
   /** Reversing a wallet-only enforced record refunds without a budget release. */
@@ -1331,7 +1330,7 @@ describe('MeteringService additional edges', () => {
     await grant(built, 100_000_000n)
     const record = await built.service.record({ usage: normalized(), context: context({ enforce: true }) })
     await built.service.reverse(record.id, 'refund')
-    expect((await built.wallets!.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
   })
 
   /** Post-hoc enforcement rolls the budget back when the wallet debit fails. */
@@ -1342,7 +1341,7 @@ describe('MeteringService additional edges', () => {
     await upsertBudget(built, { limitNanoUsd: 100_000_000n, limitTokens: 100_000, limitCount: 100 })
     const error = await built.service.record({ usage: normalized(), context: context({ enforce: true }) }).catch((e: unknown) => e)
     expect(codeOf(error)).toBe('AI_TOKENS_INSUFFICIENT_CREDITS')
-    const budget = (await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' }))[0]
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
     expect(budget?.spent.nanoUsd).toBe(0n)
   })
 
@@ -1353,7 +1352,7 @@ describe('MeteringService additional edges', () => {
     await upsertBudget(built, { limitTokens: 100_000, limitCount: 100 })
     const hold = await built.service.hold(context(), ESTIMATE_A)
     await built.service.capture(hold, context(), normalized({ inputTokens: 500, outputTokens: 250 }))
-    const budget = (await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' }))[0]
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
     expect(budget?.spent.nanoUsd).toBe(3_125_000n)
   })
 
@@ -1373,7 +1372,7 @@ describe('MeteringService additional edges', () => {
     await upsertBudget(built, { limitNanoUsd: 100_000_000n })
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('insert down'))
     await expect(built.service.hold(context(), ESTIMATE_A)).rejects.toThrow('insert down')
-    const budget = (await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' }))[0]
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
     expect(budget?.spent.nanoUsd).toBe(0n)
   })
 
@@ -1386,7 +1385,7 @@ describe('MeteringService additional edges', () => {
     const hold = await built.service.hold(context({ isSystemCost: true }), ESTIMATE_A)
     const record = await built.service.capture(hold, context(), normalized())
     expect(record.isSystemCost).toBe(true)
-    expect((await built.wallets!.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
   })
 
   /** Reversing a budget-only enforced record releases the budget with no wallet leg. */
@@ -1396,7 +1395,7 @@ describe('MeteringService additional edges', () => {
     await upsertBudget(built, { limitTokens: 100_000, limitCount: 100 })
     const record = await built.service.record({ usage: normalized(), context: context({ enforce: true }) })
     await built.service.reverse(record.id, 'refund')
-    const budget = (await built.budgets!.status('tenant-1', { type: 'user', id: 'u1' }))[0]
+    const budget = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
     expect(budget?.spent).toEqual({ nanoUsd: 0n, tokens: 0, count: 0 })
   })
 
@@ -1407,7 +1406,7 @@ describe('MeteringService additional edges', () => {
     await grant(built, 100_000_000n)
     const hold = await built.service.hold(context(), ESTIMATE_A)
     await built.service.capture(hold, context(), normalized({ inputTokens: 500, outputTokens: 250 }))
-    expect((await built.wallets!.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(96_875_000n)
+    expect((await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(96_875_000n)
   })
 })
 
@@ -1496,7 +1495,7 @@ describe('MeteringService telemetry (§14.1)', () => {
     const built = build({ telemetry: sink })
     await seedGpt5(built.pricingStore)
     const record = await built.service.record({ usage: normalized(), context: context() })
-    expect(sink.recordUsage).toHaveBeenCalledWith(expect.objectContaining({ 'gen_ai.provider.name': 'openai', 'gen_ai.usage.input_tokens': 1000 }), record)
+    expect(Reflect.get(sink, 'recordUsage')).toHaveBeenCalledWith(expect.objectContaining({ 'gen_ai.provider.name': 'openai', 'gen_ai.usage.input_tokens': 1000 }), record)
   })
 
   /** capture() emits usage telemetry for the settled record. */
@@ -1507,7 +1506,7 @@ describe('MeteringService telemetry (§14.1)', () => {
     await grant(built, 100_000_000n)
     const hold = await built.service.hold(context(), ESTIMATE_A)
     await built.service.capture(hold, context(), normalized())
-    expect(sink.recordUsage).toHaveBeenCalledTimes(1)
+    expect(Reflect.get(sink, 'recordUsage')).toHaveBeenCalledTimes(1)
   })
 
   /** meter() records the operation duration when the sink supports it. */
@@ -1517,7 +1516,7 @@ describe('MeteringService telemetry (§14.1)', () => {
     await seedGpt5(built.pricingStore)
     await grant(built, 100_000_000n)
     await built.service.meter(() => Promise.resolve({ usage: normalized() }), context(), (r) => r.usage, ESTIMATE_A)
-    expect(sink.recordDuration).toHaveBeenCalledWith(expect.objectContaining({ 'gen_ai.operation.name': 'chat' }), expect.any(Number))
+    expect(Reflect.get(sink, 'recordDuration')).toHaveBeenCalledWith(expect.objectContaining({ 'gen_ai.operation.name': 'chat' }), expect.any(Number))
     // duration = now() - startedAt: the real clock gives a small positive value (~1ms).
     // The ArithmeticOperator mutation (now() + startedAt) would produce ≈ 3.5×10¹² — far above 1000.
     const [[, duration]] = (sink.recordDuration as jest.Mock<unknown[], unknown[]>).mock.calls as [[unknown, number]]
@@ -1584,8 +1583,8 @@ describe('MeteringService hold→capture money invariant', () => {
         const hold = await built.service.hold(context({ preset: providerPresets.openrouter }), { amountNanoUsd: estimate })
         const usage = normalized({ provider: 'openrouter', inputTokens: 0, outputTokens: 0, providerReportedCostNanoUsd: actual })
         await built.service.capture(hold, context(), usage, providerPresets.openrouter)
-        const balance = (await (built.wallets!).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd
-        const window = (await (built.budgets!).status('tenant-1', { type: 'user', id: 'u1' }))[0]
+        const balance = (await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd
+        const window = (await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]
         expect(balance).toBe(1_000_000_000n - actual)
         expect(window?.spent.nanoUsd).toBe(actual)
       }),
@@ -1623,7 +1622,7 @@ describe('MeteringService hold settlement across a budget window boundary (§10.
     expect(await spentIn(built, budgetId, WINDOW_ONE)).toBe(RESERVED)
 
     clock.at = DAY_TWO
-    await (built.budgets!).consume(context(), { nanoUsd: RESERVED, tokens: 0, count: 0 })
+    await defined(built.budgets).consume(context(), { nanoUsd: RESERVED, tokens: 0, count: 0 })
     await built.service.release(hold, context(), 'client gave up')
 
     expect(await spentIn(built, budgetId, WINDOW_ONE)).toBe(0n)
@@ -1638,7 +1637,7 @@ describe('MeteringService hold settlement across a budget window boundary (§10.
     const hold = await built.service.hold(context(), ESTIMATE_A)
 
     clock.at = DAY_TWO
-    await (built.budgets!).consume(context(), { nanoUsd: RESERVED, tokens: 0, count: 0 })
+    await defined(built.budgets).consume(context(), { nanoUsd: RESERVED, tokens: 0, count: 0 })
     await built.service.capture(hold, context(), normalized({ inputTokens: 0, outputTokens: 0 }))
 
     expect(await spentIn(built, budgetId, WINDOW_ONE)).toBe(0n)

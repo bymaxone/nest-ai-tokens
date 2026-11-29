@@ -15,6 +15,7 @@ import { MarkupResolver } from './markup.resolver'
 import { MeteringService, type MeteringEventHooks } from './metering.service'
 import { PricingService } from './pricing.service'
 import { WalletService } from './wallet.service'
+import { defined } from '../../../test/fakes/defined'
 
 const WALLETS = { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' } as const
 
@@ -108,7 +109,7 @@ describe('MeteringService error details', () => {
     const hold = await service.hold(CONTEXT, ESTIMATE)
     const record = await ledgerStore.findById(hold.id)
     await service.release(hold, CONTEXT, 'abort')
-    clock = new Date(record!.createdAt.getTime() + elapsedMs)
+    clock = new Date(defined(record).createdAt.getTime() + elapsedMs)
     const error = await service.capture(hold, CONTEXT, USAGE).catch((e: unknown) => e)
     expect(errorOf(error).code).toBe(code)
     expect(errorOf(error).details).toEqual({ holdId: hold.id })

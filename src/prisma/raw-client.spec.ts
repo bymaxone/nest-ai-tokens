@@ -77,7 +77,7 @@ describe('SqlClient', () => {
   it('refuses a transaction promise that reads a then of its own', async () => {
     const { client } = fakeClient()
     const forged = Promise.resolve('applied')
-    Reflect.defineProperty(forged, 'then', { value: (resolve: (answer: unknown) => void): void => resolve('refused') })
+    Reflect.defineProperty(forged, 'then', { value: (resolve: (answer: unknown) => void): void => { resolve('refused'); } })
     await expect(new SqlClient({ ...client, $transaction: () => forged as never }).transaction(() => Promise.resolve('x'))).rejects.toThrow('own')
   })
 

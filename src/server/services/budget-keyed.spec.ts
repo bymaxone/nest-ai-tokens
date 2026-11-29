@@ -8,6 +8,7 @@
 
 import type { BudgetDelta, IBudgetCounterStore } from '../interfaces'
 import { NOW, TENANT, budgetInput, context, expectRejectCode, makeService } from '../../../test/fakes/budget-fixtures'
+import { defined } from '../../../test/fakes/defined'
 
 const MONTH = new Date('2026-06-01T00:00:00.000Z')
 
@@ -113,7 +114,7 @@ describe('BudgetService.consume under a key', () => {
     await expectRejectCode(service.consume(context(), delta(30n), undefined, 'call-1'), 'AI_TOKENS_BUDGET_EXCEEDED')
     expect((await store.getWindow(first.id, MONTH))?.spentNanoUsd ?? 0n).toBe(0n)
     expect((await store.getWindow(second.id, MONTH))?.spentNanoUsd ?? 0n).toBe(0n)
-    await store.upsert({ ...(await store.findBudgetById({ tenantId: TENANT, id: second.id }))!, limitNanoUsd: 1_000n })
+    await store.upsert({ ...defined(await store.findBudgetById({ tenantId: TENANT, id: second.id })), limitNanoUsd: 1_000n })
     await service.consume(context(), delta(30n), undefined, 'call-1')
     expect((await store.getWindow(first.id, MONTH))?.spentNanoUsd).toBe(30n)
   })

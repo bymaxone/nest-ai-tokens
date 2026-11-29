@@ -51,7 +51,7 @@ describe('ownCopy', () => {
     expect(ownCopy(fn)).toBe(fn)
     expect(ownCopy(5)).toBe(5)
     expect(ownCopy(null)).toBeNull()
-    expect(ownCopy(undefined)).toBeUndefined()
+    expect(ownCopy<unknown>(undefined)).toBeUndefined()
     expect(ownCopy('s')).toBe('s')
     expect(ownCopy(3n)).toBe(3n)
   })

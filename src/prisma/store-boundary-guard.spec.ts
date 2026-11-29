@@ -7,6 +7,7 @@
 
 import { AiTokensException } from '../server/errors'
 import { guardStoreErrors } from './store-boundary'
+import { rejected } from '../../test/fakes/settled'
 
 class Sample {
   readonly field = 5
@@ -22,7 +23,7 @@ class Sample {
   nothing(): null {
     return null
   }
-  nothingAtAll(): undefined {
+  nothingAtAll(): unknown {
     return undefined
   }
   callable(): (() => string) & { then: () => void } {
@@ -37,20 +38,20 @@ class Sample {
   lazy(): PromiseLike<string> {
     return { then: (onFulfilled) => Promise.resolve('ran').then(onFulfilled) }
   }
-  async rejects(): Promise<never> {
-    throw Object.assign(new Error('driver down'), { code: 'P2010' })
+  rejects(): Promise<never> {
+    return rejected(Object.assign(new Error('driver down'), { code: 'P2010' }))
   }
   throwsNow(): never {
     throw Object.assign(new Error('driver down'), { code: 'P2010' })
   }
-  async signal(): Promise<never> {
-    throw new SignalError()
+  signal(): Promise<never> {
+    return rejected(new SignalError())
   }
   signalNow(): never {
     throw new SignalError()
   }
-  async typed(): Promise<never> {
-    throw new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT')
+  typed(): Promise<never> {
+    return rejected(new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT'))
   }
 }
 
@@ -123,7 +124,7 @@ describe('guardStoreErrors', () => {
   it('hands back a replaced method as it is and keeps the others guarded', async () => {
     const store = guarded()
     const spy = jest.spyOn(store, 'fine').mockReturnValueOnce('replaced')
-    expect(store.fine).toBe(spy)
+    expect(Reflect.get(store, 'fine')).toBe(spy)
     expect(store.fine()).toBe('replaced')
     expect(store.fine()).toBe('ok')
     spy.mockRestore()

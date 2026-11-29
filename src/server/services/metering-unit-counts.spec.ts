@@ -21,6 +21,7 @@ import { MarkupResolver } from './markup.resolver'
 import { MeteringService, type MeteringEventHooks } from './metering.service'
 import { PricingService } from './pricing.service'
 import { WalletService } from './wallet.service'
+import { defined } from '../../../test/fakes/defined'
 
 /** A representative metering context; `over` replaces any field. */
 function context(over: Partial<MeteringContext> = {}): MeteringContext {
@@ -105,7 +106,7 @@ const REASON = (unit: string): string => `context.extraUnits.${unit} must be a w
 async function world(over: { strict?: boolean } = {}): Promise<Built> {
   const built = build({ wallets: true, strict: over.strict ?? true })
   await seed(built.pricingStore)
-  await built.wallets!.grant(WALLET, { amountNanoUsd: 10_000_000_000_000n, idempotencyKey: 'grant-1', reason: 'seed' })
+  await defined(built.wallets).grant(WALLET, { amountNanoUsd: 10_000_000_000_000n, idempotencyKey: 'grant-1', reason: 'seed' })
   return built
 }
 
@@ -135,11 +136,11 @@ describe('the tool units a host puts on a call are counts', () => {
   /** Every bad count is refused with the malformed-usage error naming the unit, before a debit, and writes no row. */
   it.each(BAD)('refuses %s on record() and on hold(), and touches neither the wallet nor the ledger', async (_name, count) => {
     const built = await world()
-    const before = (await built.wallets!.getBalance(WALLET)).nanoUsd
+    const before = (await defined(built.wallets).getBalance(WALLET)).nanoUsd
     const ctx = context({ extraUnits: { web_search_requests: count as number }, enforce: true })
     expect(await refusal(() => built.service.record({ usage: usage(), context: ctx }))).toEqual({ code: 'AI_TOKENS_USAGE_MALFORMED', reason: REASON('web_search_requests') })
     expect(await refusal(() => built.service.hold(ctx, ESTIMATE))).toEqual({ code: 'AI_TOKENS_USAGE_MALFORMED', reason: REASON('web_search_requests') })
-    expect((await built.wallets!.getBalance(WALLET)).nanoUsd).toBe(before)
+    expect((await defined(built.wallets).getBalance(WALLET)).nanoUsd).toBe(before)
     expect(await built.ledgerStore.query({ tenantId: 'tenant-1' })).toEqual([])
   })
 
@@ -188,11 +189,11 @@ describe('the tool units a host puts on a call are counts', () => {
     const hold = await built.service.hold(context({ extraUnits: { web_search_requests: 3 } }), ESTIMATE)
     const stored = await built.ledgerStore.findById(hold.id)
     ;(stored as { extraUnits?: Record<string, number> }).extraUnits = { web_search_requests: -5 }
-    const before = (await built.wallets!.getBalance(WALLET)).nanoUsd
+    const before = (await defined(built.wallets).getBalance(WALLET)).nanoUsd
     const outcome = await refusal(() => built.service.capture(hold, CALLER, usage({ web_search_requests: 7 })))
     expect(outcome?.code).toBe('AI_TOKENS_USAGE_MALFORMED')
     expect((await built.ledgerStore.findById(hold.id))?.status).toBe('pending')
-    expect((await built.wallets!.getBalance(WALLET)).nanoUsd).toBe(before)
+    expect((await defined(built.wallets).getBalance(WALLET)).nanoUsd).toBe(before)
   })
 
   /** The host is the billing caller: its count replaces the provider's for a unit both name, so a host that passes 0 bills 0 for that unit. */
@@ -209,15 +210,15 @@ describe('a tool unit the price lists no rate for is a missing price', () => {
   /** In strict mode it is refused before any debit, as an unpriced model is: a call is never billed for less than it used without saying so. */
   it('refuses it on record() and on capture() in strict mode, and touches neither the wallet nor the ledger', async () => {
     const built = await world()
-    const before = (await built.wallets!.getBalance(WALLET)).nanoUsd
+    const before = (await defined(built.wallets).getBalance(WALLET)).nanoUsd
     const outcome = await refusal(() => built.service.record({ usage: usage({ code_run: 2 }), context: context({ enforce: true }) }))
     expect(outcome).toEqual({ code: 'AI_TOKENS_PRICE_NOT_FOUND', reason: 'the price lists no rate for the tool unit code_run' })
     expect(await built.ledgerStore.query({ tenantId: 'tenant-1' })).toEqual([])
     const hold = await built.service.hold(context(), ESTIMATE)
-    const heldBalance = (await built.wallets!.getBalance(WALLET)).nanoUsd
+    const heldBalance = (await defined(built.wallets).getBalance(WALLET)).nanoUsd
     expect(await refusal(() => built.service.capture(hold, CALLER, usage({ code_run: 2 })))).toEqual({ code: 'AI_TOKENS_PRICE_NOT_FOUND', reason: 'the price lists no rate for the tool unit code_run' })
     expect((await built.ledgerStore.findById(hold.id))?.status).toBe('pending')
-    expect((await built.wallets!.getBalance(WALLET)).nanoUsd).toBe(heldBalance)
+    expect((await defined(built.wallets).getBalance(WALLET)).nanoUsd).toBe(heldBalance)
     expect(before - heldBalance).toBeGreaterThan(0n)
   })
 

@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { defined } from '../test/fakes/defined'
 
 /** The caller's git variables name the caller's repository; the scratch one must be the only repository in reach. */
 const ENV = Object.fromEntries(
@@ -22,7 +23,7 @@ function scopeScript(): string {
   const step = workflow.slice(workflow.indexOf('- id: scope'))
   const body = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(step)
   if (body === null) throw new Error('the scope step has no run block')
-  return body[1]!.replace(/^ {10}/gm, '')
+  return defined(body[1]).replace(/^ {10}/gm, '')
 }
 
 describe('Prisma matrix scope', () => {

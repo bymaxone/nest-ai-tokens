@@ -73,7 +73,7 @@ describe('hold-support refusals', () => {
       message = (error as Error).message
     }
     expect(message).toContain('capture(hold, caller, usage)')
-    expect(refusalOf(() => assertCaller(undefined, 'capture(hold, caller, usage)')).details).toEqual({ reason: message })
+    expect(refusalOf(() => { assertCaller(undefined, 'capture(hold, caller, usage)'); }).details).toEqual({ reason: message })
   })
 
   /** `Number.isFinite` does not coerce, so a count written as text is not a count. */
@@ -86,7 +86,7 @@ describe('hold-support refusals', () => {
     [{ tokens: -1 }, 'tokens of a hold estimate must be a whole number of 0 or more'],
     [{ amountNanoUsd: -1n }, 'amountNanoUsd of a hold estimate must be a bigint from 0 to 9223372036854775807'],
   ])('says what is wrong with the estimate %p', (estimate, reason) => {
-    const refusal = refusalOf(() => assertHoldEstimate(estimate))
+    const refusal = refusalOf(() => { assertHoldEstimate(estimate); })
     expect(refusal).toMatchObject({ code: 'AI_TOKENS_INVALID_CONFIG', details: { reason } })
   })
 

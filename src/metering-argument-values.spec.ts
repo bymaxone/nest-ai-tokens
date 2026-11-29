@@ -12,10 +12,11 @@ import { StreamUsageCollector } from './server/streaming/stream-usage-collector'
 import { newVisit, readDeep } from './server/utils/argument-guards'
 import { readHoldEstimate, readShape } from './server/utils/date-guards'
 import { setRealmGuard } from './server/utils/prototype-guard'
+import { defined } from '../test/fakes/defined'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
 
 /** An object whose keys each hold a list of zeros of the given length. */
 const lists = (sizes: number[]): Record<string, unknown> => Object.fromEntries(sizes.map((size, index) => [`l${String(index)}`, Array.from({ length: size }, () => 0)]))
@@ -27,7 +28,7 @@ function at(args: unknown[], path: (string | number)[]): Record<string | number,
 }
 
 function setAt(args: unknown[], path: (string | number)[], value: unknown): void {
-  at(args, path.slice(0, -1))[path.at(-1)!] = value
+  at(args, path.slice(0, -1))[defined(path.at(-1))] = value
 }
 
 /** The reason of the typed refusal `run` raises, or `undefined` when it is accepted; any other failure is rethrown. */
@@ -510,7 +511,7 @@ describe('what a refusal of a read names', () => {
     ['metering.capture', [3], 'provider', 'preset.provider'],
   ] as const)('names the field at %s %j when %s cannot be read', async (name, path, field, named) => {
     const { run, args } = await callOf(name)
-    Object.defineProperty(at(args, path.slice(0, -1))[path.at(-1)!], field, { get: (): never => { throw new Error('host-private-text') } })
+    Object.defineProperty(at(args, path.slice(0, -1))[defined(path.at(-1))], field, { get: (): never => { throw new Error('host-private-text') } })
     expect(await reasonOf(() => run(args))).toBe(`AI_TOKENS_INVALID_CONFIG ${named} could not be read`)
   })
 

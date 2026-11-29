@@ -9,6 +9,7 @@ import { Logger } from '@nestjs/common'
 import type { Redis } from 'ioredis'
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import { RedisBudgetCounterStore } from './index'
+import { defined } from '../../test/fakes/defined'
 
 /** A client with the surface the store uses at shutdown; `quitMode` decides how `quit()` behaves. */
 class MockClient {
@@ -281,7 +282,7 @@ describe('RedisBudgetCounterStore refusals while it connects and while it waits 
 
   /** A host that holds an accessor for `constructor` on Promise.prototype while the store asks for its client answers for the wait: the store refuses. */
   it('refuses a call made while Promise.prototype.constructor is an accessor', async () => {
-    const kept = Object.getOwnPropertyDescriptor(Promise.prototype, 'constructor')!
+    const kept = defined(Object.getOwnPropertyDescriptor(Promise.prototype, 'constructor'))
     const store = new RedisBudgetCounterStore('redis://localhost:6379')
     let call: Promise<boolean>
     Reflect.defineProperty(Promise.prototype, 'constructor', { configurable: true, get: () => Object })
@@ -346,7 +347,7 @@ describe('RedisBudgetCounterStore error events of the client it creates', () => 
       throw new Error('logger down')
     })
     const listener = await errorListener()
-    expect(() => listener(Object.assign(new Error('dummy message'), { code: 'ECONNREFUSED' }))).not.toThrow()
+    expect(() => { listener(Object.assign(new Error('dummy message'), { code: 'ECONNREFUSED' })); }).not.toThrow()
     expect(warn.mock.calls).toEqual([['ai_tokens.redis_counter.client_error code=ECONNREFUSED']])
   })
 })

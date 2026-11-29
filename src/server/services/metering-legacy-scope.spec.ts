@@ -189,14 +189,14 @@ describe('scope types at entry', () => {
 
 class Route {
   @Meter({ feature: 'chat.reply' })
-  metered(): void {}
+  metered(): void { /* Never called: only the function itself is read. */ }
 }
 
 /** Run the interceptor over a route whose payer comes from the host's resolver, or from the guard's request enrichment. */
 function intercept(built: Built, payer: unknown, from: 'resolver' | 'guard', handler: () => unknown): Promise<unknown> {
   const request = from === 'guard' ? { aiTokens: { status: [], context: payer } as unknown as RequestAiTokens } : {}
   const http = { getRequest: (): object => request, getResponse: (): object => ({}) }
-  const execution = { getHandler: () => Route.prototype.metered, getClass: () => Route, switchToHttp: () => http } as unknown as ExecutionContext
+  const execution = { getHandler: () => Reflect.get(Route.prototype, 'metered'), getClass: () => Route, switchToHttp: () => http } as unknown as ExecutionContext
   const next: CallHandler = { handle: () => defer(() => of(handler())) }
   const interceptor = new MeteringInterceptor(new Reflector(), built.metering, { scopeResolver: () => payer as MeteringContext })
   return lastValueFrom(interceptor.intercept(execution, next))
@@ -261,7 +261,7 @@ describe('a row stored under another scope type drains', () => {
     await built.reaper.sweep()
     expect(await built.balance()).toBe(GRANT)
     expect(await built.spent()).toBe(0n)
-    expect(Logger.prototype.warn).not.toHaveBeenCalled()
+    expect(Reflect.get(Logger.prototype, 'warn')).not.toHaveBeenCalled()
   })
 
   /** A capture whose wallet leg failed keeps its marker, and the sweep finishes it. */

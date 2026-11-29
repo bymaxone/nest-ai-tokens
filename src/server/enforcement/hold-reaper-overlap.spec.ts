@@ -29,7 +29,7 @@ function hangingLedger(): { ledger: LedgerService; scans: { active: number; peak
     },
     supportsOwedEffects: (): boolean => false,
   } as unknown as LedgerService
-  return { ledger, scans, release: () => pending.splice(0).forEach((done) => done()) }
+  return { ledger, scans, release: () => { pending.splice(0).forEach((done) => { done(); }); } }
 }
 
 function reaperOver(ledger: LedgerService): HoldReaper {

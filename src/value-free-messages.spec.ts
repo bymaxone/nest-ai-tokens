@@ -30,7 +30,7 @@ function thrownBy(run: () => unknown): unknown {
  * when `reason` is given, the reason is exactly it, which is how a number supplied by the test is shown not to be in it.
  */
 function expectValueFree(options: object, reason?: string): void {
-  const error = thrownBy(() => validateOptions({ store: makeFullStore(), ...options }))
+  const error = thrownBy(() => { validateOptions({ store: makeFullStore(), ...options }); })
   expect(error).toBeInstanceOf(AiTokensException)
   const body = JSON.stringify((error as AiTokensException).getResponse())
   expect(body).toContain('AI_TOKENS_INVALID_CONFIG')

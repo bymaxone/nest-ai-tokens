@@ -51,27 +51,27 @@ const withStore = { store: makeFullStore() } as never
 
 describe('module options that hold money or limits', () => {
   it.each(BAD_OPTION_BIGINTS)('refuses wallets.creditRateNanoUsd %p', async (value) => {
-    await expectRefused(() => validateOptions({ ...(withStore as object), wallets: { creditRateNanoUsd: value } } as never), 'wallets.creditRateNanoUsd')
+    await expectRefused(() => { validateOptions({ ...(withStore as object), wallets: { creditRateNanoUsd: value } } as never); }, 'wallets.creditRateNanoUsd')
   })
 
   it.each([...BAD_OPTION_BIGINTS, 0n])('refuses wallets.creditRateNanoUsd of the rate %p when it is not above zero', async (value) => {
-    await expectRefused(() => validateOptions({ ...(withStore as object), wallets: { creditRateNanoUsd: value } } as never), 'wallets.creditRateNanoUsd')
+    await expectRefused(() => { validateOptions({ ...(withStore as object), wallets: { creditRateNanoUsd: value } } as never); }, 'wallets.creditRateNanoUsd')
   })
 
   it.each(BAD_OPTION_BIGINTS)('refuses wallets.overdraftNanoUsd %p', async (value) => {
-    await expectRefused(() => validateOptions({ ...(withStore as object), wallets: { overdraftNanoUsd: value } } as never), 'wallets.overdraftNanoUsd')
+    await expectRefused(() => { validateOptions({ ...(withStore as object), wallets: { overdraftNanoUsd: value } } as never); }, 'wallets.overdraftNanoUsd')
   })
 
   /** An option set to `null` is absent, as one left out is: it takes its default and is neither refused nor switched off. */
   it('takes a null rate and a null overdraft as the defaults', () => {
     const options = { ...(withStore as object), wallets: { overdraftNanoUsd: null, creditRateNanoUsd: null } } as never
-    expect(() => validateOptions(options)).not.toThrow()
+    expect(() => { validateOptions(options); }).not.toThrow()
     expect(applyDefaults(options).wallets).toMatchObject({ enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n })
   })
 
   /** Zero overdraft and a positive bigint rate are the valid values and are accepted. */
   it('accepts a zero overdraft and a positive bigint rate', () => {
-    expect(() => validateOptions({ ...(withStore as object), wallets: { overdraftNanoUsd: 0n, creditRateNanoUsd: 1n } } as never)).not.toThrow()
+    expect(() => { validateOptions({ ...(withStore as object), wallets: { overdraftNanoUsd: 0n, creditRateNanoUsd: 1n } } as never); }).not.toThrow()
   })
 })
 
@@ -147,7 +147,7 @@ describe('alert thresholds', () => {
   const BAD_THRESHOLDS: readonly unknown[] = [Number.NaN, 0, 1.5, -0.1, '0.5', true, null]
 
   it.each(BAD_THRESHOLDS)('refuses the module threshold %p', async (value) => {
-    await expectRefused(() => validateOptions({ ...(withStore as object), budgets: { alertThresholds: [value] } } as never), 'alert thresholds')
+    await expectRefused(() => { validateOptions({ ...(withStore as object), budgets: { alertThresholds: [value] } } as never); }, 'alert thresholds')
   })
   it.each([...BAD_THRESHOLDS, 'x'])('refuses the budget soft threshold %p', async (value) => {
     const { service } = makeService()
@@ -156,19 +156,19 @@ describe('alert thresholds', () => {
   it.each([MARKER, 5, {}, true])('refuses thresholds that are not a list: %p', async (value) => {
     const { service } = makeService()
     await expectRefused(() => service.upsertBudget(budgetInput({ softThresholds: value } as never)), 'softThresholds')
-    await expectRefused(() => validateOptions({ ...(withStore as object), budgets: { alertThresholds: value } } as never), 'alert thresholds')
+    await expectRefused(() => { validateOptions({ ...(withStore as object), budgets: { alertThresholds: value } } as never); }, 'alert thresholds')
   })
   /** One bad entry among valid ones refuses the whole list. */
   it.each(BAD_THRESHOLDS)('refuses a list of thresholds with %p among valid ones', async (value) => {
     const { service } = makeService()
     await expectRefused(() => service.upsertBudget(budgetInput({ softThresholds: [0.5, value, 1] } as never)), 'softThresholds')
-    await expectRefused(() => validateOptions({ ...(withStore as object), budgets: { alertThresholds: [0.5, value, 1] } } as never), 'alert thresholds')
+    await expectRefused(() => { validateOptions({ ...(withStore as object), budgets: { alertThresholds: [0.5, value, 1] } } as never); }, 'alert thresholds')
   })
   /** A list of valid fractions, one at the upper bound, is accepted. */
   it('accepts a list of fractions up to and including 1', async () => {
     const { service } = makeService()
     await expect(service.upsertBudget(budgetInput({ softThresholds: [0.1, 0.5, 1] }))).resolves.toBeDefined()
-    expect(() => validateOptions({ ...(withStore as object), budgets: { alertThresholds: [0.1, 1] } } as never)).not.toThrow()
+    expect(() => { validateOptions({ ...(withStore as object), budgets: { alertThresholds: [0.1, 1] } } as never); }).not.toThrow()
   })
 })
 

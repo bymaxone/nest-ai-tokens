@@ -32,19 +32,21 @@ function storeWithout(name: string): IAiTokensStore {
 describe('the methods a host object is validated for', () => {
   it.each(['append', 'resolveRate'])('refuses a store with no %s although a function of that name is planted on Object.prototype', (name) => {
     const options = { store: storeWithout(name), scopeResolver } as BymaxAiTokensModuleOptions
-    expect(() => planted(name, () => Promise.resolve(), () => validateOptions(options))).toThrow()
+    expect(() => { planted(name, () => Promise.resolve(), () => { validateOptions(options); }); }).toThrow()
   })
 
   it('refuses a markup policy with no resolve although resolve is planted on Object.prototype', () => {
     const options = { store: makeFullStore(), scopeResolver, markup: {} } as unknown as BymaxAiTokensModuleOptions
-    expect(() => planted('resolve', () => 1, () => validateOptions(options))).toThrow()
+    expect(() => { planted('resolve', () => 1, () => { validateOptions(options); }); }).toThrow()
   })
 
   /** A method the host's class defines still counts. */
   it('accepts a store whose methods a class defines', () => {
-    class Store {}
+    class Store {
+      readonly kind = 'class-defined store'
+    }
     for (const [name, fn] of Object.entries(makeFullStore())) Object.defineProperty(Store.prototype, name, { value: fn })
-    expect(() => validateOptions({ store: new Store() as unknown as IAiTokensStore, scopeResolver })).not.toThrow()
+    expect(() => { validateOptions({ store: new Store() as unknown as IAiTokensStore, scopeResolver }); }).not.toThrow()
   })
 })
 

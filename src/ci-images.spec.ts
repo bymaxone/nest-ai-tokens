@@ -7,6 +7,7 @@
  */
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { defined } from '../test/fakes/defined'
 
 const ROOT = resolve(__dirname, '..')
 const IMAGES_FILE = 'test/ci-images/Dockerfile'
@@ -20,8 +21,8 @@ function read(path: string): string {
 function stages(): Map<string, string> {
   return new Map(
     [...read(IMAGES_FILE).matchAll(/^FROM\s+(\S+)\s+AS\s+(\S+)\s*$/gim)].map((match) => [
-      match[2]!,
-      match[1]!,
+      defined(match[2]),
+      defined(match[1]),
     ]),
   )
 }
@@ -56,7 +57,7 @@ describe('CI image pins', () => {
         literal: /new (?:PostgreSqlContainer|GenericContainer)\(\s*['"`]/.test(text),
       }).toEqual({ file, literal: false })
     }
-    const harness = sources.find(({ file }) => file === 'harness.ts')!.text
+    const harness = defined(sources.find(({ file }) => file === 'harness.ts')).text
     expect(harness).toMatch(/new GenericContainer\(REDIS_IMAGE\)/)
     expect(harness).toMatch(/\?\? POSTGRES_IMAGE\)/)
     expect(

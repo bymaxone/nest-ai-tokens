@@ -17,8 +17,8 @@ import { BudgetReferenceSweeper } from './budget-reference-sweeper'
 import { setRealmGuard } from '../utils/prototype-guard'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
 
 const GRACE = 300
 const TTL = 900
@@ -181,7 +181,7 @@ describe('BudgetReferenceSweeper', () => {
     const once = [await references(r.budgets), await r.budgets.getWindow('b1', WINDOW)]
     await r.sweeper.sweep()
     expect([await references(r.budgets), await r.budgets.getWindow('b1', WINDOW)]).toEqual(once)
-    expect(Logger.prototype.warn).not.toHaveBeenCalled()
+    expect(Reflect.get(Logger.prototype, 'warn')).not.toHaveBeenCalled()
   })
 
   /**
@@ -441,7 +441,7 @@ describe('BudgetReferenceSweeper', () => {
       await r.ledgerStore.clearEffectsOwed(row.id)
       await r.sweeper.sweep()
       expect(await r.budgets.dropReference(held)).toBe('absent')
-      expect(Logger.prototype.warn).not.toHaveBeenCalled()
+      expect(Reflect.get(Logger.prototype, 'warn')).not.toHaveBeenCalled()
     })
 
     /**
@@ -465,7 +465,7 @@ describe('BudgetReferenceSweeper', () => {
       await r.ledgerStore.clearEffectsOwed(row.id)
       await r.sweeper.sweep()
       expect(await r.budgets.dropReference({ key: 'reserve:rel', budgetId: 'b1', attempt: 'row' })).toBe('absent')
-      expect(Logger.prototype.warn).not.toHaveBeenCalled()
+      expect(Reflect.get(Logger.prototype, 'warn')).not.toHaveBeenCalled()
     })
 
     /** Two tenants with an old marker are two in the line, and a tenant with several markers is one. */
@@ -492,7 +492,7 @@ describe('BudgetReferenceSweeper', () => {
       r.advance(RETENTION + 1)
       await sweeper.sweep()
       for (const budgetId of ['b1', 'b2']) expect(await r.budgets.dropReference({ key: 'record:g', budgetId, attempt: 'a' })).toBe('absent')
-      expect(Logger.prototype.warn).not.toHaveBeenCalled()
+      expect(Reflect.get(Logger.prototype, 'warn')).not.toHaveBeenCalled()
     })
 
     /** A listing that is exactly one page long is whole: the sweep asks for one row more than a page to tell. */
@@ -549,7 +549,7 @@ describe('BudgetReferenceSweeper', () => {
       r.advance(RETENTION + 1)
       await r.sweeper.sweep()
       for (const budgetId of ['b1', 'b2']) expect(await r.budgets.dropReference({ key: 'record:g', budgetId, attempt: 'a' })).toBe('absent')
-      expect(Logger.prototype.warn).not.toHaveBeenCalled()
+      expect(Reflect.get(Logger.prototype, 'warn')).not.toHaveBeenCalled()
     })
 
     it('counts a failed read of the markers with the rest of the tick and prunes nothing given back', async () => {
@@ -642,7 +642,7 @@ describe('BudgetReferenceSweeper', () => {
       r.advance(RETENTION + 1)
       await sweeper.sweep()
       expect(await r.budgets.dropReference({ key: 'record:g', budgetId: 'b1', attempt: 'a' })).toBe('absent')
-      expect(Logger.prototype.warn).not.toHaveBeenCalled()
+      expect(Reflect.get(Logger.prototype, 'warn')).not.toHaveBeenCalled()
     })
 
     it('leaves the pruning to a store that can do it, and logs a failure once per tick', async () => {
@@ -666,7 +666,7 @@ describe('BudgetReferenceSweeper', () => {
       r.advance(RETENTION + 1)
       await sweeper.sweep()
       expect(await r.budgets.dropReference({ key: 'record:g', budgetId: 'b1', attempt: 'a' })).toBe('absent')
-      expect(Logger.prototype.warn).not.toHaveBeenCalled()
+      expect(Reflect.get(Logger.prototype, 'warn')).not.toHaveBeenCalled()
     })
 
     /** The pruning of a store that spares tenants and has no other is asked for with no tenant spared: an empty list, nothing else. */
@@ -689,7 +689,7 @@ describe('BudgetReferenceSweeper', () => {
       const sweeper = new BudgetReferenceSweeper(none, new LedgerService(r.ledgerStore), { graceSeconds: GRACE, holdTtlSeconds: TTL, retentionSeconds: RETENTION }, r.now, { pageSize: 1 })
       r.advance(RETENTION + 1)
       await sweeper.sweep()
-      expect(Logger.prototype.warn).not.toHaveBeenCalled()
+      expect(Reflect.get(Logger.prototype, 'warn')).not.toHaveBeenCalled()
     })
 
     /** The same store keeps the pause when a marker is owed and the listing cannot name the tenants, and prunes nothing. */

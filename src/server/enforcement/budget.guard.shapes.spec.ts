@@ -20,8 +20,8 @@ import { AiFeature, Meter, RequireBudget } from './decorators'
 import { setRealmGuard } from '../utils/prototype-guard'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => setRealmGuard(false))
-afterAll(() => setRealmGuard(true))
+beforeAll(() => { setRealmGuard(false); })
+afterAll(() => { setRealmGuard(true); })
 
 /** A MeteringService over the shared ledger + the budget service (no wallets). */
 function makeMetering(ledger: LedgerService, budgets: BudgetService, now: () => Date): MeteringService {
@@ -133,7 +133,7 @@ describe('BudgetGuard — what a refusal carries', () => {
     const { guard, service } = makeGuard()
     const budget = await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, window: 'month', ...limit })
     await service.consume(context(), spend)
-    const error = await refusal(guard.canActivate(executionContext(fixture.plain)))
+    const error = await refusal(guard.canActivate(executionContext(Reflect.get(fixture, 'plain'))))
     expect(detailsOf(error)).toEqual({ budgetId: budget.id, dimension })
   })
 
@@ -142,7 +142,7 @@ describe('BudgetGuard — what a refusal carries', () => {
     const { guard, service } = makeGuard()
     await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, window: 'month', limitCount: 2 })
     await service.consume(context(), { nanoUsd: 0n, tokens: 0, count: 1 })
-    await expect(guard.canActivate(executionContext(fixture.plain))).resolves.toBe(true)
+    await expect(guard.canActivate(executionContext(Reflect.get(fixture, 'plain')))).resolves.toBe(true)
   })
 
   it.each([
@@ -153,11 +153,11 @@ describe('BudgetGuard — what a refusal carries', () => {
     const { guard, service } = makeGuard()
     const budget = await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, window: 'month', policy: 'block', ...limit })
     await service.consume(context(), below)
-    await expect(guard.canActivate(executionContext(fixture.plain))).resolves.toBe(true)
+    await expect(guard.canActivate(executionContext(Reflect.get(fixture, 'plain')))).resolves.toBe(true)
     await service.consume(context(), step)
-    expect(detailsOf(await refusal(guard.canActivate(executionContext(fixture.plain))))).toEqual({ budgetId: budget.id, dimension })
+    expect(detailsOf(await refusal(guard.canActivate(executionContext(Reflect.get(fixture, 'plain')))))).toEqual({ budgetId: budget.id, dimension })
     await service.adjust(context(), step)
-    expect(detailsOf(await refusal(guard.canActivate(executionContext(fixture.plain))))).toEqual({ budgetId: budget.id, dimension })
+    expect(detailsOf(await refusal(guard.canActivate(executionContext(Reflect.get(fixture, 'plain')))))).toEqual({ budgetId: budget.id, dimension })
   })
 
   it('reads a dimension the budget does not limit as unlimited, however much was spent', async () => {
@@ -165,6 +165,6 @@ describe('BudgetGuard — what a refusal carries', () => {
     const { guard, service } = makeGuard()
     await service.upsertBudget({ tenantId: TENANT, scope: USER_SCOPE, window: 'month', policy: 'block', limitNanoUsd: 100n })
     await service.adjust(context(), { nanoUsd: 0n, tokens: Number.MAX_SAFE_INTEGER, count: Number.MAX_SAFE_INTEGER })
-    await expect(guard.canActivate(executionContext(fixture.plain))).resolves.toBe(true)
+    await expect(guard.canActivate(executionContext(Reflect.get(fixture, 'plain')))).resolves.toBe(true)
   })
 })

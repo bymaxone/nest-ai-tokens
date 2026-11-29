@@ -82,7 +82,7 @@ describe('HoldReaper', () => {
 
   /** A shutdown with no running timer is a safe no-op. */
   it('is a safe no-op when shut down before bootstrap', () => {
-    expect(() => build().reaper().onApplicationShutdown()).not.toThrow()
+    expect(() => { build().reaper().onApplicationShutdown(); }).not.toThrow()
   })
 
   /**
@@ -253,7 +253,7 @@ describe('HoldReaper', () => {
     })
     await built.reaper().sweep()
     expect(left.size).toBe(0)
-    expect(built.ledger.findExpiredHolds).toHaveBeenCalledTimes(3)
+    expect(Reflect.get(built.ledger, 'findExpiredHolds')).toHaveBeenCalledTimes(3)
   })
 
   /** A batch of which no hold can be moved ends the loop; the next tick retries. */
@@ -264,7 +264,7 @@ describe('HoldReaper', () => {
     jest.spyOn(built.ledger, 'findExpiredHolds').mockResolvedValue(stuck as never)
     jest.spyOn(built.ledger, 'transition').mockRejectedValue(new Error('store down'))
     await built.reaper().sweep()
-    expect(built.ledger.findExpiredHolds).toHaveBeenCalledTimes(1)
+    expect(Reflect.get(built.ledger, 'findExpiredHolds')).toHaveBeenCalledTimes(1)
     jest.restoreAllMocks()
   })
 
@@ -275,7 +275,7 @@ describe('HoldReaper', () => {
     jest.spyOn(built.ledger, 'findExpiredHolds').mockResolvedValue(full as never)
     jest.spyOn(built.ledger, 'transition').mockResolvedValue(null)
     await built.reaper().sweep()
-    expect(built.ledger.findExpiredHolds).toHaveBeenCalledTimes(100)
+    expect(Reflect.get(built.ledger, 'findExpiredHolds')).toHaveBeenCalledTimes(100)
   })
 
   describe('the settlement sweep', () => {
@@ -470,7 +470,7 @@ describe('HoldReaper', () => {
       )
       return {
         sweep,
-        boot: (): void => reaper.onApplicationBootstrap(),
+        boot: (): void => { reaper.onApplicationBootstrap(); },
         run: (): Promise<void> => reaper.sweep(),
       }
     }

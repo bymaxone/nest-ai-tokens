@@ -15,6 +15,7 @@ import { join, posix, resolve } from 'node:path'
 import * as ts from 'typescript'
 import { E2E_OWNED, EXCLUSIONS, EXPECTED, SHIPPED_DATA } from './stryker-scope.data'
 import type { Exclusion, ExclusionKind } from './stryker-scope.types'
+import { defined } from '../test/fakes/defined'
 
 export type { Exclusion, ExclusionKind } from './stryker-scope.types'
 
@@ -39,7 +40,7 @@ function globToRegExp(glob: string): RegExp {
     } else if (glob[i] === '*') {
       source += '[^/]*'
     } else {
-      source += glob[i]!.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+      source += defined(glob[i]).replace(/[.+?^${}()|[\]\\]/g, '\\$&')
     }
   }
   return new RegExp(`^${source}$`)
@@ -59,7 +60,7 @@ function mutated(path: string, mutate: readonly string[]): boolean {
 function entriesOf(text: string): string[] {
   const pair = /(?:'[^']+'|"[^"]+"|[A-Za-z_$][\w$-]*)\s*:\s*(?:'([^']+)'|"([^"]+)")/g
   return [...text.matchAll(/entry:\s*\{([^}]*)\}/g)].flatMap((object) =>
-    [...object[1]!.matchAll(pair)].map((match) => match[1] ?? match[2]!)
+    [...defined(object[1]).matchAll(pair)].map((match) => match[1] ?? defined(match[2]))
   )
 }
 
@@ -71,7 +72,7 @@ function entries(): string[] {
 /** The relative module specifiers a source file imports or re-exports, as written. */
 function relativeSpecifiers(text: string): string[] {
   return [...text.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/?[^'"]*)['"]/g)].map(
-    (match) => match[1]!
+    (match) => defined(match[1])
   )
 }
 
@@ -97,7 +98,7 @@ function resolveSpecifier(
   const candidates =
     runtime === undefined
       ? [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`]
-      : SOURCE_FOR_RUNTIME[runtime]!.map((source) => `${base.slice(0, -runtime.length)}${source}`)
+      : defined(SOURCE_FOR_RUNTIME[runtime]).map((source) => `${base.slice(0, -runtime.length)}${source}`)
   return candidates.find((candidate) => exists(candidate))
 }
 

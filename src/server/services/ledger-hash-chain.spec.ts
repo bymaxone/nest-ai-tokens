@@ -8,6 +8,7 @@ import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import type { UsageRecord } from '../../shared'
 import { chainHash, forksOf as groupForks, verifyChainRecords, type ChainFork } from '../utils/hash-chain'
 import { LedgerService, type LedgerAppendInput, type LedgerAuditHook } from './ledger.service'
+import { defined } from '../../../test/fakes/defined'
 
 /** Build a `LedgerAppendInput`; `over` replaces any field under test. */
 function makeInput(over: Partial<LedgerAppendInput> = {}): LedgerAppendInput {
@@ -105,7 +106,7 @@ describe('LedgerService hash chain', () => {
 
     // The service hands out copies, so the stored row is tampered with where it is kept.
     const stored = await store.findById(b.id)
-    stored!.billedCostNanoUsd = 999_999_999n
+    defined(stored).billedCostNanoUsd = 999_999_999n
 
     const result = await service.verifyChain('tenant-1')
     expect(result).toEqual({ valid: false, brokenAtRecordId: b.id, unchainedCount: 0 })
@@ -178,7 +179,7 @@ describe('LedgerService hash chain over a mixed ledger', () => {
     await service.append(makeInput(), 'a')
     const b = await service.append(makeInput({ inputTokens: 5 }), 'b')
     await service.append(makeInput({ inputTokens: 9 }), 'c')
-    strip((await store.findById(b.id))!, 'hash')
+    strip(defined(await store.findById(b.id)), 'hash')
     expect(await service.verifyChain('tenant-1')).toEqual({ valid: false, brokenAtRecordId: b.id, unchainedCount: 1 })
   })
 
@@ -189,7 +190,7 @@ describe('LedgerService hash chain over a mixed ledger', () => {
     await service.append(makeInput(), 'a')
     const b = await service.append(makeInput({ inputTokens: 5 }), 'b')
     const c = await service.append(makeInput({ inputTokens: 9 }), 'c')
-    strip((await store.findById(b.id))!, 'hash', 'prevHash')
+    strip(defined(await store.findById(b.id)), 'hash', 'prevHash')
     expect(await service.verifyChain('tenant-1')).toEqual({ valid: false, brokenAtRecordId: c.id, unchainedCount: 1 })
   })
 
@@ -199,7 +200,7 @@ describe('LedgerService hash chain over a mixed ledger', () => {
     const service = makeService(store, true)
     await service.append(makeInput(), 'a')
     const b = await service.append(makeInput({ inputTokens: 5 }), 'b')
-    ;(await store.findById(b.id))!.inputTokens = 6
+    ;defined(await store.findById(b.id)).inputTokens = 6
     expect(await service.verifyChain('tenant-1')).toEqual({ valid: false, brokenAtRecordId: b.id, unchainedCount: 0 })
   })
 

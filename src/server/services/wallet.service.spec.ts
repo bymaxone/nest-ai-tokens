@@ -5,6 +5,7 @@ import { LedgerIdempotencyConflict } from './ledger-idempotency-conflict'
 import { WalletService, type WalletEventHooks, type WalletServiceOptions } from './wallet.service'
 import { InMemoryWalletStore, WalletMissingError, type BurnOrder } from '../../../test/fakes/in-memory-wallet-store'
 import { runWalletStoreContract } from '../../../test/contracts/wallet-store.contract'
+import { defined } from '../../../test/fakes/defined'
 
 /** The wallet owner used across the suite (`'user'` — never `'key'`). */
 const REF: WalletRef = { tenantId: 't1', ownerType: 'user', ownerId: 'u1' }
@@ -577,7 +578,7 @@ describe('WalletService.refund — restore to the source grants', () => {
     const bare = { getWallet: store.getWallet.bind(store), appendEntry: jest.fn(), conditionalDebit: jest.fn(), openGrants: jest.fn(), listEntries: jest.fn(), reconcile: jest.fn() } as unknown as IWalletStore
     const service = new WalletService(bare, OPTIONS)
     await expectRejectCode(service.refund(REF, { amountNanoUsd: 1n, idempotencyKey: 'r1', reason: 'r', restore: 'source' }), 'AI_TOKENS_INVALID_CONFIG')
-    expect(bare.appendEntry).not.toHaveBeenCalled()
+    expect(Reflect.get(bare, 'appendEntry')).not.toHaveBeenCalled()
   })
 })
 
@@ -656,7 +657,7 @@ describe('WalletService.getBalance and getBalanceBreakdown with an instant', () 
     const service = new WalletService(bare, OPTIONS, undefined, () => start)
     await expectRejectCode(service.getBalance(REF, {}), 'AI_TOKENS_INVALID_CONFIG')
     await expectRejectCode(service.getBalanceBreakdown(REF), 'AI_TOKENS_INVALID_CONFIG')
-    expect(bare.getWallet).not.toHaveBeenCalled()
+    expect(Reflect.get(bare, 'getWallet')).not.toHaveBeenCalled()
   })
 
   /** A failure of the store on the instant reads, and on the source refund, crosses as a typed error. */
@@ -738,7 +739,7 @@ describe('WalletService refusals name their reason', () => {
       entry: { walletId: '', type: 'refund', amountNanoUsd: 1n, priority: 0, effectiveAt: start, idempotencyKey: 'r1', reason: 'r' },
       now: start,
     })
-    const { entry, ...rest } = refundToSource.mock.calls[0]![1]
+    const { entry, ...rest } = defined(refundToSource.mock.calls[0])[1]
     expect(Object.keys(entry)).not.toContain('usageRecordId')
     expect(Object.keys(rest)).not.toContain('debitEntryId')
   })
@@ -747,7 +748,7 @@ describe('WalletService refusals name their reason', () => {
   it('hands the store the usageRecordId and the debitEntryId the caller named', async () => {
     const refundToSource = jest.fn<Promise<unknown>, [WalletRef, { entry: { usageRecordId?: string }; debitEntryId?: string }]>().mockResolvedValue({ id: 'e1' })
     await bare({ getWallet: jest.fn(), refundToSource }).refund(REF, { ...refund, restore: 'source', usageRecordId: 'ur1', debitEntryId: 'd1' })
-    expect(refundToSource.mock.calls[0]![1].entry.usageRecordId).toBe('ur1')
-    expect(refundToSource.mock.calls[0]![1].debitEntryId).toBe('d1')
+    expect(defined(refundToSource.mock.calls[0])[1].entry.usageRecordId).toBe('ur1')
+    expect(defined(refundToSource.mock.calls[0])[1].debitEntryId).toBe('d1')
   })
 })

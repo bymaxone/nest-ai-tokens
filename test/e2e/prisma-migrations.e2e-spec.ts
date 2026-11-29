@@ -226,7 +226,7 @@ describe('PrismaAiTokensStore (Testcontainers PostgreSQL)', () => {
 
   /** The advisory seed lock lets only one of two concurrent seeders proceed. */
   it('grants the seed lock to exactly one concurrent seeder', async () => {
-    // The port still declares the lock, so both stores are driven through that member alone.
+    // The adapter marks the lock deprecated, so both stores are driven through a type that names that member alone.
     const lockers: { acquireSeedLock: (key: string) => Promise<boolean> }[] = [store, storeB]
     const [a, b] = await Promise.all(lockers.map((locker) => locker.acquireSeedLock('seed-test')))
     expect([a, b].filter((acquired) => acquired)).toHaveLength(1)
