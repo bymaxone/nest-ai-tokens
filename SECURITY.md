@@ -91,6 +91,24 @@ Known limits:
 - An accessor `then` on a row is read by code of the host, and what a read does is not controlled. A plain row with an accessor `then` that a store method returns synchronously is refused by the store guard. A row that an asynchronous method resolves with is not refused: the host's own `await` and the copy the guard makes each read the `then`, and the row is answered as a copy.
 - The `getPrototypeOf` trap of a Proxy row runs when the store guard decides whether the row is a plain object. A Proxy row returned synchronously is refused afterwards; one an asynchronous method resolves with is copied and answered.
 
+#### When the intrinsics guard checks
+
+The intrinsics guard records, when the server layer loads, which functions the standard built-ins (`Object`, `Reflect`, `Array`, `Math`, `Number`, `BigInt`, `Date`, and the rest) and their global bindings hold. It compares them with what they hold at the moment of each check, not continuously:
+
+- when the module options are validated;
+- before every call into a store;
+- before and after every awaited host function: the scope resolver, the markup policy, the tokenizer, the `fx` converter, and the function `meter()` wraps.
+
+A check that finds a change refuses the operation it guards, and every later check refuses for as long as the change stays. The library's own code reads the built-ins by name when it runs, so a change made between two checks is seen by the reads that follow it until the next check refuses. Host code that the library calls synchronously, or does not await through the guard, runs inside that span: the logger, event listeners and the event sink, telemetry, and the release, settle-failure and throttle callbacks.
+
+Not covered by design:
+
+- The global bindings `Promise` and `JSON`. Agents and instrumentation commonly wrap `Promise`, and the library relies on `await` rather than on the global (the promise intrinsics themselves are checked); `JSON` is read through a reference taken at load.
+- `setTimeout` and `clearTimeout` in the Redis adapter.
+- The `./shared` and `./prices` subpaths. Imported on their own, without the server layer, they run with no guard at all.
+
+Reading every built-in through references taken at load, and a check after each host callback (which needs a single logging path first), are candidates for the next major version.
+
 ### Supply chain
 
 - Every third-party GitHub Action referenced by this repository's workflows is pinned by commit SHA.
