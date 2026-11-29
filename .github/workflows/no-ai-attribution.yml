@@ -4,9 +4,8 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 
-# The default for a job that declares no permissions of its own; the job below declares its own.
-permissions:
-  contents: read
+# Nothing is granted by default; the job below asks for exactly what the check reads.
+permissions: {}
 
 jobs:
   attribution:

@@ -64,6 +64,10 @@ describe('the function key', () => {
     expect(outcome.distinct).toBeGreaterThan(5000)
   })
 
+  /**
+   * Each row is a string the encoder would never write. Accepting one would let
+   * a malformed or second spelling of a key into the baseline.
+   */
   it.each([
     ['text that is not JSON', 'src/a.ts::big'],
     ['a JSON string', '"fn"'],
@@ -86,6 +90,10 @@ describe('the function key', () => {
     expect(message).toBe(`${key} is not a function key`)
   })
 
+  /**
+   * Failure messages are how a person finds the function, so members, classes,
+   * anonymous and dynamic names and ordinals must all render readably.
+   */
   it('shows a key as file::outer > inner #2', () => {
     const shown = runKeyModule(`
       console.log(JSON.stringify([

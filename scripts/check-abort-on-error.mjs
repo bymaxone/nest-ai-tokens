@@ -15,7 +15,8 @@
  * Read: tracked `*.spec.ts`, `*.test.ts` and `*-spec.ts` files (and `.tsx`) under `src/` or `test/`; the
  * `create`, `createApplicationContext` and `createMicroservice` calls on `NestFactory`, or on the name an import
  * or a destructuring gives it. Not read: a helper or fixture file that boots, a boot method held in a variable
- * and called later, a testing module's `createNestApplication`.
+ * and called later, a testing module's `createNestApplication`. Known limit: an alias made by plain assignment is
+ * not followed, so `const f = NestFactory; f.create(App)` passes unseen.
  *
  * Usage: node scripts/check-abort-on-error.mjs [--root <dir>]
  */
