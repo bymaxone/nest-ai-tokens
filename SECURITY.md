@@ -95,7 +95,7 @@ Known limits:
 
 The intrinsics guard records, when the server layer loads, which functions the standard built-ins and their global bindings hold. It compares them with what they hold at the moment of each check, not continuously: at each call of `assertCleanRealm()` (`src/server/utils/prototype-guard.ts`).
 
-A check that finds a change refuses the operation it guards, and every later check refuses for as long as the change stays. Apart from the guard's own scan and `JSON`, which use references taken at load, the library's own code reads the built-ins by name when it runs, so a change made between two checks is seen by the reads that follow it until the next check refuses. Host code that the library calls synchronously, or does not await through the guard, runs inside that span.
+A check that finds a change refuses the operation it guards, and every later check refuses for as long as the change stays. Apart from references taken at load, the library's own code reads the built-ins by name when it runs, so a change made between two checks is seen by the reads that follow it until the next check refuses. Host code that the library calls synchronously, or does not await through the guard, runs inside that span.
 
 Not covered by design:
 
