@@ -93,13 +93,9 @@ Known limits:
 
 #### When the intrinsics guard checks
 
-The intrinsics guard records, when the server layer loads, which functions the standard built-ins (`Object`, `Reflect`, `Array`, `Math`, `Number`, `BigInt`, `Date`, and the rest) and their global bindings hold. It compares them with what they hold at the moment of each check, not continuously:
+The intrinsics guard records, when the server layer loads, which functions the standard built-ins and their global bindings hold. It compares them with what they hold at the moment of each check, not continuously: at each call of `assertCleanRealm()` (`src/server/utils/prototype-guard.ts`).
 
-- when the module options are validated;
-- before every call into a store;
-- before and after every awaited host function: the scope resolver, the markup policy, the tokenizer, the `fx` converter, and the function `meter()` wraps.
-
-A check that finds a change refuses the operation it guards, and every later check refuses for as long as the change stays. The library's own code reads the built-ins by name when it runs, so a change made between two checks is seen by the reads that follow it until the next check refuses. Host code that the library calls synchronously, or does not await through the guard, runs inside that span: the logger, event listeners and the event sink, telemetry, and the release, settle-failure and throttle callbacks.
+A check that finds a change refuses the operation it guards, and every later check refuses for as long as the change stays. The library's own code reads the built-ins by name when it runs, so a change made between two checks is seen by the reads that follow it until the next check refuses. Host code that the library calls synchronously, or does not await through the guard, runs inside that span.
 
 Not covered by design:
 
