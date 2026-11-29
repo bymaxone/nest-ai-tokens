@@ -204,14 +204,27 @@ describe('MeteringInterceptor when settling fails after the handler returned', (
     expect(built.events.settleFailed.mock.calls).toEqual([['tenant-1', CONTEXT.scope, { errorCode, where: 'interceptor' }]])
   })
 
-  /** A context that names no payer cannot be announced for anyone: it is only logged, and the refusal reaches the caller. */
+  /** A context that names no payer is refused before the handler runs, so there is no served usage to announce. */
   it.each<[string, Record<string, unknown>]>([
     ['no tenant', { scope: CONTEXT.scope, feature: 'chat.reply' }],
     ['no scope', { tenantId: 'tenant-1', feature: 'chat.reply' }],
-  ])('emits no event for a context with %s', async (_name, context) => {
+  ])('refuses a context with %s before the handler runs', async (_name, context) => {
     const built = await setup()
-    const error = await run(built.interceptor, undefined, returning({ usage: normalized() }), fixture.metered, {}, context as unknown as MeteringContext)
+    const handler = jest.fn(() => of({ usage: normalized() }))
+    const error = await run(built.interceptor, undefined, { handle: handler }, fixture.metered, {}, context as unknown as MeteringContext)
     expect(error).toMatchObject({ response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } } })
+    expect(handler).not.toHaveBeenCalled()
+    expect(built.events.settleFailed).not.toHaveBeenCalled()
+    expect(Logger.prototype.warn).not.toHaveBeenCalled()
+  })
+
+  /** A failure reported for a context that names no payer cannot be announced for anyone: it is only logged. */
+  it.each<[string, Record<string, unknown>]>([
+    ['no tenant', { scope: CONTEXT.scope, feature: 'chat.reply' }],
+    ['no scope', { tenantId: 'tenant-1', feature: 'chat.reply' }],
+  ])('emits no event for a reported failure with %s', async (_name, context) => {
+    const built = await setup()
+    await built.metering.reportSettleFailure(undefined, context as unknown as MeteringContext, new Error('x'))
     expect(built.events.settleFailed).not.toHaveBeenCalled()
     expect(Logger.prototype.warn).toHaveBeenCalledWith(expect.stringContaining('was not settled'))
   })

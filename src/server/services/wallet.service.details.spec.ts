@@ -82,6 +82,85 @@ describe('WalletService refusal details', () => {
   })
 })
 
+describe('WalletService owner types', () => {
+  type Call = [string, (service: WalletService, ref: WalletRef) => Promise<unknown>]
+  /** The operations that act on a wallet: they take a tenant, a team or a user only. */
+  const refusing: Call[] = [
+    ['grant', (s, ref) => s.grant(ref, { amountNanoUsd: 1n, idempotencyKey: 'k', reason: 'r' })],
+    ['debit', (s, ref) => s.debit(ref, { amountNanoUsd: 1n, idempotencyKey: 'k', reason: 'r' })],
+    ['adjust', (s, ref) => s.adjust(ref, { amountNanoUsd: 1n, idempotencyKey: 'k', reason: 'r' })],
+    ['reconcile', (s, ref) => s.reconcile(ref)],
+  ]
+  /** What reads a stored wallet or gives it its money back, whatever type it was stored under. */
+  const draining: Call[] = [
+    ['getBalance', (s, ref) => s.getBalance(ref)],
+    ['getBalanceBreakdown', (s, ref) => s.getBalanceBreakdown(ref)],
+    ['getEntries', (s, ref) => s.getEntries(ref)],
+    ['refund', (s, ref) => s.refund(ref, { amountNanoUsd: 1n, idempotencyKey: 'f', reason: 'r' })],
+    ['settleAdjustment', (s, ref) => s.settleAdjustment(ref, { amountNanoUsd: 1n, idempotencyKey: 'a', reason: 'r' })],
+  ]
+  const LEGACY = { ...REF, ownerType: 'project' as never }
+  /** The grant such a wallet already holds, written straight to the store. */
+  const SEED = { walletId: '', type: 'grant' as const, amountNanoUsd: 5n, priority: 0, idempotencyKey: 'g', reason: 'r', effectiveAt: new Date(0) }
+
+  /** A service whose store records the name of every method it is asked to run. */
+  function watched(): { service: WalletService; store: InMemoryWalletStore; reached: string[] } {
+    const reached: string[] = []
+    const store = new Proxy(new InMemoryWalletStore({ burnOrder: 'expiry' }), {
+      get: (target, key): unknown => {
+        const member: unknown = Reflect.get(target, key)
+        if (typeof member !== 'function') return member
+        return (...args: unknown[]): unknown => {
+          reached.push(String(key))
+          return Reflect.apply(member, target, args) as unknown
+        }
+      },
+    })
+    return { service: new WalletService(store, OPTIONS), store, reached }
+  }
+
+  /** Only a tenant, a team or a user owns a wallet: anything else is refused before the store is asked. */
+  it.each(refusing)('refuses an unknown owner type on %s before any store call', async (_name, call) => {
+    for (const ownerType of ['project', 'User', '', 'toString', '__proto__']) {
+      const { service, reached } = watched()
+      expect(await detailsOf(call(service, { ...REF, ownerType: ownerType as never }))).toEqual({ reason: 'wallet.ownerType must be one of tenant, team or user' })
+      expect(reached).toEqual([])
+    }
+  })
+
+  /** A wallet stored under another type is not stranded: each read and each return of money reaches the store. */
+  it.each(draining)('lets %s reach a wallet stored under another owner type', async (_name, call) => {
+    const { service, store, reached } = watched()
+    await store.appendEntry(LEGACY, SEED)
+    reached.length = 0
+    await expect(call(service, LEGACY)).resolves.toBeDefined()
+    expect(reached.length).toBeGreaterThan(0)
+  })
+
+  /** A host sees what it has to drain from such a wallet. */
+  it('reads the balance and the entries of a wallet stored under another owner type', async () => {
+    const { service, store } = watched()
+    await store.appendEntry(LEGACY, SEED)
+    expect((await service.getBalance(LEGACY)).nanoUsd).toBe(5n)
+    expect((await service.getEntries(LEGACY)).entries).toMatchObject([{ type: 'grant', amountNanoUsd: 5n }])
+  })
+
+  /** A `'key'` owner has no wallet to read or to give money back to. */
+  it.each(draining)('refuses a key-scoped owner on %s', async (_name, call) => {
+    const { service, reached } = watched()
+    expect(await detailsOf(call(service, { ...REF, ownerType: 'key' as never }))).toEqual({ reason: "'key' scopes cannot own a wallet" })
+    expect(reached).toEqual([])
+  })
+
+  /** The three owner types are unaffected. */
+  it.each(['tenant', 'team', 'user'] as const)('grants to and reads a %s wallet', async (ownerType) => {
+    const { service, reached } = watched()
+    await service.grant({ ...REF, ownerType }, { amountNanoUsd: 5n, idempotencyKey: 'g', reason: 'r' })
+    expect((await service.getBalance({ ...REF, ownerType })).nanoUsd).toBe(5n)
+    expect(reached).toContain('appendEntry')
+  })
+})
+
 describe('WalletService audit and event payloads', () => {
   /** A grant with no expiry puts no `expiresAt` key on the event. */
   it('leaves expiresAt off the granted event of a grant that has none', async () => {

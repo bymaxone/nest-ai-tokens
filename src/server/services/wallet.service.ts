@@ -25,7 +25,7 @@ import type { ResolvedWalletsOptions } from '../config'
 import { AiTokensException } from '../errors'
 import { suppliedDetails } from '../utils/detail-text'
 import { attachCause } from '../errors/attach-cause'
-import { assertObject, assertOptionalCount, assertOptionalText, assertText, assertWalletRef } from '../utils/argument-guards'
+import { assertObject, assertOptionalCount, assertOptionalText, assertOwnerType, assertText, assertWalletRef } from '../utils/argument-guards'
 import { readShape, snapshotOf, withReadDates } from '../utils/date-guards'
 import { ADJUST_FIELDS, BALANCE_OPTION_FIELDS, DEBIT_FIELDS, GRANT_FIELDS, REFUND_FIELDS, SETTLE_ADJUSTMENT_FIELDS, WALLET_ENTRY_FILTER_FIELDS, WALLET_REF_FIELDS } from '../utils/input-fields'
 import { isNonZeroBigint, isPositiveBigint } from '../utils/numeric-guards'
@@ -178,7 +178,7 @@ export class WalletService {
    * @returns The nano-USD balance and its presentation credits.
    */
   async getBalance(ref: WalletRef, options?: BalanceOptions): Promise<WalletBalance> {
-    ref = this.assertOwner(ref)
+    ref = this.storedOwner(ref)
     if (options === undefined) {
       const wallet = await this.store.getWallet(ref)
       const nanoUsd = wallet?.balanceNanoUsd ?? 0n
@@ -205,7 +205,7 @@ export class WalletService {
    * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` for an `asOf` that is invalid or too far behind, or a store without `balanceBreakdown`.
    */
   async getBalanceBreakdown(ref: WalletRef, options?: BalanceOptions): Promise<WalletBalanceBreakdownResult> {
-    ref = this.assertOwner(ref)
+    ref = this.storedOwner(ref)
     const asOf = this.resolveAsOf(options ?? {})
     if (this.store.balanceBreakdown === undefined) throw this.invalid('the store does not implement balanceBreakdown')
     let found: Awaited<ReturnType<NonNullable<IWalletStore['balanceBreakdown']>>>
@@ -335,7 +335,7 @@ export class WalletService {
    * @returns The appended refund entry.
    */
   async refund(ref: WalletRef, given: RefundInput): Promise<WalletEntry> {
-    ref = this.assertOwner(ref)
+    ref = this.storedOwner(ref)
     assertObject('input', given)
     const input = snapshotOf(given, REFUND_FIELDS)
     assertEntryText(input, true)
@@ -428,7 +428,7 @@ export class WalletService {
    * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` on a zero amount / `'key'` owner.
    */
   async settleAdjustment(ref: WalletRef, given: SettleAdjustmentInput): Promise<WalletEntry> {
-    ref = this.assertOwner(ref)
+    ref = this.storedOwner(ref)
     assertObject('input', given)
     const input = snapshotOf(given, SETTLE_ADJUSTMENT_FIELDS)
     const now = this.now()
@@ -455,7 +455,7 @@ export class WalletService {
    * @returns A page of entries and the total match count.
    */
   async getEntries(ref: WalletRef, filter?: WalletEntryFilter): Promise<WalletEntryPage> {
-    ref = this.assertOwner(ref)
+    ref = this.storedOwner(ref)
     if (filter !== undefined) assertObject('filter', filter)
     const clean = filter === undefined ? undefined : withReadDates(filter, WALLET_ENTRY_FILTER_FIELDS, ['from', 'to'])
     if (clean !== undefined) {
@@ -530,12 +530,24 @@ export class WalletService {
       : attachCause(new AiTokensException(storeFailureCode(error), undefined, {}), error)
   }
 
-  /** Snapshot the reference of a wallet and reject a `'key'` owner at runtime (`'key'` scopes cannot own money, §9.1). */
+  /** Snapshot the reference of a wallet and refuse an owner type other than a tenant, a team or a user (§9.1). */
   private assertOwner(given: WalletRef): WalletRef {
+    const ref = this.storedOwner(given)
+    assertOwnerType(ref.ownerType)
+    return ref
+  }
+
+  /**
+   * Snapshot the reference of a wallet that may already be stored under another owner type, refusing only a `'key'` owner (§9.1).
+   * The reads take it, so that such a wallet can be seen; so do a refund and a settlement, which are how it is released, captured,
+   * reversed and swept.
+   */
+  private storedOwner(given: WalletRef): WalletRef {
     assertObject('wallet', given)
-    const ref = readShape(given, { fields: WALLET_REF_FIELDS }, 'wallet.') as unknown as WalletRef
+    const ref = readShape(given, { fields: WALLET_REF_FIELDS }, 'wallet.')
     assertWalletRef(ref)
-    if ((ref.ownerType as string) === 'key') throw this.invalid("'key' scopes cannot own a wallet")
+    const ownerType: string = ref.ownerType
+    if (ownerType === 'key') throw this.invalid("'key' scopes cannot own a wallet")
     return ref
   }
 

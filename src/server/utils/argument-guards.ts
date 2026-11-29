@@ -8,6 +8,7 @@
  */
 
 import { types } from 'node:util'
+import type { MeteringScope, WalletRef } from '../../shared'
 import { AiTokensException } from '../errors'
 import { isDate } from '../../shared/utils/is-date'
 import { fieldNamesOf, fieldOf } from './field-names'
@@ -291,16 +292,46 @@ export function assertScope(name: string, value: unknown): void {
 }
 
 /**
- * Throw unless `value` is the reference of a wallet: an object whose `tenantId`, `ownerType` and `ownerId` are strings.
+ * Throw unless `value` is the reference of a wallet: an object whose `tenantId`, `ownerType` and `ownerId` are strings. The owner type
+ * is any string here, so that a wallet stored under another one can still be read and given its money back; {@link assertOwnerType} is
+ * what every other operation adds.
  *
  * @param value What the caller passed.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when it is not a wallet reference.
  */
-export function assertWalletRef(value: unknown): void {
+export function assertWalletRef(value: unknown): asserts value is WalletRef {
   assertObject('wallet', value)
   assertText('wallet.tenantId', value.tenantId)
   assertText('wallet.ownerType', value.ownerType)
   assertText('wallet.ownerId', value.ownerId)
+}
+
+/** The owner types a wallet can have; the record type makes the list follow {@link WalletRef}. */
+const OWNER_TYPES: Record<WalletRef['ownerType'], true> = { tenant: true, team: true, user: true }
+
+/** The types a payer scope can have; the record type makes the list follow {@link MeteringScope}. */
+const SCOPE_TYPES: Record<MeteringScope['type'], true> = { ...OWNER_TYPES, key: true }
+
+/**
+ * Throw unless a wallet reference names a tenant, a team or a user.
+ *
+ * @param ownerType The owner type of a reference {@link assertWalletRef} accepted.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` for any other type.
+ */
+export function assertOwnerType(ownerType: string): void {
+  if (!Object.hasOwn(OWNER_TYPES, ownerType)) throw refused('wallet.ownerType must be one of tenant, team or user')
+}
+
+/**
+ * Throw unless the payer scope of a new operation is of a known type. Capture, release and reverse do not call it, so that a record
+ * already stored under another type stays drainable.
+ *
+ * @param name The argument the reason names.
+ * @param type The type of a scope {@link assertScope} accepted.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` for any other type.
+ */
+export function assertScopeType(name: string, type: string): void {
+  if (!Object.hasOwn(SCOPE_TYPES, type)) throw refused(`${name}.type must be one of tenant, team, user or key`)
 }
 
 /** The optional text fields of a metering context. */
