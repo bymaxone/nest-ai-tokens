@@ -169,80 +169,125 @@ function comments(file, text) {
 }
 
 /**
- * Collects every grammar violation in one file.
+ * Reports the entries of a directive's mutator list that name no mutator.
  *
- * @param {string} file Path to inspect.
+ * @param {string} mutators The list as written.
  * @param {ReadonlySet<string>} knownMutators Lowercased mutator names Stryker accepts.
  *   A set, so the lookup does not rescan the list per directive.
- * @returns {Array<{ file: string, line: number, problem: string, hint: string }>} Violations found.
+ * @returns {Array<{ problem: string, hint: string }>} Violations found.
  */
-function inspect(file, knownMutators) {
+function mutatorProblems(mutators, knownMutators) {
   const problems = []
 
-  for (const { line, block, value, after } of comments(file, readFileSync(file, 'utf8'))) {
-    if (!(block ? BLOCK_ATTEMPT_RE : LINE_ATTEMPT_RE).test(value)) continue
-
-    const at = { file, line }
-    const match = DIRECTIVE_RE.exec(value)
-
-    if (!match) {
+  for (const mutator of mutators.split(',').map((name) => name.trim())) {
+    if (mutator === '') {
       problems.push({
-        ...at,
-        problem: 'not a directive Stryker can parse — it is an ordinary comment',
-        hint: 'use "// Stryker disable next-line <Mutator>: <reason>"'
+        problem: 'empty entry in the mutator list — a stray or trailing comma',
+        hint: 'list the mutators as "A,B", with no comma left dangling'
       })
       continue
     }
-
-    const [, kind, , mutators, reason] = match
-
-    for (const mutator of mutators.split(',').map((name) => name.trim())) {
-      if (mutator === '') {
-        problems.push({
-          ...at,
-          problem: 'empty entry in the mutator list — a stray or trailing comma',
-          hint: 'list the mutators as "A,B", with no comma left dangling'
-        })
-        continue
-      }
-      if (mutator === WILDCARD) continue
-      if (!knownMutators.has(mutator.toLowerCase())) {
-        problems.push({
-          ...at,
-          problem: `unknown mutator "${mutator}" — this directive silences nothing`,
-          hint: 'the names Stryker accepts are listed once below'
-        })
-      }
-    }
-
-    // A `restore` carries no reason by design: it lifts a rule rather than justifying one.
-    if (kind === 'restore') continue
-
-    if (!reason?.trim()) {
+    if (mutator === WILDCARD) continue
+    if (!knownMutators.has(mutator.toLowerCase())) {
       problems.push({
-        ...at,
-        problem: value.includes(' -- ')
-          ? 'reason written after "--", which Stryker does not read — the report will say "Ignored using a comment"'
-          : 'no reason — the report will say "Ignored using a comment"',
-        hint: 'put the reason after a colon: "<Mutator>: <why the mutant is equivalent>"'
-      })
-      continue
-    }
-
-    // The rest of a wrapped reason: further down the same block comment, or on the next line.
-    const rest = block ? value.slice(match[0].length) : ''
-    const inside = rest.split('\n')[1]?.replace(/^\s*\*?/, '') ?? ''
-    const next = block ? `//${inside}` : (after.split('\n')[1]?.trim() ?? '')
-    if (CONTINUATION_RE.test(next) && !TOOL_DIRECTIVE_RE.test(next)) {
-      problems.push({
-        ...at,
-        problem: 'reason continues on the next line, so the report keeps only this fragment',
-        hint: 'keep the whole reason on the directive line'
+        problem: `unknown mutator "${mutator}" — this directive silences nothing`,
+        hint: 'the names Stryker accepts are listed once below'
       })
     }
   }
 
   return problems
+}
+
+/**
+ * Finds what may carry on the reason of a block comment: its own next line or, when the comment
+ * closes right there, the line below it.
+ *
+ * @param {string} rest The part of the comment Stryker does not read.
+ * @param {string} after The source that follows the comment.
+ * @returns {string} That line, written as a `//` comment when it stands inside the block.
+ */
+function belowBlock(rest, after) {
+  const lines = rest.split('\n')
+  const inside = lines[1]?.replace(/^\s*\*?/, '') ?? ''
+  // A line of text, or an empty one before the close, ends the matter inside the comment.
+  if (inside.trim() !== '' || lines.length > 2) return `//${inside}`
+  const [sameLine, below = ''] = after.split('\n')
+  return sameLine.trim() === '' ? below.trim() : ''
+}
+
+/**
+ * Tells whether a reason runs on past the directive line: further down the same block comment,
+ * or on the next line.
+ *
+ * @param {{ block: boolean, value: string, after: string }} comment The directive's comment.
+ * @param {number} read Length of the part of the comment Stryker reads.
+ * @returns {boolean} Whether what follows reads as the rest of the reason.
+ */
+function reasonWraps({ block, value, after }, read) {
+  const next = block ? belowBlock(value.slice(read), after) : (after.split('\n')[1]?.trim() ?? '')
+  return CONTINUATION_RE.test(next) && !TOOL_DIRECTIVE_RE.test(next)
+}
+
+/**
+ * Collects the violations of one comment that tries to be a directive.
+ *
+ * @param {{ block: boolean, value: string, after: string }} comment The comment.
+ * @param {ReadonlySet<string>} knownMutators Lowercased mutator names Stryker accepts.
+ * @returns {Array<{ problem: string, hint: string }>} Violations found.
+ */
+function directiveProblems(comment, knownMutators) {
+  const match = DIRECTIVE_RE.exec(comment.value)
+
+  if (!match) {
+    return [
+      {
+        problem: 'not a directive Stryker can parse — it is an ordinary comment',
+        hint: 'use "// Stryker disable next-line <Mutator>: <reason>"'
+      }
+    ]
+  }
+
+  const [read, kind, , mutators, reason] = match
+  const problems = mutatorProblems(mutators, knownMutators)
+
+  // A `restore` carries no reason by design: it lifts a rule rather than justifying one.
+  if (kind === 'restore') return problems
+
+  if (!reason?.trim()) {
+    problems.push({
+      problem: comment.value.includes(' -- ')
+        ? 'reason written after "--", which Stryker does not read — the report will say "Ignored using a comment"'
+        : 'no reason — the report will say "Ignored using a comment"',
+      hint: 'put the reason after a colon: "<Mutator>: <why the mutant is equivalent>"'
+    })
+  } else if (reasonWraps(comment, read.length)) {
+    problems.push({
+      problem: 'reason continues on the next line, so the report keeps only this fragment',
+      hint: 'keep the whole reason on the directive line'
+    })
+  }
+
+  return problems
+}
+
+/**
+ * Collects every grammar violation in one file.
+ *
+ * @param {string} file Path to inspect.
+ * @param {ReadonlySet<string>} knownMutators Lowercased mutator names Stryker accepts.
+ * @returns {Array<{ file: string, line: number, problem: string, hint: string }>} Violations found.
+ */
+function inspect(file, knownMutators) {
+  return comments(file, readFileSync(file, 'utf8'))
+    .filter(({ block, value }) => (block ? BLOCK_ATTEMPT_RE : LINE_ATTEMPT_RE).test(value))
+    .flatMap((comment) =>
+      directiveProblems(comment, knownMutators).map((found) => ({
+        file,
+        line: comment.line,
+        ...found
+      }))
+    )
 }
 
 const mutatorNames = await loadMutatorNames()
