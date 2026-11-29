@@ -672,7 +672,6 @@ not be read back after the failure, the row may exist all the same: check the le
 - It is a snapshot: the row may post after it, and `LedgerFilter` has no `correlationId` to look it up by.
 - The error reaches the caller after the event is delivered, so a sink that never settles holds the failed request.
 - A small budget or wallet can refuse further calls while an unsettled hold's reservation waits for the reaper; `release()` it as above.
-- `AiTokensEventType` gains a member, so a `switch` that must cover every type needs a case for it.
 
 ---
 

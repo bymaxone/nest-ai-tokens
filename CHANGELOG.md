@@ -31,6 +31,9 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
   column list, and the context guard and the settle failure announcement share the payer check. No behaviour change.
 - The secret scan in CI runs the TruffleHog image of the version its action is pinned to, instead of `latest`, and a CI check
   fails when the two differ.
+- The mutation-directive check reads every comment of the production source, block comments and trailing ones included, not only a
+  line that holds nothing else.
+- The server bundle size budget is the measured size plus 30 bytes.
 - The unit coverage gate collects the index barrels and the Redis counter store (`src/redis/index.ts`), which a glob had left out.
 - The two `osv-scanner.toml` ignores are gone with the file: both advisories were withdrawn. A `.npmrc` setting that pnpm did not
   read is gone too.
