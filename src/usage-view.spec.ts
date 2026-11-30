@@ -91,6 +91,11 @@ describe('the view of a raw provider response', () => {
     expect(Object.getOwnPropertyDescriptor(view, 'length')).toMatchObject({ writable: true, configurable: false })
   })
 
+  it('stands on an empty list of its own, so a view of an empty list made non-extensible still lists only its length', () => {
+    const view = Object.preventExtensions(viewOf([]))
+    expect(Reflect.ownKeys(view)).toEqual(['length'])
+  })
+
   it('is a list when the object is a list, with its length, its elements and its iteration', () => {
     const view = viewOf([{ ttl: '1h' }, { ttl: '5m' }])
     expect(Array.isArray(view)).toBe(true)

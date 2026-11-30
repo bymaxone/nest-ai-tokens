@@ -14,7 +14,8 @@ const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor
 const hasOwn = Object.hasOwn
 const defineProperty = Object.defineProperty
 // The engine's own `Promise.prototype`, taken from a promise an async function returns: the global `Promise` is the host's to replace (a subclass, a wrapper, bluebird, zone.js) and is never read here.
-const PROMISE_PROTOTYPE = getPrototypeOf((async (value: number | PromiseLike<number>): Promise<number> => await value)(0)) as object
+const ASYNC_RESULT_PROTOTYPE: unknown = getPrototypeOf((async (value: number | PromiseLike<number>): Promise<number> => await value)(0))
+const PROMISE_PROTOTYPE = ASYNC_RESULT_PROTOTYPE as object
 const INTRINSIC_PROMISE = (getOwnPropertyDescriptor(PROMISE_PROTOTYPE, 'constructor') as { value: PromiseConstructor }).value
 const INTRINSIC_SPECIES: unknown = (getOwnPropertyDescriptor(INTRINSIC_PROMISE, Symbol.species) as { get?: unknown }).get
 const ARRAY_PROTOTYPE = Array.prototype
