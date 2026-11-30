@@ -7,7 +7,8 @@
  */
 
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -133,7 +134,7 @@ for (const comment of [
 }
 
 for (const terminator of ['\r', '\u2028']) {
-  // Scenario: only "\n" splits the file, so a reason cut by another line terminator can be captured blank.
+  // Scenario: a line comment ends at any line terminator, so a reason after "\r" or U+2028 is not on the directive.
   test(`fails a blank reason before ${JSON.stringify(terminator)}`, () => {
     const comment = `// Stryker disable next-line StringLiteral: ${terminator}text`
     const { status, output } = run(tree(above(comment)))
@@ -163,7 +164,8 @@ for (const next of [
   '// eslint-disable-next-line no-console',
   '// prettier-ignore',
   '// @ts-expect-error: probe',
-  '// c8 ignore next'
+  '// c8 ignore next',
+  '// esLint-disable-next-line no-console'
 ]) {
   // Scenario: a new sentence or another tool's directive below a complete reason is not a wrapped reason.
   test(`passes a directive followed by "${next}"`, () => {
@@ -387,6 +389,55 @@ test('lists the violations of one file from the top', () => {
   const { status, output } = run(tree(source))
   assert.equal(status, 1, output)
   assert.match(output, /probe\.ts:2 [^]*probe\.ts:4 /)
+})
+
+// Scenario: files are listed in path order, whatever order the directory hands them back in.
+test('lists the files in path order', () => {
+  const root = tree(above(`// ${NO_REASON}`), { path: 'src/a/z.ts' })
+  for (const name of ['a.ts', 'a-b.ts'])
+    writeFileSync(join(root, 'src', name), above(`// ${NO_REASON}`))
+  const { status, output } = run(root)
+  assert.equal(status, 1, output)
+  const files = [...output.matchAll(/✖ (\S+):1 /g)].map((m) => m[1])
+  assert.deepEqual(files, ['src/a-b.ts', 'src/a.ts', 'src/a/z.ts'])
+})
+
+// Scenario: a long list reaches the end through a pipe; exiting at once could cut it short.
+test('prints the whole list of a long run before it exits', async () => {
+  const count = 3000
+  const root = tree(`// ${NO_REASON}\nexport const a = 1\n`.repeat(count))
+  const child = spawn(process.execPath, [SCRIPT], { cwd: root })
+  const closed = once(child, 'close')
+  // Read nothing for a while, so the pipe fills the way it does in front of a slow reader.
+  await new Promise((resolve) => setTimeout(resolve, 1500))
+  let output = ''
+  child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk))
+  child.stderr.setEncoding('utf8').on('data', (chunk) => (output += chunk))
+  const [status] = await closed
+  assert.equal(status, 1)
+  assert.equal([...output.matchAll(/— no reason/g)].length, count)
+  assert.match(output, new RegExp(`\\n${count} malformed Stryker directive`))
+})
+
+// Scenario: a directive with no reason is reported once, even when a lowercase comment follows it.
+test('reports a missing reason alone, not also as a wrapped one', () => {
+  const { status, output } = run(tree(above(`// ${NO_REASON}\n// the value is unused`)))
+  assert.equal(status, 1, output)
+  assert.match(output, /probe\.ts:1 — no reason/)
+  assert.doesNotMatch(output, /continues on the next line/)
+  assert.match(output, /\n1 malformed Stryker directive/)
+})
+
+// Scenario: one directive with two faults reports both, each with the hint that fixes it.
+test('reports every fault of one directive, each with its hint', () => {
+  const { status, output } = run(tree(above('// Stryker disable next-line NoSuchMutator')))
+  assert.equal(status, 1, output)
+  assert.match(
+    output,
+    /probe\.ts:1 — unknown mutator "NoSuchMutator"[^\n]*\n {2}the names Stryker accepts are listed once below\n/
+  )
+  assert.match(output, /probe\.ts:1 — no reason[^\n]*\n {2}put the reason after a colon/)
+  assert.match(output, /\n2 malformed Stryker directive/)
 })
 
 // Scenario: a directive in the braces of a JSX child is a real comment.
