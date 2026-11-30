@@ -69,9 +69,10 @@ const BUDGETS = [
   // earlier-of-two-clocks expression the Prisma store writes for it; they measure 65_875 and 19_542.
   // 65_225 (server) is the server budget: the bundle measures 65_195, and the headroom over it is 30.
   { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 65_225 },
-  { name: 'shared (types + normalizers + cost math)', path: 'dist/shared/index.mjs', brotli: 10_000 },
-  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 19_572 },
-  { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 5_000 },
+  // 5_852 (shared), 19_464 (prisma) and 3_540 (redis) are the measured sizes plus 30: 5_822, 19_434 and 3_510.
+  { name: 'shared (types + normalizers + cost math)', path: 'dist/shared/index.mjs', brotli: 5_852 },
+  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 19_464 },
+  { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_540 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 },
 ]
