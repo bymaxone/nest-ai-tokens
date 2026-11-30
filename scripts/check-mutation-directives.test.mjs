@@ -408,14 +408,21 @@ test('prints the whole list of a long run before it exits', async () => {
   const root = tree(`// ${NO_REASON}\nexport const a = 1\n`.repeat(count))
   const child = spawn(process.execPath, [SCRIPT], { cwd: root })
   const closed = once(child, 'close')
-  // Read nothing for a while, so the pipe fills the way it does in front of a slow reader.
-  await new Promise((resolve) => setTimeout(resolve, 1500))
+  // Read nothing for a while, so the pipe fills the way it does in front of a slow reader. The readers are
+  // attached now and paused, not attached after the pause: when a child exits, Node discards what a stream
+  // with no reader holds, so a run that failed early would leave no output to say why.
   let output = ''
-  child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk))
-  child.stderr.setEncoding('utf8').on('data', (chunk) => (output += chunk))
+  const streams = [child.stdout, child.stderr]
+  for (const stream of streams) {
+    stream.setEncoding('utf8').on('data', (chunk) => (output += chunk))
+    stream.pause()
+  }
+  await new Promise((resolve) => setTimeout(resolve, 1500))
+  for (const stream of streams) stream.resume()
   const [status] = await closed
-  assert.equal(status, 1)
-  assert.equal([...output.matchAll(/— no reason/g)].length, count)
+  const start = output.slice(0, 600)
+  assert.equal(status, 1, start)
+  assert.equal([...output.matchAll(/— no reason/g)].length, count, start)
   assert.match(output, new RegExp(`\\n${count} malformed Stryker directive`))
 })
 

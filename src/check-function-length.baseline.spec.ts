@@ -580,21 +580,25 @@ describe('check-function-length', () => {
 
 /**
  * Runs the script with `args` and reads its output only after a pause, the way a slow reader of a pipe
- * does, so a run that exits before its output is written loses the rest.
+ * does, so a run that exits before its output is written loses the rest. The readers are attached at
+ * spawn and paused, not attached after the pause: when a child exits, Node discards what a stream with
+ * no reader holds, so a run that failed early would leave no output to say why.
  */
 async function runReadLate(args: string[]): Promise<Result> {
   const child = spawn(process.execPath, [SCRIPT, ...args], { env: ENV })
   const closed = new Promise<number | null>((done) => {
     child.on('close', done)
   })
-  await new Promise<void>((done) => setTimeout(done, 1500))
   let output = ''
-  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
-    output += chunk
-  })
-  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
-    output += chunk
-  })
+  const streams = [child.stdout, child.stderr]
+  for (const stream of streams) {
+    stream.setEncoding('utf8').on('data', (chunk: string) => {
+      output += chunk
+    })
+    stream.pause()
+  }
+  await new Promise<void>((done) => setTimeout(done, 1500))
+  for (const stream of streams) stream.resume()
   return { status: await closed, output }
 }
 
@@ -607,8 +611,10 @@ describe('a long run', () => {
       Array.from({ length: count }, (_, i) => [fnKey(`gone${String(i)}`), 60])
     )
     const result = await runReadLate(['--root', repo({ 'src/a.ts': 'export {}\n' }, functions)])
-    expect(result.status).toBe(1)
-    expect(result.output.split('is on the baseline but no longer exists').length - 1).toBe(count)
+    const listed = result.output.split('is on the baseline but no longer exists').length - 1
+    // The start of the output sits on both sides, so a failure prints it beside the status and the count.
+    const start = result.output.slice(0, 600)
+    expect({ status: result.status, listed, start }).toEqual({ status: 1, listed: count, start })
     expect(result.output).toContain(`\n${String(count)} function-length problem(s).`)
   }, 15_000)
 })
