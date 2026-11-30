@@ -10,6 +10,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-30
+
 ### Changed
 
 - The optional peer `@nestjs/event-emitter` is now `>=3.0.0 <13.0.0`; it was `>=2.0.0`. Every 2.x release declares NestJS 8 to 10
@@ -33,6 +35,12 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
     through `hold()`. Without a hold, the interceptor now resolves the context and checks its tenant and scope before the
     handler, so a call it refuses, or whose `scopeResolver` throws, never runs the handler. A retry under the idempotency key
     of a row stored under another type is rejected, not replayed.
+
+### Documentation
+
+- `SECURITY.md` states when the intrinsics guard checks: at each `assertCleanRealm()` call, against what the built-ins held when
+  the server layer loaded, not continuously. It lists what the guard leaves out: the global `Promise` and `JSON` bindings, the
+  global timers, and the `./shared` and `./prices` subpaths imported without the server layer.
 
 ### Internal
 
@@ -1473,4 +1481,5 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.1.25]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.24...v1.1.25
 [1.1.26]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.25...v1.1.26
 [1.1.27]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.26...v1.1.27
-[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.27...HEAD
+[1.2.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.27...v1.2.0
+[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.2.0...HEAD
