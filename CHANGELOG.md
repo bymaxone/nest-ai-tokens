@@ -13,6 +13,9 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 ### Internal
 
 - The shared, prisma and redis bundle size budgets are the measured size plus 30 bytes.
+- Six expressions that were wrapped in a type assertion are restructured so that mutation testing
+  reaches them; behaviour is unchanged. The server and prisma size budgets are the new measured
+  size plus 30 bytes.
 
 ## [1.2.0] - 2026-11-30
 
