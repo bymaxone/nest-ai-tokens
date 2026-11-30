@@ -26,5 +26,13 @@
   {
     "file": "src/check-function-length.key.spec.ts",
     "reason": "Runs scripts/check-function-length.mjs (or scripts/function-length-key.mjs) as a child process and imports nothing from src/, so it judges no mutant. jest.stryker.config.ts ignores the spec for that reason."
+  },
+  {
+    "file": "test/tooling/jest-unhandled-attribution.spec.ts",
+    "reason": "Runs Jest in a child process over fixture files it writes to a temporary directory and reads the JSON report; it imports nothing from src/, so it executes no mutated source. The mutation run leaves test/tooling out for that reason. What it pins is Jest's own attribution of unhandled rejections; the behaviour that relies on it, no rejection left unhandled, is asserted by native-promise.spec.ts and host-call-failures.spec.ts, which the mutation run does execute."
+  },
+  {
+    "file": "test/tooling/spec-load-calls.spec.ts",
+    "reason": "A text scan: it parses every spec file and the modules they import from disk with the TypeScript compiler and looks for calls of package code while the file loads, so it executes no mutated source. The mutation run leaves test/tooling out for that reason. No spec judges the same rule: a load-time call that a mutant makes throw shows in the mutation run's own report as a RuntimeError mutant, which the full run's score line lists."
   }
 ]
