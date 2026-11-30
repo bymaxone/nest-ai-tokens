@@ -91,6 +91,20 @@ Known limits:
 - An accessor `then` on a row is read by code of the host, and what a read does is not controlled. A plain row with an accessor `then` that a store method returns synchronously is refused by the store guard. A row that an asynchronous method resolves with is not refused: the host's own `await` and the copy the guard makes each read the `then`, and the row is answered as a copy.
 - The `getPrototypeOf` trap of a Proxy row runs when the store guard decides whether the row is a plain object. A Proxy row returned synchronously is refused afterwards; one an asynchronous method resolves with is copied and answered.
 
+#### When the intrinsics guard checks
+
+The intrinsics guard records, when the server layer loads, which functions the standard built-ins and their global bindings hold. It compares them with what they hold at the moment of each check, not continuously: at each call of `assertCleanRealm()` (`src/server/utils/prototype-guard.ts`).
+
+A check that finds a change refuses the operation it guards, and every later check refuses for as long as the change stays. Apart from references taken at load, the library's own code reads the built-ins by name when it runs, so a change made between two checks is seen by the reads that follow it until the next check refuses. Host code that the library calls synchronously, or does not await through the guard, runs inside that span.
+
+Not covered by design:
+
+- The global bindings `Promise` and `JSON`. Agents and instrumentation commonly wrap `Promise`, and the code that settles a store result or serializes the writes of a call uses `await` rather than the global (the promise intrinsics themselves are checked); `JSON` is read through a reference taken at load.
+- The global timers (`setTimeout`, `setInterval` and their `clear` counterparts).
+- The `./shared` and `./prices` subpaths. Imported on their own, without the server layer, they run with no guard at all.
+
+Reading every built-in through references taken at load, and a check after each host callback (which needs a single logging path first), are candidates for the next major version.
+
 ### Supply chain
 
 - Every third-party GitHub Action referenced by this repository's workflows is pinned by commit SHA.
