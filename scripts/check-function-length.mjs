@@ -442,9 +442,11 @@ const problems = [
 if (problems.length > 0) {
   for (const problem of problems) console.error(`✖ ${problem}`)
   console.error(`\n${problems.length} function-length problem(s).`)
-  process.exit(1)
+  // Not `process.exit`: where stderr is a pipe written asynchronously (on macOS, measured), exiting
+  // at once can cut the list short. Setting the code lets Node finish writing first.
+  process.exitCode = 1
+} else {
+  console.log(
+    `No tracked function or test body exceeds ${MAX_LINES} lines unless it is on the baseline.`
+  )
 }
-
-console.log(
-  `No tracked function or test body exceeds ${MAX_LINES} lines unless it is on the baseline.`
-)

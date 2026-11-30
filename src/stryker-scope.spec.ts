@@ -15,7 +15,6 @@ import { join, posix, resolve } from 'node:path'
 import * as ts from 'typescript'
 import { E2E_OWNED, EXCLUSIONS, EXPECTED, SHIPPED_DATA } from './stryker-scope.data'
 import type { Exclusion, ExclusionKind } from './stryker-scope.types'
-import { defined } from '../test/fakes/defined'
 
 export type { Exclusion, ExclusionKind } from './stryker-scope.types'
 
@@ -40,7 +39,7 @@ function globToRegExp(glob: string): RegExp {
     } else if (glob[i] === '*') {
       source += '[^/]*'
     } else {
-      source += defined(glob[i]).replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+      source += glob.charAt(i).replace(/[.+?^${}()|[\]\\]/g, '\\$&')
     }
   }
   return new RegExp(`^${source}$`)
@@ -59,8 +58,9 @@ function mutated(path: string, mutate: readonly string[]): boolean {
 /** The entry files an `entry: { name: 'path', ... }` object of a tsup config text names. */
 function entriesOf(text: string): string[] {
   const pair = /(?:'[^']+'|"[^"]+"|[A-Za-z_$][\w$-]*)\s*:\s*(?:'([^']+)'|"([^"]+)")/g
-  return [...text.matchAll(/entry:\s*\{([^}]*)\}/g)].flatMap((object) =>
-    [...defined(object[1]).matchAll(pair)].map((match) => match[1] ?? defined(match[2]))
+  return [...text.matchAll(/entry:\s*\{([^}]*)\}/g)].flatMap(([, body = '']) =>
+    // Exactly one of the two groups matches, and it is never empty.
+    [...body.matchAll(pair)].map(([, single = '', double = '']) => single || double)
   )
 }
 
@@ -72,7 +72,7 @@ function entries(): string[] {
 /** The relative module specifiers a source file imports or re-exports, as written. */
 function relativeSpecifiers(text: string): string[] {
   return [...text.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/?[^'"]*)['"]/g)].map(
-    (match) => defined(match[1])
+    ([, specifier = '']) => specifier
   )
 }
 
@@ -94,11 +94,11 @@ function resolveSpecifier(
   exists: (path: string) => boolean = (path) => existsSync(join(ROOT, path))
 ): string | undefined {
   const base = posix.normalize(posix.join(posix.dirname(from), specifier))
-  const runtime = Object.keys(SOURCE_FOR_RUNTIME).find((extension) => base.endsWith(extension))
+  const runtime = Object.entries(SOURCE_FOR_RUNTIME).find(([extension]) => base.endsWith(extension))
   const candidates =
     runtime === undefined
       ? [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`]
-      : defined(SOURCE_FOR_RUNTIME[runtime]).map((source) => `${base.slice(0, -runtime.length)}${source}`)
+      : runtime[1].map((source) => `${base.slice(0, -runtime[0].length)}${source}`)
   return candidates.find((candidate) => exists(candidate))
 }
 
