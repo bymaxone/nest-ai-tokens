@@ -10,6 +10,10 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Internal
+
+- The shared, prisma and redis bundle size budgets are the measured size plus 30 bytes.
+
 ## [1.2.0] - 2026-11-30
 
 ### Changed
