@@ -69,7 +69,8 @@ export function viewOf<T extends object>(raw: T, viewed = new WeakMap<object, ob
   if (known !== undefined) return known as T
   const answered = new Map<string | symbol, unknown>()
   const isList = Array.isArray(raw)
-  const view = new Proxy((isList ? [] : {}) as T, {
+  const target = isList ? [] : {}
+  const view = new Proxy(target as T, {
     get: (_target, key) =>
       guarded(() => {
         if (answered.has(key)) return answered.get(key)

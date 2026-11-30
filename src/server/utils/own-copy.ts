@@ -62,7 +62,10 @@ function isBuiltIn(value: object): boolean {
 export function ownCopy<T>(value: T, depth = 0): T {
   if (typeof value !== 'object' || value === null) return value
   if (depth > MAX_DEPTH) throw new RangeError('a record is nested deeper than a store takes or returns')
-  if (Array.isArray(value)) return mapList(value as unknown[], (element: unknown) => ownCopy(element, depth + 1)) as T
+  if (Array.isArray(value)) {
+    const copied = mapList(value as unknown[], (element: unknown) => ownCopy(element, depth + 1))
+    return copied as T
+  }
   const plain = isPlain(value)
   // A Date, a Map, a typed array and the like are not records, and their methods live on a prototype that must stay.
   if (!plain && isBuiltIn(value)) return value

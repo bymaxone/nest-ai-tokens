@@ -356,7 +356,10 @@ export function withoutRealmGuard<T>(run: () => T): T {
     active = was
     throw error
   }
-  if (result instanceof Promise) return result.finally(() => void (active = was)) as T
+  if (result instanceof Promise) {
+    const settled = result.finally(() => void (active = was))
+    return settled as T
+  }
   active = was
   return result
 }

@@ -281,7 +281,8 @@ function weekStartUtc(date: Date): string {
 
 /** A zeroed {@link UsageSummary} for a group. */
 function emptySummary(group: Record<string, string>): UsageSummary {
-  const tokens = Object.fromEntries(TOKEN_CATEGORIES.map((category) => [category, 0])) as Record<TokenCategory, number>
+  const entries = Object.fromEntries(TOKEN_CATEGORIES.map((category) => [category, 0]))
+  const tokens = entries as Record<TokenCategory, number>
   return { group, records: 0, totalTokens: 0, tokens, rawCostNanoUsd: 0n, surchargeNanoUsd: 0n, billedCostNanoUsd: 0n, cacheSavingsNanoUsd: 0n }
 }
 
