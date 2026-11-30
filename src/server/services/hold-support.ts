@@ -337,7 +337,8 @@ export function normalizeCaptureUsage(usage: unknown, normalizer?: (raw: unknown
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG`.
  */
 export function assertCaller(caller: unknown, signature: string): asserts caller is HoldCaller {
-  const { tenantId, scope } = (caller ?? {}) as Partial<HoldCaller>
+  const fields = caller ?? {}
+  const { tenantId, scope } = fields as Partial<HoldCaller>
   if (typeof tenantId !== 'string' || tenantId === '' || typeof scope?.type !== 'string' || typeof scope.id !== 'string') {
     const message = `${signature}: the second argument must be the caller { tenantId, scope } (since 1.1.15)`
     throw setErrorMessage(new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: message }), message)
