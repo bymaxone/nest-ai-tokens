@@ -63,6 +63,10 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# gh 2.91.0 and later sends sampled telemetry; this is its documented opt-out.
+env:
+  GH_TELEMETRY: 'false'
+
 jobs:
   build:
     name: Build, verify and pack
