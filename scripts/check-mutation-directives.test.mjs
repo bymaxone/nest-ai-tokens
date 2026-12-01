@@ -134,7 +134,8 @@ for (const comment of [
 }
 
 for (const terminator of ['\r', '\u2028']) {
-  // Scenario: a line comment ends at any line terminator, so a reason after "\r" or U+2028 is not on the directive.
+  // Scenario: TypeScript ends a line comment at "\r" and U+2028 as well as "\n", so the text after one is not
+  // on the directive and its reason is blank.
   test(`fails a blank reason before ${JSON.stringify(terminator)}`, () => {
     const comment = `// Stryker disable next-line StringLiteral: ${terminator}text`
     const { status, output } = run(tree(above(comment)))
@@ -165,7 +166,9 @@ for (const next of [
   '// prettier-ignore',
   '// @ts-expect-error: probe',
   '// c8 ignore next',
-  '// esLint-disable-next-line no-console'
+  '// esLint-disable-next-line no-console',
+  '//#region probe',
+  '// #endregion'
 ]) {
   // Scenario: a new sentence or another tool's directive below a complete reason is not a wrapped reason.
   test(`passes a directive followed by "${next}"`, () => {
