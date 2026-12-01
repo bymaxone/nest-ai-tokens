@@ -76,7 +76,7 @@ const CONTINUATION_RE = /^\/\/\s*[a-z]/
  * reason — several of them start lowercase and would otherwise read as one.
  */
 const TOOL_DIRECTIVE_RE =
-  /^\/\/\s*(?:@?(?:ts|eslint|prettier|biome|dprint|deno|c8|v8|istanbul|stryker|webpack|vite)\b|#(?:region|endregion)\b)/i
+  /^\/\/\s*@?(?:ts|eslint|prettier|biome|dprint|deno|c8|v8|istanbul|stryker|webpack|vite)\b/i
 
 /**
  * Resolves the mutator names the installed Stryker knows about.
