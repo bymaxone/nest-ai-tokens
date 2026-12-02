@@ -66,7 +66,7 @@ These are the paths where a surviving mutant would represent a genuine billing d
 | `shared/pricing/apply-markup.ts` | Wrong scale factor (10_000n), wrong operator in division, multiplier bypass | `apply-markup.spec.ts` property tests |
 | `shared/pricing/money.ts` | `floatUsdToNanoUsd` rounding, `perMillion` divisor | `money.spec.ts` property tests |
 | `server/services/ledger.service.ts` | State-machine transitions (PENDING/POSTED/REVERSED/RELEASED), idempotency-conflict logic, hash-chain write condition | `ledger.service.spec.ts` state machine suite |
-| `server/services/metering.service.ts` | `capture()` idempotency guard, `enforce` flag gating wallet/budget, `isSystemCost` gating debit/consume | `metering.service.spec.ts` enforcement matrix suite |
+| `server/services/metering.service.ts` | `capture()` idempotency guard, `enforce` flag gating wallet/budget, `isSystemCost` gating debit/consume | `metering*.spec.ts` suites |
 | `server/services/budget.service.ts` | Window-anchor calculation, consume/release symmetry, unlimited-semantics condition (`limit === undefined`), 0-block condition | `budget.service.spec.ts` window + unlimited suite |
 | `server/services/wallet.service.ts` | Conditional debit (balance + overdraft check), burn-order selection, entry type guards | `wallet.service.spec.ts` debit suite |
 | `server/services/pricing.service.ts` | Resolution-chain step order, cache expiry condition, tier-wildcard fallback | `pricing.service.spec.ts` resolution chain suite |
