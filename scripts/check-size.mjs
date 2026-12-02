@@ -67,11 +67,11 @@ const BUDGETS = [
   // reaper's further batches; the server bundle measures 65_831.
   // 65_905 (server) and 19_572 (prisma) also hold the fourth argument of a wallet append that says a grant's `effectiveAt` was defaulted, and the
   // earlier-of-two-clocks expression the Prisma store writes for it; they measure 65_875 and 19_542.
-  // 65_321 (server) is the server budget: the bundle measures 65_291, and the headroom over it is 30.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 65_321 },
-  // 5_852 (shared), 19_487 (prisma) and 3_552 (redis) are the measured sizes plus 30: 5_822, 19_457 and 3_522.
+  // 65_543 (server) is the server budget: the bundle measures 65_511, and the headroom over it is 32.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 65_543 },
+  // 5_852 (shared), 19_629 (prisma) and 3_552 (redis) are the measured sizes plus 30: 5_822, 19_599 and 3_522.
   { name: 'shared (types + normalizers + cost math)', path: 'dist/shared/index.mjs', brotli: 5_852 },
-  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 19_487 },
+  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 19_629 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_552 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 },

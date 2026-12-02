@@ -14,14 +14,22 @@
 import { types } from 'node:util'
 import { mapList } from '../../shared/utils/native-promise'
 import { fieldNamesOf, fieldOf } from './field-names'
+import { prototypeOf, refuseProxy, refuseProxyChain } from './proxy-refusal'
+
+export { ProxyRefusedError } from './proxy-refusal'
 
 /** The deepest level copied: a record a store takes or returns has a record or a list in it, never a long chain; a record nested deeper is refused. */
 const MAX_DEPTH = 8
 
-/** Whether `value` is a plain object of any realm, or one with no prototype: its prototype is none or the root that ends every chain. */
+/**
+ * Whether `value` is a plain object of any realm, or one with no prototype: its prototype is none or the root that ends every chain.
+ *
+ * @throws {ProxyRefusedError} When `value`, or a prototype of it that is read, is a Proxy, whose `getPrototypeOf` trap would run.
+ */
 export function isPlain(value: object): boolean {
-  const prototype = Object.getPrototypeOf(value) as object | null
-  return prototype === null || Object.getPrototypeOf(prototype) === null
+  refuseProxy(value)
+  const prototype = prototypeOf(value)
+  return prototype === null || prototypeOf(prototype) === null
 }
 
 /**
@@ -57,19 +65,27 @@ function isBuiltIn(value: object): boolean {
  * @param value Any value; an input a store takes or a row it returns.
  * @param depth The level of the value inside the record, for the limit.
  * @returns The copy, or the value itself when it is not a record or an array.
+ * @throws {ProxyRefusedError} When the value, or a record or a list in it, or a prototype of one, is a Proxy; none of its traps runs.
  * @throws {RangeError} When a record or a list is nested deeper than {@link MAX_DEPTH} levels, or the prototype chain of a class instance is longer than a class hierarchy; whatever a getter of the value throws.
  */
 export function ownCopy<T>(value: T, depth = 0): T {
   if (typeof value !== 'object' || value === null) return value
   if (depth > MAX_DEPTH) throw new RangeError('a record is nested deeper than a store takes or returns')
+  refuseProxy(value)
   if (Array.isArray(value)) {
+    // A hole in a list is read from its whole prototype chain, so a Proxy standing anywhere on it is refused before the elements are read.
+    refuseProxyChain(value)
     const copied = mapList(value as unknown[], (element: unknown) => ownCopy(element, depth + 1))
     return copied as T
   }
   const plain = isPlain(value)
-  // A Date, a Map, a typed array and the like are not records, and their methods live on a prototype that must stay.
-  if (!plain && isBuiltIn(value)) return value
+  // A Date, a Map, a typed array and the like are not records, and their methods live on a prototype that must stay. A method called on one later
+  // reads its whole chain, so a Proxy standing anywhere on it is refused before the value is handed on.
+  if (!plain && isBuiltIn(value)) {
+    refuseProxyChain(value)
+    return value
+  }
   const copy = Object.create(null) as Record<string, unknown>
-  for (const key of plain ? Object.getOwnPropertyNames(value) : fieldNamesOf(value)) copy[key] = ownCopy(fieldOf(value, key), depth + 1)
+  for (const key of plain ? Object.getOwnPropertyNames(value) : fieldNamesOf(value, true)) copy[key] = ownCopy(fieldOf(value, key, true), depth + 1)
   return copy as T
 }

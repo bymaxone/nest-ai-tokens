@@ -6,7 +6,7 @@
  */
 
 import { runInNewContext } from 'node:vm'
-import { ownCopy } from './own-copy'
+import { isPlain, ownCopy, ProxyRefusedError } from './own-copy'
 
 /** The wrapper object of a primitive. */
 function boxed(value: unknown): object {
@@ -223,7 +223,6 @@ describe('ownCopy', () => {
     ['an object made on the prototype of Date', () => Object.create(Date.prototype) as object],
     ['an object that claims to be a Map', () => ({ [Symbol.toStringTag]: 'Map', id: 'r1' })],
     ['an instance of a class that defines getTime and has', () => new (class Row { readonly id = 'r1'; getTime(): number { return 1 }; has(): boolean { return true } })()],
-    ['a Proxy of a record', () => new Proxy({ id: 'r1' }, {})],
   ])('copies %s as a record', (_name, make) => {
     const value = make()
     const copy = ownCopy(value)
@@ -240,5 +239,130 @@ describe('ownCopy and the state of a built-in it hands on', () => {
     const copy = ownCopy({ pattern })
     expect(copy.pattern).toBe(pattern)
     expect(pattern.lastIndex).toBe(3)
+  })
+})
+
+describe('ownCopy and a Proxy', () => {
+  /** A Proxy is refused before any of its traps runs: the question that tells a record from an array or a class instance is itself a trap. */
+  it.each([
+    ['a Proxy of a record', (): object => ({ id: 'r1' })],
+    ['a Proxy of a list', () => [1, 2] as object],
+    ['a Proxy of a class instance', () => new (class Row { readonly id = 'r1' })() as object],
+  ])('refuses %s without running a trap', (_name, make) => {
+    const calls: string[] = []
+    const proxy = new Proxy(make(), {
+      getPrototypeOf(target) { calls.push('getPrototypeOf'); return Reflect.getPrototypeOf(target) },
+      get(target, key, receiver) { calls.push('get'); return Reflect.get(target, key, receiver) as unknown },
+      has(target, key) { calls.push('has'); return Reflect.has(target, key) },
+      ownKeys(target) { calls.push('ownKeys'); return Reflect.ownKeys(target) },
+      getOwnPropertyDescriptor(target, key) { calls.push('getOwnPropertyDescriptor'); return Reflect.getOwnPropertyDescriptor(target, key) },
+    })
+    expect(() => ownCopy(proxy)).toThrow(ProxyRefusedError)
+    expect(() => ownCopy(proxy)).toThrow('a Proxy is not a record a store takes or returns')
+    expect(() => ownCopy({ nested: [proxy] })).toThrow(ProxyRefusedError)
+    expect(() => isPlain(proxy)).toThrow(ProxyRefusedError)
+    expect(calls).toEqual([])
+  })
+})
+
+describe('ownCopy and a built-in with a Proxy up its prototype chain', () => {
+  /** A built-in is handed on as it is, and a later method call on it would run the trap of a Proxy on its chain, so it is refused first, however far up the Proxy stands. */
+  it.each([
+    ['a Date', (): object => new Date(0)],
+    ['a Map', (): object => new Map()],
+  ])('refuses %s with a Proxy three links up its chain without running a trap, at any depth', (_name, make) => {
+    const calls: string[] = []
+    const proxy = new Proxy({}, {
+      get: (target, key): unknown => {
+        calls.push('get')
+        return Reflect.get(target, key) as unknown
+      },
+      getPrototypeOf: (target) => {
+        calls.push('getPrototypeOf')
+        return Reflect.getPrototypeOf(target)
+      },
+    })
+    const row = make()
+    Object.setPrototypeOf(row, Object.create(Object.create(proxy) as object) as object)
+    expect(() => ownCopy(row)).toThrow(ProxyRefusedError)
+    expect(() => ownCopy({ nested: [row] })).toThrow(ProxyRefusedError)
+    expect(calls).toEqual([])
+  })
+})
+
+describe('ownCopy and a Proxy that stands as a prototype', () => {
+  /** The question that tells a record from a class instance reads the prototype of the prototype, so a Proxy there is refused before it is asked. */
+  it.each([
+    ['a record whose prototype is a Proxy', (proxy: object): object => Object.create(proxy) as object, true],
+    // `isPlain` stops at the second link, a class, and never reaches the Proxy behind it: it is `fieldNamesOf` that meets it.
+    ['a class instance whose class chain holds a Proxy', (proxy: object): object => {
+      const Base = function Base(): void { /* a constructor with no body */ } as unknown as new () => object
+      Object.setPrototypeOf(Base.prototype, proxy)
+      const Row = class extends Base { readonly id = 'r1' }
+      return new Row()
+    }, false],
+    // `isPlain` reads two links; a Proxy a third one up is met only by the walk of `fieldNamesOf`.
+    ['a record with a Proxy three links up its chain', (proxy: object): object => Object.create(Object.create(Object.create(proxy) as object) as object) as object, false],
+  ])('refuses %s without running a trap, at any depth', (_name, build, plainRefuses) => {
+    const calls: string[] = []
+    const handler: ProxyHandler<object> = {}
+    for (const name of ['getPrototypeOf', 'get', 'has', 'ownKeys', 'getOwnPropertyDescriptor'] as const) {
+      handler[name] = (...args: unknown[]): never => {
+        calls.push(name)
+        return (Reflect[name] as (...a: unknown[]) => never)(...args)
+      }
+    }
+    const row = build(new Proxy({}, handler))
+    expect(() => ownCopy(row)).toThrow(ProxyRefusedError)
+    expect(() => ownCopy({ nested: [row] })).toThrow(ProxyRefusedError)
+    if (plainRefuses) expect(() => isPlain(row)).toThrow(ProxyRefusedError)
+    else expect(isPlain(row)).toBe(false)
+    expect(calls).toEqual([])
+  })
+
+  /** A getter of the record runs while it is copied and can put a Proxy on its chain, so each field is read with the chain refused again and not only listed once. */
+  it('refuses a Proxy that a getter of a class instance puts on its chain before a later field is read', () => {
+    const calls: string[] = []
+    const handler: ProxyHandler<object> = {}
+    for (const name of ['getPrototypeOf', 'get', 'has', 'ownKeys', 'getOwnPropertyDescriptor'] as const) {
+      handler[name] = (...args: unknown[]): never => {
+        calls.push(name)
+        return (Reflect[name] as (...a: unknown[]) => never)(...args)
+      }
+    }
+    const proxy = new Proxy({}, handler)
+    class Row {
+      get first(): number {
+        Object.setPrototypeOf(this, proxy)
+        return 1
+      }
+      get second(): number {
+        return Number('2')
+      }
+    }
+    expect(() => ownCopy(new Row())).toThrow(ProxyRefusedError)
+    expect(calls).toEqual([])
+  })
+
+  /** A hole in a list is read from its prototype, so a list whose prototype is a Proxy is refused, dense or sparse, before an element is read. */
+  it.each([
+    ['a dense list', [1, 2, 3]],
+    ['a sparse list', Object.assign([1], { length: 3 }) as unknown[]],
+  ])('refuses %s whose prototype is a Proxy without running a trap', (_name, list) => {
+    const calls: string[] = []
+    const proxy = new Proxy([], { get: (target, key, receiver) => { calls.push(String(key)); return Reflect.get(target, key, receiver) as unknown } })
+    Object.setPrototypeOf(list, proxy)
+    expect(() => ownCopy({ items: list })).toThrow(ProxyRefusedError)
+    expect(calls).toEqual([])
+  })
+
+  /** The read of a hole walks the whole chain, so a Proxy two links up is refused as one at the first link is. */
+  it('refuses a sparse list with a Proxy two links up its prototype chain without running a trap', () => {
+    const calls: string[] = []
+    const proxy = new Proxy([], { get: (target, key, receiver) => { calls.push(String(key)); return Reflect.get(target, key, receiver) as unknown } })
+    const list = Object.assign([1], { length: 3 }) as unknown[]
+    Object.setPrototypeOf(list, Object.create(proxy) as object)
+    expect(() => ownCopy({ items: list })).toThrow(ProxyRefusedError)
+    expect(calls).toEqual([])
   })
 })
