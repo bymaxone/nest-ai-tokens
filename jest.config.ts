@@ -38,8 +38,8 @@ const config: Config = {
   // `src/prisma/adapter-sql.ts` (row mappers, value and filter builders, SQL text) is pure and is covered here.
   // `src/prisma/index.ts`, the store that runs those statements
   // against PostgreSQL, and `src/prisma/wallet-writes.ts`, the wallet-transaction statements it calls, are owned by the
-  // Testcontainers e2e suite and are excluded from the unit gate by name.
-  collectCoverageFrom: ['src/**/*.ts', '!src/prisma/index.ts', '!src/prisma/wallet-writes.ts', '!**/*.spec.ts'],
+  // Testcontainers e2e suite and are excluded from the unit gate by name, as is `src/prisma/refund-to-source.ts`, the transaction body of a refund that calls them.
+  collectCoverageFrom: ['src/**/*.ts', '!src/prisma/index.ts', '!src/prisma/wallet-writes.ts', '!src/prisma/refund-to-source.ts', '!**/*.spec.ts'],
   coverageThreshold: {
     global: {
       branches: 100,
