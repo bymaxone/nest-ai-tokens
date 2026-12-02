@@ -35,7 +35,7 @@ function refused(reason: string): AiTokensException {
  */
 export function readField(value: object, key: string, name: string): unknown {
   try {
-    return fieldOf(value, key)
+    return fieldOf(value, key, true)
   } catch {
     throw refused(`${name} could not be read`)
   }
@@ -54,7 +54,7 @@ export function readField(value: object, key: string, name: string): unknown {
  */
 export function keysOf(value: object, name: string): string[] {
   try {
-    return fieldNamesOf(value)
+    return fieldNamesOf(value, true)
   } catch {
     throw refused(`${name} could not be read`)
   }

@@ -29,7 +29,7 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
   // A Proxy is refused by {@link accepted} and never asked anything here: its `getPrototypeOf` trap would run.
   if (types.isProxy(value)) return false
   try {
-    if (!isPlain(value)) return typeof fieldOf(value, 'then') === 'function'
+    if (!isPlain(value)) return typeof fieldOf(value, 'then', true) === 'function'
   } catch (error) {
     // A Proxy that stands as a prototype is refused by {@link accepted}, and is no more asked anything here than a Proxy is.
     if (error instanceof ProxyRefusedError) return false

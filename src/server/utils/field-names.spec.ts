@@ -48,7 +48,7 @@ describe('fields of an object whose prototype chain holds a Proxy', () => {
   /** `fieldNamesOf` lists the keys of every link, so a Proxy on the chain would be asked for its own. */
   it.each(shapes)('fieldNamesOf refuses a Proxy %s without running a trap', (_name, build) => {
     const { proxy, calls } = counted({ hidden: true })
-    expect(() => fieldNamesOf(build(proxy))).toThrow(ProxyRefusedError)
+    expect(() => fieldNamesOf(build(proxy), true)).toThrow(ProxyRefusedError)
     expect(calls).toEqual([])
   })
 
@@ -58,17 +58,19 @@ describe('fields of an object whose prototype chain holds a Proxy', () => {
     (_name, build) => {
       const { proxy, calls } = counted({ hidden: true })
       const row = build(proxy)
-      expect(() => fieldOf(row, 'hidden')).toThrow(ProxyRefusedError)
-      expect(() => fieldOf(row, 'absent')).toThrow(ProxyRefusedError)
+      expect(() => fieldOf(row, 'hidden', true)).toThrow(ProxyRefusedError)
+      expect(() => fieldOf(row, 'absent', true)).toThrow(ProxyRefusedError)
       expect(calls).toEqual([])
     }
   )
 
-  /** A method is found as a field is, so the same refusal holds for it. */
-  it('methodOf refuses a Proxy as the prototype without running a trap', () => {
-    const { proxy, calls } = counted({ run: () => 1 })
-    expect(() => methodOf(Object.create(proxy) as object, 'run')).toThrow(ProxyRefusedError)
-    expect(calls).toEqual([])
+  /** The host's own object, a store or its options, is not untrusted data: a Proxy on its chain is walked as before, and no refusal is raised. */
+  it('walks a Proxy on the chain of an object that is not untrusted, and refuses nothing', () => {
+    const { proxy } = counted({ run: () => 1, hidden: true })
+    const host = Object.create(proxy) as object
+    expect(typeof methodOf(host, 'run')).toBe('function')
+    expect(fieldOf(host, 'hidden')).toBe(true)
+    expect(fieldNamesOf(host)).toContain('hidden')
   })
 
   /** A chain with no Proxy on it is read as before, a class and its parent included. */

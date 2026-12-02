@@ -7,6 +7,11 @@
 
 import { prototypeOf } from './proxy-refusal'
 
+/** The prototype of an object, and for an `untrusted` one (a record a store takes or returns, an argument) a Proxy standing there is refused before it is asked anything. */
+function protoOf(value: object, untrusted: boolean): object | null {
+  return untrusted ? prototypeOf(value) : (Object.getPrototypeOf(value) as object | null)
+}
+
 /** The longest prototype chain read as the fields of an object: a class hierarchy is a handful of levels, so a longer chain is refused. */
 export const MAX_PROTOTYPE_DEPTH = 32
 
@@ -15,16 +20,17 @@ export const MAX_PROTOTYPE_DEPTH = 32
  * to the root of the chain, without `constructor`.
  *
  * @param value The object.
+ * @param untrusted Whether the object is data a store takes or returns, or an argument, and not the host's own configuration or store: a Proxy on its chain is then refused.
  * @returns The names.
- * @throws {ProxyRefusedError} When a prototype on the chain is a Proxy. @throws {RangeError} When the prototype chain is longer than a class hierarchy; whatever a Proxy trap of the host throws.
+ * @throws {ProxyRefusedError} When `untrusted` is set and a prototype on the chain is a Proxy. @throws {RangeError} When the prototype chain is longer than a class hierarchy; whatever a Proxy trap of the host throws.
  */
-export function fieldNamesOf(value: object): string[] {
+export function fieldNamesOf(value: object, untrusted = false): string[] {
   const keys = new Set(Object.getOwnPropertyNames(value))
-  let proto = prototypeOf(value)
+  let proto = protoOf(value, untrusted)
   for (let depth = 0; proto !== null; depth += 1) {
     // A chain this long is no class hierarchy: it is refused, not walked, which also ends a Proxy whose prototype loops.
     if (depth === MAX_PROTOTYPE_DEPTH) throw new RangeError()
-    const next = prototypeOf(proto)
+    const next = protoOf(proto, untrusted)
     // The object that ends the chain is never read, whichever it is: the `Object.prototype` of any realm, which another library may have
     // planted keys on and whose `constructor` it may have overwritten, or a null-prototype object of the host's own, whose keys are given up.
     if (next === null) break
@@ -44,14 +50,15 @@ export function fieldNamesOf(value: object): string[] {
  *
  * @param value The object.
  * @param key The name of the field.
+ * @param untrusted Whether the object is data a store takes or returns, or an argument: a Proxy on its chain is then refused.
  * @returns The value of the field, or `undefined` when the object has none.
- * @throws {ProxyRefusedError} When a prototype on the chain is a Proxy. @throws {RangeError} When the prototype chain is longer than a class hierarchy; whatever the object's own traps and getters throw.
+ * @throws {ProxyRefusedError} When `untrusted` is set and a prototype on the chain is a Proxy. @throws {RangeError} When the prototype chain is longer than a class hierarchy; whatever the object's own traps and getters throw.
  */
-export function fieldOf(value: object, key: string): unknown {
+export function fieldOf(value: object, key: string, untrusted = false): unknown {
   let holder: object = value
   for (let depth = 0; ; depth += 1) {
     if (depth === MAX_PROTOTYPE_DEPTH) throw new RangeError()
-    const next = prototypeOf(holder)
+    const next = protoOf(holder, untrusted)
     if (Object.hasOwn(holder, key)) return depth > 0 && next === null ? undefined : Reflect.get(value, key)
     if (next === null) return Reflect.get(value, key)
     holder = next
@@ -65,7 +72,7 @@ export function fieldOf(value: object, key: string): unknown {
  * @param host The object.
  * @param name The name of the method.
  * @returns The bound method, which the caller narrows to the type the port declares, or `undefined` when the host has none.
- * @throws {ProxyRefusedError} When a prototype on the chain is a Proxy. @throws {RangeError} When the prototype chain is longer than a class hierarchy; whatever the object's own traps and getters throw.
+ * @throws {RangeError} When the prototype chain is longer than a class hierarchy; whatever the object's own traps and getters throw.
  */
 export function methodOf(host: object, name: string): ((...args: never[]) => unknown) | undefined {
   const method = fieldOf(host, name)
@@ -80,7 +87,7 @@ export function methodOf(host: object, name: string): ((...args: never[]) => unk
  * @param source The object to hand to a store.
  * @param names Every field of `T`, mapped to `true` so that the compiler keeps the list complete.
  * @returns The copy.
- * @throws {ProxyRefusedError} When a prototype on the chain is a Proxy. @throws {RangeError} When the prototype chain is longer than a class hierarchy; whatever the object's own traps and getters throw.
+ * @throws {RangeError} When the prototype chain is longer than a class hierarchy; whatever the object's own traps and getters throw.
  */
 export function withEveryName<T extends object>(source: T, names: { readonly [K in keyof Required<T>]: true }): T {
   const copy = Object.create(null) as Record<string, unknown>
@@ -96,7 +103,7 @@ export function withEveryName<T extends object>(source: T, names: { readonly [K 
  * @param source The object, or `undefined`.
  * @param names Every field of `T`, mapped to `true` so that the compiler keeps the list complete.
  * @returns The copy, or `undefined` when there was no object.
- * @throws {ProxyRefusedError} When a prototype on the chain is a Proxy. @throws {RangeError} When the prototype chain is longer than a class hierarchy; whatever the object's own traps and getters throw.
+ * @throws {RangeError} When the prototype chain is longer than a class hierarchy; whatever the object's own traps and getters throw.
  */
 export function fieldsOf<T extends object>(source: T, names: { readonly [K in keyof Required<T>]: true }): T
 /** An object that may be absent: the copy, or `undefined` when there was none. */

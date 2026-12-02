@@ -73,6 +73,8 @@ export function ownCopy<T>(value: T, depth = 0): T {
   if (depth > MAX_DEPTH) throw new RangeError('a record is nested deeper than a store takes or returns')
   refuseProxy(value)
   if (Array.isArray(value)) {
+    // A hole in a list is read from its prototype, so a Proxy standing there is refused before the elements are read.
+    prototypeOf(value)
     const copied = mapList(value as unknown[], (element: unknown) => ownCopy(element, depth + 1))
     return copied as T
   }
@@ -80,6 +82,6 @@ export function ownCopy<T>(value: T, depth = 0): T {
   // A Date, a Map, a typed array and the like are not records, and their methods live on a prototype that must stay.
   if (!plain && isBuiltIn(value)) return value
   const copy = Object.create(null) as Record<string, unknown>
-  for (const key of plain ? Object.getOwnPropertyNames(value) : fieldNamesOf(value)) copy[key] = ownCopy(fieldOf(value, key), depth + 1)
+  for (const key of plain ? Object.getOwnPropertyNames(value) : fieldNamesOf(value, true)) copy[key] = ownCopy(fieldOf(value, key, true), depth + 1)
   return copy as T
 }

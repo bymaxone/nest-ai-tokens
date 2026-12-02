@@ -292,4 +292,16 @@ describe('ownCopy and a Proxy that stands as a prototype', () => {
     else expect(isPlain(row)).toBe(false)
     expect(calls).toEqual([])
   })
+
+  /** A hole in a list is read from its prototype, so a list whose prototype is a Proxy is refused, dense or sparse, before an element is read. */
+  it.each([
+    ['a dense list', [1, 2, 3]],
+    ['a sparse list', Object.assign([1], { length: 3 }) as unknown[]],
+  ])('refuses %s whose prototype is a Proxy without running a trap', (_name, list) => {
+    const calls: string[] = []
+    const proxy = new Proxy([], { get: (target, key, receiver) => { calls.push(String(key)); return Reflect.get(target, key, receiver) as unknown } })
+    Object.setPrototypeOf(list, proxy)
+    expect(() => ownCopy({ items: list })).toThrow(ProxyRefusedError)
+    expect(calls).toEqual([])
+  })
 })
