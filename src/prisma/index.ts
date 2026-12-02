@@ -105,9 +105,8 @@ import {
 } from './adapter-sql'
 import { BUDGET_COLUMNS_SQL, budgetUpdateAssignments, budgetValues, mapBudgetRow, mapBudgetWindowRow } from './budget-rows'
 import { balanceAtSql, balanceBreakdownSql, type BreakdownRow } from './balance-statements'
-import { splitByWeights } from './refund-split'
-import { activateDueGrants, applyBalanceDelta, burnDown, ensureWallet, expireRestoredParts, fundedAllocations, getWalletWithin, insertAllocations, insertWalletEntry, lockWallet, lockedBalance, restorableOf, sourceDebit, sweepExpiredGrants } from './wallet-writes'
-import { sourceRefusal } from './wallet-refusals'
+import { activateDueGrants, applyBalanceDelta, burnDown, ensureWallet, getWalletWithin, insertAllocations, insertWalletEntry, lockWallet, lockedBalance, sweepExpiredGrants } from './wallet-writes'
+import { refundWithin } from './refund-to-source'
 import { mapWalletDebitRow, openGrantsSql, walletDebitsSql, type WalletDebitRow } from './wallet-statements'
 import type { BudgetRow, BudgetWindowRow, OpenGrantRow, PriceRow, UsageRow, WalletEntryRow, WalletRow } from './adapter-sql'
 
@@ -497,31 +496,7 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     const { entry, debitEntryId, now } = input
     assertCallerKey(entry.idempotencyKey)
     try {
-      return await this.prisma.transaction(async (tx) => {
-        const wallet = await getWalletWithin(tx, ref)
-        if (wallet === undefined) throw new WalletMissingError()
-        const balance = await lockedBalance(tx, wallet.id)
-        // A replay is judged on the stored row's own fields, before the source is resolved: a debit that appeared later with the same usage id
-        // cannot make a retry ambiguous, and a plain refund with this key is a conflict.
-        const prior = await tx.query<WalletEntryRow[]>(sql`SELECT * FROM "ai_wallet_entries" WHERE "walletId" = ${wallet.id} AND "idempotencyKey" = ${entry.idempotencyKey} LIMIT 1`)
-        if (prior[0] !== undefined) {
-          if (walletEntryMatches(prior[0], entry, true) && (debitEntryId === undefined || debitEntryId === prior[0].refundsEntryId)) return mapWalletEntryRow(prior[0])
-          throw new LedgerIdempotencyConflict(ref.tenantId, entry.idempotencyKey)
-        }
-        const debit = await sourceDebit(tx, wallet.id, entry, debitEntryId)
-        if (debit.idempotencyKey.startsWith('hold:') || debit.idempotencyKey.startsWith('record:')) throw sourceRefusal('a debit the library wrote itself (hold: / record:) cannot be refunded to its source')
-        const left = await restorableOf(tx, wallet.id, debit, entry.amountNanoUsd)
-        const funded = await fundedAllocations(tx, debit.id)
-        const weights = funded.map((allocation) => allocation.amountNanoUsd - allocation.restored)
-        weights.push(left.available - weights.reduce((sum, weight) => sum + weight, 0n))
-        const shares = splitByWeights(weights, entry.amountNanoUsd)
-        const stored = await insertWalletEntry(tx, wallet.id, entry, sql`${balance + entry.amountNanoUsd}::bigint`, debit.id)
-        const parts = funded.map((allocation, index) => ({ ...allocation, part: shares[index] ?? 0n })).filter((allocation) => allocation.part > 0n)
-        await insertAllocations(tx, stored.id, parts.map((allocation) => ({ grantEntryId: allocation.grantEntryId, amountNanoUsd: -allocation.part })))
-        await applyBalanceDelta(tx, wallet.id, entry.amountNanoUsd)
-        await expireRestoredParts(tx, wallet.id, stored.id, parts, balance + entry.amountNanoUsd, now)
-        return stored
-      })
+      return await this.prisma.transaction((tx) => refundWithin(tx, ref, entry, debitEntryId, now))
     } catch (error) {
       if (isLedgerIdempotencyConflict(error)) throw error
       if (isWalletMissing(error)) throw error
