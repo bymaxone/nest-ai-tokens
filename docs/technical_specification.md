@@ -647,7 +647,7 @@ export interface NormalizedUsage {
 | **Google Gemini**        | `usageMetadata.{promptTokenCount, candidatesTokenCount, cachedContentTokenCount, thoughtsTokenCount, toolUsePromptTokenCount}`. `candidatesTokenCount` EXCLUDES thoughts → maps directly to `outputTokens`; `thoughtsTokenCount → reasoningTokens`; `toolUsePromptTokenCount` folds into `inputTokens` (billed at input rate). |
 | **Vertex AI (Gemini)**   | Same `usageMetadata` shape → reuses the Gemini normalizer (records provider `gemini`); model IDs aliased (§6.6). |
 | **AWS Bedrock Converse** | `usage.{inputTokens, outputTokens, cacheReadInputTokens, cacheWriteInputTokens, cacheDetails[]}` — `cacheDetails` TTL entries map to `cacheWrite5m/1h`; model IDs like `us.anthropic.claude-…-v1:0` aliased (§6.6). |
-| **Mistral**              | `usage.{prompt_tokens, completion_tokens}`; additional audio/cache detail fields are preserved in `raw` (their exact shape is version-dependent and not normatively mapped in v0.1). |
+| **Mistral**              | `usage.{prompt_tokens, completion_tokens}`. The whole `usage` object is preserved in `raw`. Nothing beyond those two is mapped in v0.1; a mapping needs the relation between `prompt_tokens` and the cache fields verified against a live response first. |
 | **OpenRouter**           | `usage.{prompt_tokens, completion_tokens, cost}`, `cost_details.upstream_inference_cost`, `prompt_tokens_details.{cached_tokens, cache_write_tokens}`, `completion_tokens_details.reasoning_tokens` (same subtraction rule). `cost` (float USD) → `providerReportedCostNanoUsd = BigInt(Math.round(cost × 1e9))`. |
 | **Vercel AI SDK**        | v5 shape (`usage.{inputTokens, outputTokens, cachedInputTokens, reasoningTokens}`) AND v6 shape (`inputTokenDetails.{cacheReadTokens, cacheWriteTokens}`, `outputTokenDetails.reasoningTokens`) — the adapter reads both. |
 
@@ -2080,7 +2080,7 @@ No estimates in human days/weeks; relative complexity per phase is in the table 
 - **The seed snapshot ages.** Provider prices and model IDs change frequently; the pinned dataset must be refreshed (CLI, v0.2). Point-in-time correctness of past records is unaffected.
 - **Rate-cache staleness:** `upsertPrice()` takes up to `pricing.cacheTtlMs` to affect new calls across replicas.
 - **Tier modeling is coarse:** one long-context threshold per price row; providers with multiple tiers need multiple rows or custom `unitRates`.
-- **Mistral normalization is minimal** (prompt/completion only); its audio/cache detail fields ride in `raw` pending a verified mapping.
+- **Mistral normalization is minimal** (prompt/completion only); its cache and audio detail fields ride in `raw` (§5.3) until a mapping is verified against a live response.
 
 ### 20.4 Features outside v0.1 (roadmap)
 
