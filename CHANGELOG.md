@@ -12,16 +12,15 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Changed
 
-- A promise that a host event sink or a host callback returns (`events.sink.deliver`, and the callbacks run through the absorbed-call
-  helper) is now waited for through the same checked wait as every other host promise. One that carries a `constructor` or `then` of
-  its own, or is a Proxy, is refused: it is logged as a failed delivery or callback and its `then` never runs. Before, a native
+- A promise that a host event sink or a host callback returns (`events.sink.deliver`, and the callback run through
+  `absorbHostCallAndWait`) is now waited for through the same checked wait as every other host promise. One that carries a `constructor` or `then` of
+  its own, or is a Proxy, is refused: it is logged as a failed delivery or callback. Before, a native
   `await` read those members. A sink or callback that returns an ordinary promise or a plain value behaves as before.
 
 ### Internal
 
-- The promise-chain scanner no longer has a list of bare waits for host code: the two sweeper listings go through the same checked
-  wait (they receive the guarded store's own promise, so their behaviour is unchanged).
-
+- The promise-chain scanner no longer has a list of bare waits for host code: the sweeper listings go through the same checked
+  wait.
 - The shared, prisma and redis bundle size budgets are the measured size plus 30 bytes.
 - Six expressions that were wrapped in a type assertion are restructured so that mutation testing
   reaches them; behaviour is unchanged. The server, prisma and redis size budgets are the new measured
