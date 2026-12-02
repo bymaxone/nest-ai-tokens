@@ -295,6 +295,30 @@ describe('ownCopy and a Proxy that stands as a prototype', () => {
     expect(calls).toEqual([])
   })
 
+  /** A getter of the record runs while it is copied and can put a Proxy on its chain, so each field is read with the chain refused again and not only listed once. */
+  it('refuses a Proxy that a getter of a class instance puts on its chain before a later field is read', () => {
+    const calls: string[] = []
+    const handler: ProxyHandler<object> = {}
+    for (const name of ['getPrototypeOf', 'get', 'has', 'ownKeys', 'getOwnPropertyDescriptor'] as const) {
+      handler[name] = (...args: unknown[]): never => {
+        calls.push(name)
+        return (Reflect[name] as (...a: unknown[]) => never)(...args)
+      }
+    }
+    const proxy = new Proxy({}, handler)
+    class Row {
+      get first(): number {
+        Object.setPrototypeOf(this, proxy)
+        return 1
+      }
+      get second(): number {
+        return 2
+      }
+    }
+    expect(() => ownCopy(new Row())).toThrow(ProxyRefusedError)
+    expect(calls).toEqual([])
+  })
+
   /** A hole in a list is read from its prototype, so a list whose prototype is a Proxy is refused, dense or sparse, before an element is read. */
   it.each([
     ['a dense list', [1, 2, 3]],
