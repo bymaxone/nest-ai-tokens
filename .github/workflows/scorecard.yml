@@ -26,8 +26,11 @@ jobs:
       - name: Harden runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          # Audit, not block: this job publishes no package.
-          egress-policy: audit
+          # Blocked: the only call is the visibility lookup. The agent's own endpoints and the
+          # GitHub Actions domains of GitHub's meta API are allowed besides this list.
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
 
       - name: Determine visibility
         id: vis
@@ -56,8 +59,23 @@ jobs:
       - name: Harden runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          # Audit, not block: this job publishes no package.
-          egress-policy: audit
+          # Blocked: a connection to a host that is not listed is refused. The list is the hosts the
+          # scorecard action reached in its audited runs (checks, signing, publishing the result).
+          # The agent's own endpoints and the GitHub Actions domains of GitHub's meta API (github.com,
+          # *.github.com, *.githubapp.com, ghcr.io and the productionresultssa* result blobs) are
+          # allowed besides. A new host the action starts to call is added here, or the job fails.
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            api.scorecard.dev:443
+            api.deps.dev:443
+            api.osv.dev:443
+            www.bestpractices.dev:443
+            oss-fuzz-build-logs.storage.googleapis.com:443
+            fulcio.sigstore.dev:443
+            rekor.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+            *.actions.githubusercontent.com:443
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
