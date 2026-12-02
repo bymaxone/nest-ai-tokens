@@ -17,6 +17,10 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
   its own, or is a Proxy, is refused: it is logged as a failed delivery or callback. Before, a native
   `await` read those members. A sink or callback that returns an ordinary promise or a plain value behaves as before.
 - That wait refuses a Proxy before any member of it is read, and checks the realm both before and after the wait. A value a refused sink returned may already have been delivered when the refusal is logged.
+- A row, a list or an argument that is a Proxy is now refused with `AI_TOKENS_INVALID_CONFIG` before any trap of it runs, wherever a store
+  hands it to the library or the library hands it to a store, nested at any depth. Before, a Proxy row that an asynchronous store method
+  resolved with was copied and answered, and its `getPrototypeOf` trap ran when the guard decided whether it was a plain object. A store that
+  returns a Proxy must return a plain object or an instance of a class instead.
 
 ### Internal
 

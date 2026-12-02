@@ -11,7 +11,7 @@
 import { types } from 'node:util'
 import { AiTokensException } from '../errors'
 import { fieldOf } from './field-names'
-import { isPlain, ownCopy } from './own-copy'
+import { isPlain, ownCopy, ProxyRefusedError } from './own-copy'
 import { assertCleanRealm } from './prototype-guard'
 import { refusesPromise } from '../../shared/utils/native-promise'
 
@@ -25,10 +25,11 @@ const GUARDED = new WeakSet()
 function isThenable(value: unknown): value is PromiseLike<unknown> {
   if (typeof value !== 'object' || value === null) return false
   if (types.isPromise(value)) return true
-  if (!isPlain(value)) return typeof fieldOf(value, 'then') === 'function'
-  // A plain object is a thenable only by a data `then` of its own, found without a read: a getter or a Proxy trap would run before {@link accepted}
-  // refuses the row, and one that changes the row and answers nothing would get it through. One on `Object.prototype` is the realm's, checked there.
+  // A Proxy is refused by {@link accepted} and never asked anything here: its `getPrototypeOf` trap would run.
   if (types.isProxy(value)) return false
+  if (!isPlain(value)) return typeof fieldOf(value, 'then') === 'function'
+  // A plain object is a thenable only by a data `then` of its own, found without a read: a getter would run before {@link accepted}
+  // refuses the row, and one that changes the row and answers nothing would get it through. One on `Object.prototype` is the realm's, checked there.
   const own = Object.getOwnPropertyDescriptor(value, 'then')
   return own !== undefined && Object.hasOwn(own, 'value') && typeof own.value === 'function'
 }
@@ -57,6 +58,7 @@ function copied<T>(value: T): T {
   try {
     return ownCopy(value)
   } catch (error) {
+    if (error instanceof ProxyRefusedError) throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'a Proxy is not a record a store takes or returns' })
     if (!(error instanceof RangeError)) throw error
     throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'a record a store takes or returns is nested too deep, or its class chain is too long' })
   }

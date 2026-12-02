@@ -6,7 +6,7 @@
  */
 
 import { runInNewContext } from 'node:vm'
-import { ownCopy } from './own-copy'
+import { isPlain, ownCopy, ProxyRefusedError } from './own-copy'
 
 /** The wrapper object of a primitive. */
 function boxed(value: unknown): object {
@@ -223,7 +223,6 @@ describe('ownCopy', () => {
     ['an object made on the prototype of Date', () => Object.create(Date.prototype) as object],
     ['an object that claims to be a Map', () => ({ [Symbol.toStringTag]: 'Map', id: 'r1' })],
     ['an instance of a class that defines getTime and has', () => new (class Row { readonly id = 'r1'; getTime(): number { return 1 }; has(): boolean { return true } })()],
-    ['a Proxy of a record', () => new Proxy({ id: 'r1' }, {})],
   ])('copies %s as a record', (_name, make) => {
     const value = make()
     const copy = ownCopy(value)
@@ -240,5 +239,27 @@ describe('ownCopy and the state of a built-in it hands on', () => {
     const copy = ownCopy({ pattern })
     expect(copy.pattern).toBe(pattern)
     expect(pattern.lastIndex).toBe(3)
+  })
+})
+
+describe('ownCopy and a Proxy', () => {
+  /** A Proxy is refused before any of its traps runs: the question that tells a record from an array or a class instance is itself a trap. */
+  it.each([
+    ['a Proxy of a record', (): object => ({ id: 'r1' })],
+    ['a Proxy of a list', () => [1, 2] as object],
+    ['a Proxy of a class instance', () => new (class Row { readonly id = 'r1' })() as object],
+  ])('refuses %s without running a trap', (_name, make) => {
+    const calls: string[] = []
+    const proxy = new Proxy(make(), {
+      getPrototypeOf(target) { calls.push('getPrototypeOf'); return Reflect.getPrototypeOf(target) },
+      get(target, key, receiver) { calls.push('get'); return Reflect.get(target, key, receiver) as unknown },
+      has(target, key) { calls.push('has'); return Reflect.has(target, key) },
+      ownKeys(target) { calls.push('ownKeys'); return Reflect.ownKeys(target) },
+      getOwnPropertyDescriptor(target, key) { calls.push('getOwnPropertyDescriptor'); return Reflect.getOwnPropertyDescriptor(target, key) },
+    })
+    expect(() => ownCopy(proxy)).toThrow(ProxyRefusedError)
+    expect(() => ownCopy({ nested: [proxy] })).toThrow(ProxyRefusedError)
+    expect(() => isPlain(proxy)).toThrow(ProxyRefusedError)
+    expect(calls).toEqual([])
   })
 })
