@@ -24,17 +24,14 @@ export function normalizeOpenRouterUsage(raw: unknown): NormalizedUsage {
   const { response, usage } = readResponse(raw, 'openrouter')
   const promptTokens = requireNum(usage.prompt_tokens, 'openrouter', 'usage.prompt_tokens')
   const completionTokens = requireNum(usage.completion_tokens, 'openrouter', 'usage.completion_tokens')
-
   const promptDetails = detailsObject(usage.prompt_tokens_details, 'openrouter', 'usage.prompt_tokens_details')
   const completionDetails = detailsObject(usage.completion_tokens_details, 'openrouter', 'usage.completion_tokens_details')
   const cacheReadTokens = num(promptDetails?.cached_tokens)
   const cacheWrite5mTokens = num(promptDetails?.cache_write_tokens)
   const reasoningTokens = num(completionDetails?.reasoning_tokens)
-
   const cost = usage.cost
   const providerReportedCostNanoUsd =
     typeof cost === 'number' && Number.isFinite(cost) ? floatUsdToNanoUsd(cost) : undefined
-
   return buildUsage({
     provider: 'openrouter',
     model: str(response.model) ?? '',

@@ -23,13 +23,11 @@ export function normalizeOpenAiCompatibleUsage(raw: unknown): NormalizedUsage {
   const { response, usage } = readResponse(raw, 'openai-compatible')
   const promptTokens = requireNum(usage.prompt_tokens, 'openai-compatible', 'usage.prompt_tokens')
   const completionTokens = requireNum(usage.completion_tokens, 'openai-compatible', 'usage.completion_tokens')
-
   const promptDetails = detailsObject(usage.prompt_tokens_details, 'openai-compatible', 'usage.prompt_tokens_details')
   const completionDetails = detailsObject(usage.completion_tokens_details, 'openai-compatible', 'usage.completion_tokens_details')
   // DeepSeek reports cache hits at the usage root; OpenAI-style gateways nest them, and one that does both reports the same tokens twice.
   const cacheReadTokens = aliasCount(usage.prompt_cache_hit_tokens, promptDetails?.cached_tokens, 'openai-compatible', 'usage.prompt_cache_hit_tokens')
   const reasoningTokens = num(completionDetails?.reasoning_tokens)
-
   const serviceTier = openAiServiceTier(response.service_tier)
   return buildUsage({
     provider: '',

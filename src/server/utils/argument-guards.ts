@@ -133,21 +133,29 @@ export function readDeep(value: unknown, name: string, depth: number, limit = MA
   if (visit.containers > MAX_CONTAINERS || depth >= limit) throw refused(`${name} could not be read`)
   visit.path.add(value)
   try {
-    if (Array.isArray(value)) {
-      const length = readField(value, 'length', name)
-      if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0 || length > MAX_LIST_LENGTH) throw refused(`${name} could not be read`)
-      return Array.from({ length }, (_, index) => readDeep(readField(value, String(index), `${name}[${String(index)}]`), `${name}[${String(index)}]`, depth + 1, limit, visit))
-    }
-    const keys = keysOf(value, name)
-    if (keys.length > MAX_LIST_LENGTH || (keys.length === 0 && types.isProxy(value) && !isView(value))) throw refused(`${name} could not be read`)
-    const copy = Object.create(null) as Record<string, unknown>
-    for (const key of keys) {
-      copy[key] = readDeep(readField(value, key, `${name}.${labelOf(key)}`), `${name}.${labelOf(key)}`, depth + 1, limit, visit)
-    }
-    return copy
+    if (Array.isArray(value)) return readList(value, name, depth, limit, visit)
+    return readRecord(value, name, depth, limit, visit)
   } finally {
     visit.path.delete(value)
   }
+}
+
+/** The copy of a list: its length is read once, then each element in index order. */
+function readList(value: unknown[], name: string, depth: number, limit: number, visit: Visit): unknown[] {
+  const length = readField(value, 'length', name)
+  if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0 || length > MAX_LIST_LENGTH) throw refused(`${name} could not be read`)
+  return Array.from({ length }, (_, index) => readDeep(readField(value, String(index), `${name}[${String(index)}]`), `${name}[${String(index)}]`, depth + 1, limit, visit))
+}
+
+/** The copy of an object: its keys are listed once, then each field is read in key order. */
+function readRecord(value: object, name: string, depth: number, limit: number, visit: Visit): Record<string, unknown> {
+  const keys = keysOf(value, name)
+  if (keys.length > MAX_LIST_LENGTH || (keys.length === 0 && types.isProxy(value) && !isView(value))) throw refused(`${name} could not be read`)
+  const copy = Object.create(null) as Record<string, unknown>
+  for (const key of keys) {
+    copy[key] = readDeep(readField(value, key, `${name}.${labelOf(key)}`), `${name}.${labelOf(key)}`, depth + 1, limit, visit)
+  }
+  return copy
 }
 
 /** Whether a value is a plain object: an object that is neither `null` nor an array. */
