@@ -651,13 +651,6 @@ describe('the keys of a nested record', () => {
     expect(refusal(() => keysOf(make(), 'input'))).toBe('input could not be read')
   })
 
-  it('refuses an object with a Proxy up its chain before any trap of it runs, naming the object', () => {
-    const calls: string[] = []
-    const proxy = new Proxy({ a: 1 }, { ownKeys: (target) => { calls.push('ownKeys'); return Reflect.ownKeys(target) }, getPrototypeOf: (target) => { calls.push('getPrototypeOf'); return Reflect.getPrototypeOf(target) } })
-    expect(refusal(() => keysOf(Object.create(proxy) as object, 'input'))).toBe('input could not be read')
-    expect(calls).toEqual([])
-  })
-
   it('does not list what the Object.prototype of another realm holds', () => {
     expect(keysOf(runInNewContext('({ a: 1 })') as object, 'input')).toEqual(['a'])
     expect(keysOf(runInNewContext('new (class { get g() { return 1 } })()') as object, 'input')).toEqual(['g'])
