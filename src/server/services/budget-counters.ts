@@ -1,0 +1,127 @@
+/**
+ * @fileoverview Live-counter operations of the budget enforcement paths (§10.8):
+ * the fast-path pre-check, the signed capture adjustment, and the best-effort
+ * rollback. The window row in the store stays authoritative; a counter that fails
+ * is logged and never blocks the call.
+ * @layer server
+ */
+
+import type { Logger } from '@nestjs/common'
+import type { Budget } from '../../shared'
+import type { BudgetDelta, BudgetLimits, IBudgetCounterStore } from '../interfaces'
+import { counterDimensions, counterKey, counterTtlSeconds } from './budget.keys'
+import { dimensionCode } from './budget-math'
+import type { FailingDimension } from './budget-math'
+import type { CounterIncrement } from './budget-keyed'
+
+/** A budget window located in time. */
+export interface LocatedWindow {
+  budget: Budget
+  windowStart: Date
+  windowEnd: Date | null
+  limits: BudgetLimits
+}
+
+/** The counter fast-path outcome: a hard reject (with its failing dimension) or a pass to the DB. */
+export type FastPathResult =
+  | { rejected: true; failing: FailingDimension }
+  | { rejected: false; increments: CounterIncrement[] }
+
+/** The int64 ceiling used as the limit for an unconditional counter increment (capture ±delta never re-blocks). */
+export const UNBOUNDED_COUNTER_LIMIT = 9_223_372_036_854_775_807n
+
+/** Decrement the live counter of each limited dimension by `delta`, when a counter is bound. */
+export async function decrementCounters(
+  logger: Logger,
+  counter: IBudgetCounterStore | undefined,
+  delta: BudgetDelta,
+  located: LocatedWindow,
+): Promise<void> {
+  if (counter === undefined) return
+  for (const dimension of counterDimensions(delta, located.limits)) {
+    await decrCounters(logger, counter, [{ key: counterKey(located.budget.id, located.windowStart, dimension.name), amount: dimension.amount }])
+  }
+}
+
+/**
+ * Unconditionally move a live counter by a signed capture ±delta (never re-blocks).
+ * A positive move uses `incrIfBelow` against the int64 ceiling; a `false` result
+ * means the increment would overflow int64 (or the backend treats the ceiling as a
+ * hard cap), so the counter has DIVERGED from the authoritative DB window — it is
+ * then resynced to `authoritative` (the post-adjust window spend) rather than left
+ * holding a stale value the fast path would trust. A negative move decrements.
+ */
+export async function adjustCounter(
+  logger: Logger,
+  counter: IBudgetCounterStore,
+  key: string,
+  amount: bigint,
+  authoritative: bigint,
+  ttl: number,
+): Promise<void> {
+  try {
+    if (amount < 1n) {
+      await counter.decr(key, -amount)
+      return
+    }
+    if (await counter.incrIfBelow(key, amount, UNBOUNDED_COUNTER_LIMIT, ttl)) return
+    await resyncCounter(logger, counter, key, authoritative, ttl)
+  } catch {
+    logger.warn(`failed to adjust budget counter ${key}`)
+  }
+}
+
+/** Discard a diverged counter and reseed it to the authoritative DB window spend (§10.8). */
+async function resyncCounter(logger: Logger, counter: IBudgetCounterStore, key: string, authoritative: bigint, ttl: number): Promise<void> {
+  await counter.reset(key)
+  // The reset cleared the key to zero and the authoritative window spend is a real accumulated
+  // value always within the int64 counter range, so this seed can never be rejected — its boolean
+  // is intentionally not checked (unlike the overflowing increment that got us here). It restores
+  // counter == DB-window instead of trusting the overflowed fast-path value.
+  await counter.incrIfBelow(key, authoritative, UNBOUNDED_COUNTER_LIMIT, ttl)
+  logger.warn(`budget counter ${key} overflowed the int64 ceiling; resynced to the database window spend`)
+}
+
+/**
+ * Try the live-counter fast path. On a hard reject it reports the FAILING dimension
+ * (whose `incrIfBelow` returned `false`) so the block raises the correct §16 code
+ * — a count/token quota is a 429, not the spend 402 the DB-window default would
+ * infer when the counter is ahead of the window row. Otherwise it reports the
+ * increments made; an outage gives them back and reports none (the DB decides).
+ */
+export async function counterFastPath(
+  logger: Logger,
+  counter: IBudgetCounterStore,
+  located: LocatedWindow,
+  delta: BudgetDelta,
+): Promise<FastPathResult> {
+  const ttl = counterTtlSeconds(located.windowStart, located.windowEnd)
+  const increments: CounterIncrement[] = []
+  try {
+    for (const dimension of counterDimensions(delta, located.limits)) {
+      const key = counterKey(located.budget.id, located.windowStart, dimension.name)
+      if (await counter.incrIfBelow(key, dimension.amount, dimension.limit, ttl)) {
+        increments.push({ key, amount: dimension.amount })
+        continue
+      }
+      await decrCounters(logger, counter, increments)
+      return { rejected: true, failing: dimensionCode(dimension.name) }
+    }
+    return { rejected: false, increments }
+  } catch {
+    await decrCounters(logger, counter, increments)
+    logger.warn(`budget counter unavailable for ${located.budget.id}; falling back to the database`)
+    return { rejected: false, increments: [] }
+  }
+}
+
+/** Best-effort counter decrement (rollback); failures are logged, never thrown. */
+export async function decrCounters(logger: Logger, counter: IBudgetCounterStore, increments: CounterIncrement[]): Promise<void> {
+  for (const increment of increments) {
+    try {
+      await counter.decr(increment.key, increment.amount)
+    } catch {
+      logger.warn(`failed to roll back budget counter ${increment.key}`)
+    }
+  }
+}
