@@ -35,14 +35,8 @@ function warnFailure(logger: Logger, key: string, error: unknown): void {
  * @param call The call into the host, which may throw or return a promise or thenable.
  */
 export function absorbHostCall(logger: Logger, key: string, call: () => unknown): void {
-  try {
-    // A value that is not a thenable resolves at once; one whose `then` getter throws or whose `then` rejects is a rejected promise.
-    Promise.resolve(call()).catch((error: unknown) => {
-      warnFailure(logger, key, error)
-    })
-  } catch (error) {
-    warnFailure(logger, key, error)
-  }
+  // The wait never rejects: a throw, a rejection and a refused promise are each written as one line inside it.
+  void absorbHostCallAndWait(logger, key, call)
 }
 
 /**

@@ -190,14 +190,19 @@ export class MeteringInterceptor implements NestInterceptor {
   /** Release the guard's hold (if any) and rethrow the ORIGINAL handler error. */
   private onError(enrichment: RequestAiTokens | undefined, error: unknown): Observable<never> {
     if (enrichment?.hold === undefined) return throwError(() => error)
-    const holdId = enrichment.hold.id
-    const released = this.metering.release(enrichment.hold, enrichment.context, 'handler threw').catch(() => {
+    return from(this.releaseAfterHandlerError(enrichment.hold, enrichment.context)).pipe(mergeMap(() => throwError(() => error)))
+  }
+
+  /** Release the hold of a request whose handler threw. A failed release is logged and never replaces the handler's error. */
+  private async releaseAfterHandlerError(hold: Hold, context: MeteringContext): Promise<void> {
+    try {
+      await this.metering.release(hold, context, 'handler threw')
+    } catch {
       // The logger is the host's, and a line it cannot write must not replace the handler's error.
       absorbHostCall(this.logger, RELEASE_FAILED_LOG_KEY, () => {
-        this.logger.warn(`failed to release hold ${holdId} after a handler error; the reaper will reclaim it`)
+        this.logger.warn(`failed to release hold ${hold.id} after a handler error; the reaper will reclaim it`)
       })
-    })
-    return from(released).pipe(mergeMap(() => throwError(() => error)))
+    }
   }
 
   /** Set the three `x-ai-tokens-*` headers as decimal strings via the HTTP adapter. */

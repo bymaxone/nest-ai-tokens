@@ -4,7 +4,7 @@
  */
 
 import { Logger } from '@nestjs/common'
-import { absorbHostCallAndWait } from './absorb-host-call'
+import { absorbHostCall, absorbHostCallAndWait } from './absorb-host-call'
 
 describe('absorbHostCallAndWait', () => {
   afterEach(() => {
@@ -49,6 +49,36 @@ describe('absorbHostCallAndWait', () => {
     const logger = new Logger('t')
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined)
     await expect(absorbHostCallAndWait(logger, 'k', () => 1)).resolves.toBeUndefined()
+    expect(warn).not.toHaveBeenCalled()
+  })
+})
+
+describe('absorbHostCall', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  /** A callback promise that carries a `then` of its own is refused here as it is in the wait: its `then` never runs and the refusal is logged once. */
+  it('refuses a promise with a then of its own and logs the refusal once', async () => {
+    const logger = new Logger('t')
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined)
+    const forged = jest.fn()
+    absorbHostCall(logger, 'k', () => Object.assign(Promise.resolve(), { then: forged }))
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(forged).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith('k name=AiTokensException code=AI_TOKENS_INVALID_CONFIG')
+  })
+
+  /** The call is made before the function returns, and a callback that returns a plain promise or value logs nothing. */
+  it('calls the callback at once and logs nothing for a plain promise or value', async () => {
+    const logger = new Logger('t')
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined)
+    const call = jest.fn(() => Promise.resolve(1))
+    absorbHostCall(logger, 'k', call)
+    expect(call).toHaveBeenCalledTimes(1)
+    absorbHostCall(logger, 'k', () => 1)
+    await new Promise<void>((resolve) => setImmediate(resolve))
     expect(warn).not.toHaveBeenCalled()
   })
 })

@@ -13,19 +13,8 @@ import { join, relative } from 'node:path'
 const ROOT = join(__dirname, '../../src')
 const CHAIN = /\.(?:then|catch|finally)\(|Promise\.(?:resolve|reject|all|race|any|allSettled)\(|\bfor await\b/
 
-/** A use that stays, by the file and the exact text of its line (trimmed), with why its result decides nothing. */
-const EXEMPT: readonly { file: string; text: string; reason: string }[] = [
-  { file: 'server/utils/absorb-host-call.ts', text: 'Promise.resolve(call()).catch((error: unknown) => {', reason: 'Absorbs a host callback: the chain result is discarded and only logs the failure.' },
-  { file: 'server/enforcement/metering.interceptor.ts', text: "const released = this.metering.release(enrichment.hold, enrichment.context, 'handler threw').catch(() => {", reason: 'The release of a hold after a handler threw: the chain result is only awaited to keep the failure from escaping, never read.' },
-  { file: 'server/utils/prototype-guard.ts', text: 'const settled = result.finally(() => void (active = was))', reason: 'The test seam withoutRealmGuard restores a flag after a promise settles; it is removed from the shipped bundle and the result is the caller own promise.' },
-  ...['usageRecorded', 'priceMissing', 'holdReleased', 'usageReversed', 'settleFailed', 'audit'].map((name) => ({
-    file: 'server/services/metering-hooks.ts',
-    text: `${name}: (): Promise<void> => Promise.resolve(),`,
-    reason: 'A resolved promise of nothing for a no-op event hook; it carries no value.',
-  })),
-  { file: 'server/services/metering.service.ts', text: "await this.release(hold, context, 'capture failed').catch(() => undefined)", reason: 'The compensating release after a failed capture: its result is ignored and the original failure is rethrown.' },
-  { file: 'server/services/metering.service.ts', text: 'if (content === undefined) return Promise.resolve()', reason: 'A resolved promise of nothing for an absent content capture; it carries no value.' },
-]
+/** A chain that is allowed, by the file and the exact text of its line (trimmed), with why its result decides nothing. The list is empty: no use stays. */
+const EXEMPT: readonly { file: string; text: string; reason: string }[] = []
 
 /**
  * What a host supplies as a function, a port or a sink: an `await` of a call on one of these is a wait for host code, and decides through its
@@ -33,7 +22,7 @@ const EXEMPT: readonly { file: string; text: string; reason: string }[] = [
  */
 const HOST_CALL = /\bawait\s+(?!settled\(|reply\(|waited\()[^;]*?(?:scopeResolver|policy\.resolve|countTokens|options\.fx|\bfn\(|\blist\(|\bcall\(|sink\.deliver|factory|createAiTokensOptions|\.eval\(|\.quit\(|\.del\()/
 
-/** A bare wait for host code that stays, by file and exact trimmed line, with why a forged answer decides nothing. None stays: every wait goes through the checking helpers. */
+/** A bare wait for host code that is allowed, by file and exact trimmed line, with why a forged answer decides nothing. The list is empty: every wait goes through the checking helpers. */
 const HOST_EXEMPT: readonly { file: string; text: string; reason: string }[] = []
 
 /** Every wait for host code in `text` not routed through the checking helpers, with its line number and trimmed text. */

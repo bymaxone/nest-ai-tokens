@@ -348,6 +348,17 @@ describe('the realm guard', () => {
       Reflect.deleteProperty(Object.prototype, 'zzPlanted')
     }
   })
+
+  it('turns the guard on again after an asynchronous run rejects, and hands the rejection on unchanged', async () => {
+    Object.defineProperty(Object.prototype, 'zzPlanted', { value: 1, configurable: true, writable: true, enumerable: false })
+    try {
+      const failure = new Error('late')
+      await expect(withoutRealmGuard(() => Promise.reject(failure))).rejects.toBe(failure)
+      expect(refusal(() => { assertCleanRealm(); })).toBeDefined()
+    } finally {
+      Reflect.deleteProperty(Object.prototype, 'zzPlanted')
+    }
+  })
 })
 
 describe('the realm guard and a change of enumerability alone', () => {

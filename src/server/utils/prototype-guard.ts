@@ -339,6 +339,15 @@ export function setRealmGuard(on: boolean): void {
   active = on
 }
 
+/** Waits for `pending` and puts the guard back as it was, whether it resolved or rejected. */
+async function restoreAfter(pending: Promise<unknown>, was: boolean): Promise<unknown> {
+  try {
+    return await pending
+  } finally {
+    active = was
+  }
+}
+
 /**
  * Runs `run` with the guard off, for the specs that prove what the library reads beneath it. Internal: it is not exported from any entry of
  * the package, and a published-package check holds that.
@@ -356,10 +365,7 @@ export function withoutRealmGuard<T>(run: () => T): T {
     active = was
     throw error
   }
-  if (result instanceof Promise) {
-    const settled = result.finally(() => void (active = was))
-    return settled as T
-  }
+  if (result instanceof Promise) return restoreAfter(result, was) as T
   active = was
   return result
 }

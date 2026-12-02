@@ -16,9 +16,14 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
   `absorbHostCallAndWait`) is now waited for through the same checked wait as every other host promise. One that carries a `constructor` or `then` of
   its own, or is a Proxy, is refused: it is logged as a failed delivery or callback. Before, a native
   `await` read those members. A sink or callback that returns an ordinary promise or a plain value behaves as before.
+- That wait also refuses a value with a `then` getter that throws or a Proxy before any member of it is read, and checks the realm both
+  before and after the wait. A value a refused sink returned may already have been delivered when the refusal is logged.
 
 ### Internal
 
+- The promise-chain scanner has no allowed chains left: the absorbed host call, the interceptor's release after a handler error, the meter
+  cleanup release, the no-op event hooks, the content capture and the test-only guard seam are written with `await` and `try`/`catch`
+  instead of `.then`, `.catch`, `.finally` or `Promise.resolve`, and each behaves as before.
 - The shared, prisma and redis bundle size budgets are the measured size plus 30 bytes.
 - Six expressions that were wrapped in a type assertion are restructured so that mutation testing
   reaches them; behaviour is unchanged. The server, prisma and redis size budgets are the new measured
