@@ -54,6 +54,17 @@ describe('EventDispatcher', () => {
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('event sink delivery failed for ai_tokens.usage.recorded ('))
   })
 
+  /** A delivery promise that carries a `then` of its own is refused before it is awaited, and counted as a failed delivery. */
+  it('refuses a sink promise with a then of its own and logs a failed delivery', async () => {
+    const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    const forged = jest.fn()
+    const sink: IEventSink = { deliver: () => Object.assign(Promise.resolve(), { then: forged }) }
+    const dispatcher = makeDispatcher({ sink })
+    await expect(dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})).resolves.toBeUndefined()
+    expect(forged).not.toHaveBeenCalled()
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('event sink delivery failed for ai_tokens.usage.recorded ('))
+  })
+
   /** With no sink configured, emit is a safe no-op. */
   it('is a no-op when no sink is configured', async () => {
     const dispatcher = makeDispatcher({})

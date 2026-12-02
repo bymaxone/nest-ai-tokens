@@ -9,6 +9,7 @@
 import type { Logger } from '@nestjs/common'
 import { describeError } from '../errors/describe-error'
 import { fieldOf } from './field-names'
+import { settled } from './host-settled'
 
 /**
  * Write the line of an absorbed failure. The logger is the host's too (a `LoggerService` of Nest can throw), and a line that cannot be
@@ -54,7 +55,7 @@ export function absorbHostCall(logger: Logger, key: string, call: () => unknown)
  */
 export async function absorbHostCallAndWait(logger: Logger, key: string, call: () => unknown): Promise<void> {
   try {
-    await call()
+    await settled(call())
   } catch (error) {
     warnFailure(logger, key, error)
   }
