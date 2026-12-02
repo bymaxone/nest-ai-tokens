@@ -16,7 +16,7 @@ import * as writes from './wallet-writes'
 
 jest.mock('./wallet-writes')
 jest.mock('./refund-split', () => {
-  const actual = jest.requireActual<typeof import('./refund-split')>('./refund-split')
+  const actual = jest.requireActual<typeof split>('./refund-split')
   return { splitByWeights: jest.fn(actual.splitByWeights) }
 })
 
@@ -62,7 +62,7 @@ function debit(idempotencyKey = 'caller:1'): WalletEntry {
 
 beforeEach(() => {
   jest.resetAllMocks()
-  splitMock.splitByWeights.mockImplementation(jest.requireActual<typeof import('./refund-split')>('./refund-split').splitByWeights)
+  splitMock.splitByWeights.mockImplementation(jest.requireActual<typeof split>('./refund-split').splitByWeights)
   mocked.getWalletWithin.mockResolvedValue({ id: 'w1' } as never)
   mocked.lockedBalance.mockResolvedValue(1000n)
   mocked.sourceDebit.mockResolvedValue(debit())
