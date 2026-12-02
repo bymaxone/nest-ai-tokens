@@ -5,8 +5,8 @@
  */
 
 import type { AiOperation, LedgerFilter, NewPriceVersion, ProviderId, ServiceTier } from '../shared'
-import { PRICE_COLUMNS_SQL, buildWhere, priceValues } from './adapter-sql'
-import { empty, join, sql, type Sql } from './sql'
+import { buildWhere } from './adapter-sql'
+import { empty, sql, type Sql } from './sql'
 
 /** The page of usage records a filter selects, oldest first. */
 export function usageQuerySql(filter: LedgerFilter): Sql {
@@ -48,14 +48,6 @@ export function closeOpenPriceSql(input: NewPriceVersion, serviceTier: ServiceTi
         UPDATE "ai_model_prices" SET "effectiveTo" = ${effectiveFrom}
         WHERE "provider" = ${input.provider} AND "model" = ${input.model} AND "operation" = ${input.operation}
           AND "serviceTier" = ${serviceTier} AND "effectiveTo" IS NULL
-      `
-}
-
-/** Inserts a price row and returns it. */
-export function insertPriceSql(input: NewPriceVersion, serviceTier: ServiceTier, effectiveFrom: Date): Sql {
-  return sql`
-        INSERT INTO "ai_model_prices" (${PRICE_COLUMNS_SQL}) VALUES (${join(priceValues(input, serviceTier, effectiveFrom))})
-        RETURNING *
       `
 }
 

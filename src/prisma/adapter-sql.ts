@@ -333,6 +333,7 @@ export async function awaitStatement<T>(pending: PromiseLike<T>): Promise<T> {
   }
 }
 
+/** The ordered column list for a price insert. */
 export const PRICE_COLUMNS = [
   'id', 'provider', 'model', 'operation', 'serviceTier', 'inputNanoUsdPerMillion', 'outputNanoUsdPerMillion',
   'cacheReadNanoUsdPerMillion', 'cacheWrite5mNanoUsdPerMillion', 'cacheWrite1hNanoUsdPerMillion',
@@ -359,6 +360,14 @@ export function priceValues(input: NewPriceVersion, serviceTier: ServiceTier, ef
     sql`${input.tierOutputNanoUsdPerMillion ?? null}`, unitRates, sql`${'USD'}`,
     sql`${effectiveFrom}`, sql`${null}`, sql`${input.source ?? 'snapshot'}`,
   ]
+}
+
+/** Inserts a price row and returns it. */
+export function insertPriceSql(input: NewPriceVersion, serviceTier: ServiceTier, effectiveFrom: Date): Sql {
+  return sql`
+        INSERT INTO "ai_model_prices" (${PRICE_COLUMNS_SQL}) VALUES (${join(priceValues(input, serviceTier, effectiveFrom))})
+        RETURNING *
+      `
 }
 
 /**

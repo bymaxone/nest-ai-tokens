@@ -88,6 +88,7 @@ import {
   priceLockKey,
   DB_NOW_SQL,
   pendingGrantsSql,
+  insertPriceSql,
   statusAssignments,
   awaitStatement,
   storeError,
@@ -102,7 +103,7 @@ import { mapBudgetRow, mapBudgetWindowRow, upsertBudgetSql } from './budget-rows
 import { balanceAtSql, balanceBreakdownSql, breakdownOf, type BreakdownRow } from './balance-statements'
 import { activateDueGrants, applyBalanceDelta, burnDown, ensureWallet, getWalletWithin, insertAllocations, insertWalletEntry, lockWallet, lockedBalance, sweepExpiredGrants } from './wallet-writes'
 import { refundWithin } from './refund-to-source'
-import { closeOpenPriceSql, costSummarySql, existingPriceSql, insertPriceSql, priceHistorySql, resolveRateSql, usageQuerySql } from './ledger-statements'
+import { closeOpenPriceSql, costSummarySql, existingPriceSql, priceHistorySql, resolveRateSql, usageQuerySql } from './ledger-statements'
 import { mapWalletDebitRow, openGrantsSql, reconcileWalletSql, walletDebitsSql, walletEntriesCountSql, walletEntriesPageSql, type WalletDebitRow } from './wallet-statements'
 import type { BudgetRow, BudgetWindowRow, OpenGrantRow, PriceRow, UsageRow, WalletEntryRow, WalletRow } from './adapter-sql'
 

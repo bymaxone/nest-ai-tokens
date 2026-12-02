@@ -19,23 +19,17 @@ export async function refundWithin(tx: SqlExecutor, ref: WalletRef, entry: NewWa
   const wallet = await getWalletWithin(tx, ref)
   if (wallet === undefined) throw new WalletMissingError()
   const balance = await lockedBalance(tx, wallet.id)
-  const replayed = await replayedRefund(tx, ref, wallet.id, entry, debitEntryId)
-  if (replayed !== undefined) return replayed
-  const debit = await sourceDebit(tx, wallet.id, entry, debitEntryId)
-  if (debit.idempotencyKey.startsWith('hold:') || debit.idempotencyKey.startsWith('record:')) throw sourceRefusal('a debit the library wrote itself (hold: / record:) cannot be refunded to its source')
-  const left = await restorableOf(tx, wallet.id, debit, entry.amountNanoUsd)
-  return restoreAllocations(tx, wallet.id, entry, debit, left.available, balance, now)
-}
-
-async function replayedRefund(tx: SqlExecutor, ref: WalletRef, walletId: string, entry: NewWalletEntry, debitEntryId: string | undefined): Promise<WalletEntry | undefined> {
   // A replay is judged on the stored row's own fields, before the source is resolved: a debit that appeared later with the same usage id
   // cannot make a retry ambiguous, and a plain refund with this key is a conflict.
-  const prior = await tx.query<WalletEntryRow[]>(sql`SELECT * FROM "ai_wallet_entries" WHERE "walletId" = ${walletId} AND "idempotencyKey" = ${entry.idempotencyKey} LIMIT 1`)
+  const prior = await tx.query<WalletEntryRow[]>(sql`SELECT * FROM "ai_wallet_entries" WHERE "walletId" = ${wallet.id} AND "idempotencyKey" = ${entry.idempotencyKey} LIMIT 1`)
   if (prior[0] !== undefined) {
     if (walletEntryMatches(prior[0], entry, true) && (debitEntryId === undefined || debitEntryId === prior[0].refundsEntryId)) return mapWalletEntryRow(prior[0])
     throw new LedgerIdempotencyConflict(ref.tenantId, entry.idempotencyKey)
   }
-  return undefined
+  const debit = await sourceDebit(tx, wallet.id, entry, debitEntryId)
+  if (debit.idempotencyKey.startsWith('hold:') || debit.idempotencyKey.startsWith('record:')) throw sourceRefusal('a debit the library wrote itself (hold: / record:) cannot be refunded to its source')
+  const left = await restorableOf(tx, wallet.id, debit, entry.amountNanoUsd)
+  return restoreAllocations(tx, wallet.id, entry, debit, left.available, balance, now)
 }
 
 async function restoreAllocations(tx: SqlExecutor, walletId: string, entry: NewWalletEntry, debit: WalletEntry, available: bigint, balance: bigint, now: Date): Promise<WalletEntry> {
