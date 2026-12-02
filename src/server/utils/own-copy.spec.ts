@@ -276,6 +276,8 @@ describe('ownCopy and a Proxy that stands as a prototype', () => {
       const Row = class extends Base { readonly id = 'r1' }
       return new Row()
     }, false],
+    // `isPlain` reads two links; a Proxy a third one up is met only by the walk of `fieldNamesOf`.
+    ['a record with a Proxy three links up its chain', (proxy: object): object => Object.create(Object.create(Object.create(proxy) as object) as object) as object, false],
   ])('refuses %s without running a trap, at any depth', (_name, build, plainRefuses) => {
     const calls: string[] = []
     const handler: ProxyHandler<object> = {}

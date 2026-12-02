@@ -70,6 +70,21 @@ describe('refuseProxyChain', () => {
     }).toThrow(ProxyRefusedError)
   })
 
+  /** The bound is inclusive: a chain of exactly 32 links is walked, one of 33 is refused, and the refusal says why. */
+  it('walks a chain of exactly the bound and refuses one link more', () => {
+    const chainOf = (links: number): object => {
+      let chain: object = Object.create(null) as object
+      for (let index = 1; index < links; index += 1) chain = Object.create(chain) as object
+      return Object.create(chain) as object
+    }
+    expect(() => {
+      refuseProxyChain(chainOf(32))
+    }).not.toThrow()
+    expect(() => {
+      refuseProxyChain(chainOf(33))
+    }).toThrow('a prototype chain is longer than a record a store takes or returns has')
+  })
+
   /** A chain longer than any list has is refused as a RangeError and never walked to its end. */
   it('refuses a chain longer than the bound', () => {
     let chain: object = {}

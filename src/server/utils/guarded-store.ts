@@ -26,12 +26,10 @@ const GUARDED = new WeakSet()
 function isThenable(value: unknown): value is PromiseLike<unknown> {
   if (typeof value !== 'object' || value === null) return false
   if (types.isPromise(value)) return true
-  // A Proxy is refused by {@link accepted} and never asked anything here: its `getPrototypeOf` trap would run.
-  if (types.isProxy(value)) return false
   try {
     if (!isPlain(value)) return typeof fieldOf(value, 'then', true) === 'function'
   } catch (error) {
-    // A Proxy that stands as a prototype is refused by {@link accepted}, and is no more asked anything here than a Proxy is.
+    // A Proxy, or a value with one on its chain, is refused by {@link accepted}: {@link isPlain} refuses it before any of its traps runs, and it is not asked for a `then`.
     if (error instanceof ProxyRefusedError) return false
     throw error
   }

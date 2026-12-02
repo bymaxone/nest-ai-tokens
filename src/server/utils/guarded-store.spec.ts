@@ -275,6 +275,48 @@ describe('guardedStore and a Proxy', () => {
     expect(calls).toEqual([])
   })
 
+  /** `isPlain` reads two links, so a Proxy three links up is met by the `then` read of the thenable test, which must refuse it before a trap runs. */
+  it.each([
+    ['returned at once', false],
+    ['resolved by an async method', true],
+  ])('refuses a row with a Proxy three links up its chain, %s', async (_name, resolves) => {
+    const { proxy, calls } = counted({ id: 'r1' })
+    const row = Object.create(Object.create(Object.create(proxy) as object) as object) as object
+    const guarded = guardedStore({
+      pick: (): unknown => {
+        if (!resolves) return row
+        const pending = Promise.resolve(row)
+        calls.length = 0
+        return pending
+      },
+    })
+    const refusal = await Promise.resolve().then(() => guarded.pick()).then(() => undefined, (error: unknown) => refusalOf(error))
+    expect(refusal?.code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(calls).toEqual([])
+  })
+
+  /** A Proxy row a synchronous method returns is no thenable: the refusal is thrown by the call itself, not delivered as a rejected promise. */
+  it.each([
+    ['a Proxy', (proxy: object): object => proxy],
+    ['a row whose prototype is a Proxy', (proxy: object): object => Object.create(proxy) as object],
+  ])('throws at once for %s returned by a synchronous method', async (_name, build) => {
+    const { proxy, calls } = counted({ id: 'r1' })
+    const row = build(proxy)
+    const guarded = guardedStore({ pick: (): object => row })
+    let thrown: unknown
+    let returned: unknown
+    try {
+      returned = guarded.pick()
+    } catch (error) {
+      thrown = error
+    }
+    // A rejected promise is settled here so that a failure of this case is an assertion and not an unhandled rejection.
+    if (returned instanceof Promise) await returned.then(() => undefined, () => undefined)
+    expect(returned).toBeUndefined()
+    expect(refusalOf(thrown)?.code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(calls).toEqual([])
+  })
+
   it('refuses an argument whose prototype is a Proxy without running a trap', () => {
     const { proxy, calls } = counted({ id: 'r1' })
     const guarded = guardedStore({ keep: (_input: unknown): void => undefined })
