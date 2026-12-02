@@ -287,4 +287,13 @@ describe('guardedStore and a Proxy', () => {
     expect(refusal).toEqual(PROXY_REFUSAL)
     expect(calls).toEqual([])
   })
+
+  /** A refusal of a Proxy is the only error the thenable test swallows: a chain longer than a class hierarchy is a RangeError and reaches the caller. */
+  it('does not swallow the error of a prototype chain that is too long', () => {
+    let row: object = {}
+    for (let index = 0; index < 40; index += 1) row = Object.create(row) as object
+    const guarded = guardedStore({ pick: (): object => row })
+    expect(() => guarded.pick()).toThrow(RangeError)
+  })
 })
+
