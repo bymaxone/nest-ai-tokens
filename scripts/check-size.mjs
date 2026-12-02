@@ -67,7 +67,7 @@ const BUDGETS = [
   // reaper's further batches; the server bundle measures 65_831.
   // 65_905 (server) and 19_572 (prisma) also hold the fourth argument of a wallet append that says a grant's `effectiveAt` was defaulted, and the
   // earlier-of-two-clocks expression the Prisma store writes for it; they measure 65_875 and 19_542.
-  // 65_543 (server) is the server budget: the bundle measures 65_513, and the headroom over it is 30.
+  // 65_543 (server) is the server budget: the bundle measures 65_511, and the headroom over it is 32.
   { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 65_543 },
   // 5_852 (shared), 19_629 (prisma) and 3_552 (redis) are the measured sizes plus 30: 5_822, 19_599 and 3_522.
   { name: 'shared (types + normalizers + cost math)', path: 'dist/shared/index.mjs', brotli: 5_852 },

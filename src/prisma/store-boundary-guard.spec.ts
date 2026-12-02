@@ -6,6 +6,7 @@
  */
 
 import { AiTokensException } from '../server/errors'
+import { ProxyRefusedError } from '../server/utils/own-copy'
 import { guardStoreErrors } from './store-boundary'
 import { rejected } from '../../test/fakes/settled'
 
@@ -138,6 +139,47 @@ describe('guardStoreErrors', () => {
   })
 
   /** A native promise with a `then` of its own is refused with the typed error, and the reason it was refused rides on the cause. */
+  /** A Proxy handed to a method of the adapter, whole or inside a record, is refused as a store error before the method runs, and none of its traps is asked. */
+  it('types the refusal of a Proxy argument, whole or nested, without running the method or a trap', async () => {
+    const calls: string[] = []
+    const proxy = new Proxy(
+      {},
+      {
+        get: (target, key): unknown => {
+          calls.push('get')
+          return Reflect.get(target, key) as unknown
+        },
+        has: (target, key): boolean => {
+          calls.push('has')
+          return Reflect.has(target, key)
+        },
+        ownKeys: (target): (string | symbol)[] => {
+          calls.push('ownKeys')
+          return Reflect.ownKeys(target)
+        },
+        getPrototypeOf: (target): object | null => {
+          calls.push('getPrototypeOf')
+          return Reflect.getPrototypeOf(target)
+        },
+      },
+    )
+    let ran = false
+    class Taker {
+      take(_row: unknown): void {
+        ran = true
+      }
+    }
+    const store = guardStoreErrors(new Taker(), () => false)
+    for (const argument of [proxy, { nested: [proxy] }]) {
+      const error = await typedFailure(() => {
+        store.take(argument)
+      })
+      expect(error.getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_STORE_ERROR' } })
+      expect(error.cause).toBeInstanceOf(ProxyRefusedError)
+    }
+    expect({ ran, calls }).toEqual({ ran: false, calls: [] })
+  })
+
   it('types the refusal of a native promise that has a then of its own and says why on the cause', async () => {
     const planted = Promise.resolve(1)
     void Object.defineProperty(planted, 'then', { value: (_resolve: unknown, reject: (reason: Error) => void): void => { reject(new Error('the planted then ran')) } })

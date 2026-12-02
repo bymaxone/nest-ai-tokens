@@ -21,6 +21,9 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
   hands it to its store or its store hands it to a service, nested at any depth the library copies. Before, a Proxy row that an asynchronous store method
   resolved with was copied and answered, and its `getPrototypeOf` trap ran when the guard decided whether it was a plain object. A store that
   returns a Proxy must return a plain object or an instance of a class instead.
+- A caller of any public method is affected too: an argument whose prototype chain holds a Proxy, at any depth, is refused the same way before a trap of it runs. A Proxy
+  argument itself is still read through its traps, as the README states, and is refused only where a store takes it. Called directly, the PostgreSQL adapter reports a Proxy
+  argument as `AI_TOKENS_STORE_ERROR` with the refusal on `cause`, not `AI_TOKENS_INVALID_CONFIG`; a service that reaches it through the store maps it as above.
 
 ### Internal
 
