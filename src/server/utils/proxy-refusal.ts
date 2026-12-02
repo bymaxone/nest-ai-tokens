@@ -28,3 +28,23 @@ export function prototypeOf(value: object): object | null {
   if (prototype !== null) refuseProxy(prototype)
   return prototype
 }
+
+/** The longest prototype chain {@link refuseProxyChain} walks: a list has two links, so a longer chain is not one a store hands over. */
+const MAX_CHAIN = 32
+
+/**
+ * Refuses a Proxy anywhere on the prototype chain of an object, before any question is put to it. A hole in a list is read from the whole
+ * chain, so the first link alone is not enough.
+ *
+ * @param value The object whose chain is walked.
+ * @throws {ProxyRefusedError} When a prototype on the chain is a Proxy.
+ * @throws {RangeError} When the chain is longer than a list's.
+ */
+export function refuseProxyChain(value: object): void {
+  let holder: object | null = value
+  for (let depth = 0; holder !== null; depth += 1) {
+    if (depth > MAX_CHAIN)
+      throw new RangeError('a prototype chain is longer than a record a store takes or returns has')
+    holder = prototypeOf(holder)
+  }
+}

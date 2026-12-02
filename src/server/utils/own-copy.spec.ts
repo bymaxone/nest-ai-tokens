@@ -304,4 +304,14 @@ describe('ownCopy and a Proxy that stands as a prototype', () => {
     expect(() => ownCopy({ items: list })).toThrow(ProxyRefusedError)
     expect(calls).toEqual([])
   })
+
+  /** The read of a hole walks the whole chain, so a Proxy two links up is refused as one at the first link is. */
+  it('refuses a sparse list with a Proxy two links up its prototype chain without running a trap', () => {
+    const calls: string[] = []
+    const proxy = new Proxy([], { get: (target, key, receiver) => { calls.push(String(key)); return Reflect.get(target, key, receiver) as unknown } })
+    const list = Object.assign([1], { length: 3 }) as unknown[]
+    Object.setPrototypeOf(list, Object.create(proxy) as object)
+    expect(() => ownCopy({ items: list })).toThrow(ProxyRefusedError)
+    expect(calls).toEqual([])
+  })
 })

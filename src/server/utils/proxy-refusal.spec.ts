@@ -4,7 +4,7 @@
  * @layer server
  */
 
-import { prototypeOf, ProxyRefusedError, refuseProxy } from './proxy-refusal'
+import { prototypeOf, ProxyRefusedError, refuseProxy, refuseProxyChain } from './proxy-refusal'
 
 /** A Proxy that records every trap that runs, and answers each as its target does. */
 function counted(target: object): { proxy: object; calls: string[] } {
@@ -50,5 +50,32 @@ describe('refuseProxy', () => {
     expect(() => {
       refuseProxy({})
     }).not.toThrow()
+  })
+})
+
+describe('refuseProxyChain', () => {
+  /** A chain with no Proxy, of any short length, is walked to its end and nothing is raised. */
+  it('walks an honest chain and refuses nothing', () => {
+    expect(() => {
+      refuseProxyChain(Object.create(Object.create(null) as object) as object)
+    }).not.toThrow()
+  })
+
+  /** A Proxy anywhere on the chain is refused, however far up. */
+  it('refuses a Proxy that stands several links up', () => {
+    const proxy = new Proxy({}, {})
+    const chain = Object.create(Object.create(Object.create(proxy) as object) as object) as object
+    expect(() => {
+      refuseProxyChain(chain)
+    }).toThrow(ProxyRefusedError)
+  })
+
+  /** A chain longer than any list has is refused as a RangeError and never walked to its end. */
+  it('refuses a chain longer than the bound', () => {
+    let chain: object = {}
+    for (let index = 0; index < 40; index += 1) chain = Object.create(chain) as object
+    expect(() => {
+      refuseProxyChain(chain)
+    }).toThrow(RangeError)
   })
 })

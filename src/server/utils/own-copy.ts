@@ -14,7 +14,7 @@
 import { types } from 'node:util'
 import { mapList } from '../../shared/utils/native-promise'
 import { fieldNamesOf, fieldOf } from './field-names'
-import { prototypeOf, refuseProxy } from './proxy-refusal'
+import { prototypeOf, refuseProxy, refuseProxyChain } from './proxy-refusal'
 
 export { ProxyRefusedError } from './proxy-refusal'
 
@@ -73,8 +73,8 @@ export function ownCopy<T>(value: T, depth = 0): T {
   if (depth > MAX_DEPTH) throw new RangeError('a record is nested deeper than a store takes or returns')
   refuseProxy(value)
   if (Array.isArray(value)) {
-    // A hole in a list is read from its prototype, so a Proxy standing there is refused before the elements are read.
-    prototypeOf(value)
+    // A hole in a list is read from its whole prototype chain, so a Proxy standing anywhere on it is refused before the elements are read.
+    refuseProxyChain(value)
     const copied = mapList(value as unknown[], (element: unknown) => ownCopy(element, depth + 1))
     return copied as T
   }
