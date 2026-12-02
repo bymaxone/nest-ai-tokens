@@ -312,7 +312,7 @@ describe('ownCopy and a Proxy that stands as a prototype', () => {
         return 1
       }
       get second(): number {
-        return 2
+        return Number('2')
       }
     }
     expect(() => ownCopy(new Row())).toThrow(ProxyRefusedError)
