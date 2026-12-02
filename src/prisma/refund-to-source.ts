@@ -38,7 +38,10 @@ async function restoreAllocations(tx: SqlExecutor, walletId: string, entry: NewW
   weights.push(available - weights.reduce((sum, weight) => sum + weight, 0n))
   const shares = splitByWeights(weights, entry.amountNanoUsd)
   const stored = await insertWalletEntry(tx, walletId, entry, sql`${balance + entry.amountNanoUsd}::bigint`, debit.id)
-  const parts = funded.map((allocation, index) => ({ ...allocation, part: shares[index] ?? 0n })).filter((allocation) => allocation.part > 0n)
+  const parts = shares.flatMap((part, index) => {
+    const allocation = funded[index]
+    return allocation !== undefined && part > 0n ? [{ ...allocation, part }] : []
+  })
   await insertAllocations(tx, stored.id, parts.map((allocation) => ({ grantEntryId: allocation.grantEntryId, amountNanoUsd: -allocation.part })))
   await applyBalanceDelta(tx, walletId, entry.amountNanoUsd)
   await expireRestoredParts(tx, walletId, stored.id, parts, balance + entry.amountNanoUsd, now)
