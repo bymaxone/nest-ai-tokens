@@ -370,11 +370,11 @@ describe('an input whose fields are accessors of its class', () => {
   /** The case list of the prototype walk, one row each: every way a chain can be hostile is refused naming the input, and every way it can be odd but honest is read. */
   const HOSTILE_CHAINS: readonly (readonly [string, () => object])[] = [
     ['a getPrototypeOf trap that throws', () => new Proxy({}, { getPrototypeOf: (): never => { throw new Error('host-private-text') } })],
+    ['a Proxy that stands as the prototype, which is refused before any trap runs', () => Object.create(new Proxy({}, { ownKeys: (): never => { throw new Error('host-private-text') } })) as object],
     ['a getPrototypeOf trap that returns a new Proxy each time', () => { const make = (): object => new Proxy({}, { getPrototypeOf: make }); return make() }],
   ]
   const HONEST_CHAINS: readonly (readonly [string, () => object])[] = [
     ['an ownKeys trap that throws, which is never called', () => new Proxy({}, { ownKeys: (): never => { throw new Error('host-private-text') } })],
-    ['a prototype Proxy whose ownKeys trap throws, which is never called', () => Object.create(new Proxy({}, { ownKeys: (): never => { throw new Error('host-private-text') } })) as object],
     ['a null prototype', () => Object.assign(Object.create(null) as object, { limit: 5 })],
     ['an own __proto__ key', () => JSON.parse('{"__proto__":{"limit":"many"},"limit":5}') as object],
     ['a frozen object', () => Object.freeze({ limit: 5 })],
@@ -659,7 +659,7 @@ describe('the keys of a nested record', () => {
   it('reads the prototype of each level of the chain once', () => {
     let reads = 0
     const level = new Proxy({ inherited: 1 }, { getPrototypeOf: (target) => { reads += 1; return Reflect.getPrototypeOf(target) } })
-    expect(keysOf(Object.create(level) as object, 'input')).toEqual(['inherited'])
+    expect(keysOf(level, 'input')).toEqual(['inherited'])
     expect(reads).toBe(1)
   })
 

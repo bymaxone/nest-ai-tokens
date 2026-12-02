@@ -14,27 +14,22 @@
 import { types } from 'node:util'
 import { mapList } from '../../shared/utils/native-promise'
 import { fieldNamesOf, fieldOf } from './field-names'
+import { prototypeOf, refuseProxy } from './proxy-refusal'
+
+export { ProxyRefusedError } from './proxy-refusal'
 
 /** The deepest level copied: a record a store takes or returns has a record or a list in it, never a long chain; a record nested deeper is refused. */
 const MAX_DEPTH = 8
 
-/** Raised for a Proxy offered as a record or a list: the traps of a Proxy run host code on every question put to it, so none is asked. */
-export class ProxyRefusedError extends TypeError {}
-
-/** Refuses a Proxy before any question is put to it, `Array.isArray` and the prototype included. */
-function refuseProxy(value: object): void {
-  if (types.isProxy(value)) throw new ProxyRefusedError('a Proxy is not a record a store takes or returns')
-}
-
 /**
  * Whether `value` is a plain object of any realm, or one with no prototype: its prototype is none or the root that ends every chain.
  *
- * @throws {ProxyRefusedError} When `value` is a Proxy, whose `getPrototypeOf` trap would run.
+ * @throws {ProxyRefusedError} When `value`, or a prototype of it that is read, is a Proxy, whose `getPrototypeOf` trap would run.
  */
 export function isPlain(value: object): boolean {
   refuseProxy(value)
-  const prototype = Object.getPrototypeOf(value) as object | null
-  return prototype === null || Object.getPrototypeOf(prototype) === null
+  const prototype = prototypeOf(value)
+  return prototype === null || prototypeOf(prototype) === null
 }
 
 /**
@@ -70,7 +65,7 @@ function isBuiltIn(value: object): boolean {
  * @param value Any value; an input a store takes or a row it returns.
  * @param depth The level of the value inside the record, for the limit.
  * @returns The copy, or the value itself when it is not a record or an array.
- * @throws {ProxyRefusedError} When the value, or a record or a list in it, is a Proxy; none of its traps runs.
+ * @throws {ProxyRefusedError} When the value, or a record or a list in it, or a prototype of one, is a Proxy; none of its traps runs.
  * @throws {RangeError} When a record or a list is nested deeper than {@link MAX_DEPTH} levels, or the prototype chain of a class instance is longer than a class hierarchy; whatever a getter of the value throws.
  */
 export function ownCopy<T>(value: T, depth = 0): T {

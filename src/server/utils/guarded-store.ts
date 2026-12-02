@@ -11,7 +11,8 @@
 import { types } from 'node:util'
 import { AiTokensException } from '../errors'
 import { fieldOf } from './field-names'
-import { isPlain, ownCopy, ProxyRefusedError } from './own-copy'
+import { isPlain, ownCopy } from './own-copy'
+import { ProxyRefusedError } from './proxy-refusal'
 import { assertCleanRealm } from './prototype-guard'
 import { refusesPromise } from '../../shared/utils/native-promise'
 
@@ -27,7 +28,13 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
   if (types.isPromise(value)) return true
   // A Proxy is refused by {@link accepted} and never asked anything here: its `getPrototypeOf` trap would run.
   if (types.isProxy(value)) return false
-  if (!isPlain(value)) return typeof fieldOf(value, 'then') === 'function'
+  try {
+    if (!isPlain(value)) return typeof fieldOf(value, 'then') === 'function'
+  } catch (error) {
+    // A Proxy that stands as a prototype is refused by {@link accepted}, and is no more asked anything here than a Proxy is.
+    if (error instanceof ProxyRefusedError) return false
+    throw error
+  }
   // A plain object is a thenable only by a data `then` of its own, found without a read: a getter would run before {@link accepted}
   // refuses the row, and one that changes the row and answers nothing would get it through. One on `Object.prototype` is the realm's, checked there.
   const own = Object.getOwnPropertyDescriptor(value, 'then')

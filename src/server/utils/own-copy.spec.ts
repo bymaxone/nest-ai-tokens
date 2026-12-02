@@ -264,3 +264,32 @@ describe('ownCopy and a Proxy', () => {
     expect(calls).toEqual([])
   })
 })
+
+describe('ownCopy and a Proxy that stands as a prototype', () => {
+  /** The question that tells a record from a class instance reads the prototype of the prototype, so a Proxy there is refused before it is asked. */
+  it.each([
+    ['a record whose prototype is a Proxy', (proxy: object): object => Object.create(proxy) as object, true],
+    // `isPlain` stops at the second link, a class, and never reaches the Proxy behind it: it is `fieldNamesOf` that meets it.
+    ['a class instance whose class chain holds a Proxy', (proxy: object): object => {
+      const Base = function Base(): void { /* a constructor with no body */ } as unknown as new () => object
+      Object.setPrototypeOf(Base.prototype, proxy)
+      const Row = class extends Base { readonly id = 'r1' }
+      return new Row()
+    }, false],
+  ])('refuses %s without running a trap, at any depth', (_name, build, plainRefuses) => {
+    const calls: string[] = []
+    const handler: ProxyHandler<object> = {}
+    for (const name of ['getPrototypeOf', 'get', 'has', 'ownKeys', 'getOwnPropertyDescriptor'] as const) {
+      handler[name] = (...args: unknown[]): never => {
+        calls.push(name)
+        return (Reflect[name] as (...a: unknown[]) => never)(...args)
+      }
+    }
+    const row = build(new Proxy({}, handler))
+    expect(() => ownCopy(row)).toThrow(ProxyRefusedError)
+    expect(() => ownCopy({ nested: [row] })).toThrow(ProxyRefusedError)
+    if (plainRefuses) expect(() => isPlain(row)).toThrow(ProxyRefusedError)
+    else expect(isPlain(row)).toBe(false)
+    expect(calls).toEqual([])
+  })
+})
