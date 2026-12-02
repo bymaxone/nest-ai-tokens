@@ -12,6 +12,7 @@ import {
   GRANT_REMAINING_JOIN_SQL,
   clockSql,
 } from './adapter-sql'
+import type { WalletBalanceBreakdown } from '../server'
 import { sql, type Sql } from './sql'
 
 /** The balance a debit at `asOf` could spend, over the outer `w` alias. */
@@ -75,4 +76,17 @@ export function balanceBreakdownSql(walletId: string, asOf: Date, order: 'expiry
     ) b
     ORDER BY "rank" ASC, ${orderBy}
   `
+}
+
+/** The breakdown a statement's rows describe: the grants that hold the balance and what no grant accounts for. */
+export function breakdownOf(asOf: Date, rows: readonly BreakdownRow[]): WalletBalanceBreakdown {
+  const buckets = rows.filter((row) => row.kind === 'bucket').map((row) => ({
+    grantEntryId: row.id ?? '',
+    remainingNanoUsd: row.remaining ?? 0n,
+    priority: row.priority ?? 0,
+    ...(row.expiresAt === null ? {} : { expiresAt: row.expiresAt }),
+    ...(row.reason === null ? {} : { reason: row.reason }),
+  }))
+  const nanoUsd = rows.find((row) => row.kind === 'total')?.total ?? 0n
+  return { asOf, nanoUsd, unallocatedNanoUsd: nanoUsd - buckets.reduce((sum, bucket) => sum + bucket.remainingNanoUsd, 0n), buckets }
 }

@@ -69,16 +69,14 @@ import { SqlClient, type PrismaRawClient, type SqlExecutor } from './raw-client'
 import { BudgetApplications } from './budget-applications'
 import { guardStoreErrors } from './store-boundary'
 import { adjustWindowSql, consumeWindowSql, ensureWindowSql, findBudgetSql, matchingBudgetsSql, removeBudgetSql, removeBudgetWindowsSql, resetWindowSql, windowSql } from './budget-statements'
-import { empty, join, sql } from './sql'
+import { join, sql } from './sql'
 import { clearEffectsOwedSql, effectsOwedForSql, effectsOwedSql, mapOwedRow, withMarkerSql } from './effects-owed-sql'
 import { LedgerIdempotencyConflict, isLedgerIdempotencyConflict } from '../server/services/ledger-idempotency-conflict'
 import { chainHash } from '../server/utils/hash-chain'
 import { RESERVED_KEY_REASON, isReservedWalletKey } from '../server/utils/wallet-keys'
 import {
-  PRICE_COLUMNS_SQL,
   USAGE_COLUMNS_SQL,
   WalletMissingError,
-  buildWhere,
   firstOrThrow,
   isUniqueViolation,
   isWalletMissing,
@@ -88,8 +86,6 @@ import {
   mapWalletEntryRow,
   mapWalletRow,
   priceLockKey,
-  priceValues,
-  spendableBalanceSql,
   DB_NOW_SQL,
   pendingGrantsSql,
   statusAssignments,
@@ -98,16 +94,16 @@ import {
   usageValues,
   walletAutoCreatable,
   walletBalanceDelta,
-  walletEntryOrderSql,
   effectiveAtSql, entryDeltaSql,
   walletEntryMatches,
   walletEntryWhere,
 } from './adapter-sql'
-import { BUDGET_COLUMNS_SQL, budgetUpdateAssignments, budgetValues, mapBudgetRow, mapBudgetWindowRow } from './budget-rows'
-import { balanceAtSql, balanceBreakdownSql, type BreakdownRow } from './balance-statements'
+import { mapBudgetRow, mapBudgetWindowRow, upsertBudgetSql } from './budget-rows'
+import { balanceAtSql, balanceBreakdownSql, breakdownOf, type BreakdownRow } from './balance-statements'
 import { activateDueGrants, applyBalanceDelta, burnDown, ensureWallet, getWalletWithin, insertAllocations, insertWalletEntry, lockWallet, lockedBalance, sweepExpiredGrants } from './wallet-writes'
 import { refundWithin } from './refund-to-source'
-import { mapWalletDebitRow, openGrantsSql, walletDebitsSql, type WalletDebitRow } from './wallet-statements'
+import { closeOpenPriceSql, costSummarySql, existingPriceSql, insertPriceSql, priceHistorySql, resolveRateSql, usageQuerySql } from './ledger-statements'
+import { mapWalletDebitRow, openGrantsSql, reconcileWalletSql, walletDebitsSql, walletEntriesCountSql, walletEntriesPageSql, type WalletDebitRow } from './wallet-statements'
 import type { BudgetRow, BudgetWindowRow, OpenGrantRow, PriceRow, UsageRow, WalletEntryRow, WalletRow } from './adapter-sql'
 
 /**
@@ -201,27 +197,12 @@ export class PrismaAiTokensStore implements IAiTokensStore {
   }
 
   async query(filter: LedgerFilter): Promise<UsageRecord[]> {
-    const limit = filter.limit === undefined ? empty : sql`LIMIT ${filter.limit}`
-    const offset = filter.offset === undefined ? empty : sql`OFFSET ${filter.offset}`
-    const rows = await awaitStatement(
-      this.prisma.query<UsageRow[]>(sql`
-      SELECT * FROM "ai_usage_records" WHERE ${buildWhere(filter)}
-      ORDER BY "createdAt" ASC ${limit} ${offset}
-    `),
-    )
+    const rows = await awaitStatement(this.prisma.query<UsageRow[]>(usageQuerySql(filter)))
     return rows.map(mapUsageRow)
   }
 
   async sumCost(filter: LedgerFilter): Promise<LedgerCostSummary> {
-    const rows = await this.prisma.query<{ raw: bigint; billed: bigint; surcharge: bigint; tokens: bigint; records: number }[]>(sql`
-      SELECT
-        COALESCE(SUM("rawCostNanoUsd"), 0)::bigint AS "raw",
-        COALESCE(SUM("billedCostNanoUsd"), 0)::bigint AS "billed",
-        COALESCE(SUM("surchargeNanoUsd"), 0)::bigint AS "surcharge",
-        COALESCE(SUM("totalTokens"), 0)::bigint AS "tokens",
-        COUNT(*)::int AS "records"
-      FROM "ai_usage_records" WHERE ${buildWhere(filter)}
-    `)
+    const rows = await this.prisma.query<{ raw: bigint; billed: bigint; surcharge: bigint; tokens: bigint; records: number }[]>(costSummarySql(filter))
     const row = rows[0] ?? { raw: 0n, billed: 0n, surcharge: 0n, tokens: 0n, records: 0 }
     return {
       rawCostNanoUsd: row.raw,
@@ -243,13 +224,7 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     serviceTier: ServiceTier,
     at: Date,
   ): Promise<PriceVersion | null> {
-    const rows = await this.prisma.query<PriceRow[]>(sql`
-      SELECT * FROM "ai_model_prices"
-      WHERE "provider" = ${provider} AND "model" = ${model} AND "operation" = ${operation}
-        AND "serviceTier" = ${serviceTier} AND "effectiveFrom" <= ${at}
-        AND ("effectiveTo" IS NULL OR "effectiveTo" >= ${at})
-      ORDER BY "effectiveFrom" DESC LIMIT 1
-    `)
+    const rows = await this.prisma.query<PriceRow[]>(resolveRateSql(provider, model, operation, serviceTier, at))
     return rows[0] === undefined ? null : mapPriceRow(rows[0])
   }
 
@@ -259,15 +234,8 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     const key = priceLockKey(input.provider, input.model, input.operation, serviceTier)
     return this.prisma.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key})::bigint)`)
-      await tx.execute(sql`
-        UPDATE "ai_model_prices" SET "effectiveTo" = ${effectiveFrom}
-        WHERE "provider" = ${input.provider} AND "model" = ${input.model} AND "operation" = ${input.operation}
-          AND "serviceTier" = ${serviceTier} AND "effectiveTo" IS NULL
-      `)
-      const rows = await tx.query<PriceRow[]>(sql`
-        INSERT INTO "ai_model_prices" (${PRICE_COLUMNS_SQL}) VALUES (${join(priceValues(input, serviceTier, effectiveFrom))})
-        RETURNING *
-      `)
+      await tx.execute(closeOpenPriceSql(input, serviceTier, effectiveFrom))
+      const rows = await tx.query<PriceRow[]>(insertPriceSql(input, serviceTier, effectiveFrom))
       return mapPriceRow(firstOrThrow(rows))
     })
   }
@@ -285,17 +253,9 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     const key = priceLockKey(input.provider, input.model, input.operation, serviceTier)
     return this.prisma.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key})::bigint)`)
-      const existing = await tx.query<{ id: string }[]>(sql`
-        SELECT "id" FROM "ai_model_prices"
-        WHERE "provider" = ${input.provider} AND "model" = ${input.model} AND "operation" = ${input.operation}
-          AND "serviceTier" = ${serviceTier}
-        LIMIT 1
-      `)
+      const existing = await tx.query<{ id: string }[]>(existingPriceSql(input, serviceTier))
       if (existing.length > 0) return false
-      await tx.query(sql`
-        INSERT INTO "ai_model_prices" (${PRICE_COLUMNS_SQL}) VALUES (${join(priceValues(input, serviceTier, effectiveFrom))})
-        RETURNING *
-      `)
+      await tx.query(insertPriceSql(input, serviceTier, effectiveFrom))
       return true
     })
   }
@@ -306,12 +266,7 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     operation: AiOperation,
     serviceTier?: ServiceTier,
   ): Promise<PriceVersion[]> {
-    const tier = serviceTier === undefined ? empty : sql`AND "serviceTier" = ${serviceTier}`
-    const rows = await this.prisma.query<PriceRow[]>(sql`
-      SELECT * FROM "ai_model_prices"
-      WHERE "provider" = ${provider} AND "model" = ${model} AND "operation" = ${operation} ${tier}
-      ORDER BY "effectiveFrom" DESC
-    `)
+    const rows = await this.prisma.query<PriceRow[]>(priceHistorySql(provider, model, operation, serviceTier))
     return rows.map(mapPriceRow)
   }
 
@@ -479,16 +434,10 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     const wallet = await this.getWallet(ref)
     if (wallet === null) return { entries: [], total: 0 }
     const where = walletEntryWhere(wallet.id, filter)
-    const limit = filter.limit === undefined ? empty : sql`LIMIT ${filter.limit}`
-    const offset = filter.offset === undefined ? empty : sql`OFFSET ${filter.offset}`
     // One statement after the other, each waited for natively: `Promise.all` asks the live `Promise.resolve` for every element and builds its
     // answer with the live species, which a host can make answer for the page and the count.
-    const entries = await awaitStatement(
-      this.prisma.query<WalletEntryRow[]>(
-        sql`SELECT * FROM "ai_wallet_entries" WHERE ${where} ORDER BY ${walletEntryOrderSql(filter.order)} ${limit} ${offset}`,
-      ),
-    )
-    const counts = await awaitStatement(this.prisma.query<{ total: bigint }[]>(sql`SELECT COUNT(*)::bigint AS "total" FROM "ai_wallet_entries" WHERE ${where}`))
+    const entries = await awaitStatement(this.prisma.query<WalletEntryRow[]>(walletEntriesPageSql(where, filter)))
+    const counts = await awaitStatement(this.prisma.query<{ total: bigint }[]>(walletEntriesCountSql(where)))
     return { entries: entries.map(mapWalletEntryRow), total: Number(counts[0]?.total ?? 0n) }
   }
 
@@ -515,15 +464,7 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     const wallet = await this.getWallet(ref)
     if (wallet === null) return { asOf, nanoUsd: 0n, unallocatedNanoUsd: 0n, buckets: [] }
     const rows = await awaitStatement(this.prisma.query<BreakdownRow[]>(balanceBreakdownSql(wallet.id, asOf, this.burnOrder)))
-    const buckets = rows.filter((row) => row.kind === 'bucket').map((row) => ({
-      grantEntryId: row.id ?? '',
-      remainingNanoUsd: row.remaining ?? 0n,
-      priority: row.priority ?? 0,
-      ...(row.expiresAt === null ? {} : { expiresAt: row.expiresAt }),
-      ...(row.reason === null ? {} : { reason: row.reason }),
-    }))
-    const nanoUsd = rows.find((row) => row.kind === 'total')?.total ?? 0n
-    return { asOf, nanoUsd, unallocatedNanoUsd: nanoUsd - buckets.reduce((sum, bucket) => sum + bucket.remainingNanoUsd, 0n), buckets }
+    return breakdownOf(asOf, rows)
   }
 
   async findDebitsBefore(query: WalletDebitQuery): Promise<WalletDebit[]> {
@@ -538,20 +479,14 @@ export class PrismaAiTokensStore implements IAiTokensStore {
       await lockWallet(tx, wallet.id)
       await activateDueGrants(tx, wallet.id, now)
       await sweepExpiredGrants(tx, wallet.id, now)
-      const rows = await tx.query<WalletRow[]>(sql`
-        UPDATE "ai_wallets" w SET "balanceNanoUsd" = ${spendableBalanceSql(now)}, "updatedAt" = ${DB_NOW_SQL}
-        WHERE w."id" = ${wallet.id} RETURNING *
-      `)
+      const rows = await tx.query<WalletRow[]>(reconcileWalletSql(wallet.id, now))
       return mapWalletRow(firstOrThrow(rows))
     })
   }
 
   async upsert(input: Omit<Budget, 'id' | 'createdAt'> & { id?: string; createdAt?: Date }): Promise<Budget> {
     const id = input.id ?? randomUUID()
-    const rows = await this.prisma.query<BudgetRow[]>(sql`
-      INSERT INTO "ai_budgets" (${BUDGET_COLUMNS_SQL}) VALUES (${join(budgetValues(id, input))})
-      ON CONFLICT ("id") DO UPDATE SET ${budgetUpdateAssignments(input)} WHERE "ai_budgets"."tenantId" = EXCLUDED."tenantId" RETURNING *
-    `)
+    const rows = await this.prisma.query<BudgetRow[]>(upsertBudgetSql(id, input))
     // A foreign tenant's id updates nothing: refuse it without saying whose it is.
     if (rows[0] === undefined) throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'budget id is not available' })
     return mapBudgetRow(rows[0])
