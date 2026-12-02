@@ -17,6 +17,7 @@ import type { ModuleRef } from '@nestjs/core'
 import type { AiTokensEvent, AiTokensEventType, AuditEventData, MeteringScope } from '../../shared'
 import type { ResolvedAiTokensOptions } from '../config'
 import { toJsonSafe } from '../utils/to-json-safe'
+import { settled } from '../utils/host-settled'
 import { resolveEmitterChannel, type EmitterChannel } from './event-emitter.bridge'
 
 /**
@@ -91,7 +92,7 @@ export class EventDispatcher implements OnModuleInit {
     const { sink } = this.options.events
     if (sink === undefined) return
     try {
-      await sink.deliver(toJsonSafe(envelope))
+      await settled(sink.deliver(toJsonSafe(envelope)))
     } catch {
       this.logger.error(`event sink delivery failed for ${envelope.type} (${envelope.id})`)
     }

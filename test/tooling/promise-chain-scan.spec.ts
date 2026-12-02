@@ -33,13 +33,8 @@ const EXEMPT: readonly { file: string; text: string; reason: string }[] = [
  */
 const HOST_CALL = /\bawait\s+(?!settled\(|reply\(|waited\()[^;]*?(?:scopeResolver|policy\.resolve|countTokens|options\.fx|\bfn\(|\blist\(|\bcall\(|sink\.deliver|factory|createAiTokensOptions|\.eval\(|\.quit\(|\.del\()/
 
-/** A bare wait for host code that stays, by file and exact trimmed line, with why a forged answer decides nothing. */
-const HOST_EXEMPT: readonly { file: string; text: string; reason: string }[] = [
-  { file: 'server/utils/absorb-host-call.ts', text: 'await call()', reason: 'Absorbs a host callback: the outcome is discarded and only a failure is logged.' },
-  { file: 'server/enforcement/budget-reference-sweeper.ts', text: "found = await list({ selection, olderThan, limit: this.pageSize, ...(after === undefined ? {} : { after }) })", reason: 'Lists references of a store to clean up; a forged page only skips or repeats cleanup, and every reference is re-read from the store before it is dropped.' },
-  { file: 'server/enforcement/orphan-debit-sweeper.ts', text: 'found = await list({', reason: 'Lists orphan debits of a store to settle; a forged page only skips or repeats a settlement, and each debit is claimed through the store.' },
-  { file: 'server/events/event-dispatcher.ts', text: 'await sink.deliver(toJsonSafe(envelope))', reason: 'A host event sink: delivery is observation only, and the result is never read.' },
-]
+/** A bare wait for host code that stays, by file and exact trimmed line, with why a forged answer decides nothing. None stays: every wait goes through the checking helpers. */
+const HOST_EXEMPT: readonly { file: string; text: string; reason: string }[] = []
 
 /** Every wait for host code in `text` not routed through the checking helpers, with its line number and trimmed text. */
 export function scanHostAwaits(text: string): { line: number; text: string }[] {

@@ -15,6 +15,7 @@ import type { UsageRecord } from '../../shared'
 import type { IWalletStore, OwedEffects, WalletDebit, WalletDebitCursor } from '../interfaces'
 import { fieldOf, methodOf } from '../utils/field-names'
 import { guardedStore } from '../utils/guarded-store'
+import { settled } from '../utils/host-settled'
 import type { LedgerAppendInput, LedgerService } from '../services/ledger.service'
 import { isIdempotencyConflict } from '../services/record-replay'
 import {
@@ -95,13 +96,15 @@ export class OrphanDebitSweeper {
     for (let page = 0; page < this.pages; page++) {
       let found: WalletDebit[]
       try {
-        found = await list({
-          keyPrefixes: [...DEBIT_PREFIXES],
-          olderThan,
-          newerThan,
-          limit: this.pageSize,
-          ...(this.cursor === undefined ? {} : { after: this.cursor }),
-        })
+        found = await settled(
+          list({
+            keyPrefixes: [...DEBIT_PREFIXES],
+            olderThan,
+            newerThan,
+            limit: this.pageSize,
+            ...(this.cursor === undefined ? {} : { after: this.cursor }),
+          }),
+        )
       } catch (error) {
         this.logger.warn(
           `${SCAN_FAILED_LOG_KEY} ${describeError(error)}`,

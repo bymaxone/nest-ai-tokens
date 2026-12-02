@@ -94,7 +94,7 @@ export class BudgetReferenceSweeper {
       const after = this.cursors[selection]
       let found: StaleReference[]
       try {
-        found = await list({ selection, olderThan, limit: this.pageSize, ...(after === undefined ? {} : { after }) })
+        found = await settled(list({ selection, olderThan, limit: this.pageSize, ...(after === undefined ? {} : { after }) }))
       } catch (error) {
         this.logger.warn(`${SCAN_FAILED_LOG_KEY} ${describeError(error)}`)
         return
