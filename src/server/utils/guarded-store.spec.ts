@@ -202,10 +202,13 @@ describe('guardedStore', () => {
   })
 })
 
-/** The code a typed library error carries, which lives in the body of its response. */
-function codeOf(error: unknown): string | undefined {
-  return (error as { getResponse?(): { error: { code: string } } }).getResponse?.().error.code
+/** The code and the reason a typed library error carries, which live in the body of its response. */
+function refusalOf(error: unknown): { code: string; reason: unknown } | undefined {
+  const body = (error as { getResponse?(): { error: { code: string; details?: { reason?: unknown } } } }).getResponse?.().error
+  return body === undefined ? undefined : { code: body.code, reason: body.details?.reason }
 }
+
+const PROXY_REFUSAL = { code: 'AI_TOKENS_INVALID_CONFIG', reason: 'a Proxy is not a record a store takes or returns' }
 
 describe('guardedStore and a Proxy', () => {
   /** A Proxy that counts every question put to it, and answers each as its target does. */
@@ -223,8 +226,8 @@ describe('guardedStore and a Proxy', () => {
 
   /** A row a method returns, or resolves with, or an argument it is handed, that is a Proxy is refused with the library's error and no trap of it runs. */
   it.each([
-    ['returned at once', (row: object, _reset: () => void) => ({ pick: (): object => row }), (guarded: { pick(): unknown }) => async (): Promise<unknown> => await guarded.pick()],
-    ['resolved by an async method', (row: object, reset: () => void) => ({
+    ['returned at once', 'what a store returned reads a constructor or then of its own, or the arrays the library reads were replaced', (row: object, _reset: () => void) => ({ pick: (): object => row }), (guarded: { pick(): unknown }) => async (): Promise<unknown> => await guarded.pick()],
+    ['resolved by an async method', PROXY_REFUSAL.reason, (row: object, reset: () => void) => ({
       // Resolving a promise with an object reads its `then`: that read is the store's own and is not counted.
       pick: (): Promise<object> => {
         const pending = Promise.resolve(row)
@@ -232,24 +235,24 @@ describe('guardedStore and a Proxy', () => {
         return pending
       },
     }), (guarded: { pick(): unknown }) => async (): Promise<unknown> => await guarded.pick()],
-  ])('refuses a Proxy row %s without running a trap', async (_name, makeStore, call) => {
+  ])('refuses a Proxy row %s without running a trap', async (_name, reason, makeStore, call) => {
     const { proxy, calls } = counted({ id: 'r1' })
     const guarded = guardedStore(makeStore(proxy, () => { calls.length = 0 }) as { pick(): unknown })
-    const refusal = await call(guarded)().then(() => undefined, (error: unknown) => codeOf(error))
-    expect(refusal).toBe('AI_TOKENS_INVALID_CONFIG')
+    const refusal = await call(guarded)().then(() => undefined, (error: unknown) => refusalOf(error))
+    expect(refusal).toEqual({ code: 'AI_TOKENS_INVALID_CONFIG', reason })
     expect(calls).toEqual([])
   })
 
   it('refuses a Proxy argument without running a trap', () => {
     const { proxy, calls } = counted({ id: 'r1' })
     const guarded = guardedStore({ keep: (_input: unknown): void => undefined })
-    let refusal: string | undefined
+    let refusal: { code: string; reason: unknown } | undefined
     try {
       guarded.keep(proxy)
     } catch (error) {
-      refusal = codeOf(error)
+      refusal = refusalOf(error)
     }
-    expect(refusal).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(refusal).toEqual(PROXY_REFUSAL)
     expect(calls).toEqual([])
   })
 })

@@ -258,6 +258,7 @@ describe('ownCopy and a Proxy', () => {
       getOwnPropertyDescriptor(target, key) { calls.push('getOwnPropertyDescriptor'); return Reflect.getOwnPropertyDescriptor(target, key) },
     })
     expect(() => ownCopy(proxy)).toThrow(ProxyRefusedError)
+    expect(() => ownCopy(proxy)).toThrow('a Proxy is not a record a store takes or returns')
     expect(() => ownCopy({ nested: [proxy] })).toThrow(ProxyRefusedError)
     expect(() => isPlain(proxy)).toThrow(ProxyRefusedError)
     expect(calls).toEqual([])
