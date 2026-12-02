@@ -79,8 +79,12 @@ export function ownCopy<T>(value: T, depth = 0): T {
     return copied as T
   }
   const plain = isPlain(value)
-  // A Date, a Map, a typed array and the like are not records, and their methods live on a prototype that must stay.
-  if (!plain && isBuiltIn(value)) return value
+  // A Date, a Map, a typed array and the like are not records, and their methods live on a prototype that must stay. A method called on one later
+  // reads its whole chain, so a Proxy standing anywhere on it is refused before the value is handed on.
+  if (!plain && isBuiltIn(value)) {
+    refuseProxyChain(value)
+    return value
+  }
   const copy = Object.create(null) as Record<string, unknown>
   for (const key of plain ? Object.getOwnPropertyNames(value) : fieldNamesOf(value, true)) copy[key] = ownCopy(fieldOf(value, key, true), depth + 1)
   return copy as T

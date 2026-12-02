@@ -265,6 +265,31 @@ describe('ownCopy and a Proxy', () => {
   })
 })
 
+describe('ownCopy and a built-in with a Proxy up its prototype chain', () => {
+  /** A built-in is handed on as it is, and a later method call on it would run the trap of a Proxy on its chain, so it is refused first, however far up the Proxy stands. */
+  it.each([
+    ['a Date', (): object => new Date(0)],
+    ['a Map', (): object => new Map()],
+  ])('refuses %s with a Proxy three links up its chain without running a trap, at any depth', (_name, make) => {
+    const calls: string[] = []
+    const proxy = new Proxy({}, {
+      get: (target, key): unknown => {
+        calls.push('get')
+        return Reflect.get(target, key) as unknown
+      },
+      getPrototypeOf: (target) => {
+        calls.push('getPrototypeOf')
+        return Reflect.getPrototypeOf(target)
+      },
+    })
+    const row = make()
+    Object.setPrototypeOf(row, Object.create(Object.create(proxy) as object) as object)
+    expect(() => ownCopy(row)).toThrow(ProxyRefusedError)
+    expect(() => ownCopy({ nested: [row] })).toThrow(ProxyRefusedError)
+    expect(calls).toEqual([])
+  })
+})
+
 describe('ownCopy and a Proxy that stands as a prototype', () => {
   /** The question that tells a record from a class instance reads the prototype of the prototype, so a Proxy there is refused before it is asked. */
   it.each([
