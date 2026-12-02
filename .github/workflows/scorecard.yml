@@ -26,11 +26,16 @@ jobs:
       - name: Harden runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          # Blocked: the only call is the visibility lookup. The agent's own endpoints and the
-          # GitHub Actions domains of GitHub's meta API are allowed besides this list.
+          # Blocked: the only call of the job is the visibility lookup. The GitHub and Actions hosts
+          # the runner itself uses are listed too, so the job does not depend on an allowance the
+          # agent may apply on its own. The agent's own endpoints are allowed besides.
           egress-policy: block
           allowed-endpoints: >
             api.github.com:443
+            github.com:443
+            *.githubapp.com:443
+            *.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
 
       - name: Determine visibility
         id: vis
@@ -60,13 +65,17 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           # Blocked: a connection to a host that is not listed is refused. The list is the hosts the
-          # scorecard action reached in its audited runs (checks, signing, publishing the result).
-          # The agent's own endpoints and the GitHub Actions domains of GitHub's meta API (github.com,
-          # *.github.com, *.githubapp.com, ghcr.io and the productionresultssa* result blobs) are
-          # allowed besides. A new host the action starts to call is added here, or the job fails.
+          # scorecard action reached in its audited runs (checks, signing, publishing the result),
+          # plus the GitHub and Actions hosts the runner uses, listed rather than left to an allowance
+          # the agent may apply on its own. A new host the action starts to call is added here, or the
+          # job fails. The agent's own endpoints are allowed besides.
           egress-policy: block
           allowed-endpoints: >
             api.github.com:443
+            github.com:443
+            codeload.github.com:443
+            *.githubapp.com:443
+            *.blob.core.windows.net:443
             api.scorecard.dev:443
             api.deps.dev:443
             api.osv.dev:443
