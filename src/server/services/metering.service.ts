@@ -546,7 +546,11 @@ export class MeteringService {
     } catch (error) {
       // Release so a failed capture strands no wallet or budget headroom for the TTL (a posted
       // hold is left as it is), then announce the usage. Neither masks the original error.
-      await this.release(hold, context, 'capture failed').catch(() => undefined)
+      try {
+        await this.release(hold, context, 'capture failed')
+      } catch {
+        // The release failed: the original failure is rethrown below, and the hold is left for the reaper.
+      }
       await this.reportSettleFailure(hold, context, error, 'meter')
       throw error
     }
@@ -662,9 +666,9 @@ export class MeteringService {
   }
 
   /** Forward host-supplied prompt/completion text to the opt-in content sidecar (§14.2). */
-  private captureContent(usageRecordId: string, tenantId: string, content?: { prompt?: string; completion?: string }): Promise<void> {
-    if (content === undefined) return Promise.resolve()
-    return this.content.capture({ usageRecordId, tenantId, prompt: content.prompt, completion: content.completion })
+  private async captureContent(usageRecordId: string, tenantId: string, content?: { prompt?: string; completion?: string }): Promise<void> {
+    if (content === undefined) return
+    await this.content.capture({ usageRecordId, tenantId, prompt: content.prompt, completion: content.completion })
   }
 
   /** Build the {@link Hold} view of a pending (or replayed) ledger record. */

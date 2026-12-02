@@ -26,14 +26,21 @@ export interface MeteringEventHooks {
   audit(action: string, details: Record<string, unknown>): Promise<void>
 }
 
+/** A promise that has resolved with nothing, for a hook that has nothing to do. */
+function resolvedNothing(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    resolve()
+  })
+}
+
 /** The no-op hooks used until the event dispatcher is wired. */
 export const NOOP_EVENT_HOOKS: MeteringEventHooks = {
-  usageRecorded: (): Promise<void> => Promise.resolve(),
-  priceMissing: (): Promise<void> => Promise.resolve(),
-  holdReleased: (): Promise<void> => Promise.resolve(),
-  usageReversed: (): Promise<void> => Promise.resolve(),
-  settleFailed: (): Promise<void> => Promise.resolve(),
-  audit: (): Promise<void> => Promise.resolve(),
+  usageRecorded: (): Promise<void> => resolvedNothing(),
+  priceMissing: (): Promise<void> => resolvedNothing(),
+  holdReleased: (): Promise<void> => resolvedNothing(),
+  usageReversed: (): Promise<void> => resolvedNothing(),
+  settleFailed: (): Promise<void> => resolvedNothing(),
+  audit: (): Promise<void> => resolvedNothing(),
 }
 
 /** Where a settle failed, and the hold it was for when there was one. */
