@@ -11,11 +11,17 @@ import { LedgerIdempotencyConflict } from '../server/services/ledger-idempotency
 import { WalletMissingError, type WalletEntryRow } from './adapter-sql'
 import type { SqlExecutor } from './raw-client'
 import { refundWithin } from './refund-to-source'
+import * as split from './refund-split'
 import * as writes from './wallet-writes'
 
 jest.mock('./wallet-writes')
+jest.mock('./refund-split', () => {
+  const actual = jest.requireActual<typeof import('./refund-split')>('./refund-split')
+  return { splitByWeights: jest.fn(actual.splitByWeights) }
+})
 
 const mocked = jest.mocked(writes)
+const splitMock = jest.mocked(split)
 const NOW = new Date('2026-01-01T00:00:00.000Z')
 const REF = { tenantId: 't1', ownerType: 'user', ownerId: 'u1' } as const
 const ENTRY: NewWalletEntry = { walletId: 'w1', type: 'refund', amountNanoUsd: 50n, priority: 0, effectiveAt: NOW, idempotencyKey: 'refund:1' }
@@ -56,6 +62,7 @@ function debit(idempotencyKey = 'caller:1'): WalletEntry {
 
 beforeEach(() => {
   jest.resetAllMocks()
+  splitMock.splitByWeights.mockImplementation(jest.requireActual<typeof import('./refund-split')>('./refund-split').splitByWeights)
   mocked.getWalletWithin.mockResolvedValue({ id: 'w1' } as never)
   mocked.lockedBalance.mockResolvedValue(1000n)
   mocked.sourceDebit.mockResolvedValue(debit())
@@ -154,6 +161,29 @@ describe('refundWithin: the restoring entry', () => {
     ])
     await refundWithin(executor([]).tx, REF, { ...ENTRY, amountNanoUsd: 1n }, undefined, NOW)
     expect(mocked.insertAllocations).toHaveBeenCalledWith(expect.anything(), 'new1', [{ grantEntryId: 'g1', amountNanoUsd: -1n }])
+  })
+
+  /**
+   * The parts the entry restores, on the four inputs where the earlier map-and-filter form (read from the line on main) answers, in order: the
+   * unfunded slot is dropped (30, 15 of 30, 15, 5), a zero share is dropped (1 of 1, 0, 0), a funded grant with no share is dropped, and a
+   * single funded grant takes its whole share (40 of 40, 10).
+   */
+  it('keeps what the earlier form kept when a funded grant has no share', async () => {
+    splitMock.splitByWeights.mockReturnValue([30n])
+    mocked.fundedAllocations.mockResolvedValue([
+      { grantEntryId: 'g1', amountNanoUsd: 60n, restored: 0n, priority: 0, expiresAt: null },
+      { grantEntryId: 'g2', amountNanoUsd: 40n, restored: 10n, priority: 1, expiresAt: null }
+    ])
+    await refundWithin(executor([]).tx, REF, ENTRY, undefined, NOW)
+    expect(mocked.insertAllocations).toHaveBeenCalledWith(expect.anything(), 'new1', [{ grantEntryId: 'g1', amountNanoUsd: -30n }])
+  })
+
+  /** One funded grant and the unfunded slot after it: the grant takes the share the weights give it. */
+  it('gives a single funded grant its whole share', async () => {
+    mocked.fundedAllocations.mockResolvedValue([{ grantEntryId: 'g1', amountNanoUsd: 40n, restored: 0n, priority: 0, expiresAt: null }])
+    mocked.restorableOf.mockResolvedValue({ available: 50n })
+    await refundWithin(executor([]).tx, REF, ENTRY, undefined, NOW)
+    expect(mocked.insertAllocations).toHaveBeenCalledWith(expect.anything(), 'new1', [{ grantEntryId: 'g1', amountNanoUsd: -40n }])
   })
 
   /** A debit with no funded grant is restored to the balance alone. */
