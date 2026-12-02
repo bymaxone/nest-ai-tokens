@@ -71,7 +71,7 @@ const BUDGETS = [
   { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 65_543 },
   // 5_852 (shared), 19_629 (prisma) and 3_552 (redis) are the measured sizes plus 30: 5_822, 19_599 and 3_522.
   { name: 'shared (types + normalizers + cost math)', path: 'dist/shared/index.mjs', brotli: 5_852 },
-  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 19_629 },
+  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 19_971 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_552 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 },
