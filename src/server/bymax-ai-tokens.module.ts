@@ -126,58 +126,69 @@ function buildInfraProviders(): Provider[] {
 
 /** The facade services + the hold reaper and interceptor (options-agnostic). */
 function buildServiceProviders(): Provider[] {
-  return [
-    {
-      provide: MeteringService,
-      useFactory: (
-        ledger: LedgerService,
-        pricing: PricingService,
-        markup: MarkupResolver,
-        options: ResolvedAiTokensOptions,
-        dispatcher: EventDispatcher,
-        telemetrySink: ITelemetrySink | null,
-        wallets?: WalletService | null,
-        budgets?: BudgetService | null,
-      ): MeteringService =>
-        new MeteringService(ledger, pricing, markup, options, createMeteringEventHooks(dispatcher), liveService(wallets), liveService(budgets), undefined, new TelemetryEmitter(telemetrySink), new ContentCapture(options.content)),
-      inject: [
-        LedgerService,
-        PricingService,
-        MarkupResolver,
-        BYMAX_AI_TOKENS_OPTIONS,
-        EventDispatcher,
-        BYMAX_AI_TOKENS_TELEMETRY,
-        { token: WalletService, optional: true },
-        { token: BudgetService, optional: true },
-      ],
-    },
-    {
-      // Registered unconditionally: hold() writes pending rows whenever it is used,
-      // even without wallets/budgets, and a stranded hold must still be reclaimed.
-      provide: HoldReaper,
-      useFactory: (ledger: LedgerService, metering: MeteringService, options: ResolvedAiTokensOptions, budgetStore?: IBudgetStore | null, walletStore?: IWalletStore | null): HoldReaper =>
-        new HoldReaper(
-          ledger,
-          metering,
-          options,
-          undefined,
-          options.budgets.enabled && budgetStore != null
-            ? new BudgetReferenceSweeper(budgetStore, ledger, { graceSeconds: options.settlement.graceSeconds, holdTtlSeconds: options.holds.ttlSeconds, retentionSeconds: options.settlement.retentionSeconds })
-            : undefined,
-          options.wallets.enabled && walletStore != null
-            ? new OrphanDebitSweeper(walletStore, ledger, { graceSeconds: options.settlement.graceSeconds, retentionSeconds: options.settlement.retentionSeconds }, () => new Date(), (owed) => metering.settleOwedEffects(owed))
-            : undefined,
-        ),
-      inject: [LedgerService, MeteringService, BYMAX_AI_TOKENS_OPTIONS, { token: BYMAX_AI_TOKENS_BUDGET_STORE, optional: true }, { token: BYMAX_AI_TOKENS_WALLET_STORE, optional: true }],
-    },
-    {
-      provide: UsageReportService,
-      useFactory: (options: ResolvedAiTokensOptions, ledgerStore: ILedgerStore, pricingStore: IPricingStore, dispatcher: EventDispatcher): UsageReportService =>
-        new UsageReportService(ledgerStore, pricingStore, options, (action, details) => void dispatcher.audit(action, details)),
-      inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_LEDGER_STORE, BYMAX_AI_TOKENS_PRICING_STORE, EventDispatcher],
-    },
-    MeteringInterceptor,
-  ]
+  return [meteringServiceProvider(), holdReaperProvider(), usageReportServiceProvider(), MeteringInterceptor]
+}
+
+/** The metering facade, wired to the optional wallet and budget services and the telemetry sink. */
+function meteringServiceProvider(): Provider {
+  return {
+    provide: MeteringService,
+    useFactory: (
+      ledger: LedgerService,
+      pricing: PricingService,
+      markup: MarkupResolver,
+      options: ResolvedAiTokensOptions,
+      dispatcher: EventDispatcher,
+      telemetrySink: ITelemetrySink | null,
+      wallets?: WalletService | null,
+      budgets?: BudgetService | null,
+    ): MeteringService =>
+      new MeteringService(ledger, pricing, markup, options, createMeteringEventHooks(dispatcher), liveService(wallets), liveService(budgets), undefined, new TelemetryEmitter(telemetrySink), new ContentCapture(options.content)),
+    inject: [
+      LedgerService,
+      PricingService,
+      MarkupResolver,
+      BYMAX_AI_TOKENS_OPTIONS,
+      EventDispatcher,
+      BYMAX_AI_TOKENS_TELEMETRY,
+      { token: WalletService, optional: true },
+      { token: BudgetService, optional: true },
+    ],
+  }
+}
+
+/**
+ * Registered unconditionally: hold() writes pending rows whenever it is used, even without
+ * wallets/budgets, and a stranded hold must still be reclaimed.
+ */
+function holdReaperProvider(): Provider {
+  return {
+    provide: HoldReaper,
+    useFactory: (ledger: LedgerService, metering: MeteringService, options: ResolvedAiTokensOptions, budgetStore?: IBudgetStore | null, walletStore?: IWalletStore | null): HoldReaper =>
+      new HoldReaper(
+        ledger,
+        metering,
+        options,
+        undefined,
+        options.budgets.enabled && budgetStore != null
+          ? new BudgetReferenceSweeper(budgetStore, ledger, { graceSeconds: options.settlement.graceSeconds, holdTtlSeconds: options.holds.ttlSeconds, retentionSeconds: options.settlement.retentionSeconds })
+          : undefined,
+        options.wallets.enabled && walletStore != null
+          ? new OrphanDebitSweeper(walletStore, ledger, { graceSeconds: options.settlement.graceSeconds, retentionSeconds: options.settlement.retentionSeconds }, () => new Date(), (owed) => metering.settleOwedEffects(owed))
+          : undefined,
+      ),
+    inject: [LedgerService, MeteringService, BYMAX_AI_TOKENS_OPTIONS, { token: BYMAX_AI_TOKENS_BUDGET_STORE, optional: true }, { token: BYMAX_AI_TOKENS_WALLET_STORE, optional: true }],
+  }
+}
+
+/** The usage report service, reading the ledger and pricing stores. */
+function usageReportServiceProvider(): Provider {
+  return {
+    provide: UsageReportService,
+    useFactory: (options: ResolvedAiTokensOptions, ledgerStore: ILedgerStore, pricingStore: IPricingStore, dispatcher: EventDispatcher): UsageReportService =>
+      new UsageReportService(ledgerStore, pricingStore, options, (action, details) => void dispatcher.audit(action, details)),
+    inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_LEDGER_STORE, BYMAX_AI_TOKENS_PRICING_STORE, EventDispatcher],
+  }
 }
 
 /** The wallet service provider — an instance when wallets are enabled, else a stand-in that throws on use. */
