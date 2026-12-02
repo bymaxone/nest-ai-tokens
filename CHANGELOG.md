@@ -19,8 +19,6 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Internal
 
-- The promise-chain scanner no longer has a list of bare waits for host code: the sweeper listings go through the same checked
-  wait.
 - The shared, prisma and redis bundle size budgets are the measured size plus 30 bytes.
 - Six expressions that were wrapped in a type assertion are restructured so that mutation testing
   reaches them; behaviour is unchanged. The server, prisma and redis size budgets are the new measured
