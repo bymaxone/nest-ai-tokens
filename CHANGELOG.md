@@ -10,6 +10,20 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Added
+
+- `ai_tokens.budget.exceeded` is now also emitted, with `policy: 'throttle'`, when a throttled budget is over its limit. Before, a throttled
+  budget only called `onThrottle`, or logged that none was configured, so a host without the callback had no event to react to. The payload is
+  the one the `block` and `allow` policies already carry.
+- `ai_tokens.wallet.insufficient`, emitted when a debit is refused for lack of credit, the refusal that throws `AI_TOKENS_INSUFFICIENT_CREDITS`. Its payload is
+  `{ balanceNanoUsd, requestedNanoUsd }` and nothing else; the balance is zero when the wallet does not exist. The tenant and the wallet owner are the event's own.
+- `ai_tokens.hold.release_failed`, emitted when the interceptor could not release a hold after its handler threw. Its payload is `{ errorCode? }`: no id and no text of the error. The hold stays pending
+  and the reaper reclaims it, as before; the log line is unchanged.
+
+None of the three changes a result: an event that fails to deliver is logged by the dispatcher, the over-limit consume still resolves, the typed error of a refused debit and the handler's error still reach the caller.
+
+**Apply to a consumer:** nothing to change in code. A host that switches on the event `type` exhaustively needs the two new cases, and a host that handles `ai_tokens.budget.exceeded` should read `policy`, which may now be `throttle`.
+
 ### Changed
 
 - A promise that a host event sink or a host callback returns (`events.sink.deliver`, and the callback run through
@@ -28,6 +42,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 - The promise-chain scanner has no allowed chains left: the code it covered is written with `await` and `try`/`catch` instead of `.then`,
   `.catch`, `.finally` or `Promise.resolve`, and each behaves as before.
+- The server bundle size budget is the measured size plus 30 bytes, 66,277 B; the three typed events added 331 B.
 - The shared, prisma and redis bundle size budgets are the measured size plus 30 bytes.
 - Six expressions that were wrapped in a type assertion are restructured so that mutation testing
   reaches them; behaviour is unchanged. The server, prisma and redis size budgets are the new measured

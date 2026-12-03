@@ -22,6 +22,7 @@ function makeService(): { service: WalletService; store: InMemoryWalletStore; gr
   const hooks: WalletEventHooks = {
     granted: (_ref, data): void => void granted.push(data),
     depleted: (): void => undefined,
+    insufficient: (): void => undefined,
     audit: (action, data): void => void audits.push([action, data]),
   }
   return { service: new WalletService(store, OPTIONS, hooks), store, granted, audits }

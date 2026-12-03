@@ -647,13 +647,15 @@ When `@nestjs/event-emitter` is installed and `EventEmitterModule.forRoot()` is 
 | `ai_tokens.usage.recorded`            | A usage record is posted to the ledger                    |
 | `ai_tokens.usage.reversed`            | A record is reversed by a compensating entry              |
 | `ai_tokens.hold.released`             | A hold is released without charging                       |
+| `ai_tokens.hold.release_failed`       | A hold could not be released after its handler threw      |
 | `ai_tokens.settle.failed`             | The interceptor or `meter()` left a served call unsettled |
 | `ai_tokens.budget.threshold_crossed`  | A soft threshold is crossed                               |
-| `ai_tokens.budget.exceeded`           | A hard budget is exhausted                                |
+| `ai_tokens.budget.exceeded`           | A budget is exhausted: `policy` is `block`, `allow` or `throttle` |
 | `ai_tokens.budget.projected_exceeded` | An estimate would exceed a budget                         |
 | `ai_tokens.wallet.granted`            | Credit is granted to a wallet                             |
 | `ai_tokens.wallet.low_balance`        | _Reserved._ Declared in the catalog; nothing emits it yet |
 | `ai_tokens.wallet.depleted`           | A wallet balance reaches zero                             |
+| `ai_tokens.wallet.insufficient`       | A debit was refused for lack of credit                    |
 | `ai_tokens.price.missing`             | No rate is in effect for a model at the call timestamp    |
 | `ai_tokens.audit`                     | An auditable operation completed                          |
 
