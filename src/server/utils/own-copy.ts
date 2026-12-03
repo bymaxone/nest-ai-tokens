@@ -32,14 +32,14 @@ export function isPlain(value: object): boolean {
   return prototype === null || prototypeOf(prototype) === null
 }
 
-/** The `aborted` getter of a signal, read from the class and not from the value. */
-const signalAborted = (Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted') as { get: () => boolean }).get
-
-/** Whether `value` is a genuine abort signal, by the brand its getter checks: an object that only has the prototype of one throws there. */
+/**
+ * Whether `value` is a genuine abort signal, by the brand the getter of the class checks: an object that only has the prototype of one throws there.
+ * The chain is refused first, because the error of a failed check can read the chain of the value and so run a trap standing on it.
+ */
 function isAbortSignal(value: object): boolean {
   refuseProxyChain(value)
   try {
-    Reflect.apply(signalAborted, value, [])
+    Reflect.get(AbortSignal.prototype, 'aborted', value)
     return true
   } catch {
     return false
@@ -101,6 +101,6 @@ export function ownCopy<T>(value: T, depth = 0): T {
     return value
   }
   const copy = Object.create(null) as Record<string, unknown>
-  for (const key of plain ? Object.getOwnPropertyNames(value) : fieldNamesOf(value, true)) copy[key] = ownCopy(fieldOf(value, key, true), depth + 1)
+  for (const key of plain ? Object.getOwnPropertyNames(value) : fieldNamesOf(value)) copy[key] = ownCopy(fieldOf(value, key, true), depth + 1)
   return copy as T
 }

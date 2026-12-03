@@ -16,13 +16,13 @@ function counted(): { controller: AbortController; live: () => number } {
   jest
     .spyOn(controller.signal, 'addEventListener')
     .mockImplementation((...args: Parameters<typeof add>) => {
-      live += 1
+      if (args[0] === 'abort') live += 1
       add(...args)
     })
   jest
     .spyOn(controller.signal, 'removeEventListener')
     .mockImplementation((...args: Parameters<typeof remove>) => {
-      live -= 1
+      if (args[0] === 'abort') live -= 1
       remove(...args)
     })
   return { controller, live: () => live }
