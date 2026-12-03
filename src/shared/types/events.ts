@@ -75,8 +75,8 @@ export interface HoldReleasedEventData {
 }
 
 /**
- * Payload of `ai_tokens.hold.release_failed`: a hold that could not be released after its handler threw. It stays pending and the
- * reaper reclaims it. A closed set: no id and no text of the error.
+ * Payload of `ai_tokens.hold.release_failed`: a hold that could not be released after its handler threw. A closed set: no id and no
+ * text of the error.
  */
 export interface HoldReleaseFailedEventData {
   /** The code of the failure, when it has one. */
