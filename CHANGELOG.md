@@ -24,7 +24,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
   and the reaper reclaims it, as before; the log line is unchanged.
 - The `bymax_ai_tokens_consumptions_total` counter of `./observability` has two new `outcome` values, each present from the first scrape: `throttled`, for a
   `throttle` budget that was exceeded (the call is still served, so it is also counted `ok` when its usage is recorded), and `insufficient_funds`, for a debit
-  refused for lack of credit. A refusal by `BudgetGuard` is counted `blocked`, once per request.
+  refused for lack of credit. A refusal by `BudgetGuard` is counted `blocked`.
 
 None of these changes a result: an event that fails to deliver is logged by the dispatcher, the over-limit consume still resolves, the typed error of a refused debit and the handler's error still reach the caller.
 
