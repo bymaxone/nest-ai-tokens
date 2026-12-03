@@ -118,6 +118,7 @@ describe('refundWithin: the source', () => {
     const error = await refundWithin(executor([]).tx, REF, ENTRY, undefined, NOW).catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(AiTokensException)
     expect((error as AiTokensException).getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_INVALID_CONFIG' } })
+    expect(JSON.stringify((error as AiTokensException).getResponse())).toContain('wrote itself')
     expect(mocked.insertWalletEntry).not.toHaveBeenCalled()
   })
 

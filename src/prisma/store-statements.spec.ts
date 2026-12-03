@@ -24,6 +24,11 @@ describe('the ledger and price statements', () => {
   it('binds the limit and the offset of the usage page only when the filter has them', () => {
     expect(usageQuerySql({ tenantId: 't1', limit: 5, offset: 10 }).values).toEqual(expect.arrayContaining([5, 10]))
     expect(usageQuerySql({ tenantId: 't1' }).text).not.toContain('LIMIT')
+    expect(usageQuerySql({ tenantId: 't1' }).text).not.toContain('OFFSET')
+    expect(usageQuerySql({ tenantId: 't1', limit: 5 }).text).toContain('LIMIT')
+    expect(usageQuerySql({ tenantId: 't1', limit: 5 }).text).not.toContain('OFFSET')
+    expect(usageQuerySql({ tenantId: 't1', offset: 10 }).text).toContain('OFFSET')
+    expect(usageQuerySql({ tenantId: 't1', offset: 10 }).text).not.toContain('LIMIT')
     expect(usageQuerySql({ tenantId: 't1' }).text).toContain('FROM "ai_usage_records"')
   })
 
@@ -54,6 +59,8 @@ describe('the ledger and price statements', () => {
   it('narrows the price history to a tier only when one is given', () => {
     expect(priceHistorySql('openai', 'm', 'chat', 'batch').values).toEqual(['openai', 'm', 'chat', 'batch'])
     expect(priceHistorySql('openai', 'm', 'chat').values).toEqual(['openai', 'm', 'chat'])
+    expect(priceHistorySql('openai', 'm', 'chat', 'batch').text).toContain('AND "serviceTier" = ')
+    expect(priceHistorySql('openai', 'm', 'chat').text).not.toContain('"serviceTier"')
   })
 })
 
@@ -64,6 +71,10 @@ describe('the wallet entry page and reconcile statements', () => {
   it('binds the limit and the offset of the page only when the filter has them', () => {
     expect(walletEntriesPageSql(where, { limit: 5, offset: 10 }).values).toEqual(['w1', 5, 10])
     expect(walletEntriesPageSql(where, {}).values).toEqual(['w1'])
+    expect(walletEntriesPageSql(where, {}).text).not.toContain('LIMIT')
+    expect(walletEntriesPageSql(where, {}).text).not.toContain('OFFSET')
+    expect(walletEntriesPageSql(where, { limit: 5 }).text).not.toContain('OFFSET')
+    expect(walletEntriesPageSql(where, { offset: 10 }).text).not.toContain('LIMIT')
   })
 
   /** The count reads the same condition as the page. */
@@ -95,6 +106,11 @@ describe('the balance breakdown', () => {
         { grantEntryId: '', remainingNanoUsd: 0n, priority: 0 },
       ],
     })
+  })
+
+  /** The total is the row of the total kind, wherever the statement returned it. */
+  it('reads the total from the total row when a bucket row comes first', () => {
+    expect(breakdownOf(T1, [bucket, total]).nanoUsd).toBe(10n)
   })
 
   /** Without a total row the balance is zero. */

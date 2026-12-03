@@ -10,7 +10,7 @@
 import type { Sql } from './sql'
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import type { Budget, LedgerFilter, NewPriceVersion } from '../shared'
-import { ACTIVATED_SQL, CREDITED_SQL, DB_NOW_SQL, DB_STORED_NOW_SQL, clockSql, pendingGrantsSql, DUE_AT_APPEND_SQL, GRANT_REMAINING_JOINED_SQL, GRANT_REMAINING_JOIN_SQL, GRANT_REMAINING_SQL, PRICE_COLUMNS, PRICE_COLUMNS_SQL, SIGNED_BALANCE_SQL, USAGE_COLUMNS, USAGE_COLUMNS_SQL, buildWhere, effectiveAtSql, mapUsageRow, priceValues, spendableBalanceSql, entryDeltaSql, walletEntryOrderSql, statusAssignments, usageValues, walletEntryWhere } from './adapter-sql'
+import { ACTIVATED_SQL, CREDITED_SQL, DB_NOW_SQL, DB_STORED_NOW_SQL, clockSql, pendingGrantsSql, DUE_AT_APPEND_SQL, GRANT_REMAINING_JOINED_SQL, GRANT_REMAINING_JOIN_SQL, GRANT_REMAINING_SQL, PRICE_COLUMNS, PRICE_COLUMNS_SQL, SIGNED_BALANCE_SQL, USAGE_COLUMNS, USAGE_COLUMNS_SQL, buildWhere, effectiveAtSql, insertPriceSql, mapUsageRow, priceValues, spendableBalanceSql, entryDeltaSql, walletEntryOrderSql, statusAssignments, usageValues, walletEntryWhere } from './adapter-sql'
 import { BUDGET_COLUMNS, BUDGET_COLUMNS_SQL, budgetUpdateAssignments, budgetValues, tokenLimitSql } from './budget-rows'
 import { T0, T1, bareUsageRow, newRecord, rendered, usageRow } from '../../test/fakes/prisma-rows'
 import { defined } from '../../test/fakes/defined'
@@ -106,6 +106,16 @@ describe('usageValues', () => {
     }
     expect(at(fragments, 'extraUnits').text).toBe('NULL')
     expect(at(fragments, 'extraUnits').values).toEqual([])
+  })
+})
+
+describe('insertPriceSql', () => {
+  /** The price row is inserted into the price table over its column list and returned whole. */
+  it('inserts the price row and returns it', () => {
+    const query = insertPriceSql({ provider: 'openai', model: 'gpt-5', operation: 'chat' }, 'standard', T0)
+    expect(query.text).toContain('INSERT INTO "ai_model_prices"')
+    expect(query.text).toContain('RETURNING *')
+    expect(query.values).toContain('gpt-5')
   })
 })
 
