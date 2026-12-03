@@ -136,6 +136,38 @@ class WalletConsumer {
 @Module({ providers: [ExportConsumer] })
 class ExportConsumerModule {}
 
+const ORPHAN_WALLET = { tenantId: 't1', ownerType: 'user', ownerId: 'u1' } as const
+
+type ModuleRef = Awaited<ReturnType<ReturnType<typeof Test.createTestingModule>['compile']>>
+
+/** Gives the wallet a price to be charged at and a balance to be charged from. */
+async function seedPriceAndGrant(moduleRef: ModuleRef, wallet: typeof ORPHAN_WALLET): Promise<void> {
+  await moduleRef.get(PricingService).upsertPrice({
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    inputNanoUsdPerMillion: 1_250_000_000n,
+    outputNanoUsdPerMillion: 10_000_000_000n,
+    effectiveFrom: new Date(0),
+  })
+  await moduleRef
+    .get(WalletService)
+    .grant(wallet, { amountNanoUsd: 10_000_000_000n, idempotencyKey: 'g', reason: 'seed' })
+}
+
+/** A keyed hold whose ledger append is made to fail by the caller. */
+function holdThatLosesItsRow(moduleRef: ModuleRef): Promise<unknown> {
+  return moduleRef.get(MeteringService).hold(
+    {
+      tenantId: 't1',
+      scope: { type: 'user', id: 'u1' },
+      feature: 'f',
+      idempotencyKey: 'orphan',
+    },
+    { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 },
+  )
+}
+
 describe('BymaxAiTokensModule', () => {
   /** A bare store boots the module with PricingService but no wallet/budget ports. */
   it('boots with only a store and gates wallet/budget ports', async () => {
@@ -185,43 +217,12 @@ describe('BymaxAiTokensModule', () => {
         }),
       ],
     }).compile()
-    const wallet = { tenantId: 't1', ownerType: 'user', ownerId: 'u1' } as const
-    await moduleRef
-      .get(PricingService)
-      .upsertPrice({
-        provider: 'openai',
-        model: 'gpt-5',
-        operation: 'chat',
-        inputNanoUsdPerMillion: 1_250_000_000n,
-        outputNanoUsdPerMillion: 10_000_000_000n,
-        effectiveFrom: new Date(0),
-      })
-    await moduleRef
-      .get(WalletService)
-      .grant(wallet, { amountNanoUsd: 10_000_000_000n, idempotencyKey: 'g', reason: 'seed' })
+    await seedPriceAndGrant(moduleRef, ORPHAN_WALLET)
     jest.spyOn(store, 'append').mockRejectedValueOnce(new Error('connection reset'))
-    await expect(
-      moduleRef
-        .get(MeteringService)
-        .hold(
-          {
-            tenantId: 't1',
-            scope: { type: 'user', id: 'u1' },
-            feature: 'f',
-            idempotencyKey: 'orphan',
-          },
-          {
-            provider: 'openai',
-            model: 'gpt-5',
-            operation: 'chat',
-            inputTokens: 1000,
-            maxOutputTokens: 500,
-          },
-        ),
-    ).rejects.toThrow('connection reset')
-    expect((await moduleRef.get(WalletService).getBalance(wallet)).nanoUsd < 10_000_000_000n).toBe(
-      true,
-    )
+    await expect(holdThatLosesItsRow(moduleRef)).rejects.toThrow('connection reset')
+    expect(
+      (await moduleRef.get(WalletService).getBalance(ORPHAN_WALLET)).nanoUsd < 10_000_000_000n,
+    ).toBe(true)
     jest.useFakeTimers({
       now: Date.now() + 400_000,
       doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
@@ -232,7 +233,9 @@ describe('BymaxAiTokensModule', () => {
     } finally {
       jest.useRealTimers()
     }
-    expect((await moduleRef.get(WalletService).getBalance(wallet)).nanoUsd).toBe(10_000_000_000n)
+    expect((await moduleRef.get(WalletService).getBalance(ORPHAN_WALLET)).nanoUsd).toBe(
+      10_000_000_000n,
+    )
   })
 
   /**
