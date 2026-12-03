@@ -15,7 +15,7 @@
  * @layer server
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common'
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import type { Observable } from 'rxjs'
@@ -25,6 +25,9 @@ import type { UsageRecord } from '../../shared'
 import { BYMAX_AI_TOKENS_OPTIONS } from '../bymax-ai-tokens.constants'
 import type { ResolvedAiTokensOptions } from '../config'
 import { AiTokensException } from '../errors'
+import { errorCodeOf } from '../errors/describe-error'
+import { EVENT_DISPATCHER } from '../events/dispatcher-token'
+import type { EventDispatcher } from '../events/event-dispatcher'
 import type { Hold, MeteringContext } from '../interfaces'
 import { absorbHostCall } from '../utils/absorb-host-call'
 import { appendWatch } from '../utils/append-watch'
@@ -81,6 +84,7 @@ export class MeteringInterceptor implements NestInterceptor {
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(MeteringService) private readonly metering: MeteringService,
     @Inject(BYMAX_AI_TOKENS_OPTIONS) options: MeteringInterceptorOptions,
+    @Optional() @Inject(EVENT_DISPATCHER) private readonly dispatcher?: EventDispatcher,
   ) {
     this.scopeResolver = options.scopeResolver
   }
@@ -196,12 +200,23 @@ export class MeteringInterceptor implements NestInterceptor {
   private async releaseAfterHandlerError(hold: Hold, context: MeteringContext): Promise<void> {
     try {
       await this.metering.release(hold, context, 'handler threw')
-    } catch {
+    } catch (failure) {
       // The logger is the host's, and a line it cannot write must not replace the handler's error.
       absorbHostCall(this.logger, LOG_EVENTS.holdReleaseFailed, () => {
         logEvent(this.logger, LOG_EVENTS.holdReleaseFailed, 'failed to release a hold after a handler error; the reaper will reclaim it', { holdId: hold.id })
       })
+      this.announceReleaseFailed(context, failure)
     }
+  }
+
+  /** Announce the failed release as a typed event; a dispatcher that fails never replaces the handler's error. */
+  private announceReleaseFailed(context: MeteringContext, failure: unknown): void {
+    const dispatcher = this.dispatcher
+    if (dispatcher === undefined) return
+    const errorCode = errorCodeOf(failure)
+    absorbHostCall(this.logger, LOG_EVENTS.holdReleaseFailed, () =>
+      dispatcher.emit('ai_tokens.hold.release_failed', context.tenantId, context.scope, errorCode === undefined ? {} : { errorCode })
+    )
   }
 
   /** Set the three `x-ai-tokens-*` headers as decimal strings via the HTTP adapter. */

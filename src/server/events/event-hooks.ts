@@ -22,6 +22,7 @@ import type {
   UsageReversedEventData,
   WalletDepletedEventData,
   WalletGrantedEventData,
+  WalletInsufficientEventData,
   WalletRef,
 } from '../../shared'
 import type { BudgetEventHooks, LedgerAuditHook, MeteringEventHooks, WalletEventHooks } from '../services'
@@ -88,6 +89,8 @@ export function createWalletEventHooks(dispatcher: EventDispatcher): WalletEvent
       dispatcher.emit('ai_tokens.wallet.granted', ref.tenantId, scopeOfWallet(ref), data),
     depleted: (ref: WalletRef, data: WalletDepletedEventData): Promise<void> =>
       dispatcher.emit('ai_tokens.wallet.depleted', ref.tenantId, scopeOfWallet(ref), data),
+    insufficient: (ref: WalletRef, data: WalletInsufficientEventData): Promise<void> =>
+      dispatcher.emit('ai_tokens.wallet.insufficient', ref.tenantId, scopeOfWallet(ref), data),
     audit: (action: string, details: Record<string, unknown>): Promise<void> => dispatcher.audit(action, details),
   }
 }

@@ -58,6 +58,7 @@ function recordingHooks(): {
     hooks: {
       granted: (_ref, data): void => void granted.push(data),
       depleted: (_ref, data): void => void depleted.push(data),
+      insufficient: (): void => undefined,
       audit: (action, details): void => void audits.push({ action, details }),
     },
   }

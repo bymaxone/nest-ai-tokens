@@ -22,7 +22,7 @@ export const HOLDS_COUNT_CACHE_MS = 5_000
 export const RECORDED_IDS_REMEMBERED = 10_000
 
 /** The closed set of `outcome` label values. */
-export const CONSUMPTION_OUTCOMES = ['ok', 'blocked', 'error'] as const
+export const CONSUMPTION_OUTCOMES = ['ok', 'blocked', 'throttled', 'insufficient_funds', 'error'] as const
 
 /** One value of the `outcome` label. */
 export type ConsumptionOutcome = (typeof CONSUMPTION_OUTCOMES)[number]
@@ -79,6 +79,10 @@ function countEvent(collectors: Collectors, event: AiTokensEvent): void {
       break
     case 'ai_tokens.budget.exceeded':
       if (data.policy === 'block') collectors.consumptions.inc({ outcome: 'blocked' })
+      else if (data.policy === 'throttle') collectors.consumptions.inc({ outcome: 'throttled' })
+      break
+    case 'ai_tokens.wallet.insufficient':
+      collectors.consumptions.inc({ outcome: 'insufficient_funds' })
       break
     case 'ai_tokens.settle.failed':
       collectors.consumptions.inc({ outcome: 'error' })
@@ -110,7 +114,7 @@ export class AiTokensMetrics implements IMetricsContributor {
   registerMetrics(registry: MetricsRegistry): void {
     const consumptions = new Counter({
       name: 'bymax_ai_tokens_consumptions_total',
-      help: 'Metered consumptions by outcome: ok, blocked by a budget, or error at settlement.',
+      help: 'Metered consumptions by outcome: ok, blocked or throttled by a budget, refused for insufficient funds, or error at settlement.',
       labelNames: ['outcome'],
       registers: [registry]
     })

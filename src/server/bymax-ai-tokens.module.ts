@@ -31,6 +31,7 @@ import {
 import { applyDefaults, validateOptions } from './config'
 import type { ResolvedAiTokensOptions } from './config'
 import { AiTokensException } from './errors'
+import { EVENT_DISPATCHER } from './events/dispatcher-token'
 import { EventDispatcher } from './events/event-dispatcher'
 import { ObservabilityTap } from './events/observability-tap'
 import {
@@ -70,6 +71,7 @@ const CORE_TOKENS = [
   BYMAX_AI_TOKENS_CONTENT_STORE,
   BYMAX_AI_TOKENS_LOGGER,
   BYMAX_AI_TOKENS_OBSERVABILITY,
+  EVENT_DISPATCHER,
 ]
 
 /** The services always exported by both configuration paths. */
@@ -115,6 +117,7 @@ function buildInfraProviders(): Provider[] {
       useFactory: (moduleRef: ModuleRef, options: ResolvedAiTokensOptions, tap: ObservabilityTap): EventDispatcher => new EventDispatcher(moduleRef, options, tap),
       inject: [ModuleRef, BYMAX_AI_TOKENS_OPTIONS, ObservabilityTap],
     },
+    { provide: EVENT_DISPATCHER, useExisting: EventDispatcher },
     {
       provide: LedgerService,
       useFactory: (options: ResolvedAiTokensOptions, store: ILedgerStore, dispatcher: EventDispatcher): LedgerService =>
@@ -222,9 +225,9 @@ function budgetServiceProvider(): Provider {
 function budgetGuardProvider(): Provider {
   return {
     provide: BudgetGuard,
-    useFactory: (options: ResolvedAiTokensOptions, budgets: BudgetService, metering: MeteringService, reflector: Reflector, pricing: PricingService): BudgetGuard =>
-      options.budgets.enabled ? new BudgetGuard(budgets, metering, reflector, options, pricing) : disabledService(BudgetGuard, 'budgets'),
-    inject: [BYMAX_AI_TOKENS_OPTIONS, BudgetService, MeteringService, Reflector, PricingService],
+    useFactory: (options: ResolvedAiTokensOptions, budgets: BudgetService, metering: MeteringService, reflector: Reflector, pricing: PricingService, dispatcher: EventDispatcher): BudgetGuard =>
+      options.budgets.enabled ? new BudgetGuard(budgets, metering, reflector, options, pricing, dispatcher) : disabledService(BudgetGuard, 'budgets'),
+    inject: [BYMAX_AI_TOKENS_OPTIONS, BudgetService, MeteringService, Reflector, PricingService, EventDispatcher],
   }
 }
 

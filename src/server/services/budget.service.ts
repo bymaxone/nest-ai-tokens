@@ -500,7 +500,7 @@ export class BudgetService {
     const failing = failingDimensionOrNull(addSpend(before, delta), located.limits)
     if (failing === null) return
     if (located.budget.policy === 'throttle') {
-      await this.throttle(context, located, before)
+      await this.throttle(context, located, before, failing.dimension)
       return
     }
     await this.events.exceeded(context.tenantId, located.budget.scope, {
@@ -513,8 +513,9 @@ export class BudgetService {
     })
   }
 
-  /** Invoke the host throttle callback (or warn + allow when none is configured). */
-  private async throttle(context: MeteringContext, located: LocatedWindow, before: BudgetWindowSpend): Promise<void> {
+  /** Announce the throttle as `exceeded`, then invoke the host throttle callback (or warn + allow when none is configured). */
+  private async throttle(context: MeteringContext, located: LocatedWindow, before: BudgetWindowSpend, dimension: 'cost' | 'tokens' | 'count'): Promise<void> {
+    await this.announceThrottled(context, located, before, dimension)
     const status = buildStatus(located.budget, located.windowStart, located.windowEnd, before)
     if (this.options.onThrottle === undefined) {
       logEvent(this.logger, LOG_EVENTS.throttleNoCallback, "a budget was exceeded with policy 'throttle' but no onThrottle callback is configured", { budgetId: located.budget.id })
@@ -522,6 +523,22 @@ export class BudgetService {
     }
     const onThrottle = this.options.onThrottle
     await absorbHostCallAndWait(this.logger, LOG_EVENTS.onThrottleFailed, () => onThrottle({ context, budget: located.budget, status }))
+  }
+
+  /** Emit `exceeded` for a throttled budget. A hook that fails never turns the allowed consume into a failure or skips the callback. */
+  private async announceThrottled(context: MeteringContext, located: LocatedWindow, before: BudgetWindowSpend, dimension: 'cost' | 'tokens' | 'count'): Promise<void> {
+    try {
+      await this.events.exceeded(context.tenantId, located.budget.scope, {
+        budgetId: located.budget.id,
+        policy: 'throttle',
+        dimension,
+        limit: limitSnapshot(located.limits),
+        spent: spendSnapshot(before),
+        resetsAt: located.windowEnd,
+      })
+    } catch {
+      // The dispatcher behind the hook logs its own failures; the throttle goes on.
+    }
   }
 
   /** The matching, feature-relevant budgets located in the current window. */
