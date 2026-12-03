@@ -22,10 +22,13 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
   `{ balanceNanoUsd, requestedNanoUsd }` and nothing else; the balance is zero when the wallet does not exist. The tenant and the wallet owner are the event's own.
 - `ai_tokens.hold.release_failed`, emitted when the interceptor could not release a hold after its handler threw. Its payload is `{ errorCode? }`: no id and no text of the error. The hold stays pending
   and the reaper reclaims it, as before; the log line is unchanged.
+- The `bymax_ai_tokens_consumptions_total` counter of `./observability` has two new `outcome` values, each present from the first scrape: `throttled`, for a
+  `throttle` budget that was exceeded (the call is still served, so it is also counted `ok` when its usage is recorded), and `insufficient_funds`, for a debit
+  refused for lack of credit. A refusal by `BudgetGuard` is counted `blocked`, once per request.
 
 None of these changes a result: an event that fails to deliver is logged by the dispatcher, the over-limit consume still resolves, the typed error of a refused debit and the handler's error still reach the caller.
 
-**Apply to a consumer:** nothing to change in code. A host that switches on the event `type` exhaustively needs a case for each new event type. A host that handles `ai_tokens.budget.exceeded` should read `policy`, which may now be `throttle`, and may now see a `block` refusal both when the guard checks and when the charge is consumed.
+**Apply to a consumer:** a dashboard or alert that sums `bymax_ai_tokens_consumptions_total` over every `outcome` now includes the two new values, and a throttled call is counted both `throttled` and `ok`; select the outcomes you mean. Nothing else to change in code. A host that switches on the event `type` exhaustively needs a case for each new event type. A host that handles `ai_tokens.budget.exceeded` should read `policy`, which may now be `throttle`, and may now see a `block` refusal both when the guard checks and when the charge is consumed.
 
 ### Changed
 
@@ -45,7 +48,7 @@ None of these changes a result: an event that fails to deliver is logged by the 
 
 - The promise-chain scanner has no allowed chains left: the code it covered is written with `await` and `try`/`catch` instead of `.then`,
   `.catch`, `.finally` or `Promise.resolve`, and each behaves as before.
-- The server bundle size budget is the measured size plus 30 bytes; the typed events account for the growth.
+- The server and observability bundle size budgets are the measured size plus 30 bytes; the typed events and the metrics mapping account for the growth.
 - The shared, prisma and redis bundle size budgets are the measured size plus 30 bytes.
 - Six expressions that were wrapped in a type assertion are restructured so that mutation testing
   reaches them; behaviour is unchanged. The server, prisma and redis size budgets are the new measured

@@ -48,7 +48,7 @@ describe('the observability barrel', () => {
     expect(FromBarrel).toBe(AiTokensHealthIndicator)
     expect(MetricsFromBarrel).toBe(AiTokensMetrics)
     expect(OtelOperationTracer).toBe(otel.OtelOperationTracer)
-    expect(CONSUMPTION_OUTCOMES).toEqual(['ok', 'blocked', 'error'])
+    expect(CONSUMPTION_OUTCOMES).toEqual(['ok', 'blocked', 'throttled', 'insufficient_funds', 'error'])
   })
 })
 

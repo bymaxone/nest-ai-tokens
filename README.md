@@ -806,14 +806,16 @@ The metrics are counted from the library's own typed events, through a sink adde
 
 | Name                                  | Type    | Labels    | Meaning |
 | ------------------------------------- | ------- | --------- | ------- |
-| `bymax_ai_tokens_consumptions_total`  | counter | `outcome` | Metered consumptions. `outcome` is `ok` (a usage was recorded), `blocked` (a budget with policy `block` refused the call while it was being consumed; a call refused by `BudgetGuard` because a budget is already exhausted emits no event and is not counted) or `error` (the call was served but its settlement failed). A usage already counted is not counted again while its id is remembered |
+| `bymax_ai_tokens_consumptions_total`  | counter | `outcome` | Metered consumptions. `outcome` is `ok` (a usage was recorded), `blocked` (a budget with policy `block` refused the call, at the guard or while it was being consumed; one request is counted once), `throttled` (a budget with policy `throttle` was exceeded; the call is still served, so it is also counted `ok` when its usage is recorded), `insufficient_funds` (a wallet debit was refused for lack of credit) or `error` (the call was served but its settlement failed). A usage already counted is not counted again while its id is remembered |
 | `bymax_ai_tokens_spend_nano_usd_total` | counter | none      | Billed cost of the recorded usages, in nano-USD. A system cost (`isSystemCost`) is observed but not added, as it consumes nothing |
 | `bymax_ai_tokens_holds_reaped_total`  | counter | none      | Holds the reaper released after they expired |
-| `bymax_ai_tokens_holds_active`        | gauge   | none      | Holds that are pending now. Registered only when the store implements `countActiveHolds()`; one read at a time, bounded by a deadline, and its outcome answers the scrapes of a short window. A count that is not a finite non-negative number is refused. On a failure or a refusal the scrape carries no sample and the failure is logged |
+| `bymax_ai_tokens_holds_active`        | gauge   | none      | Holds that are pending now. Registered only when the store implements `countActiveHolds()`; one read at a time, bounded by a deadline, and its outcome answers the scrapes of a short window. A count that is not a finite non-negative number is refused. On a failure or a refusal the scrape carries no sample and the failure is logged. While a count is still running past its deadline, the scrape carries no sample and logs nothing |
 
 Precision: the spend counter is a float64, so it is exact up to 2^53 nano-USD, about 9 million USD per process lifetime. It is not clamped. The ledger, not this counter, is the record of money.
 
 The label values come from a closed set and carry no tenant, user, feature or id.
+
+A store call that never settles keeps the `bymax_ai_tokens_holds_active` series absent for the life of the process, after a single warning. Alert on that series being absent: an absent series is the only signal of a count that is stuck.
 
 ### Health
 
