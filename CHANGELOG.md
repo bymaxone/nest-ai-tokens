@@ -48,7 +48,8 @@ None of these changes a result: an event that fails to deliver is logged by the 
 
 - The promise-chain scanner has no allowed chains left: the code it covered is written with `await` and `try`/`catch` instead of `.then`,
   `.catch`, `.finally` or `Promise.resolve`, and each behaves as before.
-- The server and observability bundle size budgets were raised for the typed events and the metrics mapping.
+- The server and observability bundle size budgets were raised for the typed events and the metrics mapping, and the server budget again for the
+  internal token that exports the dispatcher to the guard and the interceptor.
 - The shared, prisma and redis bundle size budgets are the measured size plus 30 bytes.
 - Six expressions that were wrapped in a type assertion are restructured so that mutation testing
   reaches them; behaviour is unchanged. The server, prisma and redis size budgets are the new measured
