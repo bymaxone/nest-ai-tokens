@@ -57,7 +57,7 @@ describe('PrismaAiTokensStore liveness reads', () => {
     const { client, sent } = clientAnswering([{ '?column?': 1 }])
     await expect(new PrismaAiTokensStore(client).ping()).resolves.toBeUndefined()
     expect(sent).toEqual([pingSql().text])
-    expect(pingSql().text).not.toContain('FROM')
+    expect(pingSql().text).toBe('SELECT 1')
   })
 
   /** A signal that was aborted before the call sends nothing. */

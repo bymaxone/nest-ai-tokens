@@ -204,7 +204,7 @@ export class PrismaAiTokensStore implements IAiTokensStore {
 
   async ping(signal?: AbortSignal): Promise<void> {
     // The signal reaches a store method as a copy (see `guardStoreErrors`), so only its `aborted` flag at call time is readable; the query itself has no cancel.
-    if (signal?.aborted === true) throw new Error('the ping was aborted before it was sent')
+    if (signal?.aborted === true) throw new Error()
     await this.prisma.query(pingSql())
   }
 
