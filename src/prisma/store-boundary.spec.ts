@@ -43,6 +43,8 @@ const CALLS: Record<string, (store: PrismaAiTokensStore) => Promise<unknown>> = 
   findByIdempotencyKey: (s) => s.findByIdempotencyKey(TENANT, 'k'),
   findById: (s) => s.findById('id1'),
   findExpiredHolds: (s) => s.findExpiredHolds(NOW, 10),
+  countActiveHolds: (s) => s.countActiveHolds(),
+  ping: (s) => s.ping(),
   query: (s) => s.query({ tenantId: TENANT }),
   sumCost: (s) => s.sumCost({ tenantId: TENANT }),
   lastHash: (s) => s.lastHash(TENANT),

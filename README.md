@@ -815,7 +815,7 @@ The label values come from a closed set and carry no tenant, user, feature or id
 
 ### Health
 
-`AiTokensHealthIndicator` is named `ai_tokens`. It calls the store's optional `ping()` with a 3 s bound, below the core indicator timeout, and reports `up` or `down` with no error text. A store with no `ping()` reports `up` with the detail `ping: not supported by the store`.
+`AiTokensHealthIndicator` is named `ai_tokens`. It calls the store's optional `ping()` with a 3 s bound, below the core indicator timeout, and reports `up` or `down` with no error text. A store with no `ping()` reports `up` with the detail `ping: not supported by the store`. `PrismaAiTokensStore` implements `ping()`, which sends `SELECT 1`, and `countActiveHolds()`, which counts the `pending` records. The indicator covers the ledger store only: the reachability of the Redis budget counter is not part of it, so cover that with your own Redis health check.
 
 ### Spans
 

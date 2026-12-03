@@ -70,3 +70,13 @@ export function priceHistorySql(provider: ProviderId, model: string, operation: 
       ORDER BY "effectiveFrom" DESC
     `
 }
+
+/** The holds that are pending now, counted over the partial pending-status index. */
+export function activeHoldsSql(): Sql {
+  return sql`SELECT COUNT(*)::int AS "holds" FROM "ai_usage_records" WHERE "status" = 'pending'`
+}
+
+/** The cheapest statement that proves the database answers: it reads no table. */
+export function pingSql(): Sql {
+  return sql`SELECT 1`
+}
