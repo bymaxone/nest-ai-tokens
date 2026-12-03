@@ -781,7 +781,7 @@ characters; otherwise the field is left out. The budget errors also carry the `d
 
 ## 🔭 Observability
 
-The `./observability` subpath adds Prometheus metrics, a readiness indicator and OpenTelemetry spans. It needs `@bymax-one/nest-core ^1.1.0` (checked against 1.1.0), and `prom-client ^15` and `@opentelemetry/api ^1.9` are optional peers. The main entry imports none of them.
+The `./observability` subpath adds Prometheus metrics, a readiness indicator and OpenTelemetry spans. It needs `@bymax-one/nest-core ^1.1.0`, and `prom-client ^15` and `@opentelemetry/api ^1.9` are optional peers. The main entry imports none of them.
 
 ```ts
 import { Module } from '@nestjs/common'
