@@ -64,6 +64,7 @@ import { NO_OP_TELEMETRY } from '../telemetry/no-op-telemetry'
 import { logEvent } from '../utils/log-event'
 import { LOG_EVENTS } from '../utils/log-events'
 import { NO_OP_CONTENT_CAPTURE } from './content-capture'
+import { UNTRACED, type OperationTrace } from './operation-trace'
 import type { ContentCapture } from './content-capture'
 import { assertCaller, assertHoldEstimate, checkUsageCounts, resolveHoldEstimate, tokenCountsOf } from './hold-support'
 import type { WalletService } from './wallet.service'
@@ -106,6 +107,8 @@ export class MeteringService {
    * @param budgets The budget service, when the budget feature is enabled.
    * @param now The injected clock (hold expiry).
    * @param telemetry The GenAI telemetry emitter (no-op by default).
+   * @param content The content sidecar capture (no-op by default).
+   * @param tracing Wraps the consume, hold and settle operations (runs them as they are by default).
    */
   constructor(
     private readonly ledger: LedgerService,
@@ -118,6 +121,7 @@ export class MeteringService {
     private readonly now: () => Date = (): Date => new Date(),
     private readonly telemetry: TelemetryEmitter = NO_OP_TELEMETRY,
     private readonly content: ContentCapture = NO_OP_CONTENT_CAPTURE,
+    private readonly tracing: OperationTrace = UNTRACED,
   ) {
     this.wallets = wallets ?? undefined
     this.budgets = budgets ?? undefined
@@ -143,7 +147,8 @@ export class MeteringService {
     assertMeteringContext(input.context)
     assertScopeType('context.scope', input.context.scope.type)
     const [watch] = tracked
-    return (await this.recordSettled(input, isAppendWatch(watch) ? () => { watch.mark() } : undefined)).record
+    const run = async (): Promise<UsageRecord> => (await this.recordSettled(input, isAppendWatch(watch) ? () => { watch.mark() } : undefined)).record
+    return input.context.enforce === true ? this.tracing.trace('consume', run) : run()
   }
 
   /**
@@ -276,8 +281,7 @@ export class MeteringService {
     assertScopeType('context.scope', context.scope.type)
     assertHoldEstimate(estimate)
     const key = context.idempotencyKey
-    if (key === undefined) return this.holdOnce(context, estimate)
-    return this.inflight.run(jsonText([context.tenantId, key]), () => this.holdOnce(context, estimate))
+    return this.tracing.trace('hold', () => (key === undefined ? this.holdOnce(context, estimate) : this.inflight.run(jsonText([context.tenantId, key]), () => this.holdOnce(context, estimate))))
   }
 
   /**
@@ -317,7 +321,15 @@ export class MeteringService {
    * @returns The posted usage record.
    * @throws {AiTokensException} `AI_TOKENS_HOLD_NOT_FOUND` (another caller's or missing, indistinguishable), `_HOLD_EXPIRED` (reaped), `_HOLD_ALREADY_SETTLED` (released), `AI_TOKENS_INVALID_CONFIG` for a caller that is not a tenant and a scope.
    */
-  async capture(givenHold: Hold, givenCaller: HoldCaller, givenUsage: unknown, givenPreset?: ProviderPreset, givenContent?: { prompt?: string; completion?: string }): Promise<UsageRecord> {
+  capture(givenHold: Hold, givenCaller: HoldCaller, givenUsage: unknown, givenPreset?: ProviderPreset, givenContent?: { prompt?: string; completion?: string }): Promise<UsageRecord> {
+    return this.tracing.trace('settle', () => this.captureHold(givenHold, givenCaller, givenUsage, givenPreset, givenContent))
+  }
+
+  /**
+   * The body of {@link capture}, for one call.
+   * @internal
+   */
+  private async captureHold(givenHold: Hold, givenCaller: HoldCaller, givenUsage: unknown, givenPreset?: ProviderPreset, givenContent?: { prompt?: string; completion?: string }): Promise<UsageRecord> {
     const { hold, caller } = holdOwnerArguments(givenHold, givenCaller)
     const record = await this.loadHoldRecord(hold, caller, 'capture(hold, caller, usage)')
     assertCleanRealm()

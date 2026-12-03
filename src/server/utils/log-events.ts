@@ -15,7 +15,10 @@ export interface LogEventDef {
   readonly tag?: string
 }
 
-/** Every operational log event, by name. */
+/**
+ * Every operational log event, by name. `redisClientError` is written by the `./redis` subpath with the same literals, since an entry
+ * point cannot import this catalog; a spec holds the two equal.
+ */
 export const LOG_EVENTS = {
   redisClientError: { event: 'AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR', level: 'warn', tag: 'ai_tokens.redis_counter.client_error' },
   orphanClaimLateAppend: { event: 'AI_TOKENS_ORPHAN_CLAIM_LATE_APPEND', level: 'warn', tag: 'ai_tokens.orphan_claim.late_append' },

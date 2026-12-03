@@ -29,6 +29,7 @@ const config: Config = {
     '^@bymax-one/nest-ai-tokens/prices$': '<rootDir>/src/prices/index.ts',
     '^@bymax-one/nest-ai-tokens/prisma$': '<rootDir>/src/prisma/index.ts',
     '^@bymax-one/nest-ai-tokens/redis$': '<rootDir>/src/redis/index.ts',
+    '^@bymax-one/nest-ai-tokens/observability$': '<rootDir>/src/observability/index.ts',
     '^@bymax-one/nest-ai-tokens$': '<rootDir>/src/server/index.ts',
   },
   clearMocks: true,
