@@ -57,7 +57,7 @@ describe('MeteringInterceptor — hold.release_failed', () => {
   it('leaves out the code of an error that has none and never its message', async () => {
     const { interceptor, emit } = build(() => Promise.reject(new Error('secret text')), () => undefined)
     await run(interceptor, new Error('handler exploded'))
-    expect(emit.mock.calls[0]?.[3]).toEqual({})
+    expect(emit.mock.calls[0]?.[3]).toStrictEqual({})
   })
 
   /** A release that works announces nothing. */

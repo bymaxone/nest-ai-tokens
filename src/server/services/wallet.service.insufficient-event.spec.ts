@@ -45,6 +45,20 @@ describe('WalletService — wallet.insufficient', () => {
     expect(calls).toEqual([{ balanceNanoUsd: 0n, requestedNanoUsd: 10n }])
   })
 
+  /** A store that signals a missing wallet by throwing refuses with a zero balance; any other store failure announces nothing. */
+  it.each([
+    ['a missing wallet', { isWalletMissing: true }, 'AI_TOKENS_INSUFFICIENT_CREDITS', [{ balanceNanoUsd: 0n, requestedNanoUsd: 10n }]],
+    ['another store failure', new Error('store down'), 'AI_TOKENS_STORE_ERROR', []],
+  ])('announces %s as the store throws it', async (_label, thrown, code, expected) => {
+    const calls: unknown[] = []
+    const hooks = { granted: (): void => undefined, depleted: (): void => undefined, insufficient: (_ref: unknown, data: unknown): void => void calls.push(data), audit: (): void => undefined } as unknown as WalletEventHooks
+    const store = new InMemoryWalletStore({ burnOrder: 'expiry' })
+    jest.spyOn(store, 'conditionalDebit').mockRejectedValue(thrown)
+    const service = new WalletService(store, OPTIONS as never, hooks)
+    expect(await codeOf(service.debit(REF, { amountNanoUsd: 10n, idempotencyKey: 'd1', reason: 'x' }))).toBe(code)
+    expect(calls).toEqual(expected)
+  })
+
   /** A debit that succeeds announces nothing. */
   it('emits nothing for a debit the balance covers', async () => {
     const calls: unknown[] = []

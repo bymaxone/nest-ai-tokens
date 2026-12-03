@@ -15,14 +15,17 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 - `ai_tokens.budget.exceeded` is now also emitted, with `policy: 'throttle'`, when a throttled budget is over its limit. Before, a throttled
   budget only called `onThrottle`, or logged that none was configured, so a host without the callback had no event to react to. The payload is
   the one the `block` and `allow` policies already carry.
+- `BudgetGuard` now emits `ai_tokens.budget.exceeded` with `policy: 'block'` when it refuses a request because a hard budget has no headroom. Before, that
+  refusal threw `AI_TOKENS_BUDGET_EXCEEDED` or `AI_TOKENS_QUOTA_EXCEEDED` with no event, so only the refusal at consume time was announced. The payload is the one
+  the consume-time refusal carries. The guard takes the dispatcher as an optional sixth constructor argument; a host that builds the guard itself without one gets no event.
 - `ai_tokens.wallet.insufficient`, emitted when a debit is refused for lack of credit, the refusal that throws `AI_TOKENS_INSUFFICIENT_CREDITS`. Its payload is
   `{ balanceNanoUsd, requestedNanoUsd }` and nothing else; the balance is zero when the wallet does not exist. The tenant and the wallet owner are the event's own.
 - `ai_tokens.hold.release_failed`, emitted when the interceptor could not release a hold after its handler threw. Its payload is `{ errorCode? }`: no id and no text of the error. The hold stays pending
   and the reaper reclaims it, as before; the log line is unchanged.
 
-None of the three changes a result: an event that fails to deliver is logged by the dispatcher, the over-limit consume still resolves, the typed error of a refused debit and the handler's error still reach the caller.
+None of these changes a result: an event that fails to deliver is logged by the dispatcher, the over-limit consume still resolves, the typed error of a refused debit and the handler's error still reach the caller.
 
-**Apply to a consumer:** nothing to change in code. A host that switches on the event `type` exhaustively needs the two new cases, and a host that handles `ai_tokens.budget.exceeded` should read `policy`, which may now be `throttle`.
+**Apply to a consumer:** nothing to change in code. A host that switches on the event `type` exhaustively needs the two new cases. A host that handles `ai_tokens.budget.exceeded` should read `policy`, which may now be `throttle`, and may now see a `block` refusal both when the guard checks and when the charge is consumed.
 
 ### Changed
 
@@ -42,7 +45,7 @@ None of the three changes a result: an event that fails to deliver is logged by 
 
 - The promise-chain scanner has no allowed chains left: the code it covered is written with `await` and `try`/`catch` instead of `.then`,
   `.catch`, `.finally` or `Promise.resolve`, and each behaves as before.
-- The server bundle size budget is the measured size plus 30 bytes, 66,277 B; the three typed events added 331 B.
+- The server bundle size budget is the measured size plus 30 bytes, 66,420 B; the typed events added 331 B, and the guard refusal event 113 B more, 66,420 B in all.
 - The shared, prisma and redis bundle size budgets are the measured size plus 30 bytes.
 - Six expressions that were wrapped in a type assertion are restructured so that mutation testing
   reaches them; behaviour is unchanged. The server, prisma and redis size budgets are the new measured
