@@ -123,7 +123,7 @@ describe('AiTokensHealthIndicator', () => {
   /** A signal that arrives already aborted sends nothing. */
   it('is down and sends no ping for a signal that is already aborted', async () => {
     const ping = jest.fn(() => Promise.resolve())
-    expect((await indicator(ping).check(AbortSignal.abort())).status).toBe('down')
+    await expect(indicator(ping).check(AbortSignal.abort())).resolves.toEqual({ status: 'down', details: { ping: 'failed' } })
     expect(ping).not.toHaveBeenCalled()
   })
 

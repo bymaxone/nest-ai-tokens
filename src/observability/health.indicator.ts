@@ -18,6 +18,11 @@ export const PING_TIMEOUT_MS = 3_000
 /** How long a ping may stay unanswered and still be shared: four bounds. After that the next check sends one replacement, so there is at most one new query per window. */
 export const MAX_PING_AGE_MS = 4 * PING_TIMEOUT_MS
 
+/** The result of an indicator that is down; it carries no error text. */
+function down(): HealthIndicatorResult {
+  return { status: 'down', details: { ping: 'failed' } }
+}
+
 /** The ping of the store as a promise even when the store throws before it returns one, so the caller never runs on past a throw. */
 async function callPing(store: ILedgerStore): Promise<void> {
   await (store.ping as () => Promise<void>)()
@@ -44,13 +49,13 @@ export class AiTokensHealthIndicator implements IHealthIndicator {
   async check(signal?: AbortSignal): Promise<HealthIndicatorResult> {
     const store = this.store
     if (typeof store.ping !== 'function') return { status: 'up', details: { ping: 'not supported by the store' } }
-    if (signal?.aborted === true) return { status: 'down', details: { ping: 'failed' } }
+    if (signal?.aborted === true) return down()
     try {
       const ping = this.shared() ?? this.send(store)
       await withDeadline(() => ping, PING_TIMEOUT_MS, signal)
       return { status: 'up' }
     } catch {
-      return { status: 'down', details: { ping: 'failed' } }
+      return down()
     }
   }
 
