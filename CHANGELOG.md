@@ -14,9 +14,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Added
 
-- The `./observability` subpath: `AiTokensObservabilityModule`, `AiTokensMetrics` (the `bymax_ai_tokens_consumptions_total`, `bymax_ai_tokens_spend_nano_usd_total`,
-  `bymax_ai_tokens_holds_reaped_total` and `bymax_ai_tokens_holds_active` series), `AiTokensHealthIndicator` and `OtelOperationTracer`. It needs `@bymax-one/nest-core` `^1.6.8`
-  and `prom-client` `^15`, both optional for the package as a whole. Nothing in the other subpaths imports it.
+- The `./observability` subpath: `AiTokensObservabilityModule`, `AiTokensMetrics`, `AiTokensHealthIndicator` and `OtelOperationTracer`.
 - `PrismaAiTokensStore.countActiveHolds()` and `ping(signal)`, the optional `ILedgerStore` reads that the `./observability` subpath consumes: the
   holds gauge counts the pending holds, and the health indicator pings the store. `ping` sends `SELECT 1` and rejects at once for a signal that arrived
   already aborted.
@@ -42,9 +40,8 @@ None of these changes a result: an event that fails to deliver is logged by the 
 
 ### Changed
 
-- Every operational line the library writes is now one object through the Nest `Logger`, `{ event, message, ...fields }`, not a string: `event` is a closed `AI_TOKENS_*` code,
-  `message` is fixed library text and every other key is a closed value or a number. A line that carried a dotted tag keeps it at the front of `message`, so a search on it still
-  matches. A host that parses these lines as strings reads the object instead; the README lists every event.
+- Every operational line the library writes is now one object through the Nest `Logger`, `{ event, message, ...fields }`, not a string. A line that carried a dotted tag keeps it at the front of `message`, so a search on it still
+  matches. A host that parses these lines as strings reads the object instead.
 - A promise that a host event sink or a host callback returns (`events.sink.deliver`, and the callback run through
   `absorbHostCallAndWait`) is now waited for through the same checked wait as every other host promise. One that carries a `constructor` or `then` of
   its own, or is a Proxy, is refused: it is logged as a failed delivery or callback. Before, a native
