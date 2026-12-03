@@ -1,11 +1,11 @@
 /**
  * @fileoverview The readiness indicator: up on a ping, down on a failure or a timeout, up with a "no ping" detail for a store with
- * none, bounded below the core timeout, one ping in flight at a time, and no secret or error text in what it reports.
+ * none, bounded below the core timeout, one ping in flight at a time that is replaced once it is too old, and no secret or error text in what it reports.
  * @layer test
  */
 
 import type { ILedgerStore } from '@bymax-one/nest-ai-tokens'
-import { AiTokensHealthIndicator, PING_TIMEOUT_MS } from './health.indicator'
+import { AiTokensHealthIndicator, MAX_PING_AGE_MS, PING_TIMEOUT_MS } from './health.indicator'
 
 /** A store with only a ping. */
 function indicator(ping?: (signal?: AbortSignal) => Promise<void>): AiTokensHealthIndicator {
@@ -118,5 +118,61 @@ describe('AiTokensHealthIndicator', () => {
     const pending = indicator(() => new Promise<void>(() => undefined)).check(core.signal)
     core.abort()
     expect((await pending).status).toBe('down')
+  })
+
+  /** A signal that arrives already aborted sends nothing. */
+  it('is down and sends no ping for a signal that is already aborted', async () => {
+    const ping = jest.fn(() => Promise.resolve())
+    expect((await indicator(ping).check(AbortSignal.abort())).status).toBe('down')
+    expect(ping).not.toHaveBeenCalled()
+  })
+
+  /** A ping that never settles stops holding the indicator down once it is older than the window, and the next ping answers. */
+  it('sends a replacement once the ping in flight is older than the window, and is up when it answers', async () => {
+    jest.useFakeTimers()
+    const ping = jest.fn().mockImplementationOnce(() => new Promise<void>(() => undefined)).mockResolvedValue(undefined)
+    const probe = indicator(ping)
+    const hung = probe.check()
+    await jest.advanceTimersByTimeAsync(PING_TIMEOUT_MS)
+    expect((await hung).status).toBe('down')
+    await jest.advanceTimersByTimeAsync(MAX_PING_AGE_MS)
+    expect((await probe.check()).status).toBe('up')
+    expect(ping).toHaveBeenCalledTimes(2)
+    jest.useRealTimers()
+  })
+
+  /** Inside the window the hung ping is still shared, and past it only one replacement goes out however many checks come. */
+  it('sends at most one replacement per window', async () => {
+    jest.useFakeTimers()
+    const ping = jest.fn(() => new Promise<void>(() => undefined))
+    const probe = indicator(ping)
+    void probe.check()
+    await jest.advanceTimersByTimeAsync(MAX_PING_AGE_MS - 1)
+    void probe.check()
+    expect(ping).toHaveBeenCalledTimes(1)
+    await jest.advanceTimersByTimeAsync(1)
+    void probe.check()
+    void probe.check()
+    expect(ping).toHaveBeenCalledTimes(2)
+    await jest.advanceTimersByTimeAsync(MAX_PING_AGE_MS)
+    void probe.check()
+    expect(ping).toHaveBeenCalledTimes(3)
+    jest.useRealTimers()
+  })
+
+  /** The ping that was replaced settling late does not clear the mark of its replacement, so a check still shares the new one. */
+  it('keeps the replacement in flight when the replaced ping settles late', async () => {
+    jest.useFakeTimers()
+    const answers: (() => void)[] = []
+    const ping = jest.fn(() => new Promise<void>((resolve) => answers.push(resolve)))
+    const probe = indicator(ping)
+    void probe.check()
+    await jest.advanceTimersByTimeAsync(MAX_PING_AGE_MS)
+    void probe.check()
+    answers[0]?.()
+    await jest.advanceTimersByTimeAsync(0)
+    void probe.check()
+    expect(ping).toHaveBeenCalledTimes(2)
+    jest.useRealTimers()
   })
 })

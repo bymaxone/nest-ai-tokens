@@ -50,5 +50,6 @@ describe('ping against PostgreSQL', () => {
   it('rejects at once for a signal that is already aborted', async () => {
     const error: unknown = await pg.store.ping(AbortSignal.abort()).catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(AiTokensException)
+    expect((error as AiTokensException).getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_STORE_ERROR' } })
   })
 })
