@@ -41,8 +41,10 @@ function firstSighting(counted: Set<string>, id: unknown): boolean {
   if (counted.has(id)) return false
   counted.add(id)
   if (counted.size > RECORDED_IDS_REMEMBERED) {
-    const [oldest] = counted
-    if (oldest !== undefined) counted.delete(oldest)
+    for (const oldest of counted) {
+      counted.delete(oldest)
+      break
+    }
   }
   return true
 }
@@ -172,6 +174,7 @@ export class AiTokensMetrics implements IMetricsContributor {
     let value: number | undefined
     try {
       value = toCount(await withDeadline(() => (store.countActiveHolds as () => Promise<unknown>)(), HOLDS_COUNT_TIMEOUT_MS))
+      // Stryker disable next-line BlockStatement: equivalent: `value` is already undefined when the read throws, so the empty block behaves the same
     } catch {
       value = undefined
     }

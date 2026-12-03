@@ -5,7 +5,7 @@
  */
 
 import { Logger } from '@nestjs/common'
-import { Registry } from 'prom-client'
+import { Counter, Registry } from 'prom-client'
 import type { AiTokensEvent, IEventSink, ILedgerStore, IObservabilityTap } from '@bymax-one/nest-ai-tokens'
 import { AiTokensMetrics, CONSUMPTION_OUTCOMES, HOLDS_COUNT_CACHE_MS, HOLDS_COUNT_TIMEOUT_MS, RECORDED_IDS_REMEMBERED } from './metrics.contributor'
 
@@ -143,10 +143,10 @@ describe('AiTokensMetrics', () => {
   /** A failing count reports nothing and logs a coded event, and the scrape still answers. */
   it('reports nothing and logs when the count fails', async () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
-    const { registry } = setup(storeWith(() => Promise.reject(new Error('db password=hunter2'))))
+    const { registry } = setup(storeWith(() => Promise.reject(new Error('db-host-marker refused'))))
     expect(await sample(registry, 'bymax_ai_tokens_holds_active')).toBeUndefined()
     expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'AI_TOKENS_OBS_HOLDS_COUNT_FAILED' }))
-    expect(JSON.stringify(warn.mock.calls)).not.toContain('hunter2')
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('db-host-marker')
     warn.mockRestore()
   })
 
@@ -213,6 +213,14 @@ describe('AiTokensMetrics', () => {
     expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'ok' })).toBe(RECORDED_IDS_REMEMBERED + 2)
   })
 
+  /** The bound is inclusive: exactly as many ids as the bound are all still remembered, and the one after it forgets the oldest only. */
+  it('still remembers the oldest id while the count equals the bound', async () => {
+    const { registry, deliver } = setup()
+    for (let index = 0; index < RECORDED_IDS_REMEMBERED; index += 1) await deliver(event('ai_tokens.usage.recorded', { usageRecordId: `r${String(index)}`, billedCostNanoUsd: '1' }))
+    await deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'r0', billedCostNanoUsd: '1' }))
+    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'ok' })).toBe(RECORDED_IDS_REMEMBERED)
+  })
+
   /** A count a store returns as a bigint or a numeric string is read; one that is not a count is refused, and the scrape still answers. */
   it.each([
     ['a bigint', 5n, 5],
@@ -226,6 +234,10 @@ describe('AiTokensMetrics', () => {
     ['a non-numeric string', 'five', undefined],
     ['an empty string', '', undefined],
     ['a signed string', '-5', undefined],
+    ['a hex string', '0x10', undefined],
+    ['an exponent string', '1e3', undefined],
+    ['a padded string', ' 12', undefined],
+    ['several digits', '12', 12],
     ['null', null, undefined],
     ['an object', { count: 5 }, undefined]
   ])('reads %s from the store as a count without failing the scrape', async (_name, returned, expected) => {
@@ -272,12 +284,17 @@ describe('AiTokensMetrics', () => {
   it('refuses a negative spend and accepts zero', async () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const { registry, deliver } = setup()
+    const spend = registry.getSingleMetric('bymax_ai_tokens_spend_nano_usd_total')
+    if (!(spend instanceof Counter)) throw new Error('the spend metric is not a counter')
+    const inc = jest.spyOn(spend, 'inc')
     warn.mockClear()
     await deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'z', billedCostNanoUsd: '0' }))
     expect(warn).not.toHaveBeenCalled()
     await deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'n', billedCostNanoUsd: '-5' }))
     expect(warn).toHaveBeenCalledTimes(1)
     expect(await sample(registry, 'bymax_ai_tokens_spend_nano_usd_total')).toBe(0)
+    expect(inc).not.toHaveBeenCalledWith(-5)
+    inc.mockRestore()
     warn.mockRestore()
   })
 

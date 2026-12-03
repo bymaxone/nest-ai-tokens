@@ -30,9 +30,9 @@ describe('AiTokensHealthIndicator', () => {
 
   /** A failing ping is down and its error text never leaves. */
   it('is down on a failing ping without the error text', async () => {
-    const result = await indicator(() => Promise.reject(new Error('postgres://user:hunter2@db'))).check()
+    const result = await indicator(() => Promise.reject(new Error('connection refused by db-host-marker'))).check()
     expect(result).toEqual({ status: 'down', details: { ping: 'failed' } })
-    expect(JSON.stringify(result)).not.toContain('hunter2')
+    expect(JSON.stringify(result)).not.toContain('db-host-marker')
   })
 
   /** A synchronous throw is a failure too. */
