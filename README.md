@@ -819,7 +819,7 @@ A store call that never settles keeps the `bymax_ai_tokens_holds_active` series 
 
 ### Health
 
-`AiTokensHealthIndicator` is named `ai_tokens`. It calls the store's optional `ping()` with a 3 s bound, below the core indicator timeout, and reports `up` or `down` with no error text. A store with no `ping()` reports `up` with the detail `ping: not supported by the store`. The indicator covers the ledger store only: the reachability of the Redis budget counter is not part of it, so cover that with your own Redis health check.
+`AiTokensHealthIndicator` is named `ai_tokens`. It calls the store's optional `ping()` with a 3 s bound, below the core indicator timeout, and reports `up` or `down` with no error text. One ping is in flight at a time: while the store has not answered the earlier one, a check waits on it and reports `down` at its own bound, so a stalled database is not given a new `SELECT 1` per probe (the query that stalled is not cancelled; it ends when the database answers or the connection drops). A store with no `ping()` reports `up` with the detail `ping: not supported by the store`. The indicator covers the ledger store only: the reachability of the Redis budget counter is not part of it, so cover that with your own Redis health check.
 
 ### Spans
 

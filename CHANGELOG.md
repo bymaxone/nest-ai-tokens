@@ -12,6 +12,11 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Added
 
+- `PrismaAiTokensStore.countActiveHolds()` and `ping(signal)`, the two optional `ILedgerStore` reads that the `./observability` subpath consumes: the
+  holds gauge counts the pending holds, and the health indicator pings the store. `ping` sends `SELECT 1` and rejects at once for a signal that arrived
+  already aborted. The Redis budget counter is not a ledger store and has neither.
+- `AiTokensHealthIndicator` keeps one ping in flight: a check that finds the earlier ping unanswered waits on it, bounded by its own 3 s, instead of
+  sending another `SELECT 1`. The abort of a ping ends its wait and not the query, so without this a stalled database was given a new query by every probe.
 - `ai_tokens.budget.exceeded` is now also emitted, with `policy: 'throttle'`, when a throttled budget is over its limit. Before, a throttled
   budget only called `onThrottle`, or logged that none was configured, so a host without the callback had no event to react to. The payload is
   the one the `block` and `allow` policies already carry.

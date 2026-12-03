@@ -33,8 +33,10 @@ export function isPlain(value: object): boolean {
 }
 
 /**
- * Whether `value` is a genuine abort signal, by the brand the getter of the class checks: an object that only has the prototype of one throws there.
- * The chain is refused first, because the error of a failed check can read the chain of the value and so run a trap standing on it.
+ * Whether `value` is a genuine abort signal, decided by whether the `aborted` getter of the class accepts it as its receiver: an object that only has
+ * the prototype of a signal is refused there with a `TypeError`. The chain is refused first, because the error of a failed check can read the
+ * chain of the value and so run a trap standing on it. This is also where every value that is none of the other built-ins has its chain
+ * refused, before `fieldNamesOf` walks it.
  */
 function isAbortSignal(value: object): boolean {
   refuseProxyChain(value)
@@ -95,7 +97,8 @@ export function ownCopy<T>(value: T, depth = 0): T {
   }
   const plain = isPlain(value)
   // A Date, a Map, a typed array and the like are not records, and their methods live on a prototype that must stay. A method called on one later
-  // reads its whole chain, so a Proxy standing anywhere on it is refused before the value is handed on.
+  // reads its whole chain, so a Proxy standing anywhere on it is refused before the value is handed on. A value that is none of them reached
+  // `isAbortSignal` through `isBuiltIn`, which refused its chain, so the walk below meets no Proxy.
   if (!plain && isBuiltIn(value)) {
     refuseProxyChain(value)
     return value
