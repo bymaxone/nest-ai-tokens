@@ -2,7 +2,7 @@
  * @fileoverview The guard and the interceptor as a host references them: `@UseGuards(BudgetGuard)` and `@UseInterceptors(MeteringInterceptor)`
  * make Nest build both classes in the host module, which sees only what the library module exports. A dispatcher the module does not export
  * resolves to `undefined` there (the parameter is optional), so the refusal and the failed release would never be announced. The classes are
- * built here by Nest from the real `forRoot`, with nothing mocked between the HTTP request and the event sink.
+ * built here by Nest from the real `forRoot` and the real `forRootAsync`, with nothing mocked between the HTTP request and the event sink.
  * @layer server/enforcement
  */
 
