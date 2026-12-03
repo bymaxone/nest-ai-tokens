@@ -17,15 +17,15 @@ This document records the release mutation-testing run for `v0.1.0` and justifie
 | Ignored (justified equivalents) | 473 |
 | **Mutation score** | **100.00%** (break 95) |
 
-Every mutant is accounted for: it is either **killed** by a test that asserts the mutated behavior would be wrong, or **ignored** via an inline `// Stryker disable next-line` directive carrying a justification. No mutant survives undocumented, and the break threshold was never lowered.
+Every mutant is accounted for: it is either **killed** by a test that asserts the mutated behavior would be wrong, or **ignored**. The production source under `src` carries no inline `// Stryker disable` directive today: a mutant is ignored only when the TypeScript checker discards it (compile error) or when its file is outside `mutate` (see `stryker.config.json` and `src/stryker-scope.data.ts`). The break threshold is the one in `stryker.config.json`.
 
-Directives follow the grammar Stryker parses — `// Stryker disable next-line <Mutator[,Mutator]>: <reason>` — with the whole reason on the directive line. Stryker captures the reason only after the colon and only to the end of that line; written any other way the mutant is still silenced but the report shows the fallback text `Ignored using a comment`, and the justification never reaches the reader. `pnpm check:mutants` enforces this, and also rejects a mutator name Stryker does not know, which would silence nothing at all.
+A directive that is added to production source must follow the grammar Stryker parses — `// Stryker disable next-line <Mutator[,Mutator]>: <reason>` — with the whole reason on the directive line. Stryker captures the reason only after the colon and only to the end of that line; written any other way the mutant is still silenced but the report shows the fallback text `Ignored using a comment`, and the justification never reaches the reader. `pnpm check:mutants` enforces this, and also rejects a mutator name Stryker does not know, which would silence nothing at all.
 
 The `Ignored (compile error)` mutants are discarded by Stryker's TypeScript checker before execution: under the project's strict compiler settings (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) many mutations produce uncompilable code and cannot represent a real defect.
 
-## Provably-equivalent survivors (justified `// Stryker disable`)
+## Provably-equivalent survivors (historical record of the first run)
 
-The following mutants cannot be killed by any unit test because the mutation is behavior-preserving. Each carries an inline directive in the source with the same justification.
+The following mutants could not be killed by any unit test at the first run because the mutation was behavior-preserving. They were justified with inline directives then; the current source holds none, so this section records the reasoning of that run, not a list of directives to look for.
 
 ### Redundant defensive guards — the invalid input throws downstream anyway
 
@@ -41,7 +41,6 @@ The following mutants cannot be killed by any unit test because the mutation is 
 | Location | Mutator | Why it is equivalent |
 |---|---|---|
 | `server/streaming/stream-usage-collector.ts` `asRecord` | ConditionalExpression (`value !== null → true`) | For a `null` value, `typeof value === 'object'` is true but the cast still yields `null`, so `asRecord(null)` returns `null` regardless. |
-| `server/services/metering.service.ts` `finalizeCaptureUsage` fallback override | ConditionalExpression (`hold.estimatedTokens > 0 → true`) | The override runs only when `finalized.inputTokens === 0`; at `estimatedTokens === 0` it sets `inputTokens` back to `0`, unchanged. (The `> 0` vs `>= 0` `EqualityOperator` variant on the same line is equivalent for the same reason; both share one directive.) The real override path is covered by the aborted-stream / hold-estimate specs. |
 | `shared/utils/idempotency.ts` `canonicalize` null/undefined shortcut | ConditionalExpression (`value === undefined → false`) | Dropping the `undefined` operand still routes `undefined` through every subsequent type check to the final `return 'null'`, producing the identical canonical form. |
 
 ## Coverage gaps closed — mutants killed by strengthened tests
@@ -57,7 +56,7 @@ The following mutants originally survived because a test *exercised* the code bu
 
 ### Best-effort `catch` bodies — killed with logger-spy tests
 
-Stryker 9.6.1 does not honor `// Stryker disable next-line` on a **catch-clause body** `BlockStatement`. Rather than rely on a non-functional directive, these swallow-and-warn catch blocks are killed by forcing the inner awaited operation to reject and asserting `Logger.prototype.warn` fired (emptying the catch skips the warn). The inner `StringLiteral` message-line directives are retained (those *do* work).
+Stryker 9.6.1 does not honor `// Stryker disable next-line` on a **catch-clause body** `BlockStatement`. Rather than rely on a non-functional directive, these swallow-and-warn catch blocks are killed by forcing the inner awaited operation to reject and asserting `Logger.prototype.warn` fired (emptying the catch skips the warn).
 
 | Location | Killing test |
 |---|---|
@@ -72,7 +71,7 @@ Stryker 9.6.1 does not honor `// Stryker disable next-line` on a **catch-clause 
 ## Notes
 
 - **Deterministic clock in wallet tests.** Two hold-lifecycle tests originally froze the injected clock at real `new Date()` *before* seeding a wallet grant, whose `effectiveAt` is stamped from the real clock. Under load the grant could read as not-yet-effective and the hold's `conditionalDebit` flaked. Both now freeze the clock one hour ahead (matching the sibling expiry test), so the grant is always effective — the mutant-killing intent (pinning `ttlSeconds × 1000` vs `÷ 1000`) is preserved because each test reassigns the clock to a `record.createdAt`-relative instant afterward.
-- **Production code is comment-only.** Reaching the gate never changed production logic or values — only inline `// Stryker disable next-line` directives were added (and seven non-functional catch-body directives removed in favor of tests). No money path acquired `parseFloat`/`toFixed`/float arithmetic.
+- **Production code is comment-only.** Reaching the gate never changed production logic or values; at that run only inline `// Stryker disable next-line` directives were added (and non-functional catch-body directives removed in favor of tests). No money path acquired `parseFloat`/`toFixed`/float arithmetic.
 
 _Run reproduced with `pnpm mutation` (single suite, `concurrency: 1`)._
 
