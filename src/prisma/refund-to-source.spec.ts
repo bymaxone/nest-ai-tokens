@@ -9,7 +9,7 @@ import type { NewWalletEntry, WalletEntry } from '../shared'
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import { LedgerIdempotencyConflict } from '../server/services/ledger-idempotency-conflict'
 import { WalletMissingError, type WalletEntryRow } from './adapter-sql'
-import type { SqlExecutor } from './raw-client'
+import { SqlExecutor, type RawExecutor } from './raw-client'
 import { refundWithin } from './refund-to-source'
 import * as split from './refund-split'
 import * as writes from './wallet-writes'
@@ -26,16 +26,17 @@ const NOW = new Date('2026-01-01T00:00:00.000Z')
 const REF = { tenantId: 't1', ownerType: 'user', ownerId: 'u1' } as const
 const ENTRY: NewWalletEntry = { walletId: 'w1', type: 'refund', amountNanoUsd: 50n, priority: 0, effectiveAt: NOW, idempotencyKey: 'refund:1' }
 
-/** An executor whose one statement, the lookup of a prior entry with the key, answers `prior`. */
+/** An executor over a typed raw client whose one statement, the lookup of a prior entry with the key, answers `prior`. */
 function executor(prior: WalletEntryRow[]): { tx: SqlExecutor; queries: string[] } {
   const queries: string[] = []
-  const tx = {
-    query: jest.fn((statement: { text: string }) => {
-      queries.push(statement.text)
-      return Promise.resolve(prior)
-    }),
-  } as unknown as SqlExecutor
-  return { tx, queries }
+  const raw: RawExecutor = {
+    $queryRawUnsafe<T>(query: string): PromiseLike<T> {
+      queries.push(query)
+      return Promise.resolve(prior as T)
+    },
+    $executeRawUnsafe: () => Promise.resolve(0)
+  }
+  return { tx: new SqlExecutor(raw), queries }
 }
 
 function row(over: Partial<WalletEntryRow> = {}): WalletEntryRow {
