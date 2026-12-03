@@ -34,12 +34,11 @@ import { fieldOf, fieldsOf } from '../utils/field-names'
 import { settled } from '../utils/host-settled'
 import { MeteringService } from '../services'
 import { minBig } from '../services/budget-math'
+import { logEvent } from '../utils/log-event'
+import { LOG_EVENTS } from '../utils/log-events'
 import type { RequestAiTokens } from './budget.guard'
 import { METER_METADATA, meterConfigOf } from './decorators'
 import type { MeterConfig } from './decorators'
-
-/** The log key of a failure to write the line about a hold that could not be released. */
-const RELEASE_FAILED_LOG_KEY = 'ai_tokens.hold.release_failed'
 
 /** Every field of the guard's enrichment, mapped to `true` so that the compiler keeps the list complete. */
 const ENRICHMENT_FIELDS: { readonly [K in keyof Required<RequestAiTokens>]: true } = { status: true, context: true, hold: true }
@@ -199,8 +198,8 @@ export class MeteringInterceptor implements NestInterceptor {
       await this.metering.release(hold, context, 'handler threw')
     } catch {
       // The logger is the host's, and a line it cannot write must not replace the handler's error.
-      absorbHostCall(this.logger, RELEASE_FAILED_LOG_KEY, () => {
-        this.logger.warn(`failed to release hold ${hold.id} after a handler error; the reaper will reclaim it`)
+      absorbHostCall(this.logger, LOG_EVENTS.holdReleaseFailed, () => {
+        logEvent(this.logger, LOG_EVENTS.holdReleaseFailed, 'failed to release a hold after a handler error; the reaper will reclaim it', { holdId: hold.id })
       })
     }
   }

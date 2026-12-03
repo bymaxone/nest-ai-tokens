@@ -22,6 +22,8 @@ import { filterList, appendTo, mapList } from '../../shared/utils/native-promise
 import { AiTokensException } from '../errors'
 import { attachCause } from '../errors/attach-cause'
 import { absorbHostCallAndWait } from '../utils/absorb-host-call'
+import { logEvent } from '../utils/log-event'
+import { LOG_EVENTS } from '../utils/log-events'
 import { assertBudgetShape, assertObject, assertTenant, assertTexts } from '../utils/argument-guards'
 import { lookupScope, readDate, readOptionalDate, withReadDates } from '../utils/date-guards'
 import { UPSERT_BUDGET_FIELDS } from '../utils/input-fields'
@@ -189,7 +191,7 @@ export class BudgetService {
         try {
           await counter.reset(counterKey(budgetId, windowStart, dimension.name))
         } catch {
-          this.logger.warn(`failed to reset budget counter for ${budgetId}`)
+          logEvent(this.logger, LOG_EVENTS.budgetCounterResetFailed, 'failed to reset a budget counter', { budgetId })
         }
       }
     }
@@ -459,7 +461,7 @@ export class BudgetService {
     } catch (error) {
       await decrCounters(this.logger, counter, increments)
       if (this.options.failClosed) throw attachCause(new AiTokensException(storeFailureCode(error), undefined, {}), error)
-      this.logger.warn(`budget store unavailable for ${located.budget.id}; allowing (failClosed disabled)`)
+      logEvent(this.logger, LOG_EVENTS.budgetStoreUnavailable, 'the budget store is unavailable; allowing (failClosed disabled)', { budgetId: located.budget.id })
       return { ok: true, increments: [] }
     }
   }
@@ -515,11 +517,11 @@ export class BudgetService {
   private async throttle(context: MeteringContext, located: LocatedWindow, before: BudgetWindowSpend): Promise<void> {
     const status = buildStatus(located.budget, located.windowStart, located.windowEnd, before)
     if (this.options.onThrottle === undefined) {
-      this.logger.warn(`budget ${located.budget.id} exceeded with policy 'throttle' but no onThrottle callback is configured`)
+      logEvent(this.logger, LOG_EVENTS.throttleNoCallback, "a budget was exceeded with policy 'throttle' but no onThrottle callback is configured", { budgetId: located.budget.id })
       return
     }
     const onThrottle = this.options.onThrottle
-    await absorbHostCallAndWait(this.logger, 'ai_tokens.budget.on_throttle_failed', () => onThrottle({ context, budget: located.budget, status }))
+    await absorbHostCallAndWait(this.logger, LOG_EVENTS.onThrottleFailed, () => onThrottle({ context, budget: located.budget, status }))
   }
 
   /** The matching, feature-relevant budgets located in the current window. */

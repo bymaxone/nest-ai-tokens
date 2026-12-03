@@ -13,6 +13,7 @@ import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import { usageRecord } from '../../../test/fakes/budget-fixtures'
 import { LedgerService } from '../services/ledger.service'
 import type { ReferenceKind, ReferenceName, RowState } from '../services/budget-reference-verdict'
+import { LOG_EVENTS } from '../utils/log-events'
 import { BudgetReferenceSweeper } from './budget-reference-sweeper'
 import { setRealmGuard } from '../utils/prototype-guard'
 
@@ -26,8 +27,25 @@ const RETENTION = 7 * 24 * 3600
 const WINDOW = new Date('2026-06-01T00:00:00.000Z')
 const OCCURRED = new Date('2026-06-10T00:00:00.000Z')
 const ZERO = { spentNanoUsd: 0n, spentTokens: 0, spentCount: 0 }
-const ALL_LINE = 'ai_tokens.budget_reference_sweep.prune_skipped given-back pruning skipped: an owed marker is older than the retention'
-const TENANT_LINE = (count: number): string => `ai_tokens.budget_reference_sweep.prune_skipped given-back pruning skipped for ${String(count)} tenant(s): an owed marker is older than the retention`
+/** The prune-skipped event of a store that cannot spare one tenant, as the sweep writes it. */
+const ALL_LINE = {
+  event: LOG_EVENTS.budgetSweepPruneSkipped.event,
+  message: 'ai_tokens.budget_reference_sweep.prune_skipped given-back pruning skipped: an owed marker is older than the retention',
+}
+/** The prune-skipped event of a tick that keeps the given-back applications of `count` tenants. */
+const TENANT_LINE = (count: number): Record<string, unknown> => ({
+  event: LOG_EVENTS.budgetSweepPruneSkipped.event,
+  message: 'ai_tokens.budget_reference_sweep.prune_skipped given-back pruning skipped for some tenants: an owed marker is older than the retention',
+  tenants: count,
+})
+/** The settle-failed event of a tick that left `count` references behind. */
+const SETTLE_LINE = (count: number): Record<string, unknown> => ({
+  event: LOG_EVENTS.budgetSweepSettleFailed.event,
+  message: 'ai_tokens.budget_reference_sweep.settle_failed references a tick could not settle',
+  count,
+})
+/** Every object the logger received at warn, in order. */
+const warned = (): Record<string, unknown>[] => (Logger.prototype.warn as jest.Mock).mock.calls.map(([entry]) => entry as Record<string, unknown>)
 
 /** A clock the stores and the sweeper share. */
 function clock(): { now: () => Date; advance: (seconds: number) => void } {
@@ -248,8 +266,8 @@ describe('BudgetReferenceSweeper', () => {
     r.advance(GRACE + 1)
     await r.sweeper.sweep()
     expect(await references(r.budgets)).toEqual(['record:a/x'])
-    const lines = (Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))
-    expect(lines).toEqual(['ai_tokens.budget_reference_sweep.settle_failed count=1'])
+    const lines = warned()
+    expect(lines).toEqual([SETTLE_LINE(1)])
   })
 
   /** A listing that fails with something that is not an Error is still logged, as a fixed marker. */
@@ -257,7 +275,12 @@ describe('BudgetReferenceSweeper', () => {
     const r = await rig()
     jest.spyOn(r.budgets, 'findStaleReferences').mockRejectedValue('secret connection string')
     await r.sweeper.sweep()
-    expect((Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))[0]).toBe('ai_tokens.budget_reference_sweep.scan_failed non-Error rejection')
+    expect(warned()[0]).toEqual({
+      event: LOG_EVENTS.budgetSweepScanFailed.event,
+      message: 'ai_tokens.budget_reference_sweep.scan_failed the listing of stale references failed',
+      error: 'non-Error rejection',
+    })
+    expect(JSON.stringify(warned())).not.toContain('secret connection string')
   })
 
   /** An attempt-named reference whose key is no hold's or record's is not judged by this table. */
@@ -317,7 +340,11 @@ describe('BudgetReferenceSweeper', () => {
     const r = await rig()
     jest.spyOn(r.budgets, 'findStaleReferences').mockRejectedValue(new Error('down'))
     await expect(r.sweeper.sweep()).resolves.toBeUndefined()
-    expect((Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))[0]).toContain('ai_tokens.budget_reference_sweep.scan_failed name=Error')
+    expect(warned()[0]).toEqual({
+      event: LOG_EVENTS.budgetSweepScanFailed.event,
+      message: 'ai_tokens.budget_reference_sweep.scan_failed the listing of stale references failed',
+      error: 'name=Error',
+    })
   })
 
   /** A store without the listing leaves the sweep inactive. */
@@ -434,7 +461,7 @@ describe('BudgetReferenceSweeper', () => {
       r.advance(RETENTION + 1)
       await r.sweeper.sweep()
       // The tick says why nothing was pruned, once, so a stuck marker is visible.
-      expect((Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))).toEqual([TENANT_LINE(1)])
+      expect(warned()).toEqual([TENANT_LINE(1)])
       // The application is still there: dropping the reference again finds it, with no reference left on it.
       expect(await r.budgets.dropReference(held)).toBe('missing')
       ;(Logger.prototype.warn as jest.Mock).mockClear()
@@ -458,7 +485,7 @@ describe('BudgetReferenceSweeper', () => {
       const row = await r.ledgerStore.append(usageRecord({ tenantId: 't1', scope: { type: 'user', id: 'u1' }, status: 'released', idempotencyKey: 'rel', occurredAt: OCCURRED }), 'hash', undefined, { reason: 'refund' })
       r.advance(RETENTION + 1)
       await r.sweeper.sweep()
-      expect((Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))).toEqual([TENANT_LINE(1)])
+      expect(warned()).toEqual([TENANT_LINE(1)])
       expect(await r.budgets.dropReference({ key: 'reserve:rel', budgetId: 'b1', attempt: 'row' })).toBe('missing')
       expect(await r.budgets.dropReference({ key: 'reserve:rel', budgetId: 'b2', attempt: 'row' })).toBe('absent')
       ;(Logger.prototype.warn as jest.Mock).mockClear()
@@ -476,7 +503,7 @@ describe('BudgetReferenceSweeper', () => {
       }
       r.advance(RETENTION + 1)
       await r.sweeper.sweep()
-      expect((Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))).toEqual([TENANT_LINE(2)])
+      expect(warned()).toEqual([TENANT_LINE(2)])
     })
 
     /** A ledger that keeps no marker owes nothing, so no tenant is spared and every tenant is pruned. */
@@ -504,7 +531,7 @@ describe('BudgetReferenceSweeper', () => {
       await r.ledgerStore.append(usageRecord({ tenantId: 't1', scope: { type: 'user', id: 'u1' }, status: 'released', idempotencyKey: 'a', occurredAt: OCCURRED }), 'hash-a', undefined, { reason: 'refund' })
       r.advance(RETENTION + 1)
       await r.sweeper.sweep()
-      expect((Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))).toEqual([TENANT_LINE(1)])
+      expect(warned()).toEqual([TENANT_LINE(1)])
       expect(await r.budgets.dropReference({ key: 'reserve:x', budgetId: 'b2', attempt: 'row' })).toBe('absent')
     })
 
@@ -519,7 +546,7 @@ describe('BudgetReferenceSweeper', () => {
       const sweeper = new BudgetReferenceSweeper(bare, new LedgerService(r.ledgerStore), { graceSeconds: GRACE, holdTtlSeconds: TTL, retentionSeconds: RETENTION }, r.now)
       r.advance(RETENTION + 1)
       await sweeper.sweep()
-      expect((Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))).toEqual([ALL_LINE])
+      expect(warned()).toEqual([ALL_LINE])
       expect(await r.budgets.dropReference({ key: 'reserve:x', budgetId: 'b2', attempt: 'row' })).toBe('missing')
     })
 
@@ -534,7 +561,7 @@ describe('BudgetReferenceSweeper', () => {
       }
       r.advance(RETENTION + 1)
       await r.sweeper.sweep()
-      expect((Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))).toEqual([ALL_LINE])
+      expect(warned()).toEqual([ALL_LINE])
       expect(await r.budgets.dropReference({ key: 'reserve:x', budgetId: 'b2', attempt: 'row' })).toBe('missing')
     })
 
@@ -561,7 +588,7 @@ describe('BudgetReferenceSweeper', () => {
       r.advance(RETENTION + 1)
       await r.sweeper.sweep()
       expect(pruned).not.toHaveBeenCalled()
-      expect((Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))).toEqual(['ai_tokens.budget_reference_sweep.settle_failed count=1'])
+      expect(warned()).toEqual([SETTLE_LINE(1)])
     })
 
     /** A committed reference with no row under its key, or under a key the table does not know, is left alone. */
@@ -629,7 +656,7 @@ describe('BudgetReferenceSweeper', () => {
       const r = await rig()
       jest.spyOn(r.budgets, 'pruneGivenBackExcept').mockRejectedValue(new Error('down'))
       await r.sweeper.sweep()
-      expect((Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))).toEqual(['ai_tokens.budget_reference_sweep.settle_failed count=1'])
+      expect(warned()).toEqual([SETTLE_LINE(1)])
     })
 
     /** A store that only knows the pruning of every tenant is still pruned by it when nothing owes effects. */
@@ -652,7 +679,7 @@ describe('BudgetReferenceSweeper', () => {
       jest.spyOn(r.budgets, 'pruneApplication').mockRejectedValue(new Error('down'))
       r.advance(RETENTION + 1)
       await r.sweeper.sweep()
-      expect((Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))).toEqual(['ai_tokens.budget_reference_sweep.settle_failed count=2'])
+      expect(warned()).toEqual([SETTLE_LINE(2)])
     })
 
     /** A store that can spare a tenant but has no pruning of every tenant is still pruned, sparing nobody, when nothing is owed. */
@@ -703,7 +730,7 @@ describe('BudgetReferenceSweeper', () => {
       r.advance(RETENTION + 1)
       await sweeper.sweep()
       expect(await r.budgets.dropReference({ key: 'record:g', budgetId: 'b1', attempt: 'a' })).toBe('missing')
-      expect((Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))).toEqual([ALL_LINE])
+      expect(warned()).toEqual([ALL_LINE])
     })
   })
 })

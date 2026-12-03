@@ -9,10 +9,9 @@
 
 import { Logger } from '@nestjs/common'
 import type { LedgerService } from '../services/ledger.service'
+import { LOG_EVENTS, type LogEventDef } from '../utils/log-events'
 import { HoldReaper } from './hold-reaper'
 
-const STALLED_LINE = 'ai_tokens.hold_reaper.tick_stalled'
-const BLOCKED_LINE = 'ai_tokens.hold_reaper.sweep_blocked'
 const MINUTE_MS = 60_000
 
 /** A ledger whose expired-hold scans stay pending until released one by one, counting the scans started. */
@@ -57,9 +56,10 @@ function reaperOver(ledger: LedgerService, reaperIntervalSeconds: number): HoldR
   return new HoldReaper(ledger, {} as never, { holds: { ttlSeconds: 60, reaperIntervalSeconds } })
 }
 
-const linesStarting = (prefix: string): string[] => (Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith(prefix))
-const stalledLines = (): string[] => linesStarting(STALLED_LINE)
-const blockedLines = (): string[] => linesStarting(BLOCKED_LINE)
+const eventsOf = (def: LogEventDef): Record<string, unknown>[] =>
+  (Logger.prototype.warn as jest.Mock).mock.calls.map(([entry]) => entry as Record<string, unknown>).filter((entry) => entry.event === def.event)
+const stalledLines = (): Record<string, unknown>[] => eventsOf(LOG_EVENTS.reaperTickStalled)
+const blockedLines = (): Record<string, unknown>[] => eventsOf(LOG_EVENTS.reaperSweepBlocked)
 
 describe('HoldReaper with a sweep that never settles', () => {
   beforeEach(() => {
@@ -104,7 +104,11 @@ describe('HoldReaper with a sweep that never settles', () => {
     const { releaseNth } = built
     await jest.advanceTimersByTimeAsync(11 * MINUTE_MS)
     expect(stalledLines()).toHaveLength(1)
-    expect(stalledLines()[0]).toBe(`${STALLED_LINE} the previous sweep ran for 601 seconds`)
+    expect(stalledLines()[0]).toEqual({
+      event: LOG_EVENTS.reaperTickStalled.event,
+      message: 'ai_tokens.hold_reaper.tick_stalled the previous sweep was abandoned after running too long',
+      seconds: 601,
+    })
     releaseNth(0)
     await jest.advanceTimersByTimeAsync(11 * MINUTE_MS)
     reaper.onApplicationShutdown()
@@ -177,7 +181,9 @@ describe('HoldReaper with a sweep that never settles', () => {
     reaper.onApplicationBootstrap()
     await jest.advanceTimersByTimeAsync(3000 * 1000)
     reaper.onApplicationShutdown()
-    expect(blockedLines()).toEqual([`${BLOCKED_LINE} two sweeps are still running, so no sweep starts until one settles`])
+    expect(blockedLines()).toEqual([
+      { event: LOG_EVENTS.reaperSweepBlocked.event, message: 'ai_tokens.hold_reaper.sweep_blocked two sweeps are still running, so no sweep starts until one settles' },
+    ])
   })
 
   /** Invariant: while two sweeps run, a third is never started, and the end of either lets the reaper sweep again. */

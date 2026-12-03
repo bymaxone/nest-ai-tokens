@@ -13,6 +13,7 @@ import { InMemoryPricingStore } from '../../../test/fakes/in-memory-pricing-stor
 import { InMemoryWalletStore } from '../../../test/fakes/in-memory-wallet-store'
 import type { ResolvedAiTokensOptions } from '../config'
 import type { Hold, HoldEstimate, MeteringContext } from '../interfaces'
+import { LOG_EVENTS } from '../utils/log-events'
 import { ContentCapture } from './content-capture'
 import { TelemetryEmitter } from '../telemetry/otel-emitter'
 import { BudgetService } from './budget.service'
@@ -183,7 +184,7 @@ describe('the effects-owed marker and the owed-effects sweep', () => {
     jest.spyOn(built.wallets, 'refund').mockRejectedValueOnce(new Error('wallet down'))
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const compensating = await built.service.reverse(recorded.id, 'oops')
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('a leg of a reversal failed; its effects are left to the settlement sweep'))
+    expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.reversalLegFailed.event, message: 'a leg of a reversal failed; its effects are left to the settlement sweep', recordId: compensating.id })
     warn.mockRestore()
     const owed = await built.ledger.findEffectsOwed(new Date(Date.now() + 60_000), 10)
     expect(owed.map((item) => item.record.id)).toEqual([compensating.id])
@@ -275,7 +276,7 @@ describe('the effects-owed marker and the owed-effects sweep', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     try {
       await expect(built.service.capture(hold, caller, usage())).resolves.toMatchObject({ status: 'posted' })
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('failed to clear the effects-owed marker'))
+      expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.owedClearFailed.event, message: 'failed to clear the effects-owed marker of a row', recordId: hold.id })
     } finally {
       warn.mockRestore()
     }

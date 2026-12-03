@@ -11,6 +11,7 @@
 
 import { Logger } from '@nestjs/common'
 import type { IBudgetCounterStore } from '../interfaces'
+import { LOG_EVENTS } from '../utils/log-events'
 import { delta } from '../../../test/contracts/budget-store.contract'
 import { TENANT, USER_SCOPE, budgetInput, context, expectRejectCode, makeService } from '../../../test/fakes/budget-fixtures'
 
@@ -129,7 +130,7 @@ describe('BudgetService.adjust (capture ±delta, §11.2)', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     await service.adjust(context(), delta(10n))
     expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(50n)
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('failed to adjust budget counter'))
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: LOG_EVENTS.budgetCounterAdjustFailed.event, counterKey: expect.stringContaining(':cost') as unknown }))
     warn.mockRestore()
   })
 
@@ -317,7 +318,7 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
     counter.failDecr = true // rollback decr fails → logged, never thrown
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     await expectRejectCode(service.consume(context(), delta(50n)), 'AI_TOKENS_BUDGET_EXCEEDED')
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('failed to roll back budget counter'))
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: LOG_EVENTS.budgetCounterRollbackFailed.event, message: 'failed to roll back a budget counter' }))
     warn.mockRestore()
   })
 
@@ -346,7 +347,7 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
     counter.failReset = true
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     await expect(service.rotateWindow(budget.id, TENANT, new Date('2026-06-21T00:00:00.000Z'))).resolves.toBeUndefined()
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('failed to reset budget counter for'))
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: LOG_EVENTS.budgetCounterResetFailed.event, budgetId: budget.id }))
     warn.mockRestore()
   })
 

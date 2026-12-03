@@ -8,6 +8,7 @@ import { delta } from '../../../test/contracts/budget-store.contract'
 import { InMemoryBudgetStore } from '../../../test/fakes/in-memory-budget-store'
 import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import { NOW, TENANT, budgetInput, context, makeService, recordingHooks } from '../../../test/fakes/budget-fixtures'
+import { LOG_EVENTS } from '../utils/log-events'
 import { BudgetService } from './budget.service'
 import { LedgerService } from './ledger.service'
 
@@ -90,7 +91,7 @@ describe('BudgetService — logged warnings carry their text', () => {
     const { service } = makeService()
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 10n, policy: 'throttle' }))
     await service.consume(context(), delta(50n)).catch(() => undefined)
-    expect(warn).toHaveBeenCalledWith(`budget ${budget.id} exceeded with policy 'throttle' but no onThrottle callback is configured`)
+    expect(warn).toHaveBeenCalledWith({ budgetId: budget.id, event: LOG_EVENTS.throttleNoCallback.event, message: "a budget was exceeded with policy 'throttle' but no onThrottle callback is configured" })
   })
 
   it('says a counter reset failed on rotation', async () => {
@@ -100,7 +101,7 @@ describe('BudgetService — logged warnings carry their text', () => {
     const { service } = makeService({ options: { counter: counter as never } })
     const budget = await service.upsertBudget(budgetInput())
     await service.rotateWindow(budget.id, TENANT)
-    expect(warn).toHaveBeenCalledWith(`failed to reset budget counter for ${budget.id}`)
+    expect(warn).toHaveBeenCalledWith({ budgetId: budget.id, event: LOG_EVENTS.budgetCounterResetFailed.event, message: 'failed to reset a budget counter' })
   })
 })
 
@@ -151,7 +152,7 @@ describe('BudgetService — the counter and store trouble each warning names', (
     const { service } = makeService({ options: { counter: counterOf({ incrIfBelow: jest.fn().mockRejectedValue(new Error('down')) }) } })
     const budget = await service.upsertBudget(budgetInput())
     await service.adjust(context(), delta(30n))
-    expect(warn).toHaveBeenCalledWith(`failed to adjust budget counter ${COUNTER_KEY(budget.id)}`)
+    expect(warn).toHaveBeenCalledWith({ counterKey: COUNTER_KEY(budget.id), event: LOG_EVENTS.budgetCounterAdjustFailed.event, message: 'failed to adjust a budget counter' })
   })
 
   it('increments the counter on an adjust of one nano-USD', async () => {
@@ -172,7 +173,7 @@ describe('BudgetService — the counter and store trouble each warning names', (
     const { service } = makeService({ options: { counter: counterOf({ incrIfBelow }) } })
     const budget = await service.upsertBudget(budgetInput())
     await service.adjust(context(), delta(30n))
-    expect(warn).toHaveBeenCalledWith(`budget counter ${COUNTER_KEY(budget.id)} overflowed the int64 ceiling; resynced to the database window spend`)
+    expect(warn).toHaveBeenCalledWith({ counterKey: COUNTER_KEY(budget.id), event: LOG_EVENTS.budgetCounterOverflow.event, message: 'a budget counter overflowed the int64 ceiling; resynced to the database window spend' })
   })
 
   it('names the budget when the counter is unavailable and the database takes over', async () => {
@@ -181,7 +182,7 @@ describe('BudgetService — the counter and store trouble each warning names', (
     const { service } = makeService({ options: { counter: counterOf({ incrIfBelow: jest.fn().mockRejectedValue(new Error('down')) }) } })
     const budget = await service.upsertBudget(budgetInput())
     await service.consume(context(), delta(10n))
-    expect(warn).toHaveBeenCalledWith(`budget counter unavailable for ${budget.id}; falling back to the database`)
+    expect(warn).toHaveBeenCalledWith({ budgetId: budget.id, event: LOG_EVENTS.budgetCounterFallback.event, message: 'a budget counter is unavailable; falling back to the database' })
   })
 
   it('names the budget when the store is unavailable and the call is allowed', async () => {
@@ -191,7 +192,7 @@ describe('BudgetService — the counter and store trouble each warning names', (
     const budget = await service.upsertBudget(budgetInput())
     jest.spyOn(store, 'conditionalConsume').mockRejectedValue(new Error('db down'))
     await service.consume(context(), delta(10n))
-    expect(warn).toHaveBeenCalledWith(`budget store unavailable for ${budget.id}; allowing (failClosed disabled)`)
+    expect(warn).toHaveBeenCalledWith({ budgetId: budget.id, event: LOG_EVENTS.budgetStoreUnavailable.event, message: 'the budget store is unavailable; allowing (failClosed disabled)' })
   })
 
   it('names the counter key when a rollback decrement fails', async () => {
@@ -201,7 +202,7 @@ describe('BudgetService — the counter and store trouble each warning names', (
     const budget = await service.upsertBudget(budgetInput())
     jest.spyOn(store, 'conditionalConsume').mockResolvedValue(false)
     await service.consume(context(), delta(10n)).catch(() => undefined)
-    expect(warn).toHaveBeenCalledWith(`failed to roll back budget counter ${COUNTER_KEY(budget.id)}`)
+    expect(warn).toHaveBeenCalledWith({ counterKey: COUNTER_KEY(budget.id), event: LOG_EVENTS.budgetCounterRollbackFailed.event, message: 'failed to roll back a budget counter' })
   })
 
   it('carries no details on a store failure that fails closed', async () => {

@@ -5,6 +5,7 @@
 
 import { Logger } from '@nestjs/common'
 import type { Hold } from '../interfaces'
+import { LOG_EVENTS } from '../utils/log-events'
 import { providerPresets } from '../config/provider-presets'
 import { defined } from '../../../test/fakes/defined'
 import { codeOf, context, normalized, ESTIMATE_A } from '../../../test/fakes/metering-data'
@@ -561,9 +562,11 @@ describe('MeteringService.release', () => {
     // mutation would skip that branch (no warn), so we assert the warn is emitted.
     const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     await built.service.release(hold, context(), 'late')
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('release() called on an already-captured hold ')
-    )
+    expect(warnSpy).toHaveBeenCalledWith({
+      event: LOG_EVENTS.releaseCapturedHold.event,
+      holdId: hold.id,
+      message: 'release() called on an already-captured hold; ignoring (release never bills)'
+    })
     warnSpy.mockRestore()
     expect(
       (

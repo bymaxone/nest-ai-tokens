@@ -14,6 +14,7 @@ import { InMemoryPricingStore } from '../../../test/fakes/in-memory-pricing-stor
 import { InMemoryWalletStore } from '../../../test/fakes/in-memory-wallet-store'
 import type { ResolvedAiTokensOptions } from '../config'
 import type { Hold, MeteringContext } from '../interfaces'
+import { LOG_EVENTS } from '../utils/log-events'
 import { LedgerService, MarkupResolver, MeteringService, PricingService, WalletService } from '../services'
 import type { MeteringEventHooks } from '../services'
 import { MeteringEffects } from '../services/metering-effects'
@@ -172,7 +173,7 @@ describe('MeteringInterceptor settle outcomes', () => {
       throw new Error('logger down')
     })
     await run(built.interceptor, hold, { handle: () => throwError(() => down) })
-    expect(warn).toHaveBeenLastCalledWith(expect.stringMatching(/^ai_tokens\.hold\.release_failed /))
+    expect(warn).toHaveBeenLastCalledWith({ error: 'name=Error', event: LOG_EVENTS.holdReleaseFailed.event, message: 'ai_tokens.hold.release_failed a call into the host failed' })
   })
 
   /** The reservation of an unsettled hold is given back with what the event carries. */

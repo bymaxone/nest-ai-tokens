@@ -18,6 +18,8 @@ import type { OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/comm
 import type { ResolvedAiTokensOptions } from '../config'
 import type { UsageRecord } from '../../shared'
 import { describeError } from '../errors/describe-error'
+import { logEvent } from '../utils/log-event'
+import { LOG_EVENTS } from '../utils/log-events'
 import type { OwedEffects } from '../interfaces'
 import type { LedgerService } from '../services/ledger.service'
 import type { MeteringService } from '../services/metering.service'
@@ -33,28 +35,12 @@ const OWED_BATCH_SIZE = 100
 /** Milliseconds per second (interval/TTL are configured in seconds). */
 const MS_PER_SECOND = 1_000
 
-/** Stable log key for a failed expired-hold scan (the sweep ends; the next tick retries). */
-const SCAN_FAILED_LOG_KEY = 'ai_tokens.hold_reaper.scan_failed'
-/** Stable log key for the rows the settlement sweep could not finish in a tick: one line with a count per tick. */
-const SETTLEMENT_FAILED_LOG_KEY = 'ai_tokens.hold_reaper.settlement_sweep_failed'
-/** Stable log key, written once at boot, for a store that keeps no effects-owed marker. */
-const SETTLEMENT_INACTIVE_LOG_KEY = 'ai_tokens.hold_reaper.settlement_sweep_inactive'
-/** Stable log key, written once at boot, for a wallet store that cannot list debits across wallets. */
-const ORPHAN_INACTIVE_LOG_KEY = 'ai_tokens.hold_reaper.orphan_debit_sweep_inactive'
 /** The grace used when the options carry no settlement section. */
 const DEFAULT_GRACE_SECONDS = 300
-/** Stable log key, written once per run of skipped ticks, for a tick that found the previous sweep still running. */
-const TICK_SKIPPED_LOG_KEY = 'ai_tokens.hold_reaper.tick_skipped'
-/** Stable log key, written once per stalled sweep, for a tick that abandoned a sweep that had run too long. */
-const TICK_STALLED_LOG_KEY = 'ai_tokens.hold_reaper.tick_stalled'
-/** Stable log key, written once per run of ticks, for a stalled sweep that cannot be abandoned while an earlier one is still running. */
-const SWEEP_BLOCKED_LOG_KEY = 'ai_tokens.hold_reaper.sweep_blocked'
 /** A sweep is abandoned once it has run for this many reaper intervals, or for the minimum below when that is longer. */
 const STALL_AFTER_INTERVALS = 10
 /** The shortest time a sweep may run before it is abandoned, in milliseconds. */
 const STALL_AFTER_MIN_MS = 600_000
-/** Stable log key for any other rejection out of a timer-driven sweep. */
-const SWEEP_FAILED_LOG_KEY = 'ai_tokens.hold_reaper.sweep_failed'
 
 /** A sweep the timer started, with the clock reading, in milliseconds, at which it started. */
 interface TimedSweep {
@@ -103,8 +89,8 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
 
   /** Start the periodic sweep on module boot (interval `unref()`'d so it never blocks exit). */
   onApplicationBootstrap(): void {
-    if (this.settlementEnabled() && !this.ledger.supportsOwedEffects()) this.logger.warn(`${SETTLEMENT_INACTIVE_LOG_KEY} the ledger store keeps no effects-owed marker`)
-    if (this.settlementEnabled() && this.orphans !== undefined && this.ledger.supportsOwedEffects() && !this.orphans.supported) this.logger.warn(`${ORPHAN_INACTIVE_LOG_KEY} the wallet store lists no debits across wallets`)
+    if (this.settlementEnabled() && !this.ledger.supportsOwedEffects()) logEvent(this.logger, LOG_EVENTS.reaperSettlementInactive, 'the ledger store keeps no effects-owed marker')
+    if (this.settlementEnabled() && this.orphans !== undefined && this.ledger.supportsOwedEffects() && !this.orphans.supported) logEvent(this.logger, LOG_EVENTS.reaperOrphanInactive, 'the wallet store lists no debits across wallets')
     const intervalMs = this.options.holds.reaperIntervalSeconds * MS_PER_SECOND
     this.stallAfterMs = Math.max(STALL_AFTER_INTERVALS * intervalMs, STALL_AFTER_MIN_MS)
     this.timer = setInterval(() => {
@@ -125,16 +111,16 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
     if (current !== undefined) {
       const ranMs = nowMs - current.startedAt
       if (ranMs <= this.stallAfterMs) {
-        if (!current.skipLogged) this.logger.warn(`${TICK_SKIPPED_LOG_KEY} the previous sweep is still running`)
+        if (!current.skipLogged) logEvent(this.logger, LOG_EVENTS.reaperTickSkipped, 'the previous sweep is still running')
         current.skipLogged = true
         return
       }
       if (this.abandoned !== undefined) {
-        if (!current.blockedLogged) this.logger.warn(`${SWEEP_BLOCKED_LOG_KEY} two sweeps are still running, so no sweep starts until one settles`)
+        if (!current.blockedLogged) logEvent(this.logger, LOG_EVENTS.reaperSweepBlocked, 'two sweeps are still running, so no sweep starts until one settles')
         current.blockedLogged = true
         return
       }
-      this.logger.warn(`${TICK_STALLED_LOG_KEY} the previous sweep ran for ${String(Math.round(ranMs / MS_PER_SECOND))} seconds`)
+      logEvent(this.logger, LOG_EVENTS.reaperTickStalled, 'the previous sweep was abandoned after running too long', { seconds: Math.round(ranMs / MS_PER_SECOND) })
       this.abandoned = current
     }
     const sweep: TimedSweep = { startedAt: nowMs, skipLogged: false, blockedLogged: false }
@@ -147,7 +133,7 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
     try {
       await this.sweep()
     } catch (error) {
-      this.logger.warn(`${SWEEP_FAILED_LOG_KEY} ${describeError(error)}`)
+      logEvent(this.logger, LOG_EVENTS.reaperSweepFailed, 'a timer-driven sweep failed', { error: describeError(error) })
     } finally {
       if (this.current === sweep) this.current = undefined
       else this.abandoned = undefined
@@ -176,7 +162,7 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
       try {
         expired = await this.ledger.findExpiredHolds(cutoff, REAP_BATCH_SIZE)
       } catch (error) {
-        this.logger.warn(`${SCAN_FAILED_LOG_KEY} ${describeError(error)}`)
+        logEvent(this.logger, LOG_EVENTS.reaperScanFailed, 'the scan of expired holds failed', { error: describeError(error) })
         return
       }
       const moved = await this.reap(expired)
@@ -197,7 +183,7 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
         if (claimed === null) continue
         await this.metering.restoreReleasedHold(claimed, 'expired', true)
       } catch {
-        this.logger.warn(`failed to reap expired hold ${record.id}`)
+        logEvent(this.logger, LOG_EVENTS.reaperHoldFailed, 'failed to reap an expired hold', { holdId: record.id })
       }
     }
     return moved
@@ -230,7 +216,7 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
     try {
       owed = await this.ledger.findEffectsOwed(new Date(this.now().getTime() - graceSeconds * MS_PER_SECOND), OWED_BATCH_SIZE)
     } catch (error) {
-      this.logger.warn(`${SCAN_FAILED_LOG_KEY} ${describeError(error)}`)
+      logEvent(this.logger, LOG_EVENTS.reaperScanFailed, 'the scan of rows owing effects failed', { error: describeError(error) })
       return
     }
     const failed: string[] = []
@@ -241,6 +227,6 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
         failed.push(item.record.id)
       }
     }
-    if (failed.length > 0) this.logger.warn(`${SETTLEMENT_FAILED_LOG_KEY} count=${String(failed.length)} first=${String(failed.slice(0, 1))}`)
+    if (failed.length > 0) logEvent(this.logger, LOG_EVENTS.reaperSettlementFailed, 'rows the settlement sweep could not finish', { count: failed.length, first: String(failed.slice(0, 1)) })
   }
 }

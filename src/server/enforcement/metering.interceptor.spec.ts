@@ -21,6 +21,7 @@ import { providerPresets } from '../config/provider-presets'
 import { Meter } from './decorators'
 import { MeteringInterceptor } from './metering.interceptor'
 import { setRealmGuard } from '../utils/prototype-guard'
+import { LOG_EVENTS } from '../utils/log-events'
 import { defined } from '../../../test/fakes/defined'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
@@ -422,7 +423,7 @@ describe('MeteringInterceptor', () => {
     const handler: CallHandler = { handle: () => throwError(() => boom) }
     const error = await lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered'), request), handler)).catch((e: unknown) => e)
     expect(error).toBe(boom)
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('failed to release hold h'))
+    expect(warnSpy).toHaveBeenCalledWith({ event: LOG_EVENTS.holdReleaseFailed.event, holdId: 'h', message: 'ai_tokens.hold.release_failed failed to release a hold after a handler error; the reaper will reclaim it' })
     warnSpy.mockRestore()
   })
 })

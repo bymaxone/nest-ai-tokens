@@ -6,6 +6,7 @@
 import { Logger } from '@nestjs/common'
 import type { ResolvedContentOptions } from '../config'
 import type { IContentStore } from '../interfaces'
+import { LOG_EVENTS } from '../utils/log-events'
 import { ContentCapture } from './content-capture'
 
 /** A content store recording every put/purge. */
@@ -72,7 +73,7 @@ describe('ContentCapture', () => {
     const store: IContentStore = { put: () => Promise.reject(new Error('sidecar down')), purge: () => Promise.resolve(0) }
     await expect(new ContentCapture({ enabled: true, store, ttlSeconds: 60 }).capture(INPUT)).resolves.toBeUndefined()
     // The catch block logged the failure — kills BlockStatement→{} which would empty the catch and skip the log:
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('failed to write content sidecar'))
+    expect(errorSpy).toHaveBeenCalledWith({ event: LOG_EVENTS.contentSidecarFailed.event, message: 'failed to write a content sidecar', recordId: INPUT.usageRecordId })
     errorSpy.mockRestore()
   })
 })

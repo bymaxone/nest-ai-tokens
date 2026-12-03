@@ -16,6 +16,7 @@ import { InMemoryWalletStore } from '../../../test/fakes/in-memory-wallet-store'
 import type { ResolvedAiTokensOptions } from '../config'
 import { AiTokensException } from '../errors'
 import type { Hold, MeteringContext } from '../interfaces'
+import { LOG_EVENTS } from '../utils/log-events'
 import { BudgetService, LedgerService, MarkupResolver, MeteringService, PricingService, WalletService } from '../services'
 import type { MeteringEventHooks } from '../services'
 import type { RequestAiTokens } from './budget.guard'
@@ -226,7 +227,9 @@ describe('MeteringInterceptor when settling fails after the handler returned', (
     const built = await setup()
     await built.metering.reportSettleFailure(undefined, context as unknown as MeteringContext, new Error('x'))
     expect(built.events.settleFailed).not.toHaveBeenCalled()
-    expect(Reflect.get(Logger.prototype, 'warn')).toHaveBeenCalledWith(expect.stringContaining('was not settled'))
+    expect(Reflect.get(Logger.prototype, 'warn')).toHaveBeenCalledWith({ error: 'name=Error', event: LOG_EVENTS.settleFailed.event, message: 'ai_tokens.settle.failed a metered call was not settled', where: 'interceptor' })
+    const [logged] = (Reflect.get(Logger.prototype, 'warn') as jest.Mock<void, [object]>).mock.calls
+    expect(Object.keys(logged?.[0] ?? {}).sort()).toEqual(['error', 'event', 'message', 'where'])
   })
 
   /** A ledger that wrote the row before it threw leaves the usage recorded, so nothing is announced. */

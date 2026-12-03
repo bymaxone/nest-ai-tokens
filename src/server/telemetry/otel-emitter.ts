@@ -14,9 +14,7 @@ import { Logger } from '@nestjs/common'
 import type { UsageRecord } from '../../shared'
 import type { ITelemetrySink } from '../interfaces'
 import { absorbHostMethod } from '../utils/absorb-host-call'
-
-/** Stable log key of a telemetry sink call that threw or rejected; the record is already written and the operation goes on. */
-const SINK_FAILED_LOG_KEY = 'ai_tokens.telemetry.sink_failed'
+import { LOG_EVENTS } from '../utils/log-events'
 
 /**
  * Build the `gen_ai.*` attribute set for a record — token counts, model
@@ -53,7 +51,7 @@ export class TelemetryEmitter {
   recordUsage(record: UsageRecord): void {
     if (this.sink === null) return
     const sink = this.sink
-    absorbHostMethod(this.logger, SINK_FAILED_LOG_KEY, sink, 'recordUsage', [buildGenAiAttributes(record), record])
+    absorbHostMethod(this.logger, LOG_EVENTS.telemetrySinkFailed, sink, 'recordUsage', [buildGenAiAttributes(record), record])
   }
 
   /**
@@ -65,6 +63,6 @@ export class TelemetryEmitter {
    */
   recordDuration(record: UsageRecord, milliseconds: number): void {
     if (this.sink === null) return
-    absorbHostMethod(this.logger, SINK_FAILED_LOG_KEY, this.sink, 'recordDuration', [buildGenAiAttributes(record), milliseconds], true)
+    absorbHostMethod(this.logger, LOG_EVENTS.telemetrySinkFailed, this.sink, 'recordDuration', [buildGenAiAttributes(record), milliseconds], true)
   }
 }

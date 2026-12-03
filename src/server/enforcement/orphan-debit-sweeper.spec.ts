@@ -22,6 +22,7 @@ import { isIdempotencyConflict } from '../services/record-replay'
 import { PricingService } from '../services/pricing.service'
 import { UsageReportService } from '../services/usage-report.service'
 import { WalletService } from '../services/wallet.service'
+import { LOG_EVENTS } from '../utils/log-events'
 import { OrphanDebitSweeper } from './orphan-debit-sweeper'
 
 const GRACE = 300
@@ -199,8 +200,14 @@ async function conflictOf(call: Promise<unknown>): Promise<boolean> {
   }
 }
 
-function warned(): string[] {
-  return (Logger.prototype.warn as jest.Mock).mock.calls.map(([line]) => String(line))
+/** Every object the logger received at warn, in order. */
+function warned(): Record<string, unknown>[] {
+  return (Logger.prototype.warn as jest.Mock).mock.calls.map(([entry]) => entry as Record<string, unknown>)
+}
+
+/** The late-append line of a claim row, as the claim path writes it. */
+function lateAppend(claimId: string): Record<string, unknown> {
+  return { event: LOG_EVENTS.orphanClaimLateAppend.event, message: 'ai_tokens.orphan_claim.late_append an append found a claim row under its key', claimId }
 }
 
 describe('OrphanDebitSweeper', () => {
@@ -255,7 +262,7 @@ describe('OrphanDebitSweeper', () => {
       true,
     )
     expect(await balance(r)).toBe(GRANT)
-    expect(warned()).toEqual([`ai_tokens.orphan_claim.late_append claim=${claim?.id ?? ''}`])
+    expect(warned()).toEqual([lateAppend(claim?.id ?? '')])
     await r.sweeper.sweep()
     expect(await refunds(r)).toBe(1)
     expect(await balance(r)).toBe(GRANT)
@@ -292,9 +299,7 @@ describe('OrphanDebitSweeper', () => {
     expect(await conflictOf(r.other.hold(context({ idempotencyKey: 'k3' }), ESTIMATE))).toBe(true)
     expect(await refunds(r)).toBe(1)
     expect(await balance(r)).toBe(GRANT)
-    expect(
-      warned().filter((line) => line.startsWith('ai_tokens.orphan_claim.late_append claim=')),
-    ).toHaveLength(1)
+    expect(warned().filter((entry) => entry.event === LOG_EVENTS.orphanClaimLateAppend.event)).toHaveLength(1)
   })
 
   /**
@@ -317,7 +322,7 @@ describe('OrphanDebitSweeper', () => {
     expect(await conflictOf(r.other.record(input))).toBe(true)
     expect(await refunds(r)).toBe(1)
     expect(await balance(r)).toBe(GRANT)
-    expect(warned()).toEqual([`ai_tokens.orphan_claim.late_append claim=${claim?.id ?? ''}`])
+    expect(warned()).toEqual([lateAppend(claim?.id ?? '')])
   })
 
   /** Invariant: a retry of an enforced record whose key was claimed is refused, never answered with the claim as its record. */
@@ -330,7 +335,7 @@ describe('OrphanDebitSweeper', () => {
     await r.sweeper.sweep()
     const claim = await r.ledgerStore.findByIdempotencyKey('tenant-1', 'rk-2')
     expect(await conflictOf(r.metering.record(input))).toBe(true)
-    expect(warned()).toEqual([`ai_tokens.orphan_claim.late_append claim=${claim?.id ?? ''}`])
+    expect(warned()).toEqual([lateAppend(claim?.id ?? '')])
     expect(await balance(r)).toBe(GRANT)
     expect(await refunds(r)).toBe(1)
   })
@@ -550,14 +555,19 @@ describe('OrphanDebitSweeper', () => {
     jest.spyOn(r.walletStore, 'findDebitsBefore').mockRejectedValueOnce(new Error('db down'))
     await r.sweeper.sweep()
     expect(warned()).toEqual([
-      'ai_tokens.orphan_debit_sweep.scan_failed name=Error',
+      { event: LOG_EVENTS.orphanSweepScanFailed.event, message: 'ai_tokens.orphan_debit_sweep.scan_failed the listing of wallet debits failed', error: 'name=Error' },
     ])
+    expect(JSON.stringify(warned())).not.toContain('db down')
     expect(await refunds(r)).toBe(0)
     await r.sweeper.sweep()
     expect(await refunds(r)).toBe(1)
     jest.spyOn(r.walletStore, 'findDebitsBefore').mockRejectedValueOnce('db down')
     await r.sweeper.sweep()
-    expect(warned().at(-1)).toBe('ai_tokens.orphan_debit_sweep.scan_failed non-Error rejection')
+    expect(warned().at(-1)).toEqual({
+      event: LOG_EVENTS.orphanSweepScanFailed.event,
+      message: 'ai_tokens.orphan_debit_sweep.scan_failed the listing of wallet debits failed',
+      error: 'non-Error rejection',
+    })
   })
 
   /** Invariant: a claim that fails for a reason other than a taken key counts toward one summary line, and the orphan stays owed. */
@@ -568,7 +578,9 @@ describe('OrphanDebitSweeper', () => {
     r.advance(GRACE + 1)
     jest.spyOn(r.ledgerStore, 'append').mockRejectedValue(new Error('db down'))
     await r.sweeper.sweep()
-    expect(warned()).toEqual(['ai_tokens.orphan_debit_sweep.settle_failed count=2'])
+    expect(warned()).toEqual([
+      { event: LOG_EVENTS.orphanSweepSettleFailed.event, message: 'ai_tokens.orphan_debit_sweep.settle_failed debits a tick could not settle', count: 2 },
+    ])
     jest.restoreAllMocks()
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     await r.sweeper.sweep()

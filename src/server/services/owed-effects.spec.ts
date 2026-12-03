@@ -5,6 +5,7 @@
  */
 import type { UsageRecord } from '../../shared'
 import type { OwedEffects } from '../interfaces'
+import { LOG_EVENTS } from '../utils/log-events'
 import { Logger } from '@nestjs/common'
 import { clearOwed, reverseAfterCapture, reverseOrLeaveOwed, settleOwed, type OwedEffectsDeps } from './owed-effects'
 
@@ -204,7 +205,7 @@ describe('reverseOrLeaveOwed', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     try {
       await expect(reverseOrLeaveOwed(d.deps, new Logger('t'), row({ id: 'orig' }), 'why', 'comp')).resolves.toBeUndefined()
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('left to the settlement sweep'))
+      expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.reversalLegFailed.event, message: 'a leg of a reversal failed; its effects are left to the settlement sweep', recordId: 'comp' })
       expect(d.ledger.clearEffectsOwed).not.toHaveBeenCalled()
     } finally {
       warn.mockRestore()
@@ -220,7 +221,7 @@ describe('clearOwed', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     try {
       await expect(clearOwed(d.deps.ledger, new Logger('t'), 'r1')).resolves.toBeUndefined()
-      expect(warn).toHaveBeenCalledWith('failed to clear the effects-owed marker of r1')
+      expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.owedClearFailed.event, message: 'failed to clear the effects-owed marker of a row', recordId: 'r1' })
     } finally {
       warn.mockRestore()
     }

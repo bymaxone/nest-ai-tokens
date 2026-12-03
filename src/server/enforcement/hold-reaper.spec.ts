@@ -16,7 +16,13 @@ import { MarkupResolver } from '../services/markup.resolver'
 import { MeteringService } from '../services/metering.service'
 import { PricingService } from '../services/pricing.service'
 import { WalletService } from '../services/wallet.service'
+import { LOG_EVENTS, type LogEventDef } from '../utils/log-events'
 import { HoldReaper } from './hold-reaper'
+
+/** The object events a logger spy received for one catalog entry, in order. */
+function eventsOf(spy: jest.SpyInstance, def: LogEventDef): Record<string, unknown>[] {
+  return spy.mock.calls.map(([entry]) => entry as Record<string, unknown>).filter((entry) => entry.event === def.event)
+}
 
 /** A representative metering context. */
 function context(over: Partial<MeteringContext> = {}): MeteringContext {
@@ -168,7 +174,10 @@ describe('HoldReaper', () => {
     const reaper = new HoldReaper(built.ledger, built.service, built.options, () => later)
     await reaper.sweep()
     // The failed hold was logged — kills BlockStatement→{} which would empty the catch and skip the warning:
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('failed to reap expired hold'))
+    const failed = eventsOf(warnSpy, LOG_EVENTS.reaperHoldFailed)
+    expect(failed).toHaveLength(1)
+    expect(failed[0]).toEqual({ event: LOG_EVENTS.reaperHoldFailed.event, message: 'failed to reap an expired hold', holdId: expect.any(String) as unknown })
+    expect(JSON.stringify(failed[0])).not.toContain('restore down')
     warnSpy.mockRestore()
     // The batch continued: exactly one hold remains released-but-unrestored is acceptable; both were transitioned.
     expect(built.ledgerStore.all().filter((r) => r.status === 'released')).toHaveLength(2)
@@ -191,7 +200,10 @@ describe('HoldReaper', () => {
     const reaper = new HoldReaper(built.ledger, built.service, built.options, () => later)
     try {
       await expect(reaper.sweep()).resolves.toBeUndefined()
-      expect(warnSpy).toHaveBeenCalledWith('ai_tokens.hold_reaper.scan_failed name=Error code=ECONNRESET')
+      expect(eventsOf(warnSpy, LOG_EVENTS.reaperScanFailed)).toEqual([
+        { event: LOG_EVENTS.reaperScanFailed.event, message: 'ai_tokens.hold_reaper.scan_failed the scan of expired holds failed', error: 'name=Error code=ECONNRESET' },
+      ])
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('Connection terminated')
       expect((await wallets.getBalance(walletRef)).nanoUsd).toBe(93_750_000n)
       await reaper.sweep()
       expect((await wallets.getBalance(walletRef)).nanoUsd).toBe(100_000_000n)
@@ -202,19 +214,22 @@ describe('HoldReaper', () => {
 
   /** The log line carries the `name`, keeps no message, repeats a `code` only when it has the shape of one, and never dumps a non-`Error` value. */
   it.each([
-    [(): unknown => Object.assign(new TypeError('bad'), { code: 57 }), 'ai_tokens.hold_reaper.scan_failed name=TypeError'],
-    [(): unknown => Object.assign(new Error('bad'), { code: { host: 'db' } }), 'ai_tokens.hold_reaper.scan_failed name=Error'],
-    [(): unknown => new Error('bad'), 'ai_tokens.hold_reaper.scan_failed name=Error'],
-    [(): unknown => ({ password: 'secret' }), 'ai_tokens.hold_reaper.scan_failed non-Error rejection'],
-    [(): unknown => Object.assign(new Error('connect ECONNREFUSED 10.0.0.1 password=s3cr3t'), { code: 'ECONNREFUSED 10.0.0.1' }), 'ai_tokens.hold_reaper.scan_failed name=Error'],
-    [(): unknown => new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, { code: 'P2010' }), 'ai_tokens.hold_reaper.scan_failed name=AiTokensException code=AI_TOKENS_STORE_ERROR'],
+    [(): unknown => Object.assign(new TypeError('bad'), { code: 57 }), 'name=TypeError'],
+    [(): unknown => Object.assign(new Error('bad'), { code: { host: 'db' } }), 'name=Error'],
+    [(): unknown => new Error('bad'), 'name=Error'],
+    [(): unknown => ({ password: 'secret' }), 'non-Error rejection'],
+    [(): unknown => Object.assign(new Error('connect ECONNREFUSED 10.0.0.1 password=s3cr3t'), { code: 'ECONNREFUSED 10.0.0.1' }), 'name=Error'],
+    [(): unknown => new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, { code: 'P2010' }), 'name=AiTokensException code=AI_TOKENS_STORE_ERROR'],
   ])('summarises a scan rejection safely (%#)', async (make, expected) => {
     const built = build(60)
     jest.spyOn(built.ledger, 'findExpiredHolds').mockRejectedValueOnce(make())
     const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     try {
       await expect(built.reaper().sweep()).resolves.toBeUndefined()
-      expect(warnSpy).toHaveBeenCalledWith(expected)
+      expect(eventsOf(warnSpy, LOG_EVENTS.reaperScanFailed)).toEqual([
+        { event: LOG_EVENTS.reaperScanFailed.event, message: 'ai_tokens.hold_reaper.scan_failed the scan of expired holds failed', error: expected },
+      ])
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toMatch(/s3cr3t|10\.0\.0\.1|secret/)
     } finally {
       warnSpy.mockRestore()
     }
@@ -229,7 +244,10 @@ describe('HoldReaper', () => {
       jest.spyOn(reaper, 'sweep').mockRejectedValue(new Error('clock exploded'))
       reaper.onApplicationBootstrap()
       await jest.advanceTimersByTimeAsync(1_000)
-      expect(warnSpy).toHaveBeenCalledWith('ai_tokens.hold_reaper.sweep_failed name=Error')
+      expect(eventsOf(warnSpy, LOG_EVENTS.reaperSweepFailed)).toEqual([
+        { event: LOG_EVENTS.reaperSweepFailed.event, message: 'ai_tokens.hold_reaper.sweep_failed a timer-driven sweep failed', error: 'name=Error' },
+      ])
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('clock exploded')
     } finally {
       reaper.onApplicationShutdown()
       jest.useRealTimers()
@@ -328,11 +346,16 @@ describe('HoldReaper', () => {
       try {
         await built.reaper().sweep()
         await built.reaper().sweep()
-        const lines = warn.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('settlement_sweep_failed'))
+        const lines = eventsOf(warn, LOG_EVENTS.reaperSettlementFailed)
         expect(lines).toHaveLength(2)
         const [oldest] = await built.ledger.findEffectsOwed(new Date(Date.now() + 60_000), 10)
-        expect(lines[0]).toBe(`ai_tokens.hold_reaper.settlement_sweep_failed count=2 first=${oldest?.record.id ?? ''}`)
-        expect(lines[0]).not.toContain('1000000000')
+        expect(lines[0]).toEqual({
+          event: LOG_EVENTS.reaperSettlementFailed.event,
+          message: 'ai_tokens.hold_reaper.settlement_sweep_failed rows the settlement sweep could not finish',
+          count: 2,
+          first: oldest?.record.id ?? '',
+        })
+        expect(JSON.stringify(lines)).not.toContain('1000000000')
       } finally {
         warn.mockRestore()
       }
@@ -345,7 +368,10 @@ describe('HoldReaper', () => {
       const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
       try {
         await expect(built.reaper().sweep()).resolves.toBeUndefined()
-        expect(warn).toHaveBeenCalledWith('ai_tokens.hold_reaper.scan_failed name=Error')
+        expect(eventsOf(warn, LOG_EVENTS.reaperScanFailed)).toEqual([
+          { event: LOG_EVENTS.reaperScanFailed.event, message: 'ai_tokens.hold_reaper.scan_failed the scan of rows owing effects failed', error: 'name=Error' },
+        ])
+        expect(JSON.stringify(warn.mock.calls)).not.toContain('database down')
       } finally {
         warn.mockRestore()
       }
@@ -358,7 +384,7 @@ describe('HoldReaper', () => {
       const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
       try {
         await built.reaper().sweep()
-        expect(warn.mock.calls.filter(([line]) => String(line).includes('settlement_sweep_failed'))).toHaveLength(0)
+        expect(eventsOf(warn, LOG_EVENTS.reaperSettlementFailed)).toHaveLength(0)
       } finally {
         warn.mockRestore()
       }
@@ -374,7 +400,9 @@ describe('HoldReaper', () => {
       try {
         reaper.onApplicationBootstrap()
         jest.advanceTimersByTime(5_000)
-        expect(log.mock.calls.filter(([line]) => String(line).includes('settlement_sweep_inactive'))).toHaveLength(1)
+        expect(eventsOf(log, LOG_EVENTS.reaperSettlementInactive)).toEqual([
+          { event: LOG_EVENTS.reaperSettlementInactive.event, message: 'ai_tokens.hold_reaper.settlement_sweep_inactive the ledger store keeps no effects-owed marker' },
+        ])
       } finally {
         reaper.onApplicationShutdown()
         jest.useRealTimers()
@@ -397,7 +425,7 @@ describe('HoldReaper', () => {
         const offReaper = off.reaper()
         offReaper.onApplicationBootstrap()
         offReaper.onApplicationShutdown()
-        expect(log.mock.calls.filter(([line]) => String(line).includes('settlement_sweep_inactive'))).toHaveLength(0)
+        expect(eventsOf(log, LOG_EVENTS.reaperSettlementInactive)).toHaveLength(0)
       } finally {
         jest.useRealTimers()
         log.mockRestore()
@@ -490,12 +518,14 @@ describe('HoldReaper', () => {
     it('says once at boot that the sweep is inactive for a wallet store that cannot list debits, and nothing when it can', () => {
       jest.useFakeTimers()
       const log = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
-      const lines = (): string[] => log.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('orphan_debit_sweep_inactive'))
+      const lines = (): Record<string, unknown>[] => eventsOf(log, LOG_EVENTS.reaperOrphanInactive)
       try {
         withOrphans(true, true).boot()
         expect(lines()).toEqual([])
         withOrphans(true, false).boot()
-        expect(lines()).toEqual(['ai_tokens.hold_reaper.orphan_debit_sweep_inactive the wallet store lists no debits across wallets'])
+        expect(lines()).toEqual([
+          { event: LOG_EVENTS.reaperOrphanInactive.event, message: 'ai_tokens.hold_reaper.orphan_debit_sweep_inactive the wallet store lists no debits across wallets' },
+        ])
       } finally {
         jest.clearAllTimers()
         jest.useRealTimers()

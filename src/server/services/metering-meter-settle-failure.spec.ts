@@ -12,6 +12,7 @@ import { InMemoryPricingStore } from '../../../test/fakes/in-memory-pricing-stor
 import { InMemoryWalletStore } from '../../../test/fakes/in-memory-wallet-store'
 import type { ResolvedAiTokensOptions } from '../config'
 import type { MeteringContext } from '../interfaces'
+import { LOG_EVENTS } from '../utils/log-events'
 import { BudgetService, LedgerService, MarkupResolver, MeteringService, PricingService, WalletService } from '.'
 import type { MeteringEventHooks } from '.'
 
@@ -124,10 +125,11 @@ describe('MeteringService.meter() when settling fails after the function served'
     built.events.settleFailed.mockRejectedValueOnce(new Error('bus down'))
     await meter(built, usable, estimate)
     const holdId = (built.events.settleFailed.mock.calls[0] as [unknown, unknown, { holdId?: string }])[2].holdId
-    const subject = estimate === undefined ? 'a metered call' : `hold ${String(holdId)}`
+    const subject = estimate === undefined ? 'a metered call' : 'a hold'
     expect(holdId === undefined).toBe(estimate === undefined)
-    expect(Reflect.get(Logger.prototype, 'warn')).toHaveBeenCalledWith(`ai_tokens.settle.failed ${subject} was not settled: name=Error`)
-    expect(Reflect.get(Logger.prototype, 'warn')).toHaveBeenCalledWith(`ai_tokens.settle.failed the event for ${subject} was not delivered: name=Error`)
+    const ids = holdId === undefined ? {} : { holdId }
+    expect(Reflect.get(Logger.prototype, 'warn')).toHaveBeenCalledWith({ ...ids, error: 'name=Error', event: LOG_EVENTS.settleFailed.event, message: `ai_tokens.settle.failed ${subject} was not settled`, where: 'meter' })
+    expect(Reflect.get(Logger.prototype, 'warn')).toHaveBeenCalledWith({ ...ids, error: 'name=Error', event: LOG_EVENTS.settleFailed.event, message: `ai_tokens.settle.failed the settle-failed event for ${subject} was not delivered`, where: 'meter' })
   })
 
   /** With no hold the payload has no `holdId` key at all, and no key for the other values it lacks. */

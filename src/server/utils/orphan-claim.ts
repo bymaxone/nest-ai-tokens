@@ -10,13 +10,13 @@ import type { Logger } from '@nestjs/common'
 import type { UsageRecord } from '../../shared'
 import { AiTokensException } from '../errors'
 import { suppliedDetails } from './detail-text'
+import { logEvent } from './log-event'
+import { LOG_EVENTS } from './log-events'
 
 /** The reason on the effects-owed marker of a claim row: the owed effect is the wallet refund and nothing else. */
 export const ORPHAN_DEBIT_REASON = 'orphan-debit'
 /** The fixed provider and feature of a claim row. */
 export const ORPHAN_CLAIM = 'orphan-claim'
-/** Stable log key for a late append that met a claim row; the line carries the claim row id and nothing else. */
-export const LATE_APPEND_LOG_KEY = 'ai_tokens.orphan_claim.late_append'
 
 /** The wallet debit key prefixes of a hold and of an enforced record, with the refund the inline rollback of each sends. */
 const DEBITS = [
@@ -57,7 +57,7 @@ export function isOrphanClaim(row: Pick<UsageRecord, 'provider' | 'feature'>): b
  * @param claim The claim row found under the key.
  */
 export function lateAppend(logger: Logger, claim: UsageRecord): AiTokensException {
-  logger.warn(`${LATE_APPEND_LOG_KEY} claim=${claim.id}`)
+  logEvent(logger, LOG_EVENTS.orphanClaimLateAppend, 'an append found a claim row under its key', { claimId: claim.id })
   return new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, suppliedDetails({ tenantId: claim.tenantId, idempotencyKey: claim.idempotencyKey }))
 }
 

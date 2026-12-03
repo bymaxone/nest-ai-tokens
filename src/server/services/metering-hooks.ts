@@ -10,11 +10,11 @@ import { absorbHostCall } from '../utils/absorb-host-call'
 import { assertPayer } from '../utils/argument-guards'
 import { MAX_DETAIL_CHARS } from '../utils/detail-text'
 import { fieldOf } from '../utils/field-names'
+import { logEvent } from '../utils/log-event'
+import { LOG_EVENTS } from '../utils/log-events'
 import { describeError, errorCodeOf } from '../errors/describe-error'
 import type { HoldCaller } from '../interfaces'
 import type { LedgerService } from './ledger.service'
-
-const SETTLE_FAILED_LOG_KEY = 'ai_tokens.settle.failed'
 
 /** The event hooks the lifecycle fires; the module wires them to the dispatcher (default no-op). */
 export interface MeteringEventHooks {
@@ -62,11 +62,11 @@ export interface SettleSite {
  */
 export async function announceSettleFailure(deps: { ledger: LedgerService; events: MeteringEventHooks }, logger: Logger, site: SettleSite, caller: HoldCaller, error: unknown): Promise<void> {
   const { holdId, where } = site
-  const subject = holdId === undefined ? 'a metered call' : `hold ${holdId}`
+  const subject = holdId === undefined ? 'a metered call' : 'a hold'
   // The logger is the host's, and a line it cannot write must not replace the settle error.
-  const warn = (line: string): void => {
-    absorbHostCall(logger, SETTLE_FAILED_LOG_KEY, () => {
-      logger.warn(`${SETTLE_FAILED_LOG_KEY} ${line}`)
+  const warn = (line: string, failed: unknown): void => {
+    absorbHostCall(logger, LOG_EVENTS.settleFailed, () => {
+      logEvent(logger, LOG_EVENTS.settleFailed, line, { where, ...(holdId !== undefined ? { holdId } : {}), error: describeError(failed) })
     })
   }
   try {
@@ -74,7 +74,7 @@ export async function announceSettleFailure(deps: { ledger: LedgerService; event
   } catch {
     // The row's state is unknown, so the failure is announced.
   }
-  warn(`${subject} was not settled: ${describeError(error)}`)
+  warn(`${subject} was not settled`, error)
   const errorCode = errorCodeOf(error)
   try {
     // The caller may name no payer, and an event nobody can be told about is not emitted.
@@ -84,6 +84,6 @@ export async function announceSettleFailure(deps: { ledger: LedgerService; event
     const correlationId = typeof given === 'string' && given.length <= MAX_DETAIL_CHARS && !given.includes('\u0000') ? given : undefined
     await deps.events.settleFailed(caller.tenantId, caller.scope, { ...(holdId !== undefined ? { holdId } : {}), ...(correlationId !== undefined ? { correlationId } : {}), ...(errorCode !== undefined ? { errorCode } : {}), where })
   } catch (failure) {
-    warn(`the event for ${subject} was not delivered: ${describeError(failure)}`)
+    warn(`the settle-failed event for ${subject} was not delivered`, failure)
   }
 }

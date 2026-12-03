@@ -11,6 +11,8 @@
 import { Logger } from '@nestjs/common'
 import { describeError } from '../errors/describe-error'
 import { fieldOf, methodOf } from '../utils/field-names'
+import { logEvent } from '../utils/log-event'
+import { LOG_EVENTS } from '../utils/log-events'
 import { guardedStore } from '../utils/guarded-store'
 import { settled } from '../utils/host-settled'
 import { budgetRow } from '../services/budget-math'
@@ -25,14 +27,6 @@ const PAGE_SIZE = 100
 const PAGES_PER_TICK = 5
 /** Milliseconds per second. */
 const MS_PER_SECOND = 1_000
-/** Stable log key for a failed listing of references (the tick ends; the next one retries). */
-const SCAN_FAILED_LOG_KEY = 'ai_tokens.budget_reference_sweep.scan_failed'
-/** Stable log line, once per tick, while an owed marker older than the retention pauses the deletion of given-back applications. */
-const PRUNE_SKIPPED_LOG_KEY = 'ai_tokens.budget_reference_sweep.prune_skipped given-back pruning skipped: an owed marker is older than the retention'
-/** Stable log key, once per tick, while a tenant's given-back applications are kept because its owed marker is older than the retention. */
-const PRUNE_SKIPPED_TENANTS_LOG_KEY = 'ai_tokens.budget_reference_sweep.prune_skipped given-back pruning skipped for'
-/** Stable log key for the references a tick could not settle: one line with a count per tick. */
-const SETTLE_FAILED_LOG_KEY = 'ai_tokens.budget_reference_sweep.settle_failed'
 
 /** The times the sweep reads. */
 export interface BudgetReferenceSweeperOptions {
@@ -85,7 +79,7 @@ export class BudgetReferenceSweeper {
     await this.walk(list, 'attempt', new Date(now - graceMs), failed, settle)
     await this.walk(list, 'held', new Date(now - graceMs - this.options.holdTtlSeconds * MS_PER_SECOND), failed, settle)
     await this.prune(list, new Date(now - this.options.retentionSeconds * MS_PER_SECOND), failed)
-    if (failed.count > 0) this.logger.warn(`${SETTLE_FAILED_LOG_KEY} count=${String(failed.count)}`)
+    if (failed.count > 0) logEvent(this.logger, LOG_EVENTS.budgetSweepSettleFailed, 'references a tick could not settle', { count: failed.count })
   }
 
   /** Walk pages of one selection from its cursor; an empty page wraps the cursor to the start and ends the walk. */
@@ -96,7 +90,7 @@ export class BudgetReferenceSweeper {
       try {
         found = await settled(list({ selection, olderThan, limit: this.pageSize, ...(after === undefined ? {} : { after }) }))
       } catch (error) {
-        this.logger.warn(`${SCAN_FAILED_LOG_KEY} ${describeError(error)}`)
+        logEvent(this.logger, LOG_EVENTS.budgetSweepScanFailed, 'the listing of stale references failed', { error: describeError(error) })
         return
       }
       const last = found[found.length - 1]
@@ -143,12 +137,12 @@ export class BudgetReferenceSweeper {
       const prune = methodOf(this.store, 'pruneGivenBack') as IBudgetStore['pruneGivenBack']
       const pruneExcept = methodOf(this.store, 'pruneGivenBackExcept') as IBudgetStore['pruneGivenBackExcept']
       if (prune === undefined && pruneExcept === undefined) return
-      if (await this.owesBefore(before)) this.logger.warn(PRUNE_SKIPPED_LOG_KEY)
+      if (await this.owesBefore(before)) logEvent(this.logger, LOG_EVENTS.budgetSweepPruneSkipped, 'given-back pruning skipped: an owed marker is older than the retention')
       else if (prune === undefined) await pruneExcept?.(before, this.pageSize, [])
       else await prune(before, this.pageSize)
       return
     }
-    if (owing.length > 0) this.logger.warn(`${PRUNE_SKIPPED_TENANTS_LOG_KEY} ${String(owing.length)} tenant(s): an owed marker is older than the retention`)
+    if (owing.length > 0) logEvent(this.logger, LOG_EVENTS.budgetSweepPruneSkipped, 'given-back pruning skipped for some tenants: an owed marker is older than the retention', { tenants: owing.length })
     await (methodOf(this.store, 'pruneGivenBackExcept') as IBudgetStore['pruneGivenBackExcept'])?.(before, this.pageSize, owing)
   }
 

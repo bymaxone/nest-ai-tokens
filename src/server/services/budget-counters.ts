@@ -10,6 +10,8 @@ import type { Logger } from '@nestjs/common'
 import type { Budget } from '../../shared'
 import type { BudgetDelta, BudgetLimits, IBudgetCounterStore } from '../interfaces'
 import { counterDimensions, counterKey, counterTtlSeconds } from './budget.keys'
+import { logEvent } from '../utils/log-event'
+import { LOG_EVENTS } from '../utils/log-events'
 import { dimensionCode } from './budget-math'
 import type { FailingDimension } from './budget-math'
 import type { CounterIncrement } from './budget-keyed'
@@ -67,7 +69,7 @@ export async function adjustCounter(
     if (await counter.incrIfBelow(key, amount, UNBOUNDED_COUNTER_LIMIT, ttl)) return
     await resyncCounter(logger, counter, key, authoritative, ttl)
   } catch {
-    logger.warn(`failed to adjust budget counter ${key}`)
+    logEvent(logger, LOG_EVENTS.budgetCounterAdjustFailed, 'failed to adjust a budget counter', { counterKey: key })
   }
 }
 
@@ -79,7 +81,7 @@ async function resyncCounter(logger: Logger, counter: IBudgetCounterStore, key: 
   // is intentionally not checked (unlike the overflowing increment that got us here). It restores
   // counter == DB-window instead of trusting the overflowed fast-path value.
   await counter.incrIfBelow(key, authoritative, UNBOUNDED_COUNTER_LIMIT, ttl)
-  logger.warn(`budget counter ${key} overflowed the int64 ceiling; resynced to the database window spend`)
+  logEvent(logger, LOG_EVENTS.budgetCounterOverflow, 'a budget counter overflowed the int64 ceiling; resynced to the database window spend', { counterKey: key })
 }
 
 /**
@@ -110,7 +112,7 @@ export async function counterFastPath(
     return { rejected: false, increments }
   } catch {
     await decrCounters(logger, counter, increments)
-    logger.warn(`budget counter unavailable for ${located.budget.id}; falling back to the database`)
+    logEvent(logger, LOG_EVENTS.budgetCounterFallback, 'a budget counter is unavailable; falling back to the database', { budgetId: located.budget.id })
     return { rejected: false, increments: [] }
   }
 }
@@ -121,7 +123,7 @@ export async function decrCounters(logger: Logger, counter: IBudgetCounterStore,
     try {
       await counter.decr(increment.key, increment.amount)
     } catch {
-      logger.warn(`failed to roll back budget counter ${increment.key}`)
+      logEvent(logger, LOG_EVENTS.budgetCounterRollbackFailed, 'failed to roll back a budget counter', { counterKey: increment.key })
     }
   }
 }
