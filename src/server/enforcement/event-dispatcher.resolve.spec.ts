@@ -2,12 +2,12 @@
  * @fileoverview The guard and the interceptor as a host references them: `@UseGuards(BudgetGuard)` and `@UseInterceptors(MeteringInterceptor)`
  * make Nest build both classes in the host module, which sees only what the library module exports. A dispatcher the module does not export
  * resolves to `undefined` there (the parameter is optional), so the refusal and the failed release would never be announced. The classes are
- * built here by Nest from the real `forRoot`, with nothing mocked between the HTTP request and the event sink.
+ * built here by Nest from the real `forRoot` and the real `forRootAsync`, with nothing mocked between the HTTP request and the event sink.
  * @layer server/enforcement
  */
 
 import { Controller, Get, Module, UseGuards, UseInterceptors } from '@nestjs/common'
-import type { INestApplication } from '@nestjs/common'
+import type { DynamicModule, ExecutionContext, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { makeFullStore } from '../../../test/fakes/full-store'
 import type { AiTokensEvent } from '../../shared'
@@ -43,31 +43,34 @@ function scopeOf(headers: Record<string, string | undefined>): { tenantId: strin
   return { tenantId: 'tenant-1', scope: { type: 'user', id: headers['x-user'] ?? 'nobody' }, feature: 'chat.reply' }
 }
 
-async function boot(delivered: AiTokensEvent[]): Promise<{ app: INestApplication; store: ReturnType<typeof makeFullStore> }> {
+type EntryPoint = 'forRoot' | 'forRootAsync'
+
+/** The library module registered through the synchronous or the asynchronous entry point, with the same options. */
+function libraryModule(entry: EntryPoint, delivered: AiTokensEvent[], store: ReturnType<typeof makeFullStore>): DynamicModule {
+  const options = {
+    store,
+    budgets: {},
+    pricing: { seedFromSnapshot: false },
+    events: { emitter: false as const, sink: { deliver: (event: AiTokensEvent) => { delivered.push(event); return Promise.resolve() } } },
+    scopeResolver: (executionContext: ExecutionContext) => scopeOf(executionContext.switchToHttp().getRequest<{ headers: Record<string, string | undefined> }>().headers),
+  }
+  return entry === 'forRoot' ? BymaxAiTokensModule.forRoot(options) : BymaxAiTokensModule.forRootAsync({ useFactory: () => Promise.resolve(options) })
+}
+
+async function boot(entry: EntryPoint, delivered: AiTokensEvent[]): Promise<{ app: INestApplication; store: ReturnType<typeof makeFullStore> }> {
   const store = makeFullStore()
-  const moduleRef = await Test.createTestingModule({
-    imports: [
-      BymaxAiTokensModule.forRoot({
-        store,
-        budgets: {},
-        pricing: { seedFromSnapshot: false },
-        events: { emitter: false, sink: { deliver: (event: AiTokensEvent) => { delivered.push(event); return Promise.resolve() } } },
-        scopeResolver: (executionContext) => scopeOf(executionContext.switchToHttp().getRequest<{ headers: Record<string, string | undefined> }>().headers),
-      }),
-      HostModule,
-    ],
-  }).compile()
+  const moduleRef = await Test.createTestingModule({ imports: [libraryModule(entry, delivered, store), HostModule] }).compile()
   const app = moduleRef.createNestApplication()
   app.useLogger(false)
   await app.listen(0, '127.0.0.1')
   return { app, store }
 }
 
-describe('BudgetGuard and MeteringInterceptor built in a host module', () => {
+describe.each<EntryPoint>(['forRoot', 'forRootAsync'])('BudgetGuard and MeteringInterceptor built in a host module, registered with %s', (entry) => {
   /** A hard budget with no headroom refuses the request with a 429 and, because the host-built guard resolves the dispatcher, announces `budget.exceeded` with policy `block`. */
   it('announces the guard refusal as budget.exceeded with policy block', async () => {
     const delivered: AiTokensEvent[] = []
-    const { app } = await boot(delivered)
+    const { app } = await boot(entry, delivered)
     try {
       await app.get(BudgetService).upsertBudget({ tenantId: 'tenant-1', scope: { type: 'user', id: 'blocked' }, window: 'month', limitCount: 1 })
       await app.get(BudgetService).consume({ tenantId: 'tenant-1', scope: { type: 'user', id: 'blocked' }, feature: 'chat.reply' }, { nanoUsd: 0n, tokens: 0, count: 1 })
@@ -83,7 +86,7 @@ describe('BudgetGuard and MeteringInterceptor built in a host module', () => {
   /** A hold the interceptor cannot release after a handler error is announced as `hold.release_failed`, and the caller still gets the handler's own 500. */
   it('announces a failed release as hold.release_failed and keeps the handler error', async () => {
     const delivered: AiTokensEvent[] = []
-    const { app, store } = await boot(delivered)
+    const { app, store } = await boot(entry, delivered)
     try {
       await app.get(PricingService).upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
       const transition = store.transition.bind(store)
@@ -102,7 +105,7 @@ describe('BudgetGuard and MeteringInterceptor built in a host module', () => {
   it.each([[BudgetGuard], [MeteringInterceptor]])('exports every optional dependency of %p', (enhancer) => {
     const optional = Reflect.getMetadata(OPTIONAL_DEPS_METADATA, enhancer) as number[]
     const declared = Reflect.getMetadata(SELF_DECLARED_DEPS_METADATA, enhancer) as { index: number; param: unknown }[]
-    const exported = BymaxAiTokensModule.forRoot({ store: makeFullStore(), pricing: { seedFromSnapshot: false } }).exports ?? []
+    const exported = libraryModule(entry, [], makeFullStore()).exports ?? []
     const tokens = optional.map((index) => declared.find((entry) => entry.index === index)?.param)
     expect(tokens.length).toBeGreaterThan(0)
     for (const token of tokens) expect(exported).toContain(token)
