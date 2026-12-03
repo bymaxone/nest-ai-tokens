@@ -19,7 +19,7 @@ export type LogFields = Readonly<Record<string, LogFieldValue>>
  * Write one log event as an object message. `event` and `message` are set after the fields, so a field can never replace them.
  *
  * @param logger The logger that writes the event.
- * @param def The catalog entry of the event: its code, its level and the tag the line carried before it was an object.
+ * @param def The catalog entry of the event: its code, its level and its optional text tag.
  * @param message The library's own text; the tag of the entry, when it has one, is put in front of it.
  * @param fields The closed or numeric fields of the event.
  */

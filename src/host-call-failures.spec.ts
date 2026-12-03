@@ -17,7 +17,7 @@ const SECRET = 'host-private-text'
 const SINK = LOG_EVENTS.telemetrySinkFailed
 const THROTTLE = LOG_EVENTS.onThrottleFailed
 
-/** The object a failed host call is logged as: the event code, the message with its old tag, and the description of the error. */
+/** The object a failed host call is logged as: the event code, the message with its tag, and the description of the error. */
 function failureLine(def: typeof SINK | typeof THROTTLE, described: string): Record<string, unknown> {
   return { error: described, event: def.event, message: `${def.tag} a call into the host failed` }
 }

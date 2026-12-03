@@ -1,7 +1,7 @@
 /**
  * @fileoverview The catalog of the operational log events the library writes: the closed `AI_TOKENS_*` code of each, the level it is
- * written at, and the stable text tag the same line carried before it became an object (kept inside `message`, so a search on the
- * old tag still finds it). The README "Log events" table lists exactly these codes, and a spec holds the two in step.
+ * written at, and the optional stable text tag kept at the start of `message`, so a text search on the tag
+ * finds the line. The README "Log events" table lists exactly these codes, and a spec holds the two in step.
  * @layer server
  */
 
@@ -11,7 +11,7 @@ export interface LogEventDef {
   readonly event: string
   /** The level the event is written at. */
   readonly level: 'warn' | 'error'
-  /** The stable text tag the line carried before it was an object, or `undefined` when it had none. */
+  /** The optional stable text tag, kept at the start of `message` for text search, or `undefined` when the event has none. */
   readonly tag?: string
 }
 
