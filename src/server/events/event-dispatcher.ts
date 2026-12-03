@@ -16,11 +16,13 @@ import type { OnModuleInit } from '@nestjs/common'
 import type { ModuleRef } from '@nestjs/core'
 import type { AiTokensEvent, AiTokensEventType, AuditEventData, MeteringScope } from '../../shared'
 import type { ResolvedAiTokensOptions } from '../config'
+import type { IEventSink } from '../interfaces'
 import { toJsonSafe } from '../utils/to-json-safe'
 import { settled } from '../utils/host-settled'
 import { logEvent } from '../utils/log-event'
 import { LOG_EVENTS } from '../utils/log-events'
 import { resolveEmitterChannel, type EmitterChannel } from './event-emitter.bridge'
+import { ObservabilityTap } from './observability-tap'
 
 /**
  * Internal fan-out bridge between the domain event hooks and the optional
@@ -35,10 +37,12 @@ export class EventDispatcher implements OnModuleInit {
   /**
    * @param moduleRef The DI container, used to resolve the optional emitter peer.
    * @param options The resolved options carrying the events configuration.
+   * @param tap The extra sinks attached by the observability subpath; they receive every event next to the configured sink.
    */
   constructor(
     private readonly moduleRef: ModuleRef,
     private readonly options: Pick<ResolvedAiTokensOptions, 'events'>,
+    private readonly tap: ObservabilityTap = new ObservabilityTap(),
   ) {}
 
   /** Resolve the optional emitter channel once, at module init. */
@@ -92,7 +96,12 @@ export class EventDispatcher implements OnModuleInit {
   /** Deliver on the programmatic sink (bigints as decimal strings); log a delivery failure. */
   private async emitViaSink(envelope: AiTokensEvent): Promise<void> {
     const { sink } = this.options.events
-    if (sink === undefined) return
+    const sinks = sink === undefined ? this.tap.eventSinks() : [sink, ...this.tap.eventSinks()]
+    for (const each of sinks) await this.deliverTo(each, envelope)
+  }
+
+  /** Deliver on one sink; a failure of it is logged and never reaches the next sink or the caller. */
+  private async deliverTo(sink: IEventSink, envelope: AiTokensEvent): Promise<void> {
     try {
       await settled(sink.deliver(toJsonSafe(envelope)))
     } catch {

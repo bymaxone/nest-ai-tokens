@@ -11,6 +11,7 @@ import { InMemoryBudgetStore } from './in-memory-budget-store'
 import type { ResolvedAiTokensOptions } from '../../src/server/config'
 import type { IContentStore, IMarkupPolicy, ITelemetrySink } from '../../src/server/interfaces'
 import { ContentCapture } from '../../src/server/services/content-capture'
+import type { OperationTrace } from '../../src/server/services/operation-trace'
 import { TelemetryEmitter } from '../../src/server/telemetry/otel-emitter'
 import { BudgetService } from '../../src/server/services/budget.service'
 import { LedgerService } from '../../src/server/services/ledger.service'
@@ -51,6 +52,7 @@ export interface BuildOptions {
   clock?: () => Date
   telemetry?: ITelemetrySink
   content?: IContentStore
+  tracing?: OperationTrace
 }
 
 /** The resolved options a service under test is built from. */
@@ -124,7 +126,8 @@ export function build(opts: BuildOptions = {}): Built {
     budgets,
     now,
     telemetry,
-    content
+    content,
+    opts.tracing
   )
   return {
     service,

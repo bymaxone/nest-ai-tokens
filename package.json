@@ -71,6 +71,16 @@
         "default": "./dist/redis/index.cjs"
       }
     },
+    "./observability": {
+      "import": {
+        "types": "./dist/observability/index.d.ts",
+        "default": "./dist/observability/index.mjs"
+      },
+      "require": {
+        "types": "./dist/observability/index.d.cts",
+        "default": "./dist/observability/index.cjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -103,15 +113,17 @@
     "test:watch": "jest --watch",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json"
   },
-  "dependencies": {},
   "peerDependencies": {
+    "@bymax-one/nest-core": "^1.1.0",
     "@nestjs/common": "^11.0.16",
     "@nestjs/core": "^11.1.18",
-    "reflect-metadata": "^0.2.0",
-    "rxjs": "^7.8.0",
+    "@nestjs/event-emitter": ">=3.0.0 <13.0.0",
+    "@opentelemetry/api": "^1.9.0",
     "@prisma/client": "^6.0.0 || ^7.0.0",
     "ioredis": "^6.0.0",
-    "@nestjs/event-emitter": ">=3.0.0 <13.0.0"
+    "prom-client": "^15.0.0",
+    "reflect-metadata": "^0.2.0",
+    "rxjs": "^7.8.0"
   },
   "peerDependenciesMeta": {
     "@nestjs/common": {
@@ -134,16 +146,27 @@
     },
     "@nestjs/event-emitter": {
       "optional": true
+    },
+    "@bymax-one/nest-core": {
+      "optional": true
+    },
+    "@opentelemetry/api": {
+      "optional": true
+    },
+    "prom-client": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.2",
+    "@bymax-one/nest-core": "^1.7.2",
     "@eslint/js": "^9.39.4",
     "@nestjs/common": "^11.1.28",
     "@nestjs/core": "^11.1.28",
     "@nestjs/event-emitter": "^3.0.1",
     "@nestjs/platform-express": "^11.1.28",
     "@nestjs/testing": "^11.1.28",
+    "@opentelemetry/api": "^1.10.0",
     "@prisma/adapter-pg": "^7.9.1",
     "@prisma/client": "^7.9.1",
     "@stryker-mutator/core": "^9",
@@ -163,6 +186,7 @@
     "jest": "^30.4.2",
     "prettier": "^3.9.6",
     "prisma": "^7.9.1",
+    "prom-client": "^15.1.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "supertest": "^7.2.2",
@@ -215,6 +239,9 @@
       ],
       "redis": [
         "./dist/redis/index.d.cts"
+      ],
+      "observability": [
+        "./dist/observability/index.d.cts"
       ]
     }
   }

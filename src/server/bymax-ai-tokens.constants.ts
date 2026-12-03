@@ -1,5 +1,5 @@
 /**
- * @fileoverview The eleven `Symbol()` dependency-injection tokens (spec §4.5).
+ * @fileoverview The twelve `Symbol()` dependency-injection tokens (spec §4.5).
  * `forRoot()` registers the resolved options plus each store port and optional
  * collaborator under these tokens; a host may override any individual port by
  * binding its token directly (§4.6).
@@ -28,3 +28,5 @@ export const BYMAX_AI_TOKENS_EVENT_SINK = Symbol('BYMAX_AI_TOKENS_EVENT_SINK')
 export const BYMAX_AI_TOKENS_CONTENT_STORE = Symbol('BYMAX_AI_TOKENS_CONTENT_STORE')
 /** The optional logger. */
 export const BYMAX_AI_TOKENS_LOGGER = Symbol('BYMAX_AI_TOKENS_LOGGER')
+/** The attach point of the optional `./observability` subpath. */
+export const BYMAX_AI_TOKENS_OBSERVABILITY = Symbol('BYMAX_AI_TOKENS_OBSERVABILITY')
