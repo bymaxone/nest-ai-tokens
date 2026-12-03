@@ -33,6 +33,20 @@ export function isPlain(value: object): boolean {
 }
 
 /**
+ * Whether `value` is a genuine abort signal, by the brand the getter of the class checks: an object that only has the prototype of one throws there.
+ * The chain is refused first, because the error of a failed check can read the chain of the value and so run a trap standing on it.
+ */
+function isAbortSignal(value: object): boolean {
+  refuseProxyChain(value)
+  try {
+    Reflect.get(AbortSignal.prototype, 'aborted', value)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
  * The tests of the built-in objects that are handed on whole. Each reads the internal slot of the value through `util.types` and runs nothing
  * on it, which a call such as `RegExp.prototype.test` would (it changes the `lastIndex` of a global RegExp), and none consults the tag the
  * value claims: an own `Symbol.toStringTag`, or one planted on `Object.prototype`, names any record a Date or a Map.
@@ -51,6 +65,7 @@ const BUILT_INS: readonly ((value: object) => boolean)[] = [
   types.isGeneratorObject,
   types.isMapIterator,
   types.isSetIterator,
+  isAbortSignal
 ]
 
 /** Whether `value` is one of the {@link BUILT_INS}. A plain object is none, so only the other objects are tested. */
@@ -86,6 +101,6 @@ export function ownCopy<T>(value: T, depth = 0): T {
     return value
   }
   const copy = Object.create(null) as Record<string, unknown>
-  for (const key of plain ? Object.getOwnPropertyNames(value) : fieldNamesOf(value, true)) copy[key] = ownCopy(fieldOf(value, key, true), depth + 1)
+  for (const key of plain ? Object.getOwnPropertyNames(value) : fieldNamesOf(value)) copy[key] = ownCopy(fieldOf(value, key, true), depth + 1)
   return copy as T
 }

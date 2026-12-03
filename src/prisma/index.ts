@@ -103,7 +103,8 @@ import { mapBudgetRow, mapBudgetWindowRow, upsertBudgetSql } from './budget-rows
 import { balanceAtSql, balanceBreakdownSql, breakdownOf, type BreakdownRow } from './balance-statements'
 import { activateDueGrants, applyBalanceDelta, burnDown, ensureWallet, getWalletWithin, insertAllocations, insertWalletEntry, lockWallet, lockedBalance, sweepExpiredGrants } from './wallet-writes'
 import { refundWithin } from './refund-to-source'
-import { closeOpenPriceSql, costSummarySql, existingPriceSql, priceHistorySql, resolveRateSql, usageQuerySql } from './ledger-statements'
+import { untilAborted } from './abortable'
+import { activeHoldsSql, closeOpenPriceSql, costSummarySql, existingPriceSql, pingSql, priceHistorySql, resolveRateSql, usageQuerySql } from './ledger-statements'
 import { mapWalletDebitRow, openGrantsSql, reconcileWalletSql, walletDebitsSql, walletEntriesCountSql, walletEntriesPageSql, type WalletDebitRow } from './wallet-statements'
 import type { BudgetRow, BudgetWindowRow, OpenGrantRow, PriceRow, UsageRow, WalletEntryRow, WalletRow } from './adapter-sql'
 
@@ -195,6 +196,15 @@ export class PrismaAiTokensStore implements IAiTokensStore {
       ORDER BY "createdAt" ASC LIMIT ${limit}
     `)
     return rows.map(mapUsageRow)
+  }
+
+  async countActiveHolds(): Promise<number> {
+    const rows = await this.prisma.query<{ holds: bigint | number | string }[]>(activeHoldsSql())
+    return Number(rows[0]?.holds ?? 0)
+  }
+
+  async ping(signal?: AbortSignal): Promise<void> {
+    await untilAborted(() => this.prisma.query(pingSql()), signal)
   }
 
   async query(filter: LedgerFilter): Promise<UsageRecord[]> {
