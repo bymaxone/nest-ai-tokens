@@ -97,6 +97,7 @@ export class AiTokensMetrics implements IMetricsContributor {
   private readonly logger = new Logger('AiTokensObservability')
   private cached: { at: number; value: number | undefined } | undefined
   private pendingRead: Promise<number | undefined> | undefined
+  private storeCallRunning = false
   private removeSink: (() => void) | undefined
 
   constructor(
@@ -164,19 +165,33 @@ export class AiTokensMetrics implements IMetricsContributor {
     })
   }
 
-  /** The count of active holds, from the short cache, the read in flight or the store; `undefined` when it failed or ran out of time. */
+  /**
+   * The count of active holds, from the short cache, the read in flight or the store; `undefined` when it failed or ran out of time.
+   * While an earlier store call is still running after its deadline, no second call starts and the scrape reports no sample.
+   */
   private async activeHolds(store: ILedgerStore): Promise<number | undefined> {
     const at = this.now()
     if (this.cached !== undefined && at - this.cached.at < HOLDS_COUNT_CACHE_MS) return this.cached.value
+    if (this.pendingRead === undefined && this.storeCallRunning) return undefined
     this.pendingRead ??= this.readHolds(store, at)
     return this.pendingRead
+  }
+
+  /** The store call itself, marked as running until it settles, so a call the deadline gave up on still counts as in flight. */
+  private async countOnce(store: ILedgerStore): Promise<unknown> {
+    this.storeCallRunning = true
+    try {
+      return await (store.countActiveHolds as () => Promise<unknown>)()
+    } finally {
+      this.storeCallRunning = false
+    }
   }
 
   /** One bounded read of the store. Its outcome, a failure included, answers the scrapes of the next cache window. */
   private async readHolds(store: ILedgerStore, at: number): Promise<number | undefined> {
     let value: number | undefined
     try {
-      value = toCount(await withDeadline(() => (store.countActiveHolds as () => Promise<unknown>)(), HOLDS_COUNT_TIMEOUT_MS))
+      value = toCount(await withDeadline(() => this.countOnce(store), HOLDS_COUNT_TIMEOUT_MS))
       if (value === undefined) warnEvent(this.logger, HOLDS_COUNT_FAILED, HOLDS_UNCOUNTED)
     } catch {
       warnEvent(this.logger, HOLDS_COUNT_FAILED, HOLDS_UNCOUNTED)

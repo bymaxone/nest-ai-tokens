@@ -162,6 +162,47 @@ describe('AiTokensMetrics', () => {
     warn.mockRestore()
   })
 
+  /** A count that never answers is the only query in flight: later scrapes start none and log nothing, and a count that settles frees the next read. */
+  it('keeps one query in flight for a count that never answers and logs it once', async () => {
+    jest.useFakeTimers()
+    let at = 1_000_000
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    let settle: (value: number) => void = () => undefined
+    const count = jest
+      .fn<Promise<number>, []>(() => Promise.resolve(7))
+      .mockImplementationOnce(() => new Promise<number>((resolve) => { settle = resolve }))
+    const { registry } = setup(storeWith(count), () => at)
+    const first = sample(registry, 'bymax_ai_tokens_holds_active')
+    await jest.advanceTimersByTimeAsync(HOLDS_COUNT_TIMEOUT_MS)
+    expect(await first).toBeUndefined()
+    at = 1_000_000 + HOLDS_COUNT_CACHE_MS
+    expect(await sample(registry, 'bymax_ai_tokens_holds_active')).toBeUndefined()
+    at = 1_000_000 + 2 * HOLDS_COUNT_CACHE_MS
+    expect(await sample(registry, 'bymax_ai_tokens_holds_active')).toBeUndefined()
+    expect(count).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledTimes(1)
+    settle(1)
+    await jest.advanceTimersByTimeAsync(0)
+    at = 1_000_000 + 3 * HOLDS_COUNT_CACHE_MS
+    expect(await sample(registry, 'bymax_ai_tokens_holds_active')).toBe(7)
+    expect(count).toHaveBeenCalledTimes(2)
+    jest.useRealTimers()
+    warn.mockRestore()
+  })
+
+  /** A count that throws before it returns a promise does not leave the query marked as in flight. */
+  it('queries again after a count that throws synchronously', async () => {
+    let at = 1_000_000
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const count = jest.fn((): Promise<number> => { throw new Error('sync') })
+    const { registry } = setup(storeWith(count), () => at)
+    await sample(registry, 'bymax_ai_tokens_holds_active')
+    at = 1_000_000 + HOLDS_COUNT_CACHE_MS
+    await sample(registry, 'bymax_ai_tokens_holds_active')
+    expect(count).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
+  })
+
   /** A store that cannot count gets no gauge and one boot warning. */
   it('registers no holds gauge for a store without countActiveHolds, with one warning', async () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
