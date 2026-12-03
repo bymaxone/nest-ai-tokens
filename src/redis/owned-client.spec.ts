@@ -332,6 +332,7 @@ describe('RedisBudgetCounterStore error events of the client it creates', () => 
     const listener = await errorListener()
     listener(new Error('dummy message'))
     expect(warn.mock.calls).toEqual([[{ event: 'AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR', message: 'ai_tokens.redis_counter.client_error an error event of the owned client' }]])
+    expect(Object.keys(warn.mock.calls[0]?.[0] as object).sort()).toEqual(['event', 'message'])
     expect(warn.mock.contexts[0]).toMatchObject({ context: 'RedisBudgetCounterStore' })
   })
 
