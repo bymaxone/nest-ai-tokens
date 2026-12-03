@@ -78,6 +78,24 @@ describe('ObservabilityTap', () => {
     await expect(tap.trace('settle', () => Promise.resolve(9))).resolves.toBe(9)
   })
 
+  /** A tracer that fails while the operation it started is still pending must not start it a second time. */
+  it('runs the operation once when the tracer fails while it is still pending', async () => {
+    const run = jest.fn(() => new Promise<number>((resolve) => {
+        setTimeout(() => {
+          resolve(5)
+        }, 5)
+      }))
+    const tap = new ObservabilityTap()
+    tap.useTracer({
+      trace: <T>(_operation: string, start: () => Promise<T>): Promise<T> => {
+        void start()
+        return Promise.reject(new Error('tracer timed out'))
+      },
+    })
+    await expect(tap.trace('hold', run)).resolves.toBe(5)
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
   /** A tracer that throws synchronously before running the operation is contained the same way. */
   it('contains a synchronous tracer throw', async () => {
     const tap = new ObservabilityTap()

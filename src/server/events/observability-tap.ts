@@ -6,9 +6,6 @@
 
 import type { IEventSink, IObservabilityTap, IOperationTracer, MeteringOperation } from '../interfaces'
 
-/** What an operation produced, kept so that a tracer cannot replace it. */
-type Outcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: unknown }
-
 /** The sinks and the tracer attached by the observability subpath. */
 export class ObservabilityTap implements IObservabilityTap {
   private readonly sinks = new Set<IEventSink>()
@@ -46,24 +43,13 @@ export class ObservabilityTap implements IObservabilityTap {
   async trace<T>(operation: MeteringOperation, run: () => Promise<T>): Promise<T> {
     const { tracer } = this
     if (tracer === undefined) return run()
-    let outcome: Outcome<T> | undefined
-    const recorded = async (): Promise<T> => {
-      try {
-        const value = await run()
-        outcome = { ok: true, value }
-        return value
-      } catch (error) {
-        outcome = { ok: false, error }
-        throw error
-      }
-    }
+    let started: Promise<T> | undefined
+    const recorded = (): Promise<T> => (started ??= run())
     try {
       await tracer.trace(operation, recorded)
     } catch {
       // Contained: what the operation produced is returned below.
     }
-    if (outcome === undefined) return run()
-    if (outcome.ok) return outcome.value
-    throw outcome.error
+    return started ?? run()
   }
 }
