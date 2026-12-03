@@ -65,16 +65,16 @@ describe('ownCopy', () => {
     expect(copy.aborted).toBe(true)
   })
 
-  /** The prototype of a signal is no brand: an object made on it is not handed on as a signal, and a record that merely has an `aborted` field is copied. */
+  /** The prototype of a signal does not make a signal: an object made on it is not handed on as a signal, and a record that merely has an `aborted` field is copied. */
   it('does not hand on an object that only has the prototype of a signal, and copies a record with the name of its field', () => {
     const fake = Object.assign(Object.create(AbortSignal.prototype) as object, { id: 'r1' })
-    let handed: unknown
+    let thrown: unknown
     try {
-      handed = ownCopy(fake)
-    } catch {
-      handed = undefined
+      ownCopy(fake)
+    } catch (error) {
+      thrown = error
     }
-    expect(handed).not.toBe(fake)
+    expect(thrown).toMatchObject({ code: 'ERR_INVALID_THIS' })
     const named = { aborted: false, id: 'r2' }
     expect(ownCopy(named)).not.toBe(named)
     expect(ownCopy(named)).toEqual(named)

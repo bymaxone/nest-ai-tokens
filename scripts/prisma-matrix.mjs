@@ -35,6 +35,7 @@ const SPECS = [
   'record-replay',
   'wallet-remainder-equivalence',
   'typed-read-errors',
+  'store-liveness',
   'wallet-plan-stability',
 ]
 
