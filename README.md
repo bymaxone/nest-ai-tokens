@@ -713,8 +713,7 @@ and `pool_timeout` in the Prisma 6 connection URL, and `connectionTimeoutMillis`
 ### Log events
 
 Every operational line the library writes is one object through the Nest `Logger`, not a string: `event` is a closed `AI_TOKENS_*`
-code, `message` is fixed library text, and every other key is a closed value or a number (an id, a count, the `name` and `code`
-of an error). The message and the fields never carry the text of a host's error, a prompt, an amount or a key's value. A line that
+code, `message` is fixed library text, and every other key is a closed value or a number. The message and the fields never carry the text of a host's error, a prompt, an amount or a key's value. A line that
 used to carry a dotted tag (`ai_tokens.hold_reaper.tick_stalled`) keeps it at the front of `message`, so a search on it still matches.
 
 | Event                                      | Level | Fields                                           | When |
@@ -893,11 +892,11 @@ specific to security is below.
   command issued while the connection is still opening waits for it instead of failing. A client you pass in keeps your own
   settings: set `maxRetriesPerRequest`, `commandTimeout` and `enableOfflineQueue` on it yourself.
 - **The hold reaper does not pile up sweeps.** A tick that finds the previous sweep still running does nothing, and a run of
-  skipped ticks is one `AI_TOKENS_REAPER_TICK_SKIPPED` line, so a slow store is not swept twice at once. A sweep that has run
-  for longer than ten intervals, or ten minutes when that is longer, is abandoned with one `AI_TOKENS_REAPER_TICK_STALLED`
+  skipped ticks is one `AI_TOKENS_REAPER_TICK_SKIPPED` line, so a slow store is not swept twice at once. A sweep that runs
+  too long is abandoned with one `AI_TOKENS_REAPER_TICK_STALLED`
   line and the next tick starts a fresh sweep, so a scan that never settles does not stop the reaper for good; the abandoned
-  sweep's late end does not mark the fresh sweep as finished. At most two sweeps run at once, each holding a store connection until
-  the store gives it up: while an abandoned sweep is still running, a second stall starts no third sweep, with one
+  sweep's late end does not mark the fresh sweep as finished. An abandoned sweep keeps its store connection until
+  the store gives it up, so while it is still running a second stall starts no third sweep, with one
   `AI_TOKENS_REAPER_SWEEP_BLOCKED` line per run of such ticks, and the reaper sweeps again when either settles. The timer never stops.
   **Known limit.** A hold that keeps failing to be released can be tried again in each of a sweep's batches, with a warning each time.
 - **The scope resolver is trusted input.** `scopeResolver` decides whose budget and wallet a request
@@ -1183,7 +1182,7 @@ Limits you can rely on:
   than the retention`.
 - For `record({ enforce: true })` and `hold()` with a key, the grace is a correctness bound: it must exceed the longest wallet
   debit or ledger append of a call. A call whose append lands after the sweep claimed its key is refused with the idempotency
-  conflict, and the reaper logs `AI_TOKENS_ORPHAN_CLAIM_LATE_APPEND` with the `claimId`; the debit was already given back. No
+  conflict, and the library logs `AI_TOKENS_ORPHAN_CLAIM_LATE_APPEND` with the `claimId`; the debit was already given back. No
   multiplier is applied to the grace.
 - A wallet debit older than `settlement.retentionSeconds` with no ledger row is outside what the sweep repairs, like a stuck
   step older than the retention.
