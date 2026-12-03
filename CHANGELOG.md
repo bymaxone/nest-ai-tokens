@@ -20,7 +20,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
   the consume-time refusal carries. The guard takes the dispatcher as an optional constructor argument; a host that builds the guard itself without one gets no event.
 - `ai_tokens.wallet.insufficient`, emitted when a debit is refused for lack of credit, the refusal that throws `AI_TOKENS_INSUFFICIENT_CREDITS`. Its payload is
   `{ balanceNanoUsd, requestedNanoUsd }` and nothing else; the balance is zero when the wallet does not exist. The tenant and the wallet owner are the event's own.
-- `ai_tokens.hold.release_failed`, emitted when the interceptor could not release a hold after its handler threw. Its payload is `{ errorCode? }`: no id and no text of the error. The log line is unchanged.
+- `ai_tokens.hold.release_failed`, emitted when the interceptor could not release a hold after its handler threw. Its payload is `{ errorCode? }`: no id and no text of the error.
 - The `bymax_ai_tokens_consumptions_total` counter of `./observability` has two new `outcome` values, each present from the first scrape: `throttled`, for a
   `throttle` budget that was exceeded (the call is still served, so it is also counted `ok` when its usage is recorded), and `insufficient_funds`, for a debit
   refused for lack of credit. A refusal by `BudgetGuard` is counted `blocked`.
