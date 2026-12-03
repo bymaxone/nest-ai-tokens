@@ -50,6 +50,6 @@ export class ObservabilityTap implements IObservabilityTap {
     } catch {
       // Contained: what the operation produced is returned below.
     }
-    return started ?? run()
+    return recorded()
   }
 }

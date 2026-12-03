@@ -96,6 +96,22 @@ describe('ObservabilityTap', () => {
     expect(run).toHaveBeenCalledTimes(1)
   })
 
+  /** A tracer that keeps the callback, fails, and calls it later must not start an operation the fallback already started. */
+  it('runs the operation once when a failed tracer calls the callback late', async () => {
+    const run = jest.fn(() => Promise.resolve(8))
+    const tap = new ObservabilityTap()
+    let kept: (() => Promise<unknown>) | undefined
+    tap.useTracer({
+      trace: <T>(_operation: string, start: () => Promise<T>): Promise<T> => {
+        kept = start
+        return Promise.reject(new Error('no span'))
+      },
+    })
+    await expect(tap.trace('settle', run)).resolves.toBe(8)
+    await kept?.()
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
   /** A tracer that throws synchronously before running the operation is contained the same way. */
   it('contains a synchronous tracer throw', async () => {
     const tap = new ObservabilityTap()
