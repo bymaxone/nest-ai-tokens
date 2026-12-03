@@ -781,7 +781,7 @@ characters; otherwise the field is left out. The budget errors also carry the `d
 
 ## 🔭 Observability
 
-The `./observability` subpath adds Prometheus metrics, a readiness indicator and OpenTelemetry spans. It needs `@bymax-one/nest-core ^1.6.8` (from that release the health aggregator passes `check()` a signal that aborts at its timeout) and `prom-client ^15`; both are required by this subpath, which imports them, and optional for the package as a whole. `@opentelemetry/api ^1.9` is an optional peer: without it no span is opened. The main entry imports none of them.
+The `./observability` subpath adds Prometheus metrics, a readiness indicator and OpenTelemetry spans. It needs `@bymax-one/nest-core ^1.6.8` and `prom-client ^15`; both are required by this subpath, which imports them, and optional for the package as a whole. `@opentelemetry/api ^1.9` is an optional peer: without it no span is opened. The main entry imports none of them.
 
 ```ts
 import { Module } from '@nestjs/common'
@@ -804,10 +804,10 @@ The metrics are counted from the library's own typed events, through a sink adde
 
 | Name                                  | Type    | Labels    | Meaning |
 | ------------------------------------- | ------- | --------- | ------- |
-| `bymax_ai_tokens_consumptions_total`  | counter | `outcome` | Metered consumptions. `outcome` is `ok` (a usage was recorded), `blocked` (a budget with policy `block` refused the call) or `error` (the call was served but its settlement failed). A usage the settlement sweep emits again is counted once |
+| `bymax_ai_tokens_consumptions_total`  | counter | `outcome` | Metered consumptions. `outcome` is `ok` (a usage was recorded), `blocked` (a budget with policy `block` refused the call) or `error` (the call was served but its settlement failed). A usage already counted is not counted again while its id is remembered |
 | `bymax_ai_tokens_spend_nano_usd_total` | counter | none      | Billed cost of the recorded usages, in nano-USD. A system cost (`isSystemCost`) is observed but not added, as it consumes nothing |
 | `bymax_ai_tokens_holds_reaped_total`  | counter | none      | Holds the reaper released after they expired |
-| `bymax_ai_tokens_holds_active`        | gauge   | none      | Holds that are pending now. Registered only when the store implements `countActiveHolds()`; one read at a time, with a 2 s deadline, and its outcome answers the scrapes of the next 5 s. A count that is a `bigint` or a numeric string is accepted; one that is negative, not finite or not a number is refused. On a failure or a refusal the scrape carries no sample and the failure is logged |
+| `bymax_ai_tokens_holds_active`        | gauge   | none      | Holds that are pending now. Registered only when the store implements `countActiveHolds()`; one read at a time, bounded by a deadline, and its outcome answers the scrapes of a short window. A count that is not a finite non-negative number is refused. On a failure or a refusal the scrape carries no sample and the failure is logged |
 
 Precision: the spend counter is a float64, so it is exact up to 2^53 nano-USD, about 9 million USD per process lifetime. It is not clamped. The ledger, not this counter, is the record of money.
 
