@@ -28,6 +28,9 @@ import { codeOf, commandFailure } from './command-errors'
 /** The log key of an error event of a client the store created. */
 const CLIENT_ERROR_LOG_KEY = 'ai_tokens.redis_counter.client_error'
 
+/** The closed code of the log event of an error event of a client the store created. */
+const CLIENT_ERROR_EVENT = 'AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR'
+
 /**
  * The client, in an object with no prototype. A client reached through a promise is read for `then` by the engine, on its class chain,
  * which a host can plant; an object with no prototype has none to read, and the client is taken from it after the wait.
@@ -306,7 +309,7 @@ export class RedisBudgetCounterStore implements IBudgetCounterStore {
   private warnClientError(failure: unknown): void {
     const code = codeOf(failure)
     try {
-      this.logger.warn(code === undefined ? CLIENT_ERROR_LOG_KEY : `${CLIENT_ERROR_LOG_KEY} code=${code}`)
+      this.logger.warn({ ...(code === undefined ? {} : { code }), event: CLIENT_ERROR_EVENT, message: `${CLIENT_ERROR_LOG_KEY} an error event of the owned client` })
     } catch {
       // The line is dropped: a logger of the host that throws here would throw out of the client's event.
     }

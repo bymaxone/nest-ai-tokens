@@ -5,6 +5,14 @@
 
 import { Logger } from '@nestjs/common'
 import { absorbHostCall, absorbHostCallAndWait } from './absorb-host-call'
+import { LOG_EVENTS } from './log-events'
+
+/** The one object a refused promise is logged as, whatever wrote the call. */
+const REFUSAL = {
+  error: 'name=AiTokensException code=AI_TOKENS_INVALID_CONFIG',
+  event: LOG_EVENTS.settleFailed.event,
+  message: 'ai_tokens.settle.failed a call into the host failed'
+}
 
 describe('absorbHostCallAndWait', () => {
   afterEach(() => {
@@ -17,11 +25,11 @@ describe('absorbHostCallAndWait', () => {
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined)
     const forged = jest.fn()
     await expect(
-      absorbHostCallAndWait(logger, 'k', () => Object.assign(Promise.resolve(), { then: forged }))
+      absorbHostCallAndWait(logger, LOG_EVENTS.settleFailed, () => Object.assign(Promise.resolve(), { then: forged }))
     ).resolves.toBeUndefined()
     expect(forged).not.toHaveBeenCalled()
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(warn).toHaveBeenCalledWith('k name=AiTokensException code=AI_TOKENS_INVALID_CONFIG')
+    expect(warn).toHaveBeenCalledWith(REFUSAL)
   })
 
   /** The wait stays pending until the callback's promise resolves, and logs nothing when it does. */
@@ -33,7 +41,7 @@ describe('absorbHostCallAndWait', () => {
       release = resolve
     })
     let done = false
-    const waited = absorbHostCallAndWait(logger, 'k', () => pending).then(() => {
+    const waited = absorbHostCallAndWait(logger, LOG_EVENTS.settleFailed, () => pending).then(() => {
       done = true
     })
     await new Promise<void>((resolve) => setImmediate(resolve))
@@ -48,7 +56,7 @@ describe('absorbHostCallAndWait', () => {
   it('accepts a plain value without a line', async () => {
     const logger = new Logger('t')
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined)
-    await expect(absorbHostCallAndWait(logger, 'k', () => 1)).resolves.toBeUndefined()
+    await expect(absorbHostCallAndWait(logger, LOG_EVENTS.settleFailed, () => 1)).resolves.toBeUndefined()
     expect(warn).not.toHaveBeenCalled()
   })
 })
@@ -63,11 +71,11 @@ describe('absorbHostCall', () => {
     const logger = new Logger('t')
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined)
     const forged = jest.fn()
-    absorbHostCall(logger, 'k', () => Object.assign(Promise.resolve(), { then: forged }))
+    absorbHostCall(logger, LOG_EVENTS.settleFailed, () => Object.assign(Promise.resolve(), { then: forged }))
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(forged).not.toHaveBeenCalled()
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(warn).toHaveBeenCalledWith('k name=AiTokensException code=AI_TOKENS_INVALID_CONFIG')
+    expect(warn).toHaveBeenCalledWith(REFUSAL)
   })
 
   /** The call is made before the function returns, and a callback that returns a plain promise or value logs nothing. */
@@ -75,9 +83,9 @@ describe('absorbHostCall', () => {
     const logger = new Logger('t')
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined)
     const call = jest.fn(() => Promise.resolve(1))
-    absorbHostCall(logger, 'k', call)
+    absorbHostCall(logger, LOG_EVENTS.settleFailed, call)
     expect(call).toHaveBeenCalledTimes(1)
-    absorbHostCall(logger, 'k', () => 1)
+    absorbHostCall(logger, LOG_EVENTS.settleFailed, () => 1)
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(warn).not.toHaveBeenCalled()
   })

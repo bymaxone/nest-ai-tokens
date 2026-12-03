@@ -200,7 +200,7 @@ describe('an error event of the client the store created', () => {
       await allEnded(created())
     }
     expect(warn.mock.calls.length).toBeGreaterThan(0)
-    for (const call of warn.mock.calls) expect(call).toEqual(['ai_tokens.redis_counter.client_error code=WRONGPASS'])
+    for (const call of warn.mock.calls) expect(call).toEqual([{ code: 'WRONGPASS', event: 'AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR', message: 'ai_tokens.redis_counter.client_error an error event of the owned client' }])
     for (const spy of [...others, ...printed]) expect(spy).not.toHaveBeenCalled()
   })
 })

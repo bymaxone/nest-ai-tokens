@@ -18,6 +18,8 @@ import type { AiTokensEvent, AiTokensEventType, AuditEventData, MeteringScope } 
 import type { ResolvedAiTokensOptions } from '../config'
 import { toJsonSafe } from '../utils/to-json-safe'
 import { settled } from '../utils/host-settled'
+import { logEvent } from '../utils/log-event'
+import { LOG_EVENTS } from '../utils/log-events'
 import { resolveEmitterChannel, type EmitterChannel } from './event-emitter.bridge'
 
 /**
@@ -83,7 +85,7 @@ export class EventDispatcher implements OnModuleInit {
     try {
       this.emitterChannel?.emit(envelope.type, envelope)
     } catch {
-      this.logger.error(`event emitter listener failed for ${envelope.type} (${envelope.id})`)
+      logEvent(this.logger, LOG_EVENTS.emitterListenerFailed, 'an event emitter listener failed', { eventType: envelope.type, eventId: envelope.id })
     }
   }
 
@@ -94,7 +96,7 @@ export class EventDispatcher implements OnModuleInit {
     try {
       await settled(sink.deliver(toJsonSafe(envelope)))
     } catch {
-      this.logger.error(`event sink delivery failed for ${envelope.type} (${envelope.id})`)
+      logEvent(this.logger, LOG_EVENTS.sinkDeliveryFailed, 'an event sink delivery failed', { eventType: envelope.type, eventId: envelope.id })
     }
   }
 }

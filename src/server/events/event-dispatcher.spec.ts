@@ -8,6 +8,7 @@ import type { ModuleRef } from '@nestjs/core'
 import type { AiTokensEvent } from '../../shared'
 import type { ResolvedAiTokensOptions } from '../config'
 import type { IEventSink } from '../interfaces'
+import { LOG_EVENTS } from '../utils/log-events'
 import { EventDispatcher } from './event-dispatcher'
 
 /** A capturing sink; failing sinks reject. */
@@ -51,7 +52,7 @@ describe('EventDispatcher', () => {
     const sink: IEventSink = { deliver: () => Promise.reject(new Error('webhook down')) }
     const dispatcher = makeDispatcher({ sink })
     await expect(dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})).resolves.toBeUndefined()
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('event sink delivery failed for ai_tokens.usage.recorded ('))
+    expect(errorSpy).toHaveBeenCalledWith({ event: LOG_EVENTS.sinkDeliveryFailed.event, eventId: expect.any(String) as unknown, eventType: 'ai_tokens.usage.recorded', message: 'an event sink delivery failed' })
   })
 
   /** A delivery promise that carries a `then` of its own is refused before it is awaited, and counted as a failed delivery. */
@@ -62,7 +63,7 @@ describe('EventDispatcher', () => {
     const dispatcher = makeDispatcher({ sink })
     await expect(dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})).resolves.toBeUndefined()
     expect(forged).not.toHaveBeenCalled()
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('event sink delivery failed for ai_tokens.usage.recorded ('))
+    expect(errorSpy).toHaveBeenCalledWith({ event: LOG_EVENTS.sinkDeliveryFailed.event, eventId: expect.any(String) as unknown, eventType: 'ai_tokens.usage.recorded', message: 'an event sink delivery failed' })
   })
 
   /** With no sink configured, emit is a safe no-op. */
@@ -94,7 +95,7 @@ describe('EventDispatcher', () => {
     const dispatcher = makeDispatcher({ emitter: true, sink, get: jest.fn().mockReturnValue(emitter) })
     await dispatcher.onModuleInit()
     await expect(dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})).resolves.toBeUndefined()
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('event emitter listener failed for ai_tokens.usage.recorded ('))
+    expect(errorSpy).toHaveBeenCalledWith({ event: LOG_EVENTS.emitterListenerFailed.event, eventId: expect.any(String) as unknown, eventType: 'ai_tokens.usage.recorded', message: 'an event emitter listener failed' })
     expect(delivered).toHaveLength(1)
   })
 

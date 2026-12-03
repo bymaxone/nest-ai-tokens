@@ -7,6 +7,7 @@
 import { Logger } from '@nestjs/common'
 import type { BymaxAiTokensModuleOptions, IAiTokensStore } from '../interfaces'
 import { absorbHostMethod } from '../utils/absorb-host-call'
+import { LOG_EVENTS } from '../utils/log-events'
 import { validateOptions } from './validate-options'
 import { makeFullStore } from '../../../test/fakes/full-store'
 
@@ -57,8 +58,8 @@ describe('the method of a host sink that is called', () => {
     const planting = jest.fn()
     const sink = {}
     planted('recordUsage', planting, () => {
-      absorbHostMethod(logger, 'k', sink, 'recordUsage', [], true)
-      absorbHostMethod(logger, 'k', sink, 'recordUsage', [])
+      absorbHostMethod(logger, LOG_EVENTS.telemetrySinkFailed, sink, 'recordUsage', [], true)
+      absorbHostMethod(logger, LOG_EVENTS.telemetrySinkFailed, sink, 'recordUsage', [])
     })
     expect(planting).not.toHaveBeenCalled()
   })
@@ -70,8 +71,8 @@ describe('the method of a host sink that is called', () => {
         calls.push('class')
       }
     }
-    absorbHostMethod(logger, 'k', new Sink(), 'recordUsage', [])
-    absorbHostMethod(logger, 'k', { recordUsage: () => calls.push('own') }, 'recordUsage', [])
+    absorbHostMethod(logger, LOG_EVENTS.telemetrySinkFailed, new Sink(), 'recordUsage', [])
+    absorbHostMethod(logger, LOG_EVENTS.telemetrySinkFailed, { recordUsage: () => calls.push('own') }, 'recordUsage', [])
     expect(calls).toEqual(['class', 'own'])
   })
 })

@@ -12,6 +12,7 @@ import { LedgerService } from './ledger.service'
 import { BudgetService } from './budget.service'
 import { WalletService } from './wallet.service'
 import { MeteringEffects, type Enforcement } from './metering-effects'
+import { LOG_EVENTS } from '../utils/log-events'
 import type { ResolvedAiTokensOptions } from '../config'
 import { defined } from '../../../test/fakes/defined'
 
@@ -259,8 +260,8 @@ describe('MeteringEffects.withdraw', () => {
 
     await expect(effects.withdraw(enforcementFor(effects), true)).resolves.toBeUndefined()
 
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('failed to refund a wallet debit while withdrawing'))
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('failed to release a budget consumption while withdrawing'))
+    expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.withdrawRefundFailed.event, message: 'failed to refund a wallet debit while withdrawing' })
+    expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.withdrawBudgetReleaseFailed.event, message: 'failed to release a budget consumption while withdrawing' })
     warn.mockRestore()
   })
 })

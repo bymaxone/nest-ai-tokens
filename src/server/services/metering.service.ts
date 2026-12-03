@@ -61,6 +61,8 @@ import { estimateUsage, finalizeCaptureUsage, rateCall, rateCapture, resolveCall
 import type { PricingService } from './pricing.service'
 import type { TelemetryEmitter } from '../telemetry/otel-emitter'
 import { NO_OP_TELEMETRY } from '../telemetry/no-op-telemetry'
+import { logEvent } from '../utils/log-event'
+import { LOG_EVENTS } from '../utils/log-events'
 import { NO_OP_CONTENT_CAPTURE } from './content-capture'
 import type { ContentCapture } from './content-capture'
 import { assertCaller, assertHoldEstimate, checkUsageCounts, resolveHoldEstimate, tokenCountsOf } from './hold-support'
@@ -362,7 +364,7 @@ export class MeteringService {
     assertText('reason', reason)
     const record = await this.loadHoldRecord(hold, caller, 'release(hold, caller, reason)')
     if (record.status === 'posted') {
-      this.logger.warn(`release() called on an already-captured hold ${record.id}; ignoring (release never bills)`)
+      logEvent(this.logger, LOG_EVENTS.releaseCapturedHold, 'release() called on an already-captured hold; ignoring (release never bills)', { holdId: record.id })
       return
     }
     if (record.status !== 'pending') return

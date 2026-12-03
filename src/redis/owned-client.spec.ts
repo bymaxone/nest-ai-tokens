@@ -326,12 +326,12 @@ describe('RedisBudgetCounterStore error events of the client it creates', () => 
     jest.restoreAllMocks()
   })
 
-  /** An error with no code gives the bare key, and nothing of its message. */
+  /** An error with no code gives the event without a code, and nothing of its message. */
   it('logs the key alone for an error with no code', async () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const listener = await errorListener()
     listener(new Error('dummy message'))
-    expect(warn.mock.calls).toEqual([['ai_tokens.redis_counter.client_error']])
+    expect(warn.mock.calls).toEqual([[{ event: 'AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR', message: 'ai_tokens.redis_counter.client_error an error event of the owned client' }]])
     expect(warn.mock.contexts[0]).toMatchObject({ context: 'RedisBudgetCounterStore' })
   })
 
@@ -342,6 +342,6 @@ describe('RedisBudgetCounterStore error events of the client it creates', () => 
     })
     const listener = await errorListener()
     expect(() => { listener(Object.assign(new Error('dummy message'), { code: 'ECONNREFUSED' })); }).not.toThrow()
-    expect(warn.mock.calls).toEqual([['ai_tokens.redis_counter.client_error code=ECONNREFUSED']])
+    expect(warn.mock.calls).toEqual([[{ code: 'ECONNREFUSED', event: 'AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR', message: 'ai_tokens.redis_counter.client_error an error event of the owned client' }]])
   })
 })

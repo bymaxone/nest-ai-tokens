@@ -12,6 +12,8 @@ import type { UsageRecord } from '../../shared'
 import type { LedgerService } from './ledger.service'
 import type { MeteringEffects } from './metering-effects'
 import type { OwedEffects } from '../interfaces'
+import { logEvent } from '../utils/log-event'
+import { LOG_EVENTS } from '../utils/log-events'
 import { ORPHAN_DEBIT_REASON } from '../utils/orphan-claim'
 
 /** The reason stated on the effects and events a sweep produces. */
@@ -90,7 +92,7 @@ export async function clearOwed(ledger: LedgerService, logger: Logger, id: strin
   try {
     await ledger.clearEffectsOwed(id)
   } catch {
-    logger.warn(`failed to clear the effects-owed marker of ${id}`)
+    logEvent(logger, LOG_EVENTS.owedClearFailed, 'failed to clear the effects-owed marker of a row', { recordId: id })
   }
 }
 
@@ -108,7 +110,7 @@ export async function reverseOrLeaveOwed(deps: OwedEffectsDeps, logger: Logger, 
   try {
     await reverseAfterCapture(deps, original, reason)
   } catch {
-    logger.warn('a leg of a reversal failed; its effects are left to the settlement sweep')
+    logEvent(logger, LOG_EVENTS.reversalLegFailed, 'a leg of a reversal failed; its effects are left to the settlement sweep', { recordId: compensatingId })
     return
   }
   await clearOwed(deps.ledger, logger, compensatingId)

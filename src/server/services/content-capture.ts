@@ -12,6 +12,8 @@
 
 import { Logger } from '@nestjs/common'
 import type { ResolvedContentOptions } from '../config'
+import { logEvent } from '../utils/log-event'
+import { LOG_EVENTS } from '../utils/log-events'
 
 /** The text a host explicitly hands the library for the sidecar (never sourced by the library). */
 export interface CaptureContentInput {
@@ -54,7 +56,7 @@ export class ContentCapture {
         await store.put({ usageRecordId: input.usageRecordId, tenantId: input.tenantId, role: 'completion', text: mask(input.completion), ttlSeconds })
       }
     } catch {
-      this.logger.error(`failed to write content sidecar for record ${input.usageRecordId}`)
+      logEvent(this.logger, LOG_EVENTS.contentSidecarFailed, 'failed to write a content sidecar', { recordId: input.usageRecordId })
     }
   }
 }

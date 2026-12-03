@@ -710,6 +710,55 @@ gives up after its `connectionTimeoutMillis`. Set the bound on the client you pa
 and `pool_timeout` in the Prisma 6 connection URL, and `connectionTimeoutMillis` (plus a `statement_timeout`) on the
 `pg` pool for Prisma 7.
 
+### Log events
+
+Every operational line the library writes is one object through the Nest `Logger`, not a string: `event` is a closed `AI_TOKENS_*`
+code, `message` is fixed library text, and every other key is a closed value or a number (an id, a count, the `name` and `code`
+of an error). The message and the fields never carry the text of a host's error, a prompt, an amount or a key's value. A line that
+used to carry a dotted tag (`ai_tokens.hold_reaper.tick_stalled`) keeps it at the front of `message`, so a search on it still matches.
+
+| Event                                      | Level | Fields                                           | When |
+| ------------------------------------------ | ----- | ------------------------------------------------ | ---- |
+| `AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR`     | warn  | `code` (when the failure has one)                | An error event of a Redis client the counter store created |
+| `AI_TOKENS_ORPHAN_CLAIM_LATE_APPEND`       | warn  | `claimId`                                        | A ledger append met the claim row the orphan sweep left under its key |
+| `AI_TOKENS_TELEMETRY_SINK_FAILED`          | warn  | `error`                                          | A telemetry sink threw or rejected |
+| `AI_TOKENS_HOLD_RELEASE_FAILED`            | warn  | `holdId`, or `error` when the line itself failed | The interceptor could not release a hold after a handler error; the reaper reclaims it |
+| `AI_TOKENS_REAPER_SCAN_FAILED`             | warn  | `error`                                          | The scan of expired holds or of rows owing effects failed; the tick ends |
+| `AI_TOKENS_REAPER_SETTLEMENT_FAILED`       | warn  | `count`, `first`                                 | Rows the settlement sweep could not finish in a tick |
+| `AI_TOKENS_REAPER_SETTLEMENT_INACTIVE`     | warn  | none                                             | Once at boot: the ledger store keeps no effects-owed marker |
+| `AI_TOKENS_REAPER_ORPHAN_INACTIVE`         | warn  | none                                             | Once at boot: the wallet store cannot list debits across wallets |
+| `AI_TOKENS_REAPER_TICK_SKIPPED`            | warn  | none                                             | Once per run of ticks that found the previous sweep still running |
+| `AI_TOKENS_REAPER_TICK_STALLED`            | warn  | `seconds`                                        | A sweep ran too long and was abandoned |
+| `AI_TOKENS_REAPER_SWEEP_BLOCKED`           | warn  | none                                             | Once per run of ticks while two sweeps are still running |
+| `AI_TOKENS_REAPER_SWEEP_FAILED`            | warn  | `error`                                          | A timer-driven sweep rejected |
+| `AI_TOKENS_REAPER_HOLD_FAILED`             | warn  | `holdId`                                         | One expired hold could not be reaped |
+| `AI_TOKENS_BUDGET_SWEEP_SCAN_FAILED`       | warn  | `error`                                          | The listing of stale budget references failed |
+| `AI_TOKENS_BUDGET_SWEEP_PRUNE_SKIPPED`     | warn  | `tenants` (when per tenant)                      | Given-back pruning is paused because an owed marker is older than the retention |
+| `AI_TOKENS_BUDGET_SWEEP_SETTLE_FAILED`     | warn  | `count`                                          | References a tick could not settle |
+| `AI_TOKENS_ORPHAN_SWEEP_SCAN_FAILED`       | warn  | `error`                                          | The listing of wallet debits failed |
+| `AI_TOKENS_ORPHAN_SWEEP_SETTLE_FAILED`     | warn  | `count`                                          | Debits a tick could not settle |
+| `AI_TOKENS_SETTLE_FAILED`                  | warn  | `where`, `holdId`, `error`, `failure`            | A served call was not settled, or its settle-failed event was not delivered |
+| `AI_TOKENS_ON_THROTTLE_FAILED`             | warn  | `error`                                          | The `onThrottle` callback threw or rejected |
+| `AI_TOKENS_EMITTER_LISTENER_FAILED`        | error | `eventType`, `eventId`                           | An event-emitter listener threw |
+| `AI_TOKENS_SINK_DELIVERY_FAILED`           | error | `eventType`, `eventId`                           | The event sink failed to deliver |
+| `AI_TOKENS_ROLLBACK_HOLD_REFUND_FAILED`    | warn  | none                                             | The wallet refund of a hold rollback failed |
+| `AI_TOKENS_ROLLBACK_BUDGET_RELEASE_FAILED` | warn  | none                                             | The budget release of a hold rollback failed |
+| `AI_TOKENS_REVERSAL_REFUND_FAILED`         | warn  | none                                             | The wallet refund of a reversal failed |
+| `AI_TOKENS_REVERSAL_BUDGET_RELEASE_FAILED` | warn  | none                                             | The budget release of a reversal failed |
+| `AI_TOKENS_WITHDRAW_REFUND_FAILED`         | warn  | none                                             | The wallet refund of a withdrawn enforcement failed |
+| `AI_TOKENS_WITHDRAW_BUDGET_RELEASE_FAILED` | warn  | none                                             | The budget release of a withdrawn enforcement failed |
+| `AI_TOKENS_OWED_CLEAR_FAILED`              | warn  | `recordId`                                       | The effects-owed marker of a row could not be cleared |
+| `AI_TOKENS_REVERSAL_LEG_FAILED`            | warn  | `recordId`                                       | A leg of a reversal failed; the settlement sweep finishes it |
+| `AI_TOKENS_BUDGET_COUNTER_RESET_FAILED`    | warn  | `budgetId`                                       | A counter reset on rotation failed |
+| `AI_TOKENS_BUDGET_STORE_UNAVAILABLE`       | warn  | `budgetId`                                       | The budget store is unavailable and the call is allowed (`failClosed` off) |
+| `AI_TOKENS_THROTTLE_NO_CALLBACK`           | warn  | `budgetId`                                       | A budget with policy `throttle` was exceeded and no `onThrottle` is set |
+| `AI_TOKENS_BUDGET_COUNTER_ADJUST_FAILED`   | warn  | `counterKey`                                     | A counter could not be adjusted |
+| `AI_TOKENS_BUDGET_COUNTER_OVERFLOW`        | warn  | `counterKey`                                     | A counter overflowed int64 and was resynced from the database |
+| `AI_TOKENS_BUDGET_COUNTER_FALLBACK`        | warn  | `budgetId`                                       | A counter is unavailable; the database answers |
+| `AI_TOKENS_BUDGET_COUNTER_ROLLBACK_FAILED` | warn  | `counterKey`                                     | A counter rollback failed |
+| `AI_TOKENS_CONTENT_SIDECAR_FAILED`         | error | `recordId`                                       | A content sidecar could not be written |
+| `AI_TOKENS_RELEASE_CAPTURED_HOLD`          | warn  | `holdId`                                         | `release()` was called on an already-captured hold and ignored |
+
 ### Logging the cause of a store error
 
 An `AiTokensException` body is what a client receives: the code, a fixed message and a few safe
@@ -834,7 +883,7 @@ specific to security is below.
 - **A failed counter command rejects with the store's own error.** Its message is `counter command failed` and its `code`, when
   the failure has one, is the code of the Redis reply or of the client (`OOM`, `READONLY`); the error of the
   client is not passed on. A connection URL that cannot be parsed rejects with `invalid connection URL`. An error event of a client
-  the store created from a URL is logged as `ai_tokens.redis_counter.client_error` with at most its `code`; on a client you pass
+  the store created from a URL is logged as `AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR` with at most its `code`; on a client you pass
   in, listen for `error` yourself.
 - **A stopped Redis costs one timeout, then the database answers.** The client a `RedisBudgetCounterStore` creates from a URL
   retries a command once and fails it after `commandTimeoutMs` (default 500 ms, a whole number from 1 to 2,147,483,647). Measured
@@ -844,12 +893,12 @@ specific to security is below.
   command issued while the connection is still opening waits for it instead of failing. A client you pass in keeps your own
   settings: set `maxRetriesPerRequest`, `commandTimeout` and `enableOfflineQueue` on it yourself.
 - **The hold reaper does not pile up sweeps.** A tick that finds the previous sweep still running does nothing, and a run of
-  skipped ticks is one `ai_tokens.hold_reaper.tick_skipped` line, so a slow store is not swept twice at once. A sweep that has run
-  for longer than ten intervals, or ten minutes when that is longer, is abandoned with one `ai_tokens.hold_reaper.tick_stalled`
+  skipped ticks is one `AI_TOKENS_REAPER_TICK_SKIPPED` line, so a slow store is not swept twice at once. A sweep that has run
+  for longer than ten intervals, or ten minutes when that is longer, is abandoned with one `AI_TOKENS_REAPER_TICK_STALLED`
   line and the next tick starts a fresh sweep, so a scan that never settles does not stop the reaper for good; the abandoned
   sweep's late end does not mark the fresh sweep as finished. At most two sweeps run at once, each holding a store connection until
   the store gives it up: while an abandoned sweep is still running, a second stall starts no third sweep, with one
-  `ai_tokens.hold_reaper.sweep_blocked` line per run of such ticks, and the reaper sweeps again when either settles. The timer never stops.
+  `AI_TOKENS_REAPER_SWEEP_BLOCKED` line per run of such ticks, and the reaper sweeps again when either settles. The timer never stops.
   **Known limit.** A hold that keeps failing to be released can be tried again in each of a sweep's batches, with a warning each time.
 - **The scope resolver is trusted input.** `scopeResolver` decides whose budget and wallet a request
   draws on, so it must read the host's **verified** auth context, never the body or query: a resolver
@@ -1134,7 +1183,7 @@ Limits you can rely on:
   than the retention`.
 - For `record({ enforce: true })` and `hold()` with a key, the grace is a correctness bound: it must exceed the longest wallet
   debit or ledger append of a call. A call whose append lands after the sweep claimed its key is refused with the idempotency
-  conflict, and the reaper logs `ai_tokens.orphan_claim.late_append claim=<row id>`; the debit was already given back. No
+  conflict, and the reaper logs `AI_TOKENS_ORPHAN_CLAIM_LATE_APPEND` with the `claimId`; the debit was already given back. No
   multiplier is applied to the grace.
 - A wallet debit older than `settlement.retentionSeconds` with no ledger row is outside what the sweep repairs, like a stuck
   step older than the retention.

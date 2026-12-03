@@ -12,6 +12,8 @@
  */
 
 import { claimShares, isOrphanClaim, rollbackOfDebit } from '../utils/orphan-claim'
+import { logEvent } from '../utils/log-event'
+import { LOG_EVENTS } from '../utils/log-events'
 import { randomUUID } from 'node:crypto'
 import { Logger } from '@nestjs/common'
 import type { MeteringScope, UsageRecord, WalletRef } from '../../shared'
@@ -136,14 +138,14 @@ export class MeteringEffects {
       try {
         await leg.wallets.refund(leg.ref, { amountNanoUsd: delta.billedNanoUsd, idempotencyKey: `hold-rollback:${ledgerKey}`, reason: 'hold rollback' })
       } catch {
-        this.logger.warn('failed to refund a hold debit during rollback')
+        logEvent(this.logger, LOG_EVENTS.rollbackHoldRefundFailed, 'failed to refund a hold debit during rollback')
       }
     }
     if (this.budgets === undefined || !releaseBudget) return
     try {
       await this.budgets.release(context, budgetDelta(delta), occurredAt, reserveKey(ledgerKey), attempt)
     } catch {
-      this.logger.warn('failed to release a budget reservation during rollback')
+      logEvent(this.logger, LOG_EVENTS.rollbackBudgetReleaseFailed, 'failed to release a budget reservation during rollback')
     }
   }
 
@@ -274,7 +276,7 @@ export class MeteringEffects {
         await leg.wallets.refund(leg.ref, { amountNanoUsd: record.billedCostNanoUsd, usageRecordId: record.id, idempotencyKey: `reverse:${record.id}`, reason })
       } catch (error) {
         failure = error
-        this.logger.warn('failed to refund a wallet debit during reversal')
+        logEvent(this.logger, LOG_EVENTS.reversalRefundFailed, 'failed to refund a wallet debit during reversal')
       }
     }
     if (this.budgets !== undefined) {
@@ -282,7 +284,7 @@ export class MeteringEffects {
         await this.budgets.adjust(contextOf(record), { nanoUsd: -record.billedCostNanoUsd, tokens: -record.totalTokens, count: -1 }, record.occurredAt, `reverse:${record.id}`)
       } catch (error) {
         failure ??= error
-        this.logger.warn('failed to release a budget consumption during reversal')
+        logEvent(this.logger, LOG_EVENTS.reversalBudgetReleaseFailed, 'failed to release a budget consumption during reversal')
       }
     }
     if (failure !== undefined) throw failure instanceof Error ? failure : new Error('a leg of the reversal failed', { cause: failure })
@@ -356,14 +358,14 @@ export class MeteringEffects {
       try {
         await leg.wallets.refund(leg.ref, { amountNanoUsd: enforcement.billedNanoUsd, idempotencyKey: `record-rollback:${enforcement.key}`, reason: 'enforcement rollback' })
       } catch {
-        this.logger.warn('failed to refund a wallet debit while withdrawing')
+        logEvent(this.logger, LOG_EVENTS.withdrawRefundFailed, 'failed to refund a wallet debit while withdrawing')
       }
     }
     if (this.budgets === undefined || !releaseBudget) return
     try {
       await this.budgets.release(enforcementContext(enforcement), enforcementDelta(enforcement), enforcement.occurredAt, recordKey(enforcement.key), enforcement.attempt)
     } catch {
-      this.logger.warn('failed to release a budget consumption while withdrawing')
+      logEvent(this.logger, LOG_EVENTS.withdrawBudgetReleaseFailed, 'failed to release a budget consumption while withdrawing')
     }
   }
 }

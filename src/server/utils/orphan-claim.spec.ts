@@ -14,6 +14,7 @@ import {
   ledgerKeyOfDebit,
   rollbackOfDebit,
 } from './orphan-claim'
+import { LOG_EVENTS } from './log-events'
 
 describe('the claim helpers', () => {
   /** The fixed values are part of what an operator greps for and what the owed sweep dispatches on. */
@@ -42,10 +43,15 @@ describe('the claim helpers', () => {
 
   /** A capture whose claim was already written is refused as a conflict that names the tenant and the key. */
   it('refuses a late append as a conflict naming the tenant and the key', () => {
-    const logger = { error: jest.fn(), warn: jest.fn() } as unknown as Parameters<typeof lateAppend>[0]
-    const refusal = lateAppend(logger, { tenantId: 't1', idempotencyKey: 'k1' } as Parameters<typeof lateAppend>[1])
+    const warn = jest.fn()
+    const logger = { error: jest.fn(), warn } as unknown as Parameters<typeof lateAppend>[0]
+    const refusal = lateAppend(logger, { id: 'claim-1', tenantId: 't1', idempotencyKey: 'k1' } as Parameters<typeof lateAppend>[1])
     expect(refusal).toHaveProperty('response.error.code', 'AI_TOKENS_IDEMPOTENCY_CONFLICT')
     expect(refusal).toHaveProperty('response.error.details', { tenantId: 't1', idempotencyKey: 'k1' })
+    // The line is one object that names the claim row and nothing else:
+    expect(warn.mock.calls).toEqual([
+      [{ event: LOG_EVENTS.orphanClaimLateAppend.event, message: 'ai_tokens.orphan_claim.late_append an append found a claim row under its key', claimId: 'claim-1' }],
+    ])
   })
 
   /** A row is a claim only when its provider and its feature both carry the fixed value. */

@@ -10,11 +10,17 @@ import { Logger } from '@nestjs/common'
 import type { UsageRecord } from './shared'
 import type { ITelemetrySink } from './server/interfaces'
 import { TelemetryEmitter } from './server/telemetry/otel-emitter'
+import { LOG_EVENTS } from './server/utils/log-events'
 import { budgetInput, context, makeService } from '../test/fakes/budget-fixtures'
 
 const SECRET = 'host-private-text'
-const SINK_LINE = 'ai_tokens.telemetry.sink_failed'
-const THROTTLE_LINE = 'ai_tokens.budget.on_throttle_failed'
+const SINK = LOG_EVENTS.telemetrySinkFailed
+const THROTTLE = LOG_EVENTS.onThrottleFailed
+
+/** The object a failed host call is logged as: the event code, the message with its old tag, and the description of the error. */
+function failureLine(def: typeof SINK | typeof THROTTLE, described: string): Record<string, unknown> {
+  return { error: described, event: def.event, message: `${def.tag} a call into the host failed` }
+}
 
 /** The hostile ways a host function can fail, each as a function that fails when it is called. */
 const FAILURES: readonly (readonly [string, () => unknown, string])[] = [
@@ -78,12 +84,12 @@ const HOSTILE_ERRORS: readonly (readonly [string, () => unknown])[] = [
 ]
 
 
-let warned: string[] = []
+let warned: unknown[] = []
 
 beforeEach(() => {
   warned = []
   jest.spyOn(Logger.prototype, 'warn').mockImplementation((line: unknown) => {
-    warned.push(String(line))
+    warned.push(line)
   })
 })
 afterEach(() => {
@@ -101,19 +107,19 @@ describe('a telemetry sink that fails', () => {
     expect(() => { emitter.recordDuration(record, 5) }).not.toThrow()
     await settle()
     expect(warned).toHaveLength(2)
-    expect(warned).toEqual([`${SINK_LINE} ${described}`, `${SINK_LINE} ${described}`])
+    expect(warned).toEqual([failureLine(SINK, described), failureLine(SINK, described)])
   })
 
   it('does not fail when the method itself cannot be read', () => {
     const sink = Object.defineProperty({}, 'recordUsage', { get: (): never => { throw new Error(SECRET) } }) as unknown as ITelemetrySink
     expect(() => { new TelemetryEmitter(sink).recordUsage(record) }).not.toThrow()
     expect(warned).toHaveLength(1)
-    expect(warned[0]).not.toContain(SECRET)
+    expect(JSON.stringify(warned[0])).not.toContain(SECRET)
   })
 
   it('logs a sink that has no recordUsage, which a sink must have, as a failure', () => {
     expect(() => { new TelemetryEmitter({} as unknown as ITelemetrySink).recordUsage(record) }).not.toThrow()
-    expect(warned).toEqual([`${SINK_LINE} name=TypeError`])
+    expect(warned).toEqual([failureLine(SINK, 'name=TypeError')])
   })
 
   it('calls a sink that works, with the sink as this, and logs nothing', () => {
@@ -131,8 +137,8 @@ describe('an onThrottle callback that fails', () => {
     const budget = await service.upsertBudget(budgetInput({ policy: 'throttle', limitNanoUsd: 100n }))
     await expect(service.consume(context(), { nanoUsd: 150n, tokens: 0, count: 1 })).resolves.toBeUndefined()
     await settle()
-    expect(warned.filter((line) => line.startsWith(THROTTLE_LINE))).toEqual([`${THROTTLE_LINE} ${described}`])
-    expect(warned.join('\n')).not.toContain(SECRET)
+    expect(warned.filter((line) => (line as { event: string }).event === THROTTLE.event)).toEqual([failureLine(THROTTLE, described)])
+    expect(JSON.stringify(warned)).not.toContain(SECRET)
     expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(150n)
   })
 })
@@ -145,7 +151,7 @@ describe('a host error that cannot be read', () => {
     expect(() => { new TelemetryEmitter(throws).recordUsage(record) }).not.toThrow()
     expect(() => { new TelemetryEmitter(rejects).recordUsage(record) }).not.toThrow()
     await settle()
-    expect(warned).toEqual([`${SINK_LINE} unreadable error`, `${SINK_LINE} unreadable error`])
+    expect(warned).toEqual([failureLine(SINK, 'unreadable error'), failureLine(SINK, 'unreadable error')])
   })
 
   it.each(HOSTILE_ERRORS)('is absorbed by an onThrottle callback that throws %s', async (_label, make) => {
@@ -153,14 +159,14 @@ describe('a host error that cannot be read', () => {
     const { service } = makeService({ options: { onThrottle: (): never => { throw failure } } })
     await service.upsertBudget(budgetInput({ policy: 'throttle', limitNanoUsd: 100n }))
     await expect(service.consume(context(), { nanoUsd: 150n, tokens: 0, count: 1 })).resolves.toBeUndefined()
-    expect(warned.filter((line) => line.startsWith(THROTTLE_LINE))).toEqual([`${THROTTLE_LINE} unreadable error`])
+    expect(warned.filter((line) => (line as { event: string }).event === THROTTLE.event)).toEqual([failureLine(THROTTLE, 'unreadable error')])
   })
 
   it('does not fail recordDuration when the method getter throws, and calls nothing when the method is left out', () => {
     const unreadable = Object.defineProperty({ recordUsage: (): void => undefined }, 'recordDuration', { get: (): never => { throw new Error(SECRET) } }) as unknown as ITelemetrySink
     expect(() => { new TelemetryEmitter(unreadable).recordDuration(record, 5) }).not.toThrow()
     expect(warned).toHaveLength(1)
-    expect(warned[0]).toBe(`${SINK_LINE} name=Error`)
+    expect(warned[0]).toEqual(failureLine(SINK, 'name=Error'))
     const usageCalls: unknown[] = []
     const withoutDuration: ITelemetrySink = { recordUsage: (attributes): void => { usageCalls.push(attributes) } }
     expect(() => { new TelemetryEmitter(withoutDuration).recordDuration(record, 5) }).not.toThrow()

@@ -14,6 +14,8 @@ import { describeError } from '../errors/describe-error'
 import type { UsageRecord } from '../../shared'
 import type { IWalletStore, OwedEffects, WalletDebit, WalletDebitCursor } from '../interfaces'
 import { fieldOf, methodOf } from '../utils/field-names'
+import { logEvent } from '../utils/log-event'
+import { LOG_EVENTS } from '../utils/log-events'
 import { guardedStore } from '../utils/guarded-store'
 import { settled } from '../utils/host-settled'
 import type { LedgerAppendInput, LedgerService } from '../services/ledger.service'
@@ -31,10 +33,6 @@ const PAGE_SIZE = 100
 const PAGES_PER_TICK = 5
 /** Milliseconds per second. */
 const MS_PER_SECOND = 1_000
-/** Stable log key for a failed listing (the tick ends; the next one retries). */
-const SCAN_FAILED_LOG_KEY = 'ai_tokens.orphan_debit_sweep.scan_failed'
-/** Stable log key for the debits a tick could not settle: one line with a count per tick. */
-const SETTLE_FAILED_LOG_KEY = 'ai_tokens.orphan_debit_sweep.settle_failed'
 
 /** The times the sweep reads. */
 export interface OrphanDebitSweeperOptions {
@@ -106,9 +104,7 @@ export class OrphanDebitSweeper {
           }),
         )
       } catch (error) {
-        this.logger.warn(
-          `${SCAN_FAILED_LOG_KEY} ${describeError(error)}`,
-        )
+        logEvent(this.logger, LOG_EVENTS.orphanSweepScanFailed, 'the listing of wallet debits failed', { error: describeError(error) })
         return
       }
       const last = found[found.length - 1]
@@ -125,7 +121,7 @@ export class OrphanDebitSweeper {
         }
       }
     }
-    if (failed > 0) this.logger.warn(`${SETTLE_FAILED_LOG_KEY} count=${String(failed)}`)
+    if (failed > 0) logEvent(this.logger, LOG_EVENTS.orphanSweepSettleFailed, 'debits a tick could not settle', { count: failed })
   }
 
   /** Give one debit its verdict: leave it when a row stands under its key, claim it otherwise and finish the refund. */

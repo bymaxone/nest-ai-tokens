@@ -18,6 +18,7 @@ import { InMemoryWalletStore } from '../../../test/fakes/in-memory-wallet-store'
 import { InMemoryBudgetStore } from '../../../test/fakes/in-memory-budget-store'
 import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import type { MeteringContext } from '../interfaces'
+import { LOG_EVENTS } from '../utils/log-events'
 import type { UsageRecord } from '../../shared'
 import { LedgerService } from './ledger.service'
 import { BudgetService } from './budget.service'
@@ -323,7 +324,7 @@ describe('MeteringEffects.compensateHold', () => {
 
     const effects = new MeteringEffects(wallets, undefined)
     await expect(effects.compensateHold(ctx(), delta(), 'lk-2', 'attempt-1', now())).resolves.toBeUndefined()
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('failed to refund a hold debit during rollback'))
+    expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.rollbackHoldRefundFailed.event, message: 'failed to refund a hold debit during rollback' })
     warn.mockRestore()
   })
 
@@ -343,7 +344,7 @@ describe('MeteringEffects.compensateHold', () => {
     const effects = new MeteringEffects(undefined, budgets)
     await expect(effects.compensateHold(ctx(), delta(), 'lk-3', 'attempt-1', now())).resolves.toBeUndefined()
     expect(release).toHaveBeenCalled()
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('failed to release a budget reservation during rollback'))
+    expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.rollbackBudgetReleaseFailed.event, message: 'failed to release a budget reservation during rollback' })
     warn.mockRestore()
   })
 
@@ -713,7 +714,7 @@ describe('MeteringEffects.reverseEffects', () => {
     await expect(effects.reverseEffects(record(), 'reason')).rejects.toThrow('refund down')
     // The budget release still runs despite the wallet failure
     expect(adjust).toHaveBeenCalled()
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('failed to refund a wallet debit during reversal'))
+    expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.reversalRefundFailed.event, message: 'failed to refund a wallet debit during reversal' })
     warn.mockRestore()
   })
 
@@ -745,7 +746,7 @@ describe('MeteringEffects.reverseEffects', () => {
 
     const effects = new MeteringEffects(undefined, budgets)
     await expect(effects.reverseEffects(record(), 'reason')).rejects.toThrow('release down')
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('failed to release a budget consumption during reversal'))
+    expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.reversalBudgetReleaseFailed.event, message: 'failed to release a budget consumption during reversal' })
     warn.mockRestore()
   })
 
