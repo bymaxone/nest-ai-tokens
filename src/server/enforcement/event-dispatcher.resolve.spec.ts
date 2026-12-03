@@ -106,7 +106,7 @@ describe.each<EntryPoint>(['forRoot', 'forRootAsync'])('BudgetGuard and Metering
     const optional = Reflect.getMetadata(OPTIONAL_DEPS_METADATA, enhancer) as number[]
     const declared = Reflect.getMetadata(SELF_DECLARED_DEPS_METADATA, enhancer) as { index: number; param: unknown }[]
     const exported = libraryModule(entry, [], makeFullStore()).exports ?? []
-    const tokens = optional.map((index) => declared.find((entry) => entry.index === index)?.param)
+    const tokens = optional.map((index) => declared.find((dependency) => dependency.index === index)?.param)
     expect(tokens.length).toBeGreaterThan(0)
     for (const token of tokens) expect(exported).toContain(token)
   })
