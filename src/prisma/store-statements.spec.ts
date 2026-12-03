@@ -29,7 +29,12 @@ describe('the ledger and price statements', () => {
 
   /** The totals are one aggregate over the filtered records. */
   it('sums the cost of the filtered records in one statement', () => {
-    expect(costSummarySql({ tenantId: 't1' }).text).toContain('COUNT(*)::int AS "records"')
+    const query = costSummarySql({ tenantId: 't1' })
+    for (const column of ['rawCostNanoUsd', 'billedCostNanoUsd', 'surchargeNanoUsd', 'totalTokens']) {
+      expect(query.text).toContain(`COALESCE(SUM("${column}"), 0)::bigint`)
+    }
+    expect(query.text).toContain('COUNT(*)::int AS "records"')
+    expect(query.values).toContain('t1')
   })
 
   /** The rate in force is the newest row whose interval holds the instant. */

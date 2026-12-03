@@ -1,7 +1,7 @@
 /**
  * @fileoverview What `MeteringService` does after a ledger append threw: decide from the row the ledger
- * holds for the key whether to replay it, keep the charge, or undo it. Lifted out of the service with the
- * collaborators passed in, so the order of every read and compensation is the one it always had.
+ * holds for the key whether to replay it, keep the charge, or undo it. The collaborators are passed in,
+ * and the order of every read and compensation is part of the contract.
  * @layer server
  */
 

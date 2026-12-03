@@ -1,7 +1,7 @@
 /**
  * @fileoverview Normalizing, rating and markup resolution for one metered call, as functions of explicit
- * dependencies so `MeteringService` keeps only the orchestration. Behaviour is identical to the methods
- * they were lifted from: no value is awaited that was not, and no step moved.
+ * dependencies so `MeteringService` keeps only the orchestration. The order of normalization, tier,
+ * rating mode and units is part of the contract, and no step awaits a value it does not need.
  * @layer server
  */
 

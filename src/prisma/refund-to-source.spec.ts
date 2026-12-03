@@ -164,11 +164,11 @@ describe('refundWithin: the restoring entry', () => {
   })
 
   /**
-   * The parts the entry restores, on the four inputs where the earlier map-and-filter form (read from the line on main) answers, in order: the
+   * The parts the entry restores, on the four inputs where a funded grant can lack a share, in order: the
    * unfunded slot is dropped (30, 15 of 30, 15, 5), a zero share is dropped (1 of 1, 0, 0), a funded grant with no share is dropped, and a
    * single funded grant takes its whole share (40 of 40, 10).
    */
-  it('keeps what the earlier form kept when a funded grant has no share', async () => {
+  it('leaves out a funded grant that has no share', async () => {
     splitMock.splitByWeights.mockReturnValue([30n])
     mocked.fundedAllocations.mockResolvedValue([
       { grantEntryId: 'g1', amountNanoUsd: 60n, restored: 0n, priority: 0, expiresAt: null },
