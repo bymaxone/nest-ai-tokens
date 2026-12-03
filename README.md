@@ -650,7 +650,7 @@ When `@nestjs/event-emitter` is installed and `EventEmitterModule.forRoot()` is 
 | `ai_tokens.hold.release_failed`       | A hold could not be released after its handler threw      |
 | `ai_tokens.settle.failed`             | The interceptor or `meter()` left a served call unsettled |
 | `ai_tokens.budget.threshold_crossed`  | A soft threshold is crossed                               |
-| `ai_tokens.budget.exceeded`           | A budget is exhausted: `policy` is `block`, `allow` or `throttle`. A `block` is announced by the guard when it refuses the request and again at consume time |
+| `ai_tokens.budget.exceeded`           | A budget is exhausted: `policy` is `block`, `allow` or `throttle`. A `block` is announced by the guard when it refuses the request, or at consume time when the charge is refused |
 | `ai_tokens.budget.projected_exceeded` | An estimate would exceed a budget                         |
 | `ai_tokens.wallet.granted`            | Credit is granted to a wallet                             |
 | `ai_tokens.wallet.low_balance`        | _Reserved._ Declared in the catalog; nothing emits it yet |
