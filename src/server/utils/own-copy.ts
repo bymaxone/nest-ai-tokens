@@ -32,6 +32,20 @@ export function isPlain(value: object): boolean {
   return prototype === null || prototypeOf(prototype) === null
 }
 
+/** The `aborted` getter of a signal, read from the class and not from the value. */
+const signalAborted = (Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted') as { get: () => boolean }).get
+
+/** Whether `value` is a genuine abort signal, by the brand its getter checks: an object that only has the prototype of one throws there. */
+function isAbortSignal(value: object): boolean {
+  refuseProxyChain(value)
+  try {
+    Reflect.apply(signalAborted, value, [])
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * The tests of the built-in objects that are handed on whole. Each reads the internal slot of the value through `util.types` and runs nothing
  * on it, which a call such as `RegExp.prototype.test` would (it changes the `lastIndex` of a global RegExp), and none consults the tag the
@@ -51,6 +65,7 @@ const BUILT_INS: readonly ((value: object) => boolean)[] = [
   types.isGeneratorObject,
   types.isMapIterator,
   types.isSetIterator,
+  isAbortSignal
 ]
 
 /** Whether `value` is one of the {@link BUILT_INS}. A plain object is none, so only the other objects are tested. */

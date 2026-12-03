@@ -103,6 +103,7 @@ import { mapBudgetRow, mapBudgetWindowRow, upsertBudgetSql } from './budget-rows
 import { balanceAtSql, balanceBreakdownSql, breakdownOf, type BreakdownRow } from './balance-statements'
 import { activateDueGrants, applyBalanceDelta, burnDown, ensureWallet, getWalletWithin, insertAllocations, insertWalletEntry, lockWallet, lockedBalance, sweepExpiredGrants } from './wallet-writes'
 import { refundWithin } from './refund-to-source'
+import { untilAborted } from './abortable'
 import { activeHoldsSql, closeOpenPriceSql, costSummarySql, existingPriceSql, pingSql, priceHistorySql, resolveRateSql, usageQuerySql } from './ledger-statements'
 import { mapWalletDebitRow, openGrantsSql, reconcileWalletSql, walletDebitsSql, walletEntriesCountSql, walletEntriesPageSql, type WalletDebitRow } from './wallet-statements'
 import type { BudgetRow, BudgetWindowRow, OpenGrantRow, PriceRow, UsageRow, WalletEntryRow, WalletRow } from './adapter-sql'
@@ -203,9 +204,7 @@ export class PrismaAiTokensStore implements IAiTokensStore {
   }
 
   async ping(signal?: AbortSignal): Promise<void> {
-    // The signal reaches a store method as a copy (see `guardStoreErrors`), so only its `aborted` flag at call time is readable; the query itself has no cancel.
-    if (signal?.aborted === true) throw new Error()
-    await this.prisma.query(pingSql())
+    await untilAborted(() => this.prisma.query(pingSql()), signal)
   }
 
   async query(filter: LedgerFilter): Promise<UsageRecord[]> {

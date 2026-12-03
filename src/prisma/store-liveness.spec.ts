@@ -69,6 +69,15 @@ describe('PrismaAiTokensStore liveness reads', () => {
     expect(sent).toEqual([])
   })
 
+  /** A database that never answers must not hold the ping once the caller aborts. */
+  it('rejects a ping that is pending when its signal aborts', async () => {
+    const client = { $queryRawUnsafe: () => new Promise<never>(() => undefined) } as unknown as PrismaRawClient
+    const controller = new AbortController()
+    const pending = new PrismaAiTokensStore(client).ping(controller.signal)
+    controller.abort()
+    await expect(pending).rejects.toBeInstanceOf(AiTokensException)
+  })
+
   /** A live signal does not stop the ping. */
   it('pings with a signal that is not aborted', async () => {
     const { client, sent } = clientAnswering([])

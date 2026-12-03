@@ -56,6 +56,30 @@ describe('ownCopy', () => {
     expect(ownCopy(3n)).toBe(3n)
   })
 
+  /** A signal is a live handle, not a record: a copy of it would keep its flag and lose every abort that comes after the call starts. */
+  it('hands on an abort signal itself, so an abort after the call is still seen', () => {
+    const controller = new AbortController()
+    const copy = ownCopy(controller.signal)
+    expect(copy).toBe(controller.signal)
+    controller.abort()
+    expect(copy.aborted).toBe(true)
+  })
+
+  /** The prototype of a signal is no brand: an object made on it is not handed on as a signal, and a record that merely has an `aborted` field is copied. */
+  it('does not hand on an object that only has the prototype of a signal, and copies a record with the name of its field', () => {
+    const fake = Object.assign(Object.create(AbortSignal.prototype) as object, { id: 'r1' })
+    let handed: unknown
+    try {
+      handed = ownCopy(fake)
+    } catch {
+      handed = undefined
+    }
+    expect(handed).not.toBe(fake)
+    const named = { aborted: false, id: 'r2' }
+    expect(ownCopy(named)).not.toBe(named)
+    expect(ownCopy(named)).toEqual(named)
+  })
+
   /** An instance of a class is a record too: its absent fields resolve through the class to the same root, so it is copied by its fields. */
   it('copies an instance of a class by its own fields and the getters and methods its class defines', () => {
     class Row {
