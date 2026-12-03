@@ -647,13 +647,15 @@ When `@nestjs/event-emitter` is installed and `EventEmitterModule.forRoot()` is 
 | `ai_tokens.usage.recorded`            | A usage record is posted to the ledger                    |
 | `ai_tokens.usage.reversed`            | A record is reversed by a compensating entry              |
 | `ai_tokens.hold.released`             | A hold is released without charging                       |
+| `ai_tokens.hold.release_failed`       | A hold could not be released after its handler threw      |
 | `ai_tokens.settle.failed`             | The interceptor or `meter()` left a served call unsettled |
 | `ai_tokens.budget.threshold_crossed`  | A soft threshold is crossed                               |
-| `ai_tokens.budget.exceeded`           | A hard budget is exhausted                                |
+| `ai_tokens.budget.exceeded`           | A budget is exhausted: `policy` is `block`, `allow` or `throttle`. A `block` is announced by the guard when it refuses the request, or at consume time when the charge is refused. The guard's event names the payer's scope; the consume-time event names the budget's scope |
 | `ai_tokens.budget.projected_exceeded` | An estimate would exceed a budget                         |
 | `ai_tokens.wallet.granted`            | Credit is granted to a wallet                             |
 | `ai_tokens.wallet.low_balance`        | _Reserved._ Declared in the catalog; nothing emits it yet |
 | `ai_tokens.wallet.depleted`           | A wallet balance reaches zero                             |
+| `ai_tokens.wallet.insufficient`       | A debit was refused for lack of credit                    |
 | `ai_tokens.price.missing`             | No rate is in effect for a model at the call timestamp    |
 | `ai_tokens.audit`                     | An auditable operation completed                          |
 
@@ -804,14 +806,16 @@ The metrics are counted from the library's own typed events, through a sink adde
 
 | Name                                  | Type    | Labels    | Meaning |
 | ------------------------------------- | ------- | --------- | ------- |
-| `bymax_ai_tokens_consumptions_total`  | counter | `outcome` | Metered consumptions. `outcome` is `ok` (a usage was recorded), `blocked` (a budget with policy `block` refused the call while it was being consumed; a call refused by `BudgetGuard` because a budget is already exhausted emits no event and is not counted) or `error` (the call was served but its settlement failed). A usage already counted is not counted again while its id is remembered |
+| `bymax_ai_tokens_consumptions_total`  | counter | `outcome` | Metered consumptions. `outcome` is `ok` (a usage was recorded), `blocked` (a budget with policy `block` refused the call, at the guard or while it was being consumed), `throttled` (a budget with policy `throttle` was exceeded; it is also counted `ok` when the call is served and its usage recorded, and `insufficient_funds` or `blocked` when the call is then refused), `insufficient_funds` (a wallet debit was refused for lack of credit; a refusal after the call was served is also counted `error`) or `error` (the call was served but its settlement failed). A usage already counted is not counted again while its id is remembered |
 | `bymax_ai_tokens_spend_nano_usd_total` | counter | none      | Billed cost of the recorded usages, in nano-USD. A system cost (`isSystemCost`) is observed but not added, as it consumes nothing |
 | `bymax_ai_tokens_holds_reaped_total`  | counter | none      | Holds the reaper released after they expired |
-| `bymax_ai_tokens_holds_active`        | gauge   | none      | Holds that are pending now. Registered only when the store implements `countActiveHolds()`; one read at a time, bounded by a deadline, and its outcome answers the scrapes of a short window. A count that is not a finite non-negative number is refused. On a failure or a refusal the scrape carries no sample and the failure is logged |
+| `bymax_ai_tokens_holds_active`        | gauge   | none      | Holds that are pending now. Registered only when the store implements `countActiveHolds()`; one read at a time, bounded by a deadline, and its outcome answers the scrapes of a short window. A count that is not a finite non-negative number is refused. On a failure or a refusal the scrape carries no sample and the failure is logged. While a count is still running past its deadline, the scrape carries no sample and logs nothing |
 
 Precision: the spend counter is a float64, so it is exact up to 2^53 nano-USD, about 9 million USD per process lifetime. It is not clamped. The ledger, not this counter, is the record of money.
 
 The label values come from a closed set and carry no tenant, user, feature or id.
+
+A store call that never settles keeps the `bymax_ai_tokens_holds_active` series absent for the life of the process, after a single warning. Alert on that series being absent: an absent series is the only signal of a count that is stuck.
 
 ### Health
 

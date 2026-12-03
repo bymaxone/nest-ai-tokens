@@ -75,6 +75,34 @@ describe('AiTokensMetrics', () => {
     expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'blocked' })).toBe(1)
   })
 
+  /** A throttle is its own outcome, and no other policy is counted as one. */
+  it.each([
+    ['throttle', 1],
+    ['block', 0],
+    ['allow', 0]
+  ])('counts a budget exceeded with policy %s as %s throttled', async (policy, expected) => {
+    const { registry, deliver } = setup()
+    await deliver(event('ai_tokens.budget.exceeded', { policy }))
+    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'throttled' })).toBe(expected)
+  })
+
+  /** A debit refused for lack of credit is its own outcome and moves no other one. */
+  it('counts a wallet insufficient event as insufficient_funds only', async () => {
+    const { registry, deliver } = setup()
+    await deliver(event('ai_tokens.wallet.insufficient', { balanceNanoUsd: 0n, requestedNanoUsd: 5n }))
+    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'insufficient_funds' })).toBe(1)
+    for (const other of ['ok', 'blocked', 'error', 'throttled']) {
+      expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: other })).toBe(0)
+    }
+  })
+
+  /** A refusal by the guard carries the same event as the consume-time one and counts once as blocked. */
+  it('counts a guard refusal once as blocked', async () => {
+    const { registry, deliver } = setup()
+    await deliver(event('ai_tokens.budget.exceeded', { policy: 'block', dimension: 'cost' }))
+    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'blocked' })).toBe(1)
+  })
+
   /** A settlement failure is an error. */
   it('counts a settle failure as error', async () => {
     const { registry, deliver } = setup()

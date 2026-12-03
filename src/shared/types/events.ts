@@ -16,12 +16,14 @@ export type AiTokensEventType =
   | 'ai_tokens.usage.recorded'
   | 'ai_tokens.usage.reversed'
   | 'ai_tokens.hold.released'
+  | 'ai_tokens.hold.release_failed'
   | 'ai_tokens.settle.failed'
   | 'ai_tokens.budget.threshold_crossed'
   | 'ai_tokens.budget.exceeded'
   | 'ai_tokens.budget.projected_exceeded'
   | 'ai_tokens.wallet.low_balance'
   | 'ai_tokens.wallet.depleted'
+  | 'ai_tokens.wallet.insufficient'
   | 'ai_tokens.wallet.granted'
   | 'ai_tokens.price.missing'
   | 'ai_tokens.audit'
@@ -70,6 +72,15 @@ export interface HoldReleasedEventData {
   holdId: string
   reason: string
   expired: boolean
+}
+
+/**
+ * Payload of `ai_tokens.hold.release_failed`: a hold that could not be released after its handler threw. A closed set: no id and no
+ * text of the error.
+ */
+export interface HoldReleaseFailedEventData {
+  /** The code of the failure, when it has one. */
+  errorCode?: string
 }
 
 /**
@@ -126,6 +137,17 @@ export interface WalletLowBalanceEventData {
 export interface WalletDepletedEventData {
   walletId: string
   balanceNanoUsd: bigint
+}
+
+/**
+ * Payload of `ai_tokens.wallet.insufficient`: a debit refused for lack of credit, the same refusal that throws
+ * `AI_TOKENS_INSUFFICIENT_CREDITS`. A closed set: the wallet is named by the event's tenant and scope.
+ */
+export interface WalletInsufficientEventData {
+  /** The balance when the debit was refused; zero when the wallet does not exist. */
+  balanceNanoUsd: bigint
+  /** The amount the debit asked for. */
+  requestedNanoUsd: bigint
 }
 
 /** `ai_tokens.wallet.granted` payload. */

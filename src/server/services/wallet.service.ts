@@ -17,6 +17,7 @@ import { Injectable } from '@nestjs/common'
 import type {
   NewWalletEntry,
   WalletDepletedEventData,
+  WalletInsufficientEventData,
   WalletEntry,
   WalletGrantedEventData,
   WalletRef,
@@ -134,6 +135,8 @@ export interface SettleAdjustmentInput {
 export interface WalletEventHooks {
   granted(ref: WalletRef, data: WalletGrantedEventData): void | Promise<void>
   depleted(ref: WalletRef, data: WalletDepletedEventData): void | Promise<void>
+  /** A debit was refused for lack of credit. */
+  insufficient(ref: WalletRef, data: WalletInsufficientEventData): void | Promise<void>
   audit(action: string, details: Record<string, unknown>): void | Promise<void>
 }
 
@@ -141,6 +144,7 @@ export interface WalletEventHooks {
 const NOOP_WALLET_HOOKS: WalletEventHooks = {
   granted: (): void => undefined,
   depleted: (): void => undefined,
+  insufficient: (): void => undefined,
   audit: (): void => undefined,
 }
 
@@ -505,16 +509,27 @@ export class WalletService {
     try {
       result = await this.store.conditionalDebit(ref, entry, this.options.overdraftNanoUsd, now)
     } catch (error) {
+      if (isWalletMissing(error)) await this.announceInsufficient(ref, 0n, requested)
       throw this.mapStoreError(error, ref, entry.idempotencyKey)
     }
     if (result === null) {
       const wallet = await this.store.getWallet(ref)
+      await this.announceInsufficient(ref, wallet?.balanceNanoUsd ?? 0n, requested)
       throw new AiTokensException('AI_TOKENS_INSUFFICIENT_CREDITS', undefined, {
         balanceNanoUsd: (wallet?.balanceNanoUsd ?? 0n).toString(),
         requestedNanoUsd: requested.toString(),
       })
     }
     return result
+  }
+
+  /** Announce a refused debit. A hook that fails never replaces the typed error the caller is about to get. */
+  private async announceInsufficient(ref: WalletRef, balanceNanoUsd: bigint, requestedNanoUsd: bigint): Promise<void> {
+    try {
+      await this.events.insufficient(ref, { balanceNanoUsd, requestedNanoUsd })
+    } catch {
+      // The dispatcher behind the hook logs its own failures; the refusal itself is what the caller must see.
+    }
   }
 
   /** Map a store idempotency conflict / missing-wallet signal to the typed catalog error. */

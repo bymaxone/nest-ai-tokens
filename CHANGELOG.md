@@ -10,6 +10,26 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Added
+
+- `ai_tokens.budget.exceeded` is now also emitted, with `policy: 'throttle'`, when a throttled budget is over its limit. Before, a throttled
+  budget only called `onThrottle`, or logged that none was configured, so a host without the callback had no event to react to. The payload is
+  the one the `block` and `allow` policies already carry.
+- `BudgetGuard` now emits `ai_tokens.budget.exceeded` with `policy: 'block'` when it refuses a request because a hard budget has no headroom. Before, that
+  refusal threw `AI_TOKENS_BUDGET_EXCEEDED` or `AI_TOKENS_QUOTA_EXCEEDED` with no event, so only the refusal at consume time was announced. The payload fields are the
+  ones the consume-time refusal carries; the event's own scope is the payer's at the guard and the budget's at consume time. The module exports the dispatcher to the guard and the
+  interceptor a host references by name; only a guard built with `new` and no dispatcher announces nothing.
+- `ai_tokens.wallet.insufficient`, emitted when a debit is refused for lack of credit, the refusal that throws `AI_TOKENS_INSUFFICIENT_CREDITS`. Its payload is
+  `{ balanceNanoUsd, requestedNanoUsd }` and nothing else; the balance is zero when the wallet does not exist. The tenant and the wallet owner are the event's own.
+- `ai_tokens.hold.release_failed`, emitted when the interceptor could not release a hold after its handler threw. Its payload is `{ errorCode? }`: no id and no text of the error.
+- The `bymax_ai_tokens_consumptions_total` counter of `./observability` has two new `outcome` values, each present from the first scrape: `throttled`, for a
+  `throttle` budget that was exceeded (also counted `ok` when the call is served, and `insufficient_funds` or `blocked` when it is then refused), and `insufficient_funds`, for a debit
+  refused for lack of credit (a refusal after the call was served is also counted `error`). A refusal by `BudgetGuard` is counted `blocked`.
+
+None of these changes a result: an event that fails to deliver is logged by the dispatcher, the over-limit consume still resolves, the typed error of a refused debit and the handler's error still reach the caller.
+
+**Apply to a consumer:** a dashboard or alert that sums `bymax_ai_tokens_consumptions_total` over every `outcome` now includes the two new values, and a throttled call is counted `throttled` plus `ok`, or plus the outcome of its refusal; select the outcomes you mean. Nothing else to change in code. A host that switches on the event `type` exhaustively needs a case for each new event type. A host that handles `ai_tokens.budget.exceeded` should read `policy`, which may now be `throttle`, and may now see a `block` refusal both when the guard checks and when the charge is consumed.
+
 ### Changed
 
 - A promise that a host event sink or a host callback returns (`events.sink.deliver`, and the callback run through
@@ -28,6 +48,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 - The promise-chain scanner has no allowed chains left: the code it covered is written with `await` and `try`/`catch` instead of `.then`,
   `.catch`, `.finally` or `Promise.resolve`, and each behaves as before.
+- The server and observability bundle size budgets were raised for the typed events and the metrics mapping, and the server budget again for the
+  internal token that exports the dispatcher to the guard and the interceptor.
 - The shared, prisma and redis bundle size budgets are the measured size plus 30 bytes.
 - Six expressions that were wrapped in a type assertion are restructured so that mutation testing
   reaches them; behaviour is unchanged. The server, prisma and redis size budgets are the new measured
