@@ -127,4 +127,14 @@ export interface ILedgerStore {
    * mutex. Returns `null` before the tenant's first chained record.
    */
   lastHash(tenantId: string): Promise<string | null>
+  /**
+   * OPTIONAL liveness probe read by the `./observability` health indicator: resolve when the store answers, reject when it does not.
+   * It must send no real traffic (no write, no scan) and stop when `signal` aborts.
+   */
+  ping?(signal?: AbortSignal): Promise<void>
+  /**
+   * OPTIONAL count of the holds that are pending now, read on every scrape by the `./observability` holds gauge, so it must be cheap.
+   * A store that omits it gets no holds gauge.
+   */
+  countActiveHolds?(): Promise<number>
 }

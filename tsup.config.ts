@@ -2,7 +2,7 @@ import { cpSync } from 'node:fs'
 import { defineConfig, type Options } from 'tsup'
 
 /**
- * Bundling configuration for the five published subpaths. Every `@nestjs/*`
+ * Bundling configuration for the six published subpaths. Every `@nestjs/*`
  * package, `reflect-metadata`, and the optional peers (`@prisma/client`,
  * `ioredis`, `@nestjs/event-emitter`, `@opentelemetry/api`) stay external so
  * they are never bundled — the library declares them as peer dependencies and
@@ -19,6 +19,8 @@ const external = [
   'ioredis',
   '@nestjs/event-emitter',
   '@opentelemetry/api',
+  'prom-client',
+  /^@bymax-one\/nest-core/,
   // The server lazily imports the ./prices subpath by its published name; keep it
   // external so it resolves from the consumer's install rather than being bundled.
   /^@bymax-one\/nest-ai-tokens/,
@@ -55,4 +57,5 @@ export default defineConfig([
     },
   },
   { ...base, entry: { 'redis/index': 'src/redis/index.ts' } },
+  { ...base, entry: { 'observability/index': 'src/observability/index.ts' } },
 ])

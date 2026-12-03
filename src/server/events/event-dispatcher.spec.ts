@@ -10,6 +10,7 @@ import type { ResolvedAiTokensOptions } from '../config'
 import type { IEventSink } from '../interfaces'
 import { LOG_EVENTS } from '../utils/log-events'
 import { EventDispatcher } from './event-dispatcher'
+import { ObservabilityTap } from './observability-tap'
 
 /** A capturing sink; failing sinks reject. */
 function capturingSink(): { sink: IEventSink; delivered: AiTokensEvent[] } {
@@ -24,13 +25,13 @@ function capturingSink(): { sink: IEventSink; delivered: AiTokensEvent[] } {
 }
 
 /** Assemble a dispatcher with the given events options and a mock DI container. */
-function makeDispatcher(over: { emitter?: boolean; sink?: IEventSink; get?: jest.Mock }): EventDispatcher {
+function makeDispatcher(over: { emitter?: boolean; sink?: IEventSink; get?: jest.Mock; tap?: ObservabilityTap }): EventDispatcher {
   const options = { events: { emitter: over.emitter ?? false, sink: over.sink } } as Pick<
     ResolvedAiTokensOptions,
     'events'
   >
   const moduleRef = { get: over.get ?? jest.fn() } as unknown as ModuleRef
-  return new EventDispatcher(moduleRef, options)
+  return new EventDispatcher(moduleRef, options, over.tap)
 }
 
 describe('EventDispatcher', () => {
@@ -126,5 +127,40 @@ describe('EventDispatcher', () => {
       data: { action: 'price.upsert', details: { tenantId: 't9', model: 'gpt-5' } },
     })
     expect(delivered[1]?.tenantId).toBe('')
+  })
+
+  /** The tap's sinks receive every event next to the configured sink, which keeps receiving it. */
+  it('delivers to the configured sink and to the sinks of the tap', async () => {
+    const host = capturingSink()
+    const extra = capturingSink()
+    const tap = new ObservabilityTap()
+    tap.addEventSink(extra.sink)
+    await makeDispatcher({ sink: host.sink, tap }).emit('ai_tokens.usage.recorded', 't1', undefined, { billedCostNanoUsd: 5n })
+    expect(host.delivered).toHaveLength(1)
+    expect(extra.delivered).toHaveLength(1)
+    expect(extra.delivered[0]?.data).toEqual({ billedCostNanoUsd: '5' })
+  })
+
+  /** The tap's sinks receive the event when the host configured none. */
+  it('delivers to a tap sink without a configured sink', async () => {
+    const extra = capturingSink()
+    const tap = new ObservabilityTap()
+    tap.addEventSink(extra.sink)
+    await makeDispatcher({ tap }).emit('ai_tokens.usage.recorded', 't1', undefined, {})
+    expect(extra.delivered).toHaveLength(1)
+  })
+
+  /** A tap sink that throws is logged, never rethrown, and neither the host's sink nor the next tap sink misses the event. */
+  it('contains a failing tap sink', async () => {
+    const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    const host = capturingSink()
+    const next = capturingSink()
+    const tap = new ObservabilityTap()
+    tap.addEventSink({ deliver: () => Promise.reject(new Error('metrics down')) })
+    tap.addEventSink(next.sink)
+    await expect(makeDispatcher({ sink: host.sink, tap }).emit('ai_tokens.usage.recorded', 't1', undefined, {})).resolves.toBeUndefined()
+    expect(host.delivered).toHaveLength(1)
+    expect(next.delivered).toHaveLength(1)
+    expect(errorSpy).toHaveBeenCalledTimes(1)
   })
 })

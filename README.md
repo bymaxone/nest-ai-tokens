@@ -93,6 +93,7 @@ needs them is enabled. OpenTelemetry is not a dependency at all: you hand the li
 | `@bymax-one/nest-ai-tokens/prices` | `MODEL_PRICES_SEED` — pinned price snapshot (data-only, large; imported lazily)    | Zero               |
 | `@bymax-one/nest-ai-tokens/prisma` | `PrismaAiTokensStore` — the official PostgreSQL adapter                            | Your Prisma client |
 | `@bymax-one/nest-ai-tokens/redis`  | `RedisBudgetCounterStore` — optional fast budget counter                           | `ioredis` (peer)   |
+| `@bymax-one/nest-ai-tokens/observability` | Prometheus metrics, readiness indicator, OpenTelemetry spans                | `@bymax-one/nest-core`, `prom-client`, `@opentelemetry/api` (optional peers) |
 
 > The `./shared` subpath is framework-free and edge-safe — use it in frontends, workers, and edge functions that must not pull NestJS.
 
@@ -736,7 +737,7 @@ used to carry a dotted tag (`ai_tokens.hold_reaper.tick_stalled`) keeps it at th
 | `AI_TOKENS_BUDGET_SWEEP_SETTLE_FAILED`     | warn  | `count`                                          | References a tick could not settle |
 | `AI_TOKENS_ORPHAN_SWEEP_SCAN_FAILED`       | warn  | `error`                                          | The listing of wallet debits failed |
 | `AI_TOKENS_ORPHAN_SWEEP_SETTLE_FAILED`     | warn  | `count`                                          | Debits a tick could not settle |
-| `AI_TOKENS_SETTLE_FAILED`                  | warn  | `where`, `holdId`, `error`, `failure`            | A served call was not settled, or its settle-failed event was not delivered |
+| `AI_TOKENS_SETTLE_FAILED`                  | warn  | `where`, `holdId` (when present), `error`        | A served call was not settled, or its settle-failed event was not delivered |
 | `AI_TOKENS_ON_THROTTLE_FAILED`             | warn  | `error`                                          | The `onThrottle` callback threw or rejected |
 | `AI_TOKENS_EMITTER_LISTENER_FAILED`        | error | `eventType`, `eventId`                           | An event-emitter listener threw |
 | `AI_TOKENS_SINK_DELIVERY_FAILED`           | error | `eventType`, `eventId`                           | The event sink failed to deliver |
@@ -775,6 +776,58 @@ estimate, a cost estimate or a metering context that is not an object, and a `gr
 `budgetId`, `tenantId`, `provider`, `model`, `operation`, `serviceTier`, `recordId`) so the caller can correlate it, but only when the value is a string of at most 256
 characters; otherwise the field is left out. The budget errors also carry the `dimension` that refused (`cost`, `tokens` or `count`). A refusal at startup never carries a supplied value: `AI_TOKENS_FX_REQUIRED` has no
 `details`.
+
+---
+
+## 🔭 Observability
+
+The `./observability` subpath adds Prometheus metrics, a readiness indicator and OpenTelemetry spans. It needs `@bymax-one/nest-core ^1.6.8` and `prom-client ^15`; both are required by this subpath, which imports them, and optional for the package as a whole. `@opentelemetry/api ^1.9` is an optional peer: without it no span is opened. The main entry imports none of them.
+
+```ts
+import { Module } from '@nestjs/common'
+import { BymaxAiTokensModule } from '@bymax-one/nest-ai-tokens'
+import { PrismaAiTokensStore } from '@bymax-one/nest-ai-tokens/prisma'
+import { AiTokensObservabilityModule } from '@bymax-one/nest-ai-tokens/observability'
+
+@Module({
+  imports: [
+    BymaxAiTokensModule.forRootAsync({ useFactory: (prisma: PrismaService) => ({ store: new PrismaAiTokensStore(prisma) }) }),
+    AiTokensObservabilityModule
+  ]
+})
+export class AppModule {}
+```
+
+The metrics are counted from the library's own typed events, through a sink added next to any `eventSink` you configured; it never replaces yours. A failure while recording a metric is logged by its code and never reaches `record`, `hold` or `capture`.
+
+### Metrics
+
+| Name                                  | Type    | Labels    | Meaning |
+| ------------------------------------- | ------- | --------- | ------- |
+| `bymax_ai_tokens_consumptions_total`  | counter | `outcome` | Metered consumptions. `outcome` is `ok` (a usage was recorded), `blocked` (a budget with policy `block` refused the call while it was being consumed; a call refused by `BudgetGuard` because a budget is already exhausted emits no event and is not counted) or `error` (the call was served but its settlement failed). A usage already counted is not counted again while its id is remembered |
+| `bymax_ai_tokens_spend_nano_usd_total` | counter | none      | Billed cost of the recorded usages, in nano-USD. A system cost (`isSystemCost`) is observed but not added, as it consumes nothing |
+| `bymax_ai_tokens_holds_reaped_total`  | counter | none      | Holds the reaper released after they expired |
+| `bymax_ai_tokens_holds_active`        | gauge   | none      | Holds that are pending now. Registered only when the store implements `countActiveHolds()`; one read at a time, bounded by a deadline, and its outcome answers the scrapes of a short window. A count that is not a finite non-negative number is refused. On a failure or a refusal the scrape carries no sample and the failure is logged |
+
+Precision: the spend counter is a float64, so it is exact up to 2^53 nano-USD, about 9 million USD per process lifetime. It is not clamped. The ledger, not this counter, is the record of money.
+
+The label values come from a closed set and carry no tenant, user, feature or id.
+
+### Health
+
+`AiTokensHealthIndicator` is named `ai_tokens`. It calls the store's optional `ping()` with a 3 s bound, below the core indicator timeout, and reports `up` or `down` with no error text. A store with no `ping()` reports `up` with the detail `ping: not supported by the store`.
+
+### Spans
+
+When `@opentelemetry/api` is installed, one span is opened per operation: `ai_tokens.consume` (an enforcing `record`), `ai_tokens.hold` and `ai_tokens.settle` (`capture`). The attributes are `bymax.ai_tokens.operation` and, on failure, `bymax.ai_tokens.error_code`; a failure also sets the status to ERROR with the library error code. No tenant, user, amount or text is attached.
+
+### Observability log events
+
+| Event                                   | Level | When |
+| --------------------------------------- | ----- | ---- |
+| `AI_TOKENS_OBS_HOLDS_GAUGE_UNSUPPORTED` | warn  | Once at boot: the store has no `countActiveHolds()`, so no holds gauge is registered |
+| `AI_TOKENS_OBS_HOLDS_COUNT_FAILED`      | warn  | Counting the active holds failed or ran out of time; the scrape carries no sample |
+| `AI_TOKENS_OBS_METRIC_RECORD_FAILED`    | warn  | A metric could not be recorded from an event |
 
 ---
 
@@ -997,7 +1050,8 @@ specific to security is below.
   and the Prisma matrix workflow tests a later 6.x release on the pull requests its scope job selects
 - **Budget acceleration:** `ioredis ^6` (peer), optional
 - **Events:** `@nestjs/event-emitter >=3 <13` (peer), optional
-- **Telemetry:** optional `ITelemetrySink` port; the library imports nothing from `@opentelemetry/api`
+- **Telemetry:** optional `ITelemetrySink` port; the main entry imports nothing from `@opentelemetry/api` (only `./observability` does, as an optional peer)
+- **Observability:** `./observability` — `@bymax-one/nest-core ^1.6.8` and `prom-client ^15` (needed by that subpath), `@opentelemetry/api ^1.9` (optional)
 - **Build:** tsup — ESM + CJS per subpath, with `.d.ts` _and_ `.d.cts` declarations
 - **Tests:** Jest + Testcontainers (PostgreSQL, end-to-end) + Stryker (mutation)
 - **TypeScript:** 5.x strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), zero `any`

@@ -21,6 +21,7 @@ import {
   BYMAX_AI_TOKENS_EVENT_SINK,
   BYMAX_AI_TOKENS_LEDGER_STORE,
   BYMAX_AI_TOKENS_LOGGER,
+  BYMAX_AI_TOKENS_OBSERVABILITY,
   BYMAX_AI_TOKENS_OPTIONS,
   BYMAX_AI_TOKENS_PRICING_STORE,
   BYMAX_AI_TOKENS_TELEMETRY,
@@ -31,6 +32,7 @@ import { applyDefaults, validateOptions } from './config'
 import type { ResolvedAiTokensOptions } from './config'
 import { AiTokensException } from './errors'
 import { EventDispatcher } from './events/event-dispatcher'
+import { ObservabilityTap } from './events/observability-tap'
 import {
   createBudgetEventHooks,
   createLedgerAuditHook,
@@ -67,6 +69,7 @@ const CORE_TOKENS = [
   BYMAX_AI_TOKENS_TELEMETRY,
   BYMAX_AI_TOKENS_CONTENT_STORE,
   BYMAX_AI_TOKENS_LOGGER,
+  BYMAX_AI_TOKENS_OBSERVABILITY,
 ]
 
 /** The services always exported by both configuration paths. */
@@ -105,10 +108,12 @@ function buildInfraProviders(): Provider[] {
       useFactory: (options: ResolvedAiTokensOptions, store: IPricingStore): PricingService => new PricingService(options, store),
       inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_PRICING_STORE],
     },
+    { provide: ObservabilityTap, useClass: ObservabilityTap },
+    { provide: BYMAX_AI_TOKENS_OBSERVABILITY, useExisting: ObservabilityTap },
     {
       provide: EventDispatcher,
-      useFactory: (moduleRef: ModuleRef, options: ResolvedAiTokensOptions): EventDispatcher => new EventDispatcher(moduleRef, options),
-      inject: [ModuleRef, BYMAX_AI_TOKENS_OPTIONS],
+      useFactory: (moduleRef: ModuleRef, options: ResolvedAiTokensOptions, tap: ObservabilityTap): EventDispatcher => new EventDispatcher(moduleRef, options, tap),
+      inject: [ModuleRef, BYMAX_AI_TOKENS_OPTIONS, ObservabilityTap],
     },
     {
       provide: LedgerService,
@@ -140,10 +145,11 @@ function meteringServiceProvider(): Provider {
       options: ResolvedAiTokensOptions,
       dispatcher: EventDispatcher,
       telemetrySink: ITelemetrySink | null,
+      tap: ObservabilityTap,
       wallets?: WalletService | null,
       budgets?: BudgetService | null,
     ): MeteringService =>
-      new MeteringService(ledger, pricing, markup, options, createMeteringEventHooks(dispatcher), liveService(wallets), liveService(budgets), undefined, new TelemetryEmitter(telemetrySink), new ContentCapture(options.content)),
+      new MeteringService(ledger, pricing, markup, options, createMeteringEventHooks(dispatcher), liveService(wallets), liveService(budgets), undefined, new TelemetryEmitter(telemetrySink), new ContentCapture(options.content), tap),
     inject: [
       LedgerService,
       PricingService,
@@ -151,6 +157,7 @@ function meteringServiceProvider(): Provider {
       BYMAX_AI_TOKENS_OPTIONS,
       EventDispatcher,
       BYMAX_AI_TOKENS_TELEMETRY,
+      ObservabilityTap,
       { token: WalletService, optional: true },
       { token: BudgetService, optional: true },
     ],
