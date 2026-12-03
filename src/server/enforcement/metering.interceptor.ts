@@ -26,7 +26,8 @@ import { BYMAX_AI_TOKENS_OPTIONS } from '../bymax-ai-tokens.constants'
 import type { ResolvedAiTokensOptions } from '../config'
 import { AiTokensException } from '../errors'
 import { errorCodeOf } from '../errors/describe-error'
-import { EventDispatcher } from '../events/event-dispatcher'
+import { EVENT_DISPATCHER } from '../events/dispatcher-token'
+import type { EventDispatcher } from '../events/event-dispatcher'
 import type { Hold, MeteringContext } from '../interfaces'
 import { absorbHostCall } from '../utils/absorb-host-call'
 import { appendWatch } from '../utils/append-watch'
@@ -83,7 +84,7 @@ export class MeteringInterceptor implements NestInterceptor {
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(MeteringService) private readonly metering: MeteringService,
     @Inject(BYMAX_AI_TOKENS_OPTIONS) options: MeteringInterceptorOptions,
-    @Optional() @Inject(EventDispatcher) private readonly dispatcher?: EventDispatcher,
+    @Optional() @Inject(EVENT_DISPATCHER) private readonly dispatcher?: EventDispatcher,
   ) {
     this.scopeResolver = options.scopeResolver
   }

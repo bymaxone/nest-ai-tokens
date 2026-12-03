@@ -31,6 +31,7 @@ import {
 import { applyDefaults, validateOptions } from './config'
 import type { ResolvedAiTokensOptions } from './config'
 import { AiTokensException } from './errors'
+import { EVENT_DISPATCHER } from './events/dispatcher-token'
 import { EventDispatcher } from './events/event-dispatcher'
 import { ObservabilityTap } from './events/observability-tap'
 import {
@@ -70,6 +71,7 @@ const CORE_TOKENS = [
   BYMAX_AI_TOKENS_CONTENT_STORE,
   BYMAX_AI_TOKENS_LOGGER,
   BYMAX_AI_TOKENS_OBSERVABILITY,
+  EVENT_DISPATCHER,
 ]
 
 /** The services always exported by both configuration paths. */
@@ -115,6 +117,7 @@ function buildInfraProviders(): Provider[] {
       useFactory: (moduleRef: ModuleRef, options: ResolvedAiTokensOptions, tap: ObservabilityTap): EventDispatcher => new EventDispatcher(moduleRef, options, tap),
       inject: [ModuleRef, BYMAX_AI_TOKENS_OPTIONS, ObservabilityTap],
     },
+    { provide: EVENT_DISPATCHER, useExisting: EventDispatcher },
     {
       provide: LedgerService,
       useFactory: (options: ResolvedAiTokensOptions, store: ILedgerStore, dispatcher: EventDispatcher): LedgerService =>

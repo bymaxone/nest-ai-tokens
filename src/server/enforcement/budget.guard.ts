@@ -25,7 +25,8 @@ import type { BudgetExceededEventData, BudgetStatus } from '../../shared'
 import { BYMAX_AI_TOKENS_OPTIONS } from '../bymax-ai-tokens.constants'
 import type { ResolvedAiTokensOptions } from '../config'
 import { AiTokensException } from '../errors'
-import { EventDispatcher } from '../events/event-dispatcher'
+import { EVENT_DISPATCHER } from '../events/dispatcher-token'
+import type { EventDispatcher } from '../events/event-dispatcher'
 import type { Hold, MeteringContext } from '../interfaces'
 import { BudgetService, MeteringService, PricingService } from '../services'
 import { absorbHostCallAndWait } from '../utils/absorb-host-call'
@@ -60,7 +61,7 @@ export class BudgetGuard implements CanActivate {
    * @param reflector The NestJS reflector (decorator metadata).
    * @param options The resolved options carrying the required `scopeResolver`.
    * @param pricing The pricing service the settle preflight asks; a guard constructed with `new` and no pricing service skips the preflight, and a Nest provider of your own for the guard must inject `PricingService` (it is not optional there).
-   * @param dispatcher The event dispatcher; absent when the host builds the guard itself, in which case a refusal is not announced.
+   * @param dispatcher The event dispatcher; resolved from the module's exports; absent only when the host builds the guard with `new` and passes none, in which case a refusal is not announced.
    * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when `scopeResolver` is absent (fail-fast at init).
    */
   constructor(
@@ -69,7 +70,7 @@ export class BudgetGuard implements CanActivate {
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(BYMAX_AI_TOKENS_OPTIONS) private readonly options: Pick<ResolvedAiTokensOptions, 'scopeResolver'> & Partial<Pick<ResolvedAiTokensOptions, 'ratingMode' | 'pricing'>>,
     @Inject(PricingService) private readonly pricing?: PricingService,
-    @Optional() @Inject(EventDispatcher) private readonly dispatcher?: EventDispatcher,
+    @Optional() @Inject(EVENT_DISPATCHER) private readonly dispatcher?: EventDispatcher,
   ) {
     if (options.scopeResolver === undefined) {
       throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
