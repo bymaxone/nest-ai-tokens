@@ -74,6 +74,19 @@ describe('withDeadline', () => {
     expect(remove).toHaveBeenCalledWith('abort', add.mock.calls[0]?.[1])
   })
 
+  /** A call that finishes, or whose bound is reached, removes the listener it added to its own signal, so nothing keeps the wait reachable. */
+  it('removes the listener on its own signal when the call finishes or the bound is reached', async () => {
+    const remove = jest.spyOn(AbortSignal.prototype, 'removeEventListener')
+    await withDeadline(() => Promise.resolve(1), 1000)
+    expect(remove).toHaveBeenCalledWith('abort', expect.any(Function))
+    remove.mockClear()
+    const late = expect(withDeadline(() => new Promise<number>(() => undefined), 1000)).rejects.toThrow(new Error('deadline'))
+    jest.advanceTimersByTime(1000)
+    await late
+    expect(remove).toHaveBeenCalledWith('abort', expect.any(Function))
+    remove.mockRestore()
+  })
+
   /** A failure of the call is passed on as it is when it is an error, and as a plain error otherwise. */
   it('rejects with the error of the call, or a plain error for a value that is not one', async () => {
     const boom = new Error('boom')

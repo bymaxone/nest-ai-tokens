@@ -49,6 +49,9 @@ function firstSighting(counted: Set<string>, id: unknown): boolean {
   return true
 }
 
+/** The text of the warning logged whenever the active holds could not be counted. */
+const HOLDS_UNCOUNTED = 'the active holds could not be counted; the gauge reports nothing'
+
 /** A count read from a store as a finite non-negative number, or `undefined` when it is not one (a bigint and a numeric string are accepted). */
 function toCount(raw: unknown): number | undefined {
   let value: number
@@ -174,11 +177,10 @@ export class AiTokensMetrics implements IMetricsContributor {
     let value: number | undefined
     try {
       value = toCount(await withDeadline(() => (store.countActiveHolds as () => Promise<unknown>)(), HOLDS_COUNT_TIMEOUT_MS))
-      // Stryker disable next-line BlockStatement: equivalent: `value` is already undefined when the read throws, so the empty block behaves the same
+      if (value === undefined) warnEvent(this.logger, HOLDS_COUNT_FAILED, HOLDS_UNCOUNTED)
     } catch {
-      value = undefined
+      warnEvent(this.logger, HOLDS_COUNT_FAILED, HOLDS_UNCOUNTED)
     }
-    if (value === undefined) warnEvent(this.logger, HOLDS_COUNT_FAILED, 'the active holds could not be counted; the gauge reports nothing')
     this.cached = { at, value }
     this.pendingRead = undefined
     return value

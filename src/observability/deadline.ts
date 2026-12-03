@@ -22,11 +22,13 @@ export function withDeadline<T>(run: (signal: AbortSignal) => Promise<T>, ms: nu
     const release = (): void => {
       clearTimeout(timer)
       parent?.removeEventListener('abort', stop)
+      own.signal.removeEventListener('abort', onAbort)
     }
-    own.signal.addEventListener('abort', () => {
+    const onAbort = (): void => {
       release()
       reject(new Error('deadline'))
-    })
+    }
+    own.signal.addEventListener('abort', onAbort)
     parent?.addEventListener('abort', stop, { once: true })
     if (parent?.aborted === true) stop()
     void (async (): Promise<void> => {
