@@ -28,21 +28,23 @@ import { UPSERT_BUDGET_FIELDS } from '../utils/input-fields'
 import { effectivePolicy, isBudgetPolicy } from '../utils/enum-guards'
 import { isCount, isFraction, isNonNegativeBigint } from '../utils/numeric-guards'
 import { storeFailureCode } from '../errors/store-availability'
-import { counterDimensions, counterKey, counterTtlSeconds, dimensionSpends, windowKey } from './budget.keys'
+import { counterDimensions, counterKey, counterTtlSeconds, dimensionSpends } from './budget.keys'
 import type {
   ApplicationOutcome,
   BudgetDelta,
   BudgetKey,
-  BudgetLimits,
   BudgetWindowSpend,
   IBudgetCounterStore,
   IBudgetStore,
   MeteringContext,
 } from '../interfaces'
-import { addSpend, budgetInput, budgetRow, buildStatus, dimensionCode, failingDimension, failingDimensionOrNull, featureMatches, limitSnapshot, limitsOf, negate, remainingSnapshot, spendSnapshot, usedFraction } from './budget-math'
+import { addSpend, budgetInput, budgetRow, buildStatus, failingDimension, failingDimensionOrNull, featureMatches, limitSnapshot, limitsOf, negate, spendSnapshot } from './budget-math'
 import type { FailingDimension } from './budget-math'
 import { COMMITTED_REFERENCE } from '../utils/budget-references'
 import { guardOf, keyNamesAnotherCall, keyedOf, referenceOf, type CounterIncrement, type GuardResult, type Keyed } from './budget-keyed'
+import { adjustCounter, counterFastPath, decrCounters, decrementCounters } from './budget-counters'
+import type { LocatedWindow } from './budget-counters'
+import { BudgetSignals } from './budget-signals'
 import type { LedgerService } from './ledger.service'
 import { recordConsumesBudget } from './budget-predicate'
 import { suppliedDetails } from '../utils/detail-text'
@@ -67,14 +69,6 @@ export type UpsertBudgetInput = Omit<Budget, 'id' | 'createdAt' | 'softThreshold
 /** A zero window-spend snapshot. */
 const ZERO_SPEND: BudgetWindowSpend = { spentNanoUsd: 0n, spentTokens: 0, spentCount: 0 }
 
-/** A budget window located in time. */
-interface LocatedWindow {
-  budget: Budget
-  windowStart: Date
-  windowEnd: Date | null
-  limits: BudgetLimits
-}
-
 /** A recorded consumption, kept for rollback on a partial multi-budget failure. */
 interface Consumed {
   located: LocatedWindow
@@ -84,14 +78,6 @@ interface Consumed {
   keyed: Keyed | undefined
 }
 
-/** The counter fast-path outcome: a hard reject (with its failing dimension) or a pass to the DB. */
-type FastPathResult =
-  | { rejected: true; failing: FailingDimension }
-  | { rejected: false; increments: CounterIncrement[] }
-
-/** The int64 ceiling used as the limit for an unconditional counter increment (capture ±delta never re-blocks). */
-const UNBOUNDED_COUNTER_LIMIT = 9_223_372_036_854_775_807n
-
 /**
  * Multi-dimension budget CRUD, enforcement, and read-side status queries.
  * Budgets cap spend/tokens/operation-count per scope per window; unlimited
@@ -100,10 +86,6 @@ const UNBOUNDED_COUNTER_LIMIT = 9_223_372_036_854_775_807n
 @Injectable()
 export class BudgetService {
   private readonly logger = new Logger(BudgetService.name)
-  /** Highest soft-threshold emitted per `(budgetId, windowStartISO)` — per-instance dedupe (§20). */
-  private readonly notifiedThreshold = new Map<string, number>()
-  /** Windows that have already emitted a projected-exceeded event, per instance. */
-  private readonly projected = new Set<string>()
 
   /**
    * @param store The budget persistence port.
@@ -113,6 +95,7 @@ export class BudgetService {
    * @param events The event hooks; the module wires them to the dispatcher.
    */
   private readonly store: IBudgetStore
+  private readonly signals: BudgetSignals
 
   constructor(
     store: IBudgetStore,
@@ -122,6 +105,7 @@ export class BudgetService {
     private readonly events: BudgetEventHooks = NOOP_BUDGET_HOOKS,
   ) {
     this.store = guardedStore(store)
+    this.signals = new BudgetSignals(events, () => this.now())
   }
 
   /**
@@ -258,7 +242,7 @@ export class BudgetService {
     for (const located of windows) {
       if (keyed !== undefined) {
         const outcome = await this.store.dropReference(referenceOf(keyed, located.budget.id))
-        if (outcome === 'unapplied') await this.decrementCounters(counter, delta, located)
+        if (outcome === 'unapplied') await decrementCounters(this.logger, counter, delta, located)
         if (outcome !== 'absent' || keyed.attempt !== COMMITTED_REFERENCE) continue
       }
       await this.adjustWindowOf(located, negate(delta), keyed === undefined ? undefined : { key: `release:${keyed.key}`, attempt: COMMITTED_REFERENCE })
@@ -281,14 +265,6 @@ export class BudgetService {
     for (const located of windows) {
       const outcome = await this.store.commitReference(referenceOf({ key, attempt }, located.budget.id))
       if (outcome === 'gone') await this.adjustWindowOf(located, delta, { key, attempt: COMMITTED_REFERENCE })
-    }
-  }
-
-  /** Decrement the live counter of each limited dimension by `delta`, when a counter is bound. */
-  private async decrementCounters(counter: IBudgetCounterStore | undefined, delta: BudgetDelta, located: LocatedWindow): Promise<void> {
-    if (counter === undefined) return
-    for (const dimension of counterDimensions(delta, located.limits)) {
-      await this.decrCounters(counter, [{ key: counterKey(located.budget.id, located.windowStart, dimension.name), amount: dimension.amount }])
     }
   }
 
@@ -325,40 +301,8 @@ export class BudgetService {
     const ttl = counterTtlSeconds(located.windowStart, located.windowEnd)
     for (const dimension of counterDimensions(delta, located.limits)) {
       const key = counterKey(located.budget.id, located.windowStart, dimension.name)
-      await this.adjustCounter(counter, key, dimension.amount, spends[dimension.name], ttl)
+      await adjustCounter(this.logger, counter, key, dimension.amount, spends[dimension.name], ttl)
     }
-  }
-
-  /**
-   * Unconditionally move a live counter by a signed capture ±delta (never re-blocks).
-   * A positive move uses `incrIfBelow` against the int64 ceiling; a `false` result
-   * means the increment would overflow int64 (or the backend treats the ceiling as a
-   * hard cap), so the counter has DIVERGED from the authoritative DB window — it is
-   * then resynced to `authoritative` (the post-adjust window spend) rather than left
-   * holding a stale value the fast path would trust. A negative move decrements.
-   */
-  private async adjustCounter(counter: IBudgetCounterStore, key: string, amount: bigint, authoritative: bigint, ttl: number): Promise<void> {
-    try {
-      if (amount < 1n) {
-        await counter.decr(key, -amount)
-        return
-      }
-      if (await counter.incrIfBelow(key, amount, UNBOUNDED_COUNTER_LIMIT, ttl)) return
-      await this.resyncCounter(counter, key, authoritative, ttl)
-    } catch {
-      this.logger.warn(`failed to adjust budget counter ${key}`)
-    }
-  }
-
-  /** Discard a diverged counter and reseed it to the authoritative DB window spend (§10.8). */
-  private async resyncCounter(counter: IBudgetCounterStore, key: string, authoritative: bigint, ttl: number): Promise<void> {
-    await counter.reset(key)
-    // The reset cleared the key to zero and the authoritative window spend is a real accumulated
-    // value always within the int64 counter range, so this seed can never be rejected — its boolean
-    // is intentionally not checked (unlike the overflowing increment that got us here). It restores
-    // counter == DB-window instead of trusting the overflowed fast-path value.
-    await counter.incrIfBelow(key, authoritative, UNBOUNDED_COUNTER_LIMIT, ttl)
-    this.logger.warn(`budget counter ${key} overflowed the int64 ceiling; resynced to the database window spend`)
   }
 
   /**
@@ -444,7 +388,7 @@ export class BudgetService {
     // Every budget this attempt holds a reference on is kept for the rollback of a later budget's block, which drops only these references.
     consumed.push({ located, delta, increments, keyed })
     // A replayed application moved nothing, so there is no new spend to signal.
-    if (!replayed) await this.signalThresholds(context, located, before, addSpend(before, delta))
+    if (!replayed) await this.signals.signalThresholds(context, located, before, addSpend(before, delta))
   }
 
   /** Record the spend of a non-blocking budget; whether this application had already moved the window. */
@@ -479,45 +423,13 @@ export class BudgetService {
   private async guardedConsume(located: LocatedWindow, delta: BudgetDelta, keyed?: Keyed): Promise<GuardResult> {
     const counter = this.options.counter
     if (counter === undefined) return guardOf(await this.consumeInStore(located, delta, keyed))
-    const fast = await this.counterFastPath(counter, located, delta)
+    const fast = await counterFastPath(this.logger, counter, located, delta)
     if (!fast.rejected) return this.databaseConsume(counter, located, delta, fast.increments, keyed)
     if (keyed === undefined) return { ok: false, increments: [], failing: fast.failing }
     // A retry whose application is already recorded is over the counter only because its own consumption is in it:
     // the database, which holds the application, decides.
     // The counter's dimension is read only when the result is a block.
     return { ...guardOf(await this.consumeInStore(located, delta, keyed)), failing: fast.failing }
-  }
-
-  /**
-   * Try the live-counter fast path. On a hard reject it reports the FAILING dimension
-   * (whose `incrIfBelow` returned `false`) so the block raises the correct §16 code
-   * — a count/token quota is a 429, not the spend 402 the DB-window default would
-   * infer when the counter is ahead of the window row. Otherwise it reports the
-   * increments made; an outage gives them back and reports none (the DB decides).
-   */
-  private async counterFastPath(
-    counter: IBudgetCounterStore,
-    located: LocatedWindow,
-    delta: BudgetDelta,
-  ): Promise<FastPathResult> {
-    const ttl = counterTtlSeconds(located.windowStart, located.windowEnd)
-    const increments: CounterIncrement[] = []
-    try {
-      for (const dimension of counterDimensions(delta, located.limits)) {
-        const key = counterKey(located.budget.id, located.windowStart, dimension.name)
-        if (await counter.incrIfBelow(key, dimension.amount, dimension.limit, ttl)) {
-          increments.push({ key, amount: dimension.amount })
-          continue
-        }
-        await this.decrCounters(counter, increments)
-        return { rejected: true, failing: dimensionCode(dimension.name) }
-      }
-      return { rejected: false, increments }
-    } catch {
-      await this.decrCounters(counter, increments)
-      this.logger.warn(`budget counter unavailable for ${located.budget.id}; falling back to the database`)
-      return { rejected: false, increments: [] }
-    }
   }
 
   /** Run the authoritative DB consume, rolling the counter back on a shortfall and failing closed on an outage. */
@@ -532,34 +444,23 @@ export class BudgetService {
       const outcome = await this.consumeInStore(located, delta, keyed)
       if (outcome === 'replayed') {
         // Nothing moved, so the increments the fast path just made are given back.
-        await this.decrCounters(counter, increments)
+        await decrCounters(this.logger, counter, increments)
         return { ok: true, increments: [], replayed: true }
       }
       if (outcome === 'mismatch') {
-        await this.decrCounters(counter, increments)
+        await decrCounters(this.logger, counter, increments)
         return { ok: false, increments: [], mismatch: true }
       }
       if (outcome === 'refused') {
-        await this.decrCounters(counter, increments)
+        await decrCounters(this.logger, counter, increments)
         return { ok: false, increments: [] }
       }
       return { ok: true, increments }
     } catch (error) {
-      await this.decrCounters(counter, increments)
+      await decrCounters(this.logger, counter, increments)
       if (this.options.failClosed) throw attachCause(new AiTokensException(storeFailureCode(error), undefined, {}), error)
       this.logger.warn(`budget store unavailable for ${located.budget.id}; allowing (failClosed disabled)`)
       return { ok: true, increments: [] }
-    }
-  }
-
-  /** Best-effort counter decrement (rollback); failures are logged, never thrown. */
-  private async decrCounters(counter: IBudgetCounterStore, increments: CounterIncrement[]): Promise<void> {
-    for (const increment of increments) {
-      try {
-        await counter.decr(increment.key, increment.amount)
-      } catch {
-        this.logger.warn(`failed to roll back budget counter ${increment.key}`)
-      }
     }
   }
 
@@ -621,63 +522,6 @@ export class BudgetService {
     await absorbHostCallAndWait(this.logger, 'ai_tokens.budget.on_throttle_failed', () => onThrottle({ context, budget: located.budget, status }))
   }
 
-  /** Emit each soft threshold crossed by this delta, once per window (per-instance dedupe). */
-  private async signalThresholds(
-    context: MeteringContext,
-    located: LocatedWindow,
-    before: BudgetWindowSpend,
-    after: BudgetWindowSpend,
-  ): Promise<void> {
-    const key = windowKey(located.budget.id, located.windowStart)
-    const fractionBefore = usedFraction(before, located.limits)
-    const fractionAfter = usedFraction(after, located.limits)
-    const emitted = this.notifiedThreshold.get(key) ?? 0
-    for (const threshold of [...located.budget.softThresholds].sort((a, b) => a - b)) {
-      if (threshold > emitted && threshold > fractionBefore && threshold <= fractionAfter) {
-        await this.emitThreshold(context, located, threshold, fractionAfter, after)
-        this.notifiedThreshold.set(key, threshold)
-      }
-    }
-    await this.signalProjection(context, located, fractionAfter)
-  }
-
-  /** Emit one `threshold_crossed` event. */
-  private emitThreshold(
-    context: MeteringContext,
-    located: LocatedWindow,
-    threshold: number,
-    fraction: number,
-    after: BudgetWindowSpend,
-  ): void | Promise<void> {
-    return this.events.thresholdCrossed(context.tenantId, located.budget.scope, {
-      budgetId: located.budget.id,
-      threshold,
-      usedFraction: fraction,
-      limit: limitSnapshot(located.limits),
-      spent: spendSnapshot(after),
-      remaining: remainingSnapshot(located.limits, after),
-      resetsAt: located.windowEnd,
-    })
-  }
-
-  /** Emit `projected_exceeded` once per window when the burn rate projects crossing before reset. */
-  private async signalProjection(context: MeteringContext, located: LocatedWindow, fraction: number): Promise<void> {
-    if (located.windowEnd === null || fraction <= 0 || fraction >= 1) return
-    const key = windowKey(located.budget.id, located.windowStart)
-    if (this.projected.has(key)) return
-    const elapsedMs = this.now().getTime() - located.windowStart.getTime()
-    if (elapsedMs <= 0) return
-    const projectedAt = new Date(located.windowStart.getTime() + elapsedMs / fraction)
-    if (projectedAt >= located.windowEnd) return
-    this.projected.add(key)
-    await this.events.projectedExceeded(context.tenantId, located.budget.scope, {
-      budgetId: located.budget.id,
-      projectedAt,
-      usedFraction: fraction,
-      resetsAt: located.windowEnd,
-    })
-  }
-
   /** The matching, feature-relevant budgets located in the current window. */
   private async matchingWindows(tenantId: string, scope: MeteringScope, feature: string, at?: Date): Promise<LocatedWindow[]> {
     const given = readOptionalDate('at', at)
@@ -697,11 +541,11 @@ export class BudgetService {
     for (const entry of consumed) {
       if (entry.keyed !== undefined) {
         // The movement goes back, and its counter with it, only when this was the last reference on it.
-        if ((await this.store.dropReference(referenceOf(entry.keyed, entry.located.budget.id))) === 'unapplied') await this.decrementCounters(counter, entry.delta, entry.located)
+        if ((await this.store.dropReference(referenceOf(entry.keyed, entry.located.budget.id))) === 'unapplied') await decrementCounters(this.logger, counter, entry.delta, entry.located)
         continue
       }
       await this.store.adjustWindow(entry.located.budget.id, entry.located.windowStart, negate(entry.delta))
-      if (counter !== undefined) await this.decrCounters(counter, entry.increments)
+      if (counter !== undefined) await decrCounters(this.logger, counter, entry.increments)
     }
   }
 

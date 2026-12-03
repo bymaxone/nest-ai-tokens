@@ -15,7 +15,6 @@ import type {
   AiOperation,
   LedgerFilter,
   NewPriceVersion,
-  NewUsageRecord,
   NewWalletEntry,
   PriceVersion,
   ServiceTier,
@@ -36,7 +35,7 @@ import { storeFailureCode } from '../server/errors/store-availability'
 import { identifier, identifiers, join, sql, type Sql } from './sql'
 import { jsonText } from '../server/utils/json-text'
 import { refusesPromise } from '../shared/utils/native-promise'
-import { ACTIVATION_KEY_PREFIX, ACTIVATION_REASON } from '../server/utils/wallet-keys'
+import { DB_NOW_SQL, DB_STORED_NOW_SQL } from './adapter-sql-fragments'
 
 /** A decimal as the database driver returns it: all the adapter needs of it is its value as a number. */
 export interface DecimalLike {
@@ -125,19 +124,6 @@ export interface PriceRow {
   effectiveTo: Date | null
   source: string
 }
-
-/** The ordered column list for a usage insert (identifiers are trusted constants). */
-export const USAGE_COLUMNS = [
-  'id', 'tenantId', 'scopeType', 'scopeId', 'beneficiaryType', 'beneficiaryId', 'requestedBy',
-  'provider', 'model', 'requestedModel', 'operation', 'serviceTier', 'feature', 'tags',
-  'inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWrite5mTokens', 'cacheWrite1hTokens',
-  'reasoningTokens', 'audioInTokens', 'audioOutTokens', 'imageInTokens', 'imageOutTokens',
-  'totalTokens', 'extraUnits', 'priceVersionId', 'rawCostNanoUsd', 'surchargeNanoUsd',
-  'billedCostNanoUsd', 'markupMultiplier', 'currency', 'priceMissing', 'status',
-  'reversedByRecordId', 'reversesRecordId', 'idempotencyKey', 'payloadHash', 'correlationId',
-  'requestId', 'isSystemCost', 'systemCostCategory', 'enforced', 'prevHash', 'hash', 'occurredAt',
-  'createdAt', 'updatedAt',
-] as const
 
 /** Rebuild a scope from its two columns, or `undefined` when absent. */
 export function scopeOf(type: string | null, id: string | null): { type: 'tenant' | 'team' | 'user' | 'key'; id: string } | undefined {
@@ -347,32 +333,6 @@ export async function awaitStatement<T>(pending: PromiseLike<T>): Promise<T> {
   }
 }
 
-/** Build the ordered value fragments for a usage insert (aligned with {@link USAGE_COLUMNS}). */
-export function usageValues(id: string, record: NewUsageRecord, payloadHash: string, prevHash: string | null, hash: string | null): Sql[] {
-  const extraUnits =
-    record.extraUnits === undefined ? sql`NULL` : sql`${jsonText(record.extraUnits)}::jsonb`
-  return [
-    sql`${id}`, sql`${record.tenantId}`, sql`${record.scope.type}`, sql`${record.scope.id}`,
-    sql`${record.beneficiary?.type ?? null}`, sql`${record.beneficiary?.id ?? null}`,
-    sql`${record.requestedBy ?? null}`, sql`${record.provider}`, sql`${record.model}`,
-    sql`${record.requestedModel ?? null}`, sql`${record.operation}`, sql`${record.serviceTier}`,
-    sql`${record.feature}`, sql`${record.tags}::text[]`, sql`${record.inputTokens}`,
-    sql`${record.outputTokens}`, sql`${record.cacheReadTokens}`, sql`${record.cacheWrite5mTokens}`,
-    sql`${record.cacheWrite1hTokens}`, sql`${record.reasoningTokens}`, sql`${record.audioInTokens}`,
-    sql`${record.audioOutTokens}`, sql`${record.imageInTokens}`, sql`${record.imageOutTokens}`,
-    sql`${record.totalTokens}`, extraUnits, sql`${record.priceVersionId}`,
-    sql`${record.rawCostNanoUsd}`, sql`${record.surchargeNanoUsd}`, sql`${record.billedCostNanoUsd}`,
-    sql`${record.markupMultiplier}`, sql`${record.currency}`, sql`${record.priceMissing}`,
-    sql`${record.status}`, sql`${record.reversedByRecordId ?? null}`, sql`${record.reversesRecordId ?? null}`,
-    sql`${record.idempotencyKey}`, sql`${payloadHash}`, sql`${record.correlationId ?? null}`,
-    sql`${record.requestId ?? null}`, sql`${record.isSystemCost}`, sql`${record.systemCostCategory ?? null}`,
-    sql`${record.enforced}`, sql`${prevHash}`, sql`${hash}`, sql`${record.occurredAt}`,
-    DB_NOW_SQL, DB_NOW_SQL,
-  ]
-}
-
-/** The identifier list `("id", "tenantId", …)` for a usage insert (trusted constants). */
-export const USAGE_COLUMNS_SQL = identifiers(USAGE_COLUMNS)
 /** The ordered column list for a price insert. */
 export const PRICE_COLUMNS = [
   'id', 'provider', 'model', 'operation', 'serviceTier', 'inputNanoUsdPerMillion', 'outputNanoUsdPerMillion',
@@ -400,6 +360,14 @@ export function priceValues(input: NewPriceVersion, serviceTier: ServiceTier, ef
     sql`${input.tierOutputNanoUsdPerMillion ?? null}`, unitRates, sql`${'USD'}`,
     sql`${effectiveFrom}`, sql`${null}`, sql`${input.source ?? 'snapshot'}`,
   ]
+}
+
+/** Inserts a price row and returns it. */
+export function insertPriceSql(input: NewPriceVersion, serviceTier: ServiceTier, effectiveFrom: Date): Sql {
+  return sql`
+        INSERT INTO "ai_model_prices" (${PRICE_COLUMNS_SQL}) VALUES (${join(priceValues(input, serviceTier, effectiveFrom))})
+        RETURNING *
+      `
 }
 
 /**
@@ -659,88 +627,18 @@ export function walletEntryWhere(walletId: string, filter: WalletEntryFilter): S
   return join(parts, ' AND ')
 }
 
-/**
- * The database clock as a UTC wall-clock timestamp, the fallback when the caller gives no instant. The entry
- * timestamps are `TIMESTAMP` columns without a zone: the application writes `effectiveAt` and `expiresAt` as UTC
- * instants, so a clock they are compared with must be UTC too whatever zone the database session uses. The wallet entries'
- * `createdAt`, which orders them, and the usage records' `createdAt` and `updatedAt` are written with it as well: the hold reaper compares `createdAt`
- * with an application instant.
- */
-export const DB_NOW_SQL = sql`(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')`
-
-/**
- * {@link DB_NOW_SQL} rounded to the millisecond, as the `TIMESTAMP(3)` `createdAt` column stores it. A judgment that must agree with the
- * stored row's `createdAt` compares on this clock, since the unrounded one can sit a fraction of a millisecond on the other side of an instant.
- */
-export const DB_STORED_NOW_SQL = sql`(${DB_NOW_SQL}::timestamp(3))`
-
-/**
- * The instant a wallet statement judges a grant's `effectiveAt` and `expiresAt` on: the caller's `now` as a bound
- * parameter, so the dates and the comparison share the application's clock, or the database clock when none is given.
- */
-export function clockSql(now: Date | undefined): Sql {
-  return now === undefined ? DB_NOW_SQL : sql`${now}`
-}
-
-/** Whether the grant aliased `g` was due as it was appended (judged on its stored `createdAt`). */
-export const DUE_AT_APPEND_SQL = sql`(g."effectiveAt" <= g."createdAt" AND (g."expiresAt" IS NULL OR g."expiresAt" > g."createdAt"))`
-
-/** Whether an `activate:<grantId>` entry has credited the grant aliased `g`. */
-export const ACTIVATED_SQL = sql`EXISTS (SELECT 1 FROM "ai_wallet_entries" m WHERE m."walletId" = g."walletId" AND m."idempotencyKey" = ${ACTIVATION_KEY_PREFIX} || g."id" AND m."type" = 'adjustment' AND m."reason" = ${ACTIVATION_REASON} AND m."amountNanoUsd" = g."amountNanoUsd")`
-
-/** Whether the grant aliased `g` is part of the materialized balance: due at append, or activated since. */
-export const CREDITED_SQL = sql`(${DUE_AT_APPEND_SQL} OR ${ACTIVATED_SQL})`
-
-/** The unspent remainder of the grant aliased `g`, computed per grant. Used where only a few grants are asked about. */
-export const GRANT_REMAINING_SQL = sql`(g."amountNanoUsd" - COALESCE((SELECT SUM(a."amountNanoUsd") FROM "ai_wallet_debit_allocations" a WHERE a."grantEntryId" = g."id"), 0))`
-
-/**
- * Joins, for the grant aliased `g`, its unspent remainder as `r."remaining"`: the grant's amount less the sum of
- * its own allocations, computed once per grant by an index lookup on `allocations(grantEntryId)`. Because it is a
- * lateral aggregate keyed by the grant, it never groups the allocations: a grouped subquery joined on
- * the grant lets the planner choose a join order from a row estimate that goes stale as a wallet grows.
- */
-export const GRANT_REMAINING_JOIN_SQL = sql`LEFT JOIN LATERAL (
-    SELECT g."amountNanoUsd" - COALESCE(SUM(a."amountNanoUsd"), 0) AS "remaining"
-    FROM "ai_wallet_debit_allocations" a WHERE a."grantEntryId" = g."id"
-  ) r ON TRUE`
-
-/** The unspent remainder of the grant aliased `g`, read from the {@link GRANT_REMAINING_JOIN_SQL} row `r`. */
-export const GRANT_REMAINING_JOINED_SQL = sql`r."remaining"`
-
-/**
- * The signed sum of a wallet's entries (over the outer `w` alias): every entry counts in full except a
- * grant, which counts only if it was due as it was appended; a grant credited later is counted by its
- * activation entry. This is what the materialized balance equals before any grant has expired.
- */
-export const SIGNED_BALANCE_SQL = sql`(
-  SELECT COALESCE(SUM(g."amountNanoUsd"), 0)
-  FROM "ai_wallet_entries" g WHERE g."walletId" = w."id" AND (g."type" <> 'grant' OR ${DUE_AT_APPEND_SQL})
-)`
-
-/**
- * The spendable-balance expression for `reconcile` (over the outer `w` alias): the signed sum of the
- * entries minus the unspent remainder of any credited grant that has expired at `now`, like the debit path.
- */
-export function spendableBalanceSql(now?: Date): Sql {
-  return sql`${SIGNED_BALANCE_SQL} - (
-    SELECT COALESCE(SUM(${GRANT_REMAINING_JOINED_SQL}), 0)
-    FROM "ai_wallet_entries" g ${GRANT_REMAINING_JOIN_SQL}
-    WHERE g."walletId" = w."id" AND g."type" = 'grant' AND ${CREDITED_SQL}
-      AND g."expiresAt" IS NOT NULL AND g."expiresAt" <= ${clockSql(now)}
-  )`
-}
-
-/**
- * The unspent remainder of a wallet's credited grants that are not effective yet at `now`. The materialized
- * balance already counts them, because a grant is credited at append on the store's clock, so a debit must not
- * be funded by them: the open-grants query leaves them out, and a debit they funded would carry no allocation.
- */
-export function pendingGrantsSql(walletId: string, now?: Date): Sql {
-  return sql`(
-    SELECT COALESCE(SUM(${GRANT_REMAINING_JOINED_SQL}), 0)
-    FROM "ai_wallet_entries" g ${GRANT_REMAINING_JOIN_SQL}
-    WHERE g."walletId" = ${walletId} AND g."type" = 'grant' AND ${CREDITED_SQL}
-      AND g."effectiveAt" > ${clockSql(now)} AND (g."expiresAt" IS NULL OR g."expiresAt" > ${clockSql(now)})
-  )`
-}
+export {
+  DB_NOW_SQL,
+  DB_STORED_NOW_SQL,
+  clockSql,
+  DUE_AT_APPEND_SQL,
+  ACTIVATED_SQL,
+  CREDITED_SQL,
+  GRANT_REMAINING_SQL,
+  GRANT_REMAINING_JOIN_SQL,
+  GRANT_REMAINING_JOINED_SQL,
+  SIGNED_BALANCE_SQL,
+  spendableBalanceSql,
+  pendingGrantsSql,
+} from './adapter-sql-fragments'
+export { USAGE_COLUMNS, USAGE_COLUMNS_SQL, usageValues } from './adapter-sql-usage-values'

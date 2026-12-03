@@ -86,3 +86,11 @@ export function budgetUpdateAssignments(input: Omit<Budget, 'id' | 'createdAt'>)
     ', ',
   )
 }
+
+/** The insert of a budget that takes over the row of the same id when it belongs to the same tenant. */
+export function upsertBudgetSql(id: string, input: Omit<Budget, 'id' | 'createdAt'> & { createdAt?: Date }): Sql {
+  return sql`
+      INSERT INTO "ai_budgets" (${BUDGET_COLUMNS_SQL}) VALUES (${join(budgetValues(id, input))})
+      ON CONFLICT ("id") DO UPDATE SET ${budgetUpdateAssignments(input)} WHERE "ai_budgets"."tenantId" = EXCLUDED."tenantId" RETURNING *
+    `
+}

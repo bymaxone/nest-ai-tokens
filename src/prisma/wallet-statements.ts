@@ -7,8 +7,9 @@
  */
 
 import type { WalletDebit, WalletDebitQuery } from '../server'
-import { CREDITED_SQL, GRANT_REMAINING_JOINED_SQL, GRANT_REMAINING_JOIN_SQL, clockSql, mapWalletEntryRow, type WalletEntryRow } from './adapter-sql'
-import { sql, type Sql } from './sql'
+import type { WalletEntryFilter } from '../server'
+import { CREDITED_SQL, DB_NOW_SQL, GRANT_REMAINING_JOINED_SQL, GRANT_REMAINING_JOIN_SQL, clockSql, mapWalletEntryRow, spendableBalanceSql, walletEntryOrderSql, type WalletEntryRow } from './adapter-sql'
+import { empty, sql, type Sql } from './sql'
 
 /** The open-grants query (credited, remaining > 0, effective and not expired at `now`) ordered per burn order. */
 export function openGrantsSql(walletId: string, order: 'expiry' | 'priority' | 'fifo', now?: Date): Sql {
@@ -53,4 +54,24 @@ export function walletDebitsSql(query: WalletDebitQuery): Sql {
 /** A row of the debit listing as the debit with its wallet. */
 export function mapWalletDebitRow(row: WalletDebitRow): WalletDebit {
   return { ref: { tenantId: row.walletTenantId, ownerType: row.walletOwnerType as WalletDebit['ref']['ownerType'], ownerId: row.walletOwnerId }, entry: mapWalletEntryRow(row) }
+}
+
+/** One page of a wallet's entries under the condition `where`, ordered and bounded per the filter. */
+export function walletEntriesPageSql(where: Sql, filter: WalletEntryFilter): Sql {
+  const limit = filter.limit === undefined ? empty : sql`LIMIT ${filter.limit}`
+  const offset = filter.offset === undefined ? empty : sql`OFFSET ${filter.offset}`
+  return sql`SELECT * FROM "ai_wallet_entries" WHERE ${where} ORDER BY ${walletEntryOrderSql(filter.order)} ${limit} ${offset}`
+}
+
+/** The count of the entries the condition `where` selects. */
+export function walletEntriesCountSql(where: Sql): Sql {
+  return sql`SELECT COUNT(*)::bigint AS "total" FROM "ai_wallet_entries" WHERE ${where}`
+}
+
+/** The write that sets a wallet's materialized balance to what its entries and grants say is spendable at `now`. */
+export function reconcileWalletSql(walletId: string, now?: Date): Sql {
+  return sql`
+        UPDATE "ai_wallets" w SET "balanceNanoUsd" = ${spendableBalanceSql(now)}, "updatedAt" = ${DB_NOW_SQL}
+        WHERE w."id" = ${walletId} RETURNING *
+      `
 }

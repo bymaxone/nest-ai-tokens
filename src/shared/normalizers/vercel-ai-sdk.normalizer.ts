@@ -25,13 +25,11 @@ export function normalizeVercelAiSdkUsage(raw: unknown): NormalizedUsage {
   const { response, usage } = readResponse(raw, 'vercel-ai-sdk')
   const inputTokensTotal = requireNum(usage.inputTokens, 'vercel-ai-sdk', 'usage.inputTokens')
   const outputTokensTotal = requireNum(usage.outputTokens, 'vercel-ai-sdk', 'usage.outputTokens')
-
   const inputDetails = detailsObject(usage.inputTokenDetails, 'vercel-ai-sdk', 'usage.inputTokenDetails')
   const outputDetails = detailsObject(usage.outputTokenDetails, 'vercel-ai-sdk', 'usage.outputTokenDetails')
   const cacheReadTokens = aliasCount(usage.cachedInputTokens, inputDetails?.cacheReadTokens, 'vercel-ai-sdk', 'usage.cachedInputTokens')
   const cacheWrite5mTokens = num(inputDetails?.cacheWriteTokens)
   const reasoningTokens = aliasCount(usage.reasoningTokens, outputDetails?.reasoningTokens, 'vercel-ai-sdk', 'usage.reasoningTokens')
-
   return buildUsage({
     provider: '',
     model: str(response.model) ?? '',

@@ -28,7 +28,7 @@ export const EXPECTED = {
     'src/redis/index.ts',
     'src/prisma/index.ts',
   ],
-  shipped: 159,
+  shipped: 169,
 } as const
 
 /** The end-to-end suites that exercise the subpath of the end-to-end-owned files. */

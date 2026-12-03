@@ -96,20 +96,7 @@ export class PricingService implements OnModuleInit {
    * @throws {AiTokensException} `AI_TOKENS_PRICE_NOT_FOUND` on a miss in strict mode.
    */
   async resolveRate(given: ResolveRateInput): Promise<PriceVersion | null> {
-    // A cached price never reaches the store, which is where every other read of the library is refused beside a polluted realm.
-    assertCleanRealm()
-    assertObject('input', given)
-    const input = snapshotOf(given, RESOLVE_RATE_FIELDS)
-    assertText('provider', input.provider)
-    assertText('model', input.model)
-    assertText('operation', input.operation)
-    assertOptionalText('serviceTier', input.serviceTier)
-    const at = readDate('at', input.at)
-    const serviceTier = input.serviceTier ?? 'standard'
-    const operation = input.operation === 'responses' ? 'chat' : input.operation
-    const bucket = Math.floor(at.getTime() / this.options.pricing.cacheTtlMs)
-    // A JSON array escapes every string field, so no character inside provider, model or baseModel can move the boundary between fields.
-    const cacheKey = jsonText([input.provider, input.model, input.baseModel, operation, serviceTier, bucket])
+    const { input, at, serviceTier, operation, cacheKey } = this.readRateRequest(given)
 
     let resolved: PriceVersion | null
     const cached = this.cache.get(cacheKey)
@@ -126,6 +113,31 @@ export class PricingService implements OnModuleInit {
       throw new AiTokensException('AI_TOKENS_PRICE_NOT_FOUND', undefined, suppliedDetails({ provider: input.provider, model: input.model, operation: input.operation, serviceTier }))
     }
     return resolved
+  }
+
+  /** Validate and snapshot a rate request, and derive the cache key it resolves under. */
+  private readRateRequest(given: ResolveRateInput): {
+    input: ResolveRateInput
+    at: Date
+    serviceTier: ServiceTier
+    operation: AiOperation
+    cacheKey: string
+  } {
+    // A cached price never reaches the store, which is where every other read of the library is refused beside a polluted realm.
+    assertCleanRealm()
+    assertObject('input', given)
+    const input = snapshotOf(given, RESOLVE_RATE_FIELDS)
+    assertText('provider', input.provider)
+    assertText('model', input.model)
+    assertText('operation', input.operation)
+    assertOptionalText('serviceTier', input.serviceTier)
+    const at = readDate('at', input.at)
+    const serviceTier = input.serviceTier ?? 'standard'
+    const operation = input.operation === 'responses' ? 'chat' : input.operation
+    const bucket = Math.floor(at.getTime() / this.options.pricing.cacheTtlMs)
+    // A JSON array escapes every string field, so no character inside provider, model or baseModel can move the boundary between fields.
+    const cacheKey = jsonText([input.provider, input.model, input.baseModel, operation, serviceTier, bucket])
+    return { input, at, serviceTier, operation, cacheKey }
   }
 
   /**

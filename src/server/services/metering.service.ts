@@ -16,21 +16,15 @@ import { randomUUID } from 'node:crypto'
 import { Injectable, Logger } from '@nestjs/common'
 import type {
   AccessStatus,
-  AiOperation,
   MeteringScope,
-  NewUsageRecord,
   NormalizedUsage,
-  ProviderId,
   ProviderPreset,
   RatingMode,
-  ServiceTier,
-  UsageNormalizer,
   UsageRecord,
 } from '../../shared'
 import { defined } from '../utils/defined'
 import { ratedCost } from '../utils/rated-cost'
 import { settled } from '../utils/host-settled'
-import type { ResolvedAiTokensOptions } from '../config'
 import { AiTokensException } from '../errors'
 import { suppliedDetails } from '../utils/detail-text'
 import type { CostEstimate, Hold, HoldCaller, HoldEstimate, MeterResult, MeteringContext, OwedEffects } from '../interfaces'
@@ -38,7 +32,7 @@ import { isOrphanClaim, lateAppend } from '../utils/orphan-claim'
 import { withHashedModel } from '../utils/hashed-model'
 import { KeyedSerial } from '../utils/keyed-serial'
 import { isAppendWatch } from '../utils/append-watch'
-import { assertEstimateCostInput, assertHold, assertMeteringContext, assertObject, assertPayer, assertScopeType, assertText, assertTexts, newVisit } from '../utils/argument-guards'
+import { assertEstimateCostInput, assertHold, assertMeteringContext, assertObject, assertScopeType, assertText, assertTexts, newVisit } from '../utils/argument-guards'
 import { lookupScope, readDatedArgument } from '../utils/date-guards'
 import { ESTIMATE_COST_SHAPE } from '../utils/input-fields'
 import { max0, minBig } from './budget-math'
@@ -49,92 +43,34 @@ import { jsonText } from '../utils/json-text'
 import { assertCleanRealm } from '../utils/prototype-guard'
 import type { ReplayBasis } from '../utils/replay-match'
 import { sameScope, scopeOwnsWallet, scopeToWalletRef } from '../utils/scope-wallet'
-import type { LedgerAppendInput } from './ledger.service'
 import type { LedgerService } from './ledger.service'
 import { NOOP_EVENT_HOOKS, announceSettleFailure } from './metering-hooks'
 import type { MeteringEventHooks } from './metering-hooks'
 export type { MeteringEventHooks } from './metering-hooks'
 import { clearOwed, reverseOrLeaveOwed, settleOwed } from './owed-effects'
-import type { MarkupResolver, ResolvedMarkup } from './markup.resolver'
-import { baseColumns, buildAppendInput, settlementPatch, withBaseModel } from './record-columns'
-import type { RatingResult, RecordOutcome } from './record-replay'
-import { NEUTRAL_MARKUP, heldReplay, isIdempotencyConflict, replayOf, requireReportedCost, rowAfterFailure, unratedFor } from './record-replay'
+import type { MarkupResolver } from './markup.resolver'
+import { buildAppendInput, settlementPatch, withBaseModel } from './record-columns'
+import type { RecordOutcome } from './record-replay'
+import { heldReplay, replayOf } from './record-replay'
 import { MeteringEffects } from './metering-effects'
-import type { EffectDelta, Enforcement } from './metering-effects'
+import { afterFailedAppend, settleFailedHold, unratedRequest } from './metering-failed-write'
+import type { FailedWriteDeps } from './metering-failed-write'
+import { assertMeterContext, captureRating, holdView, pendingHoldInput, postHocInput, settledOrConflict } from './metering-hold-record'
+import type { EstimateCostInput, MeteringServiceOptions, RecordInput } from './metering-inputs'
+import { estimateUsage, finalizeCaptureUsage, rateCall, rateCapture, resolveCallMarkup, resolveNormalizedUsage, resolveRecordMarkup } from './metering-rating'
 import type { PricingService } from './pricing.service'
-import { StreamUsageCollector } from '../streaming/stream-usage-collector'
 import type { TelemetryEmitter } from '../telemetry/otel-emitter'
 import { NO_OP_TELEMETRY } from '../telemetry/no-op-telemetry'
 import { NO_OP_CONTENT_CAPTURE } from './content-capture'
 import type { ContentCapture } from './content-capture'
-import {
-  assertCaller,
-  assertHoldEstimate,
-  checkUsageCounts,
-  isNormalizedUsage,
-  normalizeCaptureUsage,
-  resolveHoldEstimate,
-  sumTokenCounts,
-  unpricedUnits,
-  tokenCountsOf,
-} from './hold-support'
+import { assertCaller, assertHoldEstimate, checkUsageCounts, resolveHoldEstimate, tokenCountsOf } from './hold-support'
 import type { WalletService } from './wallet.service'
 import type { BudgetService } from './budget.service'
 
-/** Input to {@link MeteringService.record}. */
-export interface RecordInput {
-  /** Raw provider usage OR an already-normalized {@link NormalizedUsage}. */
-  usage: unknown
-  /** Preset carrying the normalizer + rating mode (alternative to `normalizer`). */
-  preset?: ProviderPreset
-  /** A bare normalizer (alternative to `preset`). */
-  normalizer?: UsageNormalizer
-  /** The per-call metering context (trusted input from the host's auth layer). */
-  context: MeteringContext
-  /**
-   * When the call happened; defaults to now. Backfills deliberately pass the original time so a
-   * usage record imported late still lands in the price version and budget window in effect when
-   * it actually occurred. Because that timestamp selects both, it is honoured as given — it is
-   * trusted host input, like the rest of {@link MeteringContext}. A host that forwards a value an
-   * untrusted end user controls must validate it first, since a back-dated `occurredAt` would pick
-   * a historical price and an earlier budget window.
-   */
-  occurredAt?: Date
-  /**
-   * The ONLY path prompt/completion text enters the library (spec §14.2): masked +
-   * TTL'd into the opt-in content sidecar, dropped entirely when the feature is off.
-   * Never persisted to the ledger, events, telemetry, or logs.
-   */
-  content?: { prompt?: string; completion?: string }
-}
-
-/** Input to {@link MeteringService.estimateCost}. */
-export interface EstimateCostInput {
-  provider: ProviderId
-  model: string
-  operation: AiOperation
-  serviceTier?: ServiceTier
-  inputTokens: number
-  maxOutputTokens: number
-  at?: Date
-  /** Lets a markup policy resolve; defaults to a neutral estimate scope. */
-  scope?: MeteringScope
-  feature?: string
-}
-
-/** The resolved-options subset the metering facade consumes. */
-export type MeteringServiceOptions = Pick<ResolvedAiTokensOptions, 'ratingMode'> & {
-  /** Absent in record-only setups that never place a hold. */
-  holds?: ResolvedAiTokensOptions['holds']
-  /** Absent when the wallet feature is disabled. */
-  wallets?: ResolvedAiTokensOptions['wallets']
-}
+export type { EstimateCostInput, MeteringServiceOptions, RecordInput } from './metering-inputs'
 
 /** The neutral scope used for an estimate when the caller supplies none. */
 const ESTIMATE_SCOPE: MeteringScope = { type: 'tenant', id: '' }
-
-/** A resolved holds block used when the caller omits one (record-only setups never hold). */
-const DEFAULT_HOLDS = { ttlSeconds: 3_600, reaperIntervalSeconds: 300 }
 
 /**
  * The public metering facade — `record()`, `estimateCost()`, `hold()`,
@@ -223,10 +159,16 @@ export class MeteringService {
   }
 
   /**
-   * The body of {@link record}, for one call.
+   * Everything a `record()` call decides before its first await: the config check, the normalized usage, the
+   * tier, the instant, the rating mode and the units to rate, in that order.
    * @internal
    */
-  private async recordOnce(input: RecordInput, key: string | undefined, onAppended?: () => void): Promise<RecordOutcome> {
+  private prepareRecord(input: RecordInput): {
+    shape: Omit<Parameters<typeof buildAppendInput>[0], 'rating' | 'markup'>
+    usageForRating: NormalizedUsage
+    mode: RatingMode
+    basis: ReplayBasis
+  } {
     const { context } = input
     const enforcing = context.enforce === true
     if (enforcing && this.wallets === undefined && this.budgets === undefined) {
@@ -234,33 +176,43 @@ export class MeteringService {
         reason: 'enforce requires the wallets or budgets feature to be enabled',
       })
     }
-    const parsed = this.resolveNormalizedUsage(input)
+    const parsed = resolveNormalizedUsage(input)
     const normalized = withBaseModel(parsed, context.baseModel)
     const serviceTier = context.serviceTier ?? normalized.serviceTier ?? 'standard'
     const occurredAt = input.occurredAt ?? this.now()
     const mode = context.ratingMode ?? input.preset?.ratingMode ?? (fieldOf(this.options, 'ratingMode') as RatingMode)
     const ratedUnits: Record<string, number> = { ...normalized.serverToolUse, ...context.extraUnits }
     const usageForRating = checkUsageCounts({ ...normalized, serverToolUse: ratedUnits })
-
     const basis: ReplayBasis = { providerReported: mode === 'provider-reported', occurredAtSupplied: input.occurredAt !== undefined, responseModel: parsed.model }
+    return { shape: { normalized, context, serviceTier, occurredAt, ratedUnits, enforced: enforcing }, usageForRating, mode, basis }
+  }
+
+  /**
+   * The body of {@link record}, for one call.
+   * @internal
+   */
+  private async recordOnce(input: RecordInput, key: string | undefined, onAppended?: () => void): Promise<RecordOutcome> {
+    const { context } = input
+    const { shape, usageForRating, mode, basis } = this.prepareRecord(input)
+    const { normalized, serviceTier, occurredAt, enforced: enforcing } = shape
     if (key !== undefined) {
-      const request = this.requestRecord(buildAppendInput({ normalized, context, serviceTier, occurredAt, rating: unratedFor(normalized, basis), markup: NEUTRAL_MARKUP, ratedUnits, enforced: enforcing }), key)
+      const request = unratedRequest(shape, basis, key)
       const stored = await this.ledger.findByIdempotencyKey(context.tenantId, key)
       if (stored !== null && isOrphanClaim(stored)) throw lateAppend(this.logger, stored)
       if (stored !== null) return { record: replayOf(stored, request, basis), replayed: true }
     }
 
-    const rating = await this.rate(usageForRating, serviceTier, occurredAt, mode, context.baseModel)
-    const markup = await this.resolveMarkup(context, normalized, serviceTier)
-    const appendInput = buildAppendInput({ normalized, context, serviceTier, occurredAt, rating, markup, ratedUnits, enforced: enforcing })
+    const rating = await rateCall(this.pricing, usageForRating, serviceTier, occurredAt, mode, context.baseModel)
+    const markup = await resolveCallMarkup(this.markup, context, normalized, serviceTier)
+    const appendInput = buildAppendInput({ ...shape, rating, markup })
     const callKey = key ?? randomUUID()
     const enforcement = enforcing ? this.effects.enforcementOf(appendInput, callKey) : null
     if (enforcement !== null) await this.effects.enforce(enforcement)
     let record: UsageRecord
     try {
-      record = await this.ledger.append(withHashedModel(appendInput, parsed.model), callKey)
+      record = await this.ledger.append(withHashedModel(appendInput, basis.responseModel), callKey)
     } catch (error) {
-      return this.afterFailedAppend(error, { key, callKey, appendInput, enforcement, basis, onAppended })
+      return afterFailedAppend(this.failedWrite(), error, { key, callKey, appendInput, enforcement, basis, onAppended })
     }
     onAppended?.()
     if (enforcement !== null) await this.effects.commitBudget(enforcement)
@@ -269,68 +221,6 @@ export class MeteringService {
     this.telemetry.recordUsage(record)
     await this.captureContent(record.id, context.tenantId, input.content)
     return { record, replayed: false }
-  }
-
-  /**
-   * Settle an enforced call whose ledger append threw: replay the row of the attempt that won the key, or undo what
-   * this attempt charged, or leave the charge where it is when it cannot be told whether the row was written.
-   * @internal
-   */
-  private async afterFailedAppend(
-    error: unknown,
-    call: { key: string | undefined; callKey: string; appendInput: LedgerAppendInput; enforcement: Enforcement | null; basis: ReplayBasis; onAppended: (() => void) | undefined },
-  ): Promise<RecordOutcome> {
-    const { key, callKey, appendInput, enforcement, basis } = call
-    const conflict = isIdempotencyConflict(error)
-    const row = await rowAfterFailure(() => this.ledger.findByIdempotencyKey(appendInput.tenantId, callKey))
-    if (row === undefined) throw error // the ledger cannot say whether the row exists: the charge stays, unguessed
-    // A row after an error other than the key conflict is this attempt's own, written before the error reached it, when
-    // it is the same payer's and carries this attempt's instant: its charge stays, and a retry with the key replays the row.
-    const committed = row !== null && !conflict && sameScope(row.scope, appendInput.scope) && row.occurredAt.getTime() === appendInput.occurredAt.getTime()
-    if (committed) call.onAppended?.()
-    // A keyed call keeps its wallet debit, which a retry replays, only when the row found is the same call shape and
-    // so holds the debit both share; for any other row the debit was this attempt's own.
-    const ownDebit = key === undefined || (row !== null && !this.effects.sharesDebit(row, appendInput.scope))
-    // The budget references this attempt took are committed when the row found is this same call, and dropped otherwise.
-    const sameCall = row !== null && this.effects.sameCall(row, { kind: 'record', scope: appendInput.scope, feature: appendInput.feature, billedCostNanoUsd: appendInput.billedCostNanoUsd, ...(basis.occurredAtSupplied ? { occurredAt: appendInput.occurredAt } : {}) })
-    if (enforcement !== null) {
-      if (sameCall) await this.effects.commitBudget(enforcement)
-      if (!committed) await this.effects.withdraw(enforcement, ownDebit, !sameCall)
-    }
-    if (row === null || !conflict) throw error
-    if (isOrphanClaim(row)) throw lateAppend(this.logger, row)
-    return { record: replayOf(row, this.requestRecord(appendInput, row.idempotencyKey), basis), replayed: true }
-  }
-
-  /**
-   * Undo what a hold attempt reserved when its pending append threw, deciding from the row the ledger holds for the key:
-   * nothing when the ledger cannot say, the append committed (the row is the same payer's and carries this attempt's instant) or the
-   * row shares the reservation (it holds the budget movement and the debit both), the budget alone when a keyed retry will replay
-   * the debit, and both otherwise.
-   * @internal
-   */
-  private async settleFailedHold(
-    error: unknown,
-    held: { context: MeteringContext; delta: EffectDelta; ledgerKey: string; occurredAt: Date; attempt: string },
-  ): Promise<void> {
-    const { context, delta, ledgerKey, occurredAt, attempt } = held
-    const row = await rowAfterFailure(() => this.ledger.findByIdempotencyKey(context.tenantId, ledgerKey))
-    if (row === undefined) return
-    // The budget references this attempt took are committed when the row found is this same call, and dropped otherwise.
-    const sameCall = row !== null && this.effects.sameCall(row, { kind: 'hold', scope: context.scope, feature: context.feature, billedCostNanoUsd: delta.billedNanoUsd })
-    if (sameCall) await this.effects.commitHoldBudget(context, delta, ledgerKey, attempt, occurredAt)
-    if (row !== null && isOrphanClaim(row) && isIdempotencyConflict(error)) lateAppend(this.logger, row)
-    if (row !== null && !isIdempotencyConflict(error) && sameScope(row.scope, context.scope) && row.occurredAt.getTime() === occurredAt.getTime()) return
-    const ownDebit = context.idempotencyKey === undefined || (row !== null && !this.effects.sharesHoldDebit(row, context.scope))
-    await this.effects.compensateHold(context, delta, ledgerKey, attempt, occurredAt, ownDebit, !sameCall)
-  }
-
-  /**
-   * The record a call would append, shaped as the ledger stores it.
-   * @internal
-   */
-  private requestRecord(input: LedgerAppendInput, key: string): NewUsageRecord {
-    return { ...input, idempotencyKey: key, totalTokens: sumTokenCounts(input) }
   }
 
   /**
@@ -344,22 +234,7 @@ export class MeteringService {
     assertEstimateCostInput(input)
     const serviceTier = input.serviceTier ?? 'standard'
     const at = input.at ?? this.now()
-    const usage: NormalizedUsage = {
-      provider: input.provider,
-      model: input.model,
-      operation: input.operation,
-      serviceTier,
-      inputTokens: input.inputTokens,
-      outputTokens: input.maxOutputTokens,
-      cacheReadTokens: 0,
-      cacheWrite5mTokens: 0,
-      cacheWrite1hTokens: 0,
-      reasoningTokens: 0,
-      audioInTokens: 0,
-      audioOutTokens: 0,
-      imageInTokens: 0,
-      imageOutTokens: 0,
-    }
+    const usage = estimateUsage(input, serviceTier)
     const rate = await this.pricing.resolveRate({ provider: input.provider, model: input.model, operation: input.operation, serviceTier, at })
     const rawCostNanoUsd = rate === null ? 0n : ratedCost(usage, rate).totalNanoUsd
     const markup = await this.markup.resolve({
@@ -411,7 +286,7 @@ export class MeteringService {
     if (context.idempotencyKey !== undefined) {
       const existing = await this.ledger.findByIdempotencyKey(context.tenantId, context.idempotencyKey)
       if (existing !== null && isOrphanClaim(existing)) throw lateAppend(this.logger, existing)
-      if (existing !== null) return this.holdOf(heldReplay(existing, context.extraUnits))
+      if (existing !== null) return holdView(heldReplay(existing, context.extraUnits), this.options.holds)
     }
     const occurredAt = this.now()
     const resolved = await resolveHoldEstimate(this.pricing, context, estimate, occurredAt)
@@ -424,7 +299,7 @@ export class MeteringService {
     if (!isSystemCost) await this.effects.reserveHold(context, delta, ledgerKey, attempt, occurredAt)
     const record = await this.appendPending(context, resolved, billedEstimate, markup.multiplier, occurredAt, ledgerKey, isSystemCost, delta, attempt)
     if (!isSystemCost) await this.effects.commitHoldBudget(context, delta, ledgerKey, attempt, occurredAt)
-    return this.holdOf(record)
+    return holdView(record, this.options.holds)
   }
 
   /**
@@ -446,19 +321,11 @@ export class MeteringService {
     assertCleanRealm()
     if (record.status !== 'pending') return this.settledOrConflict(record)
     const { usage, preset, content } = captureInputs(givenUsage, givenPreset, givenContent)
-    const normalized = await this.finalizeCaptureUsage(usage, record.totalTokens, preset)
-    const ratedUnits: Record<string, number> = { ...normalized.serverToolUse, ...record.extraUnits }
-    const usageForRating = checkUsageCounts({
-      ...normalized,
-      provider: record.provider,
-      model: record.model,
-      operation: record.operation,
-      serviceTier: record.serviceTier,
-      serverToolUse: ratedUnits,
-    })
+    const normalized = await finalizeCaptureUsage(usage, record.totalTokens, preset)
+    const { ratedUnits, usageForRating } = captureRating(normalized, record)
     const mode = preset?.ratingMode ?? (fieldOf(this.options, 'ratingMode') as RatingMode)
-    const rating = await this.rate(usageForRating, record.serviceTier, record.occurredAt, mode, record.requestedModel)
-    const markup = await this.markup.resolve({ scope: record.scope, provider: record.provider, model: record.model, operation: record.operation, serviceTier: record.serviceTier, feature: record.feature })
+    const rating = await rateCapture(this.pricing, usageForRating, record, mode)
+    const markup = await resolveRecordMarkup(this.markup, record)
     assertCleanRealm()
     const counts = tokenCountsOf(usageForRating)
     const patch = settlementPatch(counts, rating, markup, ratedUnits)
@@ -517,13 +384,11 @@ export class MeteringService {
   async meter<T>(fn: () => Promise<T>, context: MeteringContext, extract: (result: T) => unknown, estimate?: HoldEstimate): Promise<MeterResult<T>> {
     const startedAt = this.now().getTime()
     if (estimate === undefined) {
-      assertObject('context', context)
-      assertPayer(context)
-      assertScopeType('context.scope', context.scope.type)
+      assertMeterContext(context)
       const result = await settled(fn(), true)
       const row = { appended: false }
       try {
-        const { record: usage, replayed } = await this.recordSettled({ usage: extract(result), ...defined({ preset: context.preset }), context: { ...context, enforce: true } }, () => (row.appended = true))
+        const { record: usage, replayed } = await this.recordSettled(postHocInput(context, extract(result)), () => (row.appended = true))
         if (!replayed) this.telemetry.recordDuration(usage, this.now().getTime() - startedAt)
         return { result, usage }
       } catch (error) {
@@ -639,49 +504,16 @@ export class MeteringService {
     attempt: string,
   ): Promise<UsageRecord> {
     try {
-      return await this.ledger.append(
-        {
-          ...baseColumns(resolved, context, resolved.serviceTier),
-          ...resolved.tokenCounts,
-          ...(context.extraUnits !== undefined && Object.keys(context.extraUnits).length > 0 ? { extraUnits: context.extraUnits } : {}),
-          priceVersionId: null,
-          rawCostNanoUsd: resolved.rawEstimateNanoUsd,
-          surchargeNanoUsd: 0n,
-          billedCostNanoUsd: billedEstimate,
-          markupMultiplier,
-          currency: 'USD',
-          priceMissing: false,
-          status: 'pending',
-          isSystemCost,
-          ...defined({ systemCostCategory: context.systemCostCategory }),
-          enforced: !isSystemCost,
-          occurredAt,
-        },
-        ledgerKey,
-      )
+      return await this.ledger.append(pendingHoldInput(context, resolved, billedEstimate, markupMultiplier, occurredAt, isSystemCost), ledgerKey)
     } catch (error) {
-      if (!isSystemCost) await this.settleFailedHold(error, { context, delta, ledgerKey, occurredAt, attempt })
+      if (!isSystemCost) await settleFailedHold(this.failedWrite(), error, { context, delta, ledgerKey, occurredAt, attempt })
       throw error
     }
   }
 
-  /** Forward host-supplied prompt/completion text to the opt-in content sidecar (§14.2). */
-  private async captureContent(usageRecordId: string, tenantId: string, content?: { prompt?: string; completion?: string }): Promise<void> {
-    if (content === undefined) return
-    await this.content.capture({ usageRecordId, tenantId, prompt: content.prompt, completion: content.completion })
-  }
-
-  /** Build the {@link Hold} view of a pending (or replayed) ledger record. */
-  private holdOf(record: UsageRecord): Hold {
-    const ttlSeconds = (this.options.holds ?? DEFAULT_HOLDS).ttlSeconds
-    return {
-      id: record.id,
-      tenantId: record.tenantId,
-      scope: record.scope,
-      estimatedTokens: record.totalTokens,
-      estimatedCostNanoUsd: record.billedCostNanoUsd,
-      expiresAt: new Date(record.createdAt.getTime() + ttlSeconds * 1_000),
-    }
+  /** The collaborators a failed ledger write is settled with. */
+  private failedWrite(): FailedWriteDeps {
+    return { ledger: this.ledger, effects: this.effects, logger: this.logger }
   }
 
   /**
@@ -698,15 +530,7 @@ export class MeteringService {
 
   /** Dispatch a non-pending hold record: posted → idempotent return; released → expired/settled. */
   private settledOrConflict(record: UsageRecord): UsageRecord {
-    if (record.status === 'posted') return record
-    if (record.status === 'released') {
-      const ttlSeconds = (this.options.holds ?? DEFAULT_HOLDS).ttlSeconds
-      const expiredAt = record.createdAt.getTime() + ttlSeconds * 1_000
-      if (this.now().getTime() >= expiredAt) {
-        throw new AiTokensException('AI_TOKENS_HOLD_EXPIRED', undefined, suppliedDetails({ holdId: record.id }))
-      }
-    }
-    throw new AiTokensException('AI_TOKENS_HOLD_ALREADY_SETTLED', undefined, suppliedDetails({ holdId: record.id }))
+    return settledOrConflict(record, this.options.holds, this.now)
   }
 
   /** Reload a record by id, or fail HOLD_NOT_FOUND when it vanished mid-capture. */
@@ -716,24 +540,10 @@ export class MeteringService {
     return record
   }
 
-  /**
-   * Normalize the usage handed to `capture()`. A {@link StreamUsageCollector} is
-   * finalized here; when it fell back to a tokenizer count with no prompt tokens
-   * (input `0`), the stored hold's token total supplies the aborted-stream input
-   * fallback (spec §5.6 order: collector prompt count → hold estimate → 0).
-   */
-  private async finalizeCaptureUsage(usage: unknown, storedTokens: number, preset?: ProviderPreset): Promise<NormalizedUsage> {
-    if (usage instanceof StreamUsageCollector) {
-      const finalized = await usage.finalize()
-      // Clamp the collector's own final just as the non-stream path is clamped: a provider-final
-      // stream can carry negative counts or cost, and returning it raw let those reach the signed
-      // settlement. It is already normalized, so `normalizeCaptureUsage` only floors the negatives.
-      if (usage.usedFallback && finalized.inputTokens === 0) {
-        return normalizeCaptureUsage({ ...finalized, inputTokens: storedTokens })
-      }
-      return normalizeCaptureUsage(finalized)
-    }
-    return normalizeCaptureUsage(usage, preset?.normalizer)
+  /** Forward host-supplied prompt/completion text to the opt-in content sidecar (§14.2). */
+  private async captureContent(usageRecordId: string, tenantId: string, content?: { prompt?: string; completion?: string }): Promise<void> {
+    if (content === undefined) return
+    await this.content.capture({ usageRecordId, tenantId, prompt: content.prompt, completion: content.completion })
   }
 
   /** Build the wallet section of an {@link AccessStatus}, or `undefined` when wallets are off / scope is a key. */
@@ -742,52 +552,5 @@ export class MeteringService {
     const balance = await this.wallets.getBalance(scopeToWalletRef(tenantId, scope))
     const overdraftRemainingNanoUsd = this.overdraftNanoUsd + minBig(balance.nanoUsd, 0n)
     return { balanceNanoUsd: balance.nanoUsd, credits: balance.credits, overdraftRemainingNanoUsd: max0(overdraftRemainingNanoUsd) }
-  }
-
-  /** Resolve the normalizer chain and produce the normalized usage. */
-  private resolveNormalizedUsage(input: RecordInput): NormalizedUsage {
-    const normalizer = input.normalizer ?? input.preset?.normalizer
-    if (normalizer !== undefined) return checkUsageCounts(this.normalize(normalizer, input.usage))
-    if (isNormalizedUsage(input.usage)) return checkUsageCounts(input.usage)
-    throw new AiTokensException('AI_TOKENS_UNKNOWN_PROVIDER', undefined, {
-      reason: 'raw usage requires a preset or normalizer, or an already-normalized usage',
-    })
-  }
-
-  /** Resolve markup for a settled/pending call from the normalized identity. */
-  private resolveMarkup(context: MeteringContext, normalized: NormalizedUsage, serviceTier: ServiceTier): Promise<ResolvedMarkup> {
-    return this.markup.resolve({ scope: context.scope, provider: normalized.provider, model: normalized.model, operation: normalized.operation, serviceTier, feature: context.feature })
-  }
-
-  /** Run a normalizer, wrapping a plain failure as a malformed-usage error. */
-  private normalize(normalizer: UsageNormalizer, usage: unknown): NormalizedUsage {
-    try {
-      return normalizer(usage)
-    } catch (error) {
-      if (error instanceof AiTokensException) throw error
-      throw new AiTokensException('AI_TOKENS_USAGE_MALFORMED', undefined, { reason: 'the normalizer could not read the usage token fields' })
-    }
-  }
-
-  /** Rate a call in the resolved mode; a non-strict rate miss yields zero cost + `priceMissing`. */
-  private async rate(usage: NormalizedUsage, serviceTier: ServiceTier, occurredAt: Date, mode: RatingMode, baseModel?: string): Promise<RatingResult> {
-    if (mode === 'provider-reported') {
-      const cost = requireReportedCost(usage)
-      return { rawCostNanoUsd: cost, surchargeNanoUsd: 0n, priceVersionId: null, priceMissing: false }
-    }
-    const rate = await this.pricing.resolveRate({
-      provider: usage.provider,
-      model: usage.model,
-      operation: usage.operation,
-      serviceTier,
-      at: occurredAt,
-      ...(baseModel !== undefined ? { baseModel } : {}),
-    })
-    if (rate === null) return { rawCostNanoUsd: 0n, surchargeNanoUsd: 0n, priceVersionId: null, priceMissing: true }
-    // A tool unit the price lists no rate for is a missing price, as an unpriced model is: refused in strict mode, billed at 0 and flagged otherwise.
-    const unpriced = unpricedUnits(usage, rate)
-    if (unpriced.length > 0 && this.pricing.strict) throw new AiTokensException('AI_TOKENS_PRICE_NOT_FOUND', undefined, { reason: `the price lists no rate for the tool unit ${unpriced.join(', ')}` })
-    const breakdown = ratedCost(usage, rate)
-    return { rawCostNanoUsd: breakdown.totalNanoUsd, surchargeNanoUsd: breakdown.surchargeNanoUsd, priceVersionId: rate.id, priceMissing: unpriced.length > 0 }
   }
 }
