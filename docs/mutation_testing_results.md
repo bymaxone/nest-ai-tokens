@@ -41,7 +41,6 @@ The following mutants could not be killed by any unit test at the first run beca
 | Location | Mutator | Why it is equivalent |
 |---|---|---|
 | `server/streaming/stream-usage-collector.ts` `asRecord` | ConditionalExpression (`value !== null → true`) | For a `null` value, `typeof value === 'object'` is true but the cast still yields `null`, so `asRecord(null)` returns `null` regardless. |
-| `server/services/metering.service.ts` `finalizeCaptureUsage` fallback override | ConditionalExpression (`hold.estimatedTokens > 0 → true`) | The override runs only when `finalized.inputTokens === 0`; at `estimatedTokens === 0` it sets `inputTokens` back to `0`, unchanged. (The `> 0` vs `>= 0` `EqualityOperator` variant on the same line is equivalent for the same reason; both share one directive.) The real override path is covered by the aborted-stream / hold-estimate specs. |
 | `shared/utils/idempotency.ts` `canonicalize` null/undefined shortcut | ConditionalExpression (`value === undefined → false`) | Dropping the `undefined` operand still routes `undefined` through every subsequent type check to the final `return 'null'`, producing the identical canonical form. |
 
 ## Coverage gaps closed — mutants killed by strengthened tests
@@ -57,7 +56,7 @@ The following mutants originally survived because a test *exercised* the code bu
 
 ### Best-effort `catch` bodies — killed with logger-spy tests
 
-Stryker 9.6.1 does not honor `// Stryker disable next-line` on a **catch-clause body** `BlockStatement`. Rather than rely on a non-functional directive, these swallow-and-warn catch blocks are killed by forcing the inner awaited operation to reject and asserting `Logger.prototype.warn` fired (emptying the catch skips the warn). The inner `StringLiteral` message-line directives are retained (those *do* work).
+Stryker 9.6.1 does not honor `// Stryker disable next-line` on a **catch-clause body** `BlockStatement`. Rather than rely on a non-functional directive, these swallow-and-warn catch blocks are killed by forcing the inner awaited operation to reject and asserting `Logger.prototype.warn` fired (emptying the catch skips the warn).
 
 | Location | Killing test |
 |---|---|
