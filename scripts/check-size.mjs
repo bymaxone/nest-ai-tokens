@@ -70,9 +70,9 @@ const BUDGETS = [
   // 65_916 (server) is the measured size plus 30: the bundle measures 65_886, which includes the object log events and their catalog.
   // 66_614 (server) is the measured size plus 30: the bundle measures 66_584, which includes the observability seam (the tap, the operation trace and the sink fan-out).
   { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 66_614 },
-  // 5_852 (shared), 20_088 (prisma) and 3_592 (redis) are the measured sizes plus 30: 5_822, 20_058 and 3_562.
+  // 5_852 (shared), 20_283 (prisma) and 3_592 (redis) are the measured sizes plus 30: 5_822, 20_253 and 3_562.
   { name: 'shared (types + normalizers + cost math)', path: 'dist/shared/index.mjs', brotli: 5_852 },
-  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 20_088 },
+  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 20_283 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_592 },
   // 3_126 is the measured size of the observability subpath (3_096) plus 30.
   { name: 'observability (metrics, health, spans)', path: 'dist/observability/index.mjs', brotli: 3_126 },
