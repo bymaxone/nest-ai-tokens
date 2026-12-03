@@ -5,7 +5,7 @@
  */
 
 export { AiTokensObservabilityModule } from './observability.module'
-export { AiTokensMetrics, REQUEST_OUTCOMES } from './metrics.contributor'
-export type { RequestOutcome } from './metrics.contributor'
+export { AiTokensMetrics, CONSUMPTION_OUTCOMES } from './metrics.contributor'
+export type { ConsumptionOutcome } from './metrics.contributor'
 export { AiTokensHealthIndicator } from './health.indicator'
 export { OtelOperationTracer } from './otel.tracer'

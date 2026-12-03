@@ -70,6 +70,29 @@ describe('OtelOperationTracer', () => {
     expect(spans[0]?.status?.message).toBe('UNKNOWN')
   })
 
+  /** Only a whole code of the library's closed form is carried; anything around it makes it UNKNOWN. */
+  it.each([
+    ['AI_TOKENS_BUDGET_EXCEEDED', 'AI_TOKENS_BUDGET_EXCEEDED'],
+    ['xAI_TOKENS_BUDGET', 'UNKNOWN'],
+    ['AI_TOKENS_BUDGET1', 'UNKNOWN'],
+    ['AI_TOKENS_budget', 'UNKNOWN'],
+    ['AI_TOKENS_X\nINJECTED', 'UNKNOWN'],
+    ['\nAI_TOKENS_X', 'UNKNOWN']
+  ])('reports the code %j as %s', async (code, expected) => {
+    const { api, spans } = fakeApi()
+    const error = Object.assign(new Error('refused'), { getResponse: () => ({ error: { code } }) })
+    await expect(new OtelOperationTracer(api).trace('consume', () => Promise.reject(error))).rejects.toBe(error)
+    expect(spans[0]?.attributes['bymax.ai_tokens.error_code']).toBe(expected)
+  })
+
+  /** The tracer is asked for under the library's own name. */
+  it('asks the API for the library tracer by its package name', async () => {
+    const { api } = fakeApi()
+    const getTracer = jest.spyOn(api.trace, 'getTracer')
+    await new OtelOperationTracer(api).trace('consume', () => Promise.resolve(1))
+    expect(getTracer).toHaveBeenCalledWith('@bymax-one/nest-ai-tokens')
+  })
+
   /** The attribute keys of every span belong to the closed set. */
   it('uses only the closed attribute keys', async () => {
     const { api, spans } = fakeApi()

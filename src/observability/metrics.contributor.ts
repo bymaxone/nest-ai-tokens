@@ -18,22 +18,48 @@ export const HOLDS_COUNT_TIMEOUT_MS = 2_000
 /** How long a counted value answers further scrapes, so a tight scrape interval does not become a query per scrape. */
 export const HOLDS_COUNT_CACHE_MS = 5_000
 
+/** How many settled usage record ids are remembered, so a settlement sweep that emits a usage again is not counted twice. */
+export const RECORDED_IDS_REMEMBERED = 10_000
+
 /** The closed set of `outcome` label values. */
-export const REQUEST_OUTCOMES = ['ok', 'blocked', 'error'] as const
+export const CONSUMPTION_OUTCOMES = ['ok', 'blocked', 'error'] as const
 
 /** One value of the `outcome` label. */
-export type RequestOutcome = (typeof REQUEST_OUTCOMES)[number]
+export type ConsumptionOutcome = (typeof CONSUMPTION_OUTCOMES)[number]
 
-/** The collectors a registration creates. */
+/** The collectors a registration creates, and the usage ids already counted. */
 interface Collectors {
-  readonly requests: Counter<'outcome'>
+  readonly consumptions: Counter<'outcome'>
   readonly spend: Counter
   readonly reaped: Counter
+  readonly counted: Set<string>
+}
+
+/** Whether this usage id is new; a new id is remembered, and the oldest one is forgotten past the bound. */
+function firstSighting(counted: Set<string>, id: unknown): boolean {
+  if (typeof id !== 'string') return true
+  if (counted.has(id)) return false
+  counted.add(id)
+  if (counted.size > RECORDED_IDS_REMEMBERED) {
+    const [oldest] = counted
+    if (oldest !== undefined) counted.delete(oldest)
+  }
+  return true
+}
+
+/** A count read from a store as a finite non-negative number, or `undefined` when it is not one (a bigint and a numeric string are accepted). */
+function toCount(raw: unknown): number | undefined {
+  let value: number
+  if (typeof raw === 'bigint') value = Number(raw)
+  else if (typeof raw === 'string' && /^\d+$/.test(raw)) value = Number(raw)
+  else if (typeof raw === 'number') value = raw
+  else return undefined
+  return Number.isFinite(value) && value >= 0 ? value : undefined
 }
 
 /** Add to the spend counter; a value that is not a finite non-negative number is refused, not clamped, so one bad event cannot poison the series. */
 function addSpend(spend: Counter, nanoUsd: number): void {
-  if (!Number.isFinite(nanoUsd) || nanoUsd < 0) throw new RangeError('spend is not a finite non-negative number')
+  if (!Number.isFinite(nanoUsd) || nanoUsd < 0) throw new RangeError()
   spend.inc(nanoUsd)
 }
 
@@ -42,14 +68,15 @@ function countEvent(collectors: Collectors, event: AiTokensEvent): void {
   const data = event.data as Record<string, unknown>
   switch (event.type) {
     case 'ai_tokens.usage.recorded':
-      collectors.requests.inc({ outcome: 'ok' })
-      addSpend(collectors.spend, Number(data.billedCostNanoUsd))
+      if (!firstSighting(collectors.counted, data.usageRecordId)) break
+      collectors.consumptions.inc({ outcome: 'ok' })
+      if (data.isSystemCost !== true) addSpend(collectors.spend, Number(data.billedCostNanoUsd))
       break
     case 'ai_tokens.budget.exceeded':
-      if (data.policy === 'block') collectors.requests.inc({ outcome: 'blocked' })
+      if (data.policy === 'block') collectors.consumptions.inc({ outcome: 'blocked' })
       break
     case 'ai_tokens.settle.failed':
-      collectors.requests.inc({ outcome: 'error' })
+      collectors.consumptions.inc({ outcome: 'error' })
       break
     case 'ai_tokens.hold.released':
       if (data.expired === true) collectors.reaped.inc()
@@ -63,7 +90,8 @@ function countEvent(collectors: Collectors, event: AiTokensEvent): void {
 @Injectable()
 export class AiTokensMetrics implements IMetricsContributor {
   private readonly logger = new Logger('AiTokensObservability')
-  private cached: { at: number; value: number } | undefined
+  private cached: { at: number; value: number | undefined } | undefined
+  private pendingRead: Promise<number | undefined> | undefined
   private removeSink: (() => void) | undefined
 
   constructor(
@@ -74,16 +102,16 @@ export class AiTokensMetrics implements IMetricsContributor {
 
   /** Register the collectors and start counting from the typed events. */
   registerMetrics(registry: MetricsRegistry): void {
-    const requests = new Counter({
-      name: 'bymax_ai_tokens_requests_total',
-      help: 'Metered requests by outcome: ok, blocked by a budget, or error at settlement.',
+    const consumptions = new Counter({
+      name: 'bymax_ai_tokens_consumptions_total',
+      help: 'Metered consumptions by outcome: ok, blocked by a budget, or error at settlement.',
       labelNames: ['outcome'],
       registers: [registry]
     })
-    for (const outcome of REQUEST_OUTCOMES) requests.inc({ outcome }, 0)
+    for (const outcome of CONSUMPTION_OUTCOMES) consumptions.inc({ outcome }, 0)
     const spend = new Counter({
       name: 'bymax_ai_tokens_spend_nano_usd_total',
-      help: 'Billed cost recorded, in nano-USD, as a float64 (exact to 2^53).',
+      help: 'Billed cost recorded, in nano-USD, as a float64 (exact to 2^53); system costs are not included.',
       registers: [registry]
     })
     const reaped = new Counter({
@@ -93,7 +121,7 @@ export class AiTokensMetrics implements IMetricsContributor {
     })
     this.registerHoldsGauge(registry)
     this.removeSink?.()
-    const collectors: Collectors = { requests, spend, reaped }
+    const collectors: Collectors = { consumptions, spend, reaped, counted: new Set<string>() }
     this.removeSink = this.tap.addEventSink({
       deliver: (event) =>
         new Promise<void>((resolve) => {
@@ -120,7 +148,7 @@ export class AiTokensMetrics implements IMetricsContributor {
       return
     }
     const gauge: Gauge = new Gauge({
-      name: 'bymax_ai_tokens_active_holds',
+      name: 'bymax_ai_tokens_holds_active',
       help: 'Holds that are pending now.',
       registers: [registry],
       collect: async () => {
@@ -131,18 +159,25 @@ export class AiTokensMetrics implements IMetricsContributor {
     })
   }
 
-  /** The count of active holds, from the short cache or the store; `undefined` when it failed or ran out of time. */
+  /** The count of active holds, from the short cache, the read in flight or the store; `undefined` when it failed or ran out of time. */
   private async activeHolds(store: ILedgerStore): Promise<number | undefined> {
     const at = this.now()
     if (this.cached !== undefined && at - this.cached.at < HOLDS_COUNT_CACHE_MS) return this.cached.value
+    this.pendingRead ??= this.readHolds(store, at)
+    return this.pendingRead
+  }
+
+  /** One bounded read of the store. Its outcome, a failure included, answers the scrapes of the next cache window. */
+  private async readHolds(store: ILedgerStore, at: number): Promise<number | undefined> {
+    let value: number | undefined
     try {
-      const value = await withDeadline(() => (store.countActiveHolds as () => Promise<number>)(), HOLDS_COUNT_TIMEOUT_MS)
-      this.cached = { at, value }
-      return value
+      value = toCount(await withDeadline(() => (store.countActiveHolds as () => Promise<unknown>)(), HOLDS_COUNT_TIMEOUT_MS))
     } catch {
-      this.cached = undefined
-      warnEvent(this.logger, HOLDS_COUNT_FAILED, 'the active holds could not be counted; the gauge reports nothing')
-      return undefined
+      value = undefined
     }
+    if (value === undefined) warnEvent(this.logger, HOLDS_COUNT_FAILED, 'the active holds could not be counted; the gauge reports nothing')
+    this.cached = { at, value }
+    this.pendingRead = undefined
+    return value
   }
 }

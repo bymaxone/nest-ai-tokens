@@ -75,7 +75,7 @@ const BUDGETS = [
   { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 19_971 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_592 },
   // 2_653 is the measured size of the observability subpath plus 30.
-  { name: 'observability (metrics, health, spans)', path: 'dist/observability/index.mjs', brotli: 2_653 },
+  { name: 'observability (metrics, health, spans)', path: 'dist/observability/index.mjs', brotli: 2_977 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 },
 ]

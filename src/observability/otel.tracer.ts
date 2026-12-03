@@ -23,8 +23,9 @@ export async function loadOtel(): Promise<OtelApi | undefined> {
   try {
     return await import('@opentelemetry/api')
   } catch {
-    return undefined
+    // The peer is not installed: the tracer is simply not attached.
   }
+  return undefined
 }
 
 /** A tracer that opens one span per metered operation. */

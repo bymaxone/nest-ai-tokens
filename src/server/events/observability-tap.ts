@@ -6,6 +6,15 @@
 
 import type { IEventSink, IObservabilityTap, IOperationTracer, MeteringOperation } from '../interfaces'
 
+/** Wait for a promise only so that it counts as handled: its outcome reaches the caller through the promise itself, never from here. */
+async function observe(promise: Promise<unknown>): Promise<void> {
+  try {
+    await promise
+  } catch {
+    // Handled here so a tracer that drops the promise and lets it settle late cannot raise an unhandled rejection.
+  }
+}
+
 /** The sinks and the tracer attached by the observability subpath. */
 export class ObservabilityTap implements IObservabilityTap {
   private readonly sinks = new Set<IEventSink>()
@@ -44,7 +53,13 @@ export class ObservabilityTap implements IObservabilityTap {
     const { tracer } = this
     if (tracer === undefined) return run()
     let started: Promise<T> | undefined
-    const recorded = (): Promise<T> => (started ??= run())
+    const recorded = (): Promise<T> => {
+      if (started === undefined) {
+        started = run()
+        void observe(started)
+      }
+      return started
+    }
     try {
       await tracer.trace(operation, recorded)
     } catch {

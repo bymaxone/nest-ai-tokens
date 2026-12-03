@@ -112,6 +112,39 @@ describe('ObservabilityTap', () => {
     expect(run).toHaveBeenCalledTimes(1)
   })
 
+  /**
+   * A tracer that starts the operation, drops its promise and settles late must not leave a rejection unhandled: the promise has
+   * a handler as soon as it exists, not only when it is returned. The promise below reports every handler attached to it; its
+   * constructor is changed so that `await` goes through `then` instead of the engine's shortcut for native promises.
+   */
+  it('attaches a handler to the started promise while the tracer is still pending', async () => {
+    let handlers = 0
+    const operation = (): Promise<never> => {
+      const promise = Promise.reject(new Error('boom'))
+      void Object.defineProperty(promise, 'constructor', { value: Object })
+      const attach = promise.then.bind(promise)
+      void Object.defineProperty(promise, 'then', {
+        value: (...given: Parameters<typeof attach>) => {
+          handlers += 1
+          return attach(...given)
+        }
+      })
+      return promise
+    }
+    let handledWhilePending = false
+    const tap = new ObservabilityTap()
+    tap.useTracer({
+      trace: async <T>(_operation: string, start: () => Promise<T>): Promise<T> => {
+        void start()
+        for (let turn = 0; turn < 5; turn += 1) await Promise.resolve()
+        handledWhilePending = handlers > 0
+        return Promise.reject(new Error('late'))
+      },
+    })
+    await expect(tap.trace('settle', operation)).rejects.toThrow('boom')
+    expect(handledWhilePending).toBe(true)
+  })
+
   /** A tracer that throws synchronously before running the operation is contained the same way. */
   it('contains a synchronous tracer throw', async () => {
     const tap = new ObservabilityTap()

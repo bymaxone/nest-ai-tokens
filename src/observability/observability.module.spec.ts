@@ -9,7 +9,7 @@ import { Test } from '@nestjs/testing'
 import { BYMAX_AI_TOKENS_LEDGER_STORE, BYMAX_AI_TOKENS_OBSERVABILITY, type IOperationTracer } from '@bymax-one/nest-ai-tokens'
 import { AiTokensHealthIndicator } from './health.indicator'
 import { AiTokensMetrics } from './metrics.contributor'
-import { AiTokensHealthIndicator as FromBarrel, AiTokensMetrics as MetricsFromBarrel, AiTokensObservabilityModule, OtelOperationTracer, REQUEST_OUTCOMES } from './index'
+import { AiTokensHealthIndicator as FromBarrel, AiTokensMetrics as MetricsFromBarrel, AiTokensObservabilityModule, OtelOperationTracer, CONSUMPTION_OUTCOMES } from './index'
 import * as otel from './otel.tracer'
 
 /** Compile the module over a recording tap and a bare store. */
@@ -48,7 +48,7 @@ describe('the observability barrel', () => {
     expect(FromBarrel).toBe(AiTokensHealthIndicator)
     expect(MetricsFromBarrel).toBe(AiTokensMetrics)
     expect(OtelOperationTracer).toBe(otel.OtelOperationTracer)
-    expect(REQUEST_OUTCOMES).toEqual(['ok', 'blocked', 'error'])
+    expect(CONSUMPTION_OUTCOMES).toEqual(['ok', 'blocked', 'error'])
   })
 })
 
