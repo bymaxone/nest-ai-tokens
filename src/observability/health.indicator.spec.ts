@@ -13,6 +13,10 @@ function indicator(ping?: (signal?: AbortSignal) => Promise<void>): AiTokensHeal
 }
 
 describe('AiTokensHealthIndicator', () => {
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
   /** The indicator is named for the library. */
   it('is named ai_tokens', () => {
     expect(indicator().name).toBe('ai_tokens')
@@ -55,7 +59,6 @@ describe('AiTokensHealthIndicator', () => {
     await jest.advanceTimersByTimeAsync(PING_TIMEOUT_MS)
     expect((await pending).status).toBe('down')
     expect(PING_TIMEOUT_MS).toBeLessThan(5_000)
-    jest.useRealTimers()
   })
 
   /** The ping is sent without a signal, because the store's wait would end at an abort while its query kept running. */
@@ -76,7 +79,6 @@ describe('AiTokensHealthIndicator', () => {
     await jest.advanceTimersByTimeAsync(PING_TIMEOUT_MS)
     expect([(await first).status, (await second).status]).toEqual(['down', 'down'])
     expect(ping).toHaveBeenCalledTimes(1)
-    jest.useRealTimers()
   })
 
   /** Checks that arrive together share one ping and one answer. */
@@ -138,7 +140,6 @@ describe('AiTokensHealthIndicator', () => {
     await jest.advanceTimersByTimeAsync(MAX_PING_AGE_MS)
     expect((await probe.check()).status).toBe('up')
     expect(ping).toHaveBeenCalledTimes(2)
-    jest.useRealTimers()
   })
 
   /** Inside the window the hung ping is still shared, and past it only one replacement goes out however many checks come. */
@@ -157,7 +158,6 @@ describe('AiTokensHealthIndicator', () => {
     await jest.advanceTimersByTimeAsync(MAX_PING_AGE_MS)
     void probe.check()
     expect(ping).toHaveBeenCalledTimes(3)
-    jest.useRealTimers()
   })
 
   /** The ping that was replaced settling late does not clear the mark of its replacement, so a check still shares the new one. */
@@ -173,6 +173,17 @@ describe('AiTokensHealthIndicator', () => {
     await jest.advanceTimersByTimeAsync(0)
     void probe.check()
     expect(ping).toHaveBeenCalledTimes(2)
-    jest.useRealTimers()
+  })
+
+  /** The age of the ping is read from a clock that does not step, so a wall clock set back an hour does not keep a hung ping shared. */
+  it('sends a replacement when the wall clock steps back while the ping is hung', async () => {
+    jest.useFakeTimers()
+    const ping = jest.fn().mockImplementationOnce(() => new Promise<void>(() => undefined)).mockResolvedValue(undefined)
+    const probe = indicator(ping)
+    void probe.check()
+    jest.setSystemTime(Date.now() - 3_600_000)
+    await jest.advanceTimersByTimeAsync(MAX_PING_AGE_MS)
+    expect((await probe.check()).status).toBe('up')
+    expect(ping).toHaveBeenCalledTimes(2)
   })
 })

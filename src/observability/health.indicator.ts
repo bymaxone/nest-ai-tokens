@@ -15,7 +15,7 @@ import { withDeadline } from './deadline'
 /** The bound on one ping, in milliseconds: below the core's 5 000 ms default indicator timeout, so the indicator reports `down` before the core does. */
 export const PING_TIMEOUT_MS = 3_000
 
-/** How long a ping may stay unanswered and still be shared: four bounds. After that the next check sends one replacement, so there is at most one new query per window. */
+/** How long a ping may stay unanswered and still be shared. After that the next check sends one replacement; while a ping stays unanswered that is at most one new query per window, but a ping that fails fast is followed by a new one on the next check. The age is read from a monotonic clock, so a wall-clock step cannot stretch it. */
 export const MAX_PING_AGE_MS = 4 * PING_TIMEOUT_MS
 
 /** The result of an indicator that is down; it carries no error text. */
@@ -61,14 +61,14 @@ export class AiTokensHealthIndicator implements IHealthIndicator {
 
   /** The ping in flight, while it is younger than {@link MAX_PING_AGE_MS}. */
   private shared(): Promise<void> | undefined {
-    return Date.now() - this.sentAt < MAX_PING_AGE_MS ? this.inFlight : undefined
+    return performance.now() - this.sentAt < MAX_PING_AGE_MS ? this.inFlight : undefined
   }
 
   /** Send a ping and make it the one in flight; the one it replaces, if any, no longer clears the mark when it settles. */
   private send(store: ILedgerStore): Promise<void> {
     const flight = {}
     this.flight = flight
-    this.sentAt = Date.now()
+    this.sentAt = performance.now()
     this.inFlight = this.sendPing(store, flight)
     return this.inFlight
   }
