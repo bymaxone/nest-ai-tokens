@@ -10,6 +10,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-04
+
 ### Fixed
 
 - A grant given an `effectiveAt` that is not after the application's clock, `new Date()` included, was left out of the stored balance, and out of the running balance of its entry, when the application clock was ahead of the database clock: it entered only at the next debit or `reconcile()`. `grant()` now tells the store to keep the earlier of that instant and the store's own, as it does for an omitted `effectiveAt`: a later one stays scheduled, and an instant that is not after the application's clock is stored as the earlier of itself and the store's clock, so one between the database clock and the application's reads back as the database's earlier time. Entries already written are not changed.
@@ -1554,4 +1556,5 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.1.27]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.26...v1.1.27
 [1.2.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.27...v1.2.0
 [1.3.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.2.0...v1.3.0
-[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.0...HEAD
+[1.3.1]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.0...v1.3.1
+[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.1...HEAD
