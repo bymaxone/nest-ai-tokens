@@ -954,7 +954,7 @@ specific to security is below.
   sweep's late end does not mark the fresh sweep as finished. An abandoned sweep keeps its store connection until
   the store gives it up, so while it is still running a second stall starts no third sweep, with one
   `AI_TOKENS_REAPER_SWEEP_BLOCKED` line per run of such ticks, and the reaper sweeps again when either settles. The timer never stops.
-  A hold that fails to be released is tried once per sweep, with one warning: the sweep names it to the store (`findExpiredHolds`'s optional third argument, which `PrismaAiTokensStore` applies in SQL), so the healthy holds behind it are still reached. After three batches in a row of which no hold could be moved the sweep ends and the next tick retries. A custom store that ignores the argument is still correct: the reaper drops the failed holds it is given again, and the sweep ends without reaching the holds they hide.
+  A hold that fails to be released is tried once per sweep, with one warning: the sweep names it to the store (`findExpiredHolds`'s optional third argument, which `PrismaAiTokensStore` applies in SQL), so the healthy holds behind it are still reached. After consecutive batches in which no hold could be moved the sweep ends and the next tick retries. A custom store that ignores the argument is still correct: the reaper drops the failed holds it is given again, and the sweep ends without reaching the holds they hide.
 - **The scope resolver is trusted input.** `scopeResolver` decides whose budget and wallet a request
   draws on, so it must read the host's **verified** auth context, never the body or query: a resolver
   that reads a tenant id from request input lets a caller bill someone else.
@@ -1103,7 +1103,7 @@ The sections above document each of these with a runnable example. This is the i
 | `UsageReportService`   | `summarize` · `export`                                                                                                               |
 | `StreamUsageCollector` | Accumulates streamed chunks; prefers the provider's final usage over its own count                                                   |
 
-`LedgerService.query` and `sumCost` take a `LedgerFilter`: `tenantId` plus any of `scope`, `beneficiary`, `feature`, `features`, `provider`, `model`, `operation`, `serviceTier`, `tags`, `isSystemCost`, `systemCostCategory`, `correlationId`, `status`, `enforcedOnly`, `from`, `to`, `limit` and `offset`. A custom `ILedgerStore` MUST apply every field it receives, `correlationId` included, in both calls; a store that ignores one returns unfiltered rows.
+`LedgerService.query` and `sumCost` take a `LedgerFilter`. A custom `ILedgerStore` MUST apply every field it receives, `correlationId` included, in both calls; a store that ignores one returns unfiltered rows.
 
 #### Verifying the hash chain
 
