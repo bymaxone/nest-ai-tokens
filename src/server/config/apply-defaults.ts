@@ -128,11 +128,13 @@ function resolveReporting(
  */
 export function applyDefaults(given: BymaxAiTokensModuleOptions): ResolvedAiTokensOptions {
   const options = withoutNullish(given)
+  const givenRatingMode = fieldOf(options, 'ratingMode')
+  const givenCurrency = fieldOf(options, 'currency')
   return Object.freeze<ResolvedAiTokensOptions>({
     store: options.store,
     scopeResolver: options.scopeResolver,
-    ratingMode: (fieldOf(options, 'ratingMode') as ResolvedAiTokensOptions['ratingMode'] | undefined) ?? D.ratingMode,
-    currency: (fieldOf(options, 'currency') as ResolvedAiTokensOptions['currency'] | undefined) ?? D.currency,
+    ratingMode: (givenRatingMode as ResolvedAiTokensOptions['ratingMode'] | undefined) ?? D.ratingMode,
+    currency: (givenCurrency as ResolvedAiTokensOptions['currency'] | undefined) ?? D.currency,
     fx: options.fx,
     markup: resolveMarkup(options.markup),
     pricing: resolvePricing(options.pricing),

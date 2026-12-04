@@ -141,20 +141,23 @@ export const BUILT_INS: readonly Met[] = (() => {
     if (constructor.prototype !== undefined && constructor.prototype !== null && constructor.prototype !== Object.prototype) owners.push(constructor.prototype)
   }
   owners.push(typedArray, typedArray.prototype)
-  const arrayIterator = Object.getPrototypeOf([][Symbol.iterator]()) as object
+  const arrayIteratorPrototype: unknown = Object.getPrototypeOf([][Symbol.iterator]())
+  const arrayIterator = arrayIteratorPrototype as object
   // A generator is started once, so that its body is a function the engine has run; only its prototypes are read.
   const generated = function* (): Generator {
     // Empty on purpose: running it once is what the engine needs.
   }
   const started = generated()
   started.next()
+  const stringIterator: unknown = Object.getPrototypeOf(''[Symbol.iterator]())
+  const matchAllIterator: unknown = Object.getPrototypeOf(''.matchAll(/a/g))
   owners.push(
     arrayIterator,
     Object.getPrototypeOf(arrayIterator) as object,
     Object.getPrototypeOf(new Set()[Symbol.iterator]()) as object,
     Object.getPrototypeOf(new Map()[Symbol.iterator]()) as object,
-    Object.getPrototypeOf(''[Symbol.iterator]()) as object,
-    Object.getPrototypeOf(''.matchAll(/a/g)) as object,
+    stringIterator as object,
+    matchAllIterator as object,
     Object.getPrototypeOf(generated) as object,
     Object.getPrototypeOf(Object.getPrototypeOf(started)) as object,
     types,
@@ -180,9 +183,10 @@ export const BUILT_INS: readonly Met[] = (() => {
 function build(): Pristine | undefined {
   let made: Pristine | undefined
   try {
-    made = runInNewContext(
+    const realm: unknown = runInNewContext(
       '({ descriptors: Object.getOwnPropertyDescriptors(Object.prototype), sourceOf: (value) => Function.prototype.toString.call(value) })',
-    ) as Pristine
+    )
+    made = realm as Pristine
   } catch {
     // No realm: `made` stays undefined, which counts as polluted.
   }
