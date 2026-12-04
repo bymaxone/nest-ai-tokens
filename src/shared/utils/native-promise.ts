@@ -21,7 +21,7 @@ const INTRINSIC_PROMISE = (PROMISE_CONSTRUCTOR_DESCRIPTOR as { value: PromiseCon
 const INTRINSIC_SPECIES: unknown = (getOwnPropertyDescriptor(INTRINSIC_PROMISE, Symbol.species) as { get?: unknown }).get
 const ARRAY_PROTOTYPE = Array.prototype
 const OBJECT_PROTOTYPE = Object.prototype
-const ARRAY_ITERATOR_PROTOTYPE_VALUE: unknown = getPrototypeOf([][Symbol.iterator]())
+const ARRAY_ITERATOR_PROTOTYPE_VALUE: unknown = getPrototypeOf(ARRAY_PROTOTYPE[Symbol.iterator]())
 const ARRAY_ITERATOR_PROTOTYPE = ARRAY_ITERATOR_PROTOTYPE_VALUE as object
 /** What a decision path reads off an array after a host call, by the key it is read with; each is compared with what the module captured. */
 interface ArrayRead {

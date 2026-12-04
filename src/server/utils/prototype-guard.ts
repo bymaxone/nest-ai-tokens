@@ -141,7 +141,7 @@ export const BUILT_INS: readonly Met[] = (() => {
     if (constructor.prototype !== undefined && constructor.prototype !== null && constructor.prototype !== Object.prototype) owners.push(constructor.prototype)
   }
   owners.push(typedArray, typedArray.prototype)
-  const arrayIteratorPrototype: unknown = Object.getPrototypeOf([][Symbol.iterator]())
+  const arrayIteratorPrototype: unknown = Object.getPrototypeOf(Array.prototype[Symbol.iterator]())
   const arrayIterator = arrayIteratorPrototype as object
   // A generator is started once, so that its body is a function the engine has run; only its prototypes are read.
   const generated = function* (): Generator {
@@ -149,8 +149,8 @@ export const BUILT_INS: readonly Met[] = (() => {
   }
   const started = generated()
   started.next()
-  const stringIterator: unknown = Object.getPrototypeOf(''[Symbol.iterator]())
-  const matchAllIterator: unknown = Object.getPrototypeOf(''.matchAll(/a/g))
+  const stringIterator: unknown = Object.getPrototypeOf(String.prototype[Symbol.iterator]())
+  const matchAllIterator: unknown = Object.getPrototypeOf(String.prototype.matchAll(/a/g))
   owners.push(
     arrayIterator,
     Object.getPrototypeOf(arrayIterator) as object,
