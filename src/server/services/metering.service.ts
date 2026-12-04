@@ -17,14 +17,10 @@ import { Injectable, Logger } from '@nestjs/common'
 import type {
   AccessStatus,
   MeteringScope,
-  NormalizedUsage,
   ProviderPreset,
   RatingMode,
   UsageRecord,
 } from '../../shared'
-import { defined } from '../utils/defined'
-import { ratedCost } from '../utils/rated-cost'
-import { settled } from '../utils/host-settled'
 import { AiTokensException } from '../errors'
 import { suppliedDetails } from '../utils/detail-text'
 import type { CostEstimate, Hold, HoldCaller, HoldEstimate, MeterResult, MeteringContext, OwedEffects } from '../interfaces'
@@ -32,16 +28,14 @@ import { isOrphanClaim, lateAppend } from '../utils/orphan-claim'
 import { withHashedModel } from '../utils/hashed-model'
 import { KeyedSerial } from '../utils/keyed-serial'
 import { isAppendWatch } from '../utils/append-watch'
-import { assertEstimateCostInput, assertHold, assertMeteringContext, assertObject, assertScopeType, assertText, assertTexts, newVisit } from '../utils/argument-guards'
-import { lookupScope, readDatedArgument } from '../utils/date-guards'
-import { ESTIMATE_COST_SHAPE } from '../utils/input-fields'
+import { assertHold, assertMeteringContext, assertObject, assertScopeType, assertText, assertTexts } from '../utils/argument-guards'
+import { lookupScope } from '../utils/date-guards'
 import { max0, minBig } from './budget-math'
 import { isHardExhausted } from './budget-status'
 import { captureInputs, holdArguments, holdOwnerArguments, recordInput } from '../utils/metering-arguments'
 import { fieldOf } from '../utils/field-names'
 import { jsonText } from '../utils/json-text'
 import { assertCleanRealm } from '../utils/prototype-guard'
-import type { ReplayBasis } from '../utils/replay-match'
 import { sameScope, scopeOwnsWallet, scopeToWalletRef } from '../utils/scope-wallet'
 import type { LedgerService } from './ledger.service'
 import { NOOP_EVENT_HOOKS, announceSettleFailure } from './metering-hooks'
@@ -49,15 +43,17 @@ import type { MeteringEventHooks } from './metering-hooks'
 export type { MeteringEventHooks } from './metering-hooks'
 import { clearOwed, reverseOrLeaveOwed, settleOwed } from './owed-effects'
 import type { MarkupResolver } from './markup.resolver'
-import { buildAppendInput, settlementPatch, withBaseModel } from './record-columns'
+import { buildAppendInput, settlementPatch } from './record-columns'
 import type { RecordOutcome } from './record-replay'
 import { heldReplay, replayOf } from './record-replay'
 import { MeteringEffects } from './metering-effects'
+import { meterFlow } from './metering-meter'
+import { estimateCostOf, prepareRecord } from './metering-prepare'
 import { afterFailedAppend, settleFailedHold, unratedRequest } from './metering-failed-write'
 import type { FailedWriteDeps } from './metering-failed-write'
-import { assertMeterContext, captureRating, holdView, pendingHoldInput, postHocInput, settledOrConflict } from './metering-hold-record'
+import { captureRating, holdView, pendingHoldInput, settledOrConflict } from './metering-hold-record'
 import type { EstimateCostInput, MeteringServiceOptions, RecordInput } from './metering-inputs'
-import { estimateUsage, finalizeCaptureUsage, rateCall, rateCapture, resolveCallMarkup, resolveNormalizedUsage, resolveRecordMarkup } from './metering-rating'
+import { finalizeCaptureUsage, rateCall, rateCapture, resolveCallMarkup, resolveRecordMarkup } from './metering-rating'
 import type { PricingService } from './pricing.service'
 import type { TelemetryEmitter } from '../telemetry/otel-emitter'
 import { NO_OP_TELEMETRY } from '../telemetry/no-op-telemetry'
@@ -66,15 +62,13 @@ import { LOG_EVENTS } from '../utils/log-events'
 import { NO_OP_CONTENT_CAPTURE } from './content-capture'
 import { UNTRACED, type OperationTrace } from './operation-trace'
 import type { ContentCapture } from './content-capture'
-import { assertCaller, assertHoldEstimate, checkUsageCounts, resolveHoldEstimate, tokenCountsOf } from './hold-support'
+import { assertCaller, assertHoldEstimate, resolveHoldEstimate, tokenCountsOf } from './hold-support'
 import type { WalletService } from './wallet.service'
 import type { BudgetService } from './budget.service'
 
 export type { EstimateCostInput, MeteringServiceOptions, RecordInput } from './metering-inputs'
 
 /** The neutral scope used for an estimate when the caller supplies none. */
-const ESTIMATE_SCOPE: MeteringScope = { type: 'tenant', id: '' }
-
 /**
  * The public metering facade — `record()`, `estimateCost()`, `hold()`,
  * `capture()`, `release()`, and the `meter()` wrapper. Wires the pricing,
@@ -165,34 +159,9 @@ export class MeteringService {
     return this.inflight.run(jsonText([input.context.tenantId, key]), () => this.recordOnce(input, key, onAppended))
   }
 
-  /**
-   * Everything a `record()` call decides before its first await: the config check, the normalized usage, the
-   * tier, the instant, the rating mode and the units to rate, in that order.
-   * @internal
-   */
-  private prepareRecord(input: RecordInput): {
-    shape: Omit<Parameters<typeof buildAppendInput>[0], 'rating' | 'markup'>
-    usageForRating: NormalizedUsage
-    mode: RatingMode
-    basis: ReplayBasis
-  } {
-    const { context } = input
-    const enforcing = context.enforce === true
-    if (enforcing && this.wallets === undefined && this.budgets === undefined) {
-      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
-        reason: 'enforce requires the wallets or budgets feature to be enabled',
-      })
-    }
-    const parsed = resolveNormalizedUsage(input)
-    const normalized = withBaseModel(parsed, context.baseModel)
-    const serviceTier = context.serviceTier ?? normalized.serviceTier ?? 'standard'
-    const occurredAt = input.occurredAt ?? this.now()
-    const defaultMode = fieldOf(this.options, 'ratingMode')
-    const mode = context.ratingMode ?? input.preset?.ratingMode ?? (defaultMode as RatingMode)
-    const ratedUnits: Record<string, number> = { ...normalized.serverToolUse, ...context.extraUnits }
-    const usageForRating = checkUsageCounts({ ...normalized, serverToolUse: ratedUnits })
-    const basis: ReplayBasis = { providerReported: mode === 'provider-reported', occurredAtSupplied: input.occurredAt !== undefined, responseModel: parsed.model }
-    return { shape: { normalized, context, serviceTier, occurredAt, ratedUnits, enforced: enforcing }, usageForRating, mode, basis }
+  /** What `record()` decides about `input` before its first await; see {@link prepareRecord}. */
+  private prepare(input: RecordInput): ReturnType<typeof prepareRecord> {
+    return prepareRecord({ enforceable: this.wallets !== undefined || this.budgets !== undefined, now: () => this.now(), options: this.options }, input)
   }
 
   /**
@@ -201,7 +170,7 @@ export class MeteringService {
    */
   private async recordOnce(input: RecordInput, key: string | undefined, onAppended?: () => void): Promise<RecordOutcome> {
     const { context } = input
-    const { shape, usageForRating, mode, basis } = this.prepareRecord(input)
+    const { shape, usageForRating, mode, basis } = this.prepare(input)
     const { normalized, serviceTier, occurredAt, enforced: enforcing } = shape
     if (key !== undefined) {
       const request = unratedRequest(shape, basis, key)
@@ -238,22 +207,7 @@ export class MeteringService {
    * @returns The raw and billed nano-USD estimate.
    */
   async estimateCost(given: EstimateCostInput): Promise<CostEstimate> {
-    const input = readDatedArgument(given, ESTIMATE_COST_SHAPE, ['at'], newVisit())
-    assertEstimateCostInput(input)
-    const serviceTier = input.serviceTier ?? 'standard'
-    const at = input.at ?? this.now()
-    const usage = estimateUsage(input, serviceTier)
-    const rate = await this.pricing.resolveRate({ provider: input.provider, model: input.model, operation: input.operation, serviceTier, at })
-    const rawCostNanoUsd = rate === null ? 0n : ratedCost(usage, rate).totalNanoUsd
-    const markup = await this.markup.resolve({
-      scope: input.scope ?? ESTIMATE_SCOPE,
-      provider: input.provider,
-      model: input.model,
-      operation: input.operation,
-      serviceTier,
-      ...defined({ feature: input.feature }),
-    })
-    return { rawCostNanoUsd, billedCostNanoUsd: markup.apply(rawCostNanoUsd) }
+    return estimateCostOf({ pricing: this.pricing, markup: this.markup, now: () => this.now() }, given)
   }
 
   /**
@@ -398,43 +352,21 @@ export class MeteringService {
    * @returns The function result and its settled usage record.
    */
   async meter<T>(fn: () => Promise<T>, context: MeteringContext, extract: (result: T) => unknown, estimate?: HoldEstimate): Promise<MeterResult<T>> {
-    const startedAt = this.now().getTime()
-    if (estimate === undefined) {
-      assertMeterContext(context)
-      const result = await settled(fn(), true)
-      const row = { appended: false }
-      try {
-        const { record: usage, replayed } = await this.recordSettled(postHocInput(context, extract(result)), () => (row.appended = true))
-        if (!replayed) this.telemetry.recordDuration(usage, this.now().getTime() - startedAt)
-        return { result, usage }
-      } catch (error) {
-        if (!row.appended) await this.reportSettleFailure(undefined, context, error, 'meter')
-        throw error
-      }
-    }
-    const hold = await this.hold(context, estimate)
-    let result: T
-    try {
-      result = await settled(fn(), true)
-    } catch (error) {
-      await this.release(hold, context, 'metered function threw')
-      throw error
-    }
-    try {
-      const usage = await this.capture(hold, context, extract(result), context.preset)
-      this.telemetry.recordDuration(usage, this.now().getTime() - startedAt)
-      return { result, usage }
-    } catch (error) {
-      // Release so a failed capture strands no wallet or budget headroom for the TTL (a posted
-      // hold is left as it is), then announce the usage. Neither masks the original error.
-      try {
-        await this.release(hold, context, 'capture failed')
-      } catch {
-        // The release failed: the original failure is rethrown below, and the hold is left for the reaper.
-      }
-      await this.reportSettleFailure(hold, context, error, 'meter')
-      throw error
-    }
+    return meterFlow(
+      {
+        now: () => this.now(),
+        telemetry: this.telemetry,
+        recordSettled: (input, onAppended) => this.recordSettled(input, onAppended),
+        hold: (held, given) => this.hold(held, given),
+        capture: (hold, caller, usage, preset) => this.capture(hold, caller, usage, preset),
+        release: (hold, caller, reason) => this.release(hold, caller, reason),
+        reportSettleFailure: (hold, caller, error, where) => this.reportSettleFailure(hold, caller, error, where),
+      },
+      fn,
+      context,
+      extract,
+      estimate,
+    )
   }
 
   /**

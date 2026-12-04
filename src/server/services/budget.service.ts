@@ -20,8 +20,6 @@ import type { Budget, BudgetPolicy, BudgetStatus, MeteringScope } from '../../sh
 import type { ResolvedBudgetsOptions } from '../config'
 import { filterList, appendTo, mapList } from '../../shared/utils/native-promise'
 import { AiTokensException } from '../errors'
-import { attachCause } from '../errors/attach-cause'
-import { absorbHostCallAndWait } from '../utils/absorb-host-call'
 import { logEvent } from '../utils/log-event'
 import { LOG_EVENTS } from '../utils/log-events'
 import { assertBudgetShape, assertObject, assertTenant, assertTexts } from '../utils/argument-guards'
@@ -29,27 +27,24 @@ import { lookupScope, readDate, readOptionalDate, withReadDates } from '../utils
 import { UPSERT_BUDGET_FIELDS } from '../utils/input-fields'
 import { effectivePolicy, isBudgetPolicy } from '../utils/enum-guards'
 import { isCount, isFraction, isNonNegativeBigint } from '../utils/numeric-guards'
-import { storeFailureCode } from '../errors/store-availability'
 import { counterDimensions, counterKey, counterTtlSeconds, dimensionSpends } from './budget.keys'
 import type {
-  ApplicationOutcome,
   BudgetDelta,
   BudgetKey,
   BudgetWindowSpend,
-  IBudgetCounterStore,
   IBudgetStore,
   MeteringContext,
 } from '../interfaces'
-import { addSpend, budgetInput, budgetRow, buildStatus, failingDimension, failingDimensionOrNull, featureMatches, limitSnapshot, limitsOf, negate, spendSnapshot } from './budget-math'
-import type { FailingDimension } from './budget-math'
+import { addSpend, budgetInput, budgetRow, buildStatus, featureMatches, limitsOf, negate } from './budget-math'
 import { COMMITTED_REFERENCE } from '../utils/budget-references'
-import { guardOf, keyNamesAnotherCall, keyedOf, referenceOf, type CounterIncrement, type GuardResult, type Keyed } from './budget-keyed'
-import { adjustCounter, counterFastPath, decrCounters, decrementCounters } from './budget-counters'
+import { keyNamesAnotherCall, keyedOf, referenceOf, type CounterIncrement, type Keyed } from './budget-keyed'
+import { adjustCounter, decrCounters, decrementCounters } from './budget-counters'
 import type { LocatedWindow } from './budget-counters'
 import { BudgetSignals } from './budget-signals'
+import { BudgetConsumer } from './budget-consumer'
+import { BudgetExceededSignals } from './budget-exceeded'
 import type { LedgerService } from './ledger.service'
 import { recordConsumesBudget } from './budget-predicate'
-import { suppliedDetails } from '../utils/detail-text'
 import { resetsAtFor, windowStartFor } from '../utils/window-anchor'
 import { assertWindowKind } from '../utils/window-kind'
 import { guardedStore } from '../utils/guarded-store'
@@ -98,6 +93,8 @@ export class BudgetService {
    */
   private readonly store: IBudgetStore
   private readonly signals: BudgetSignals
+  private readonly consumer: BudgetConsumer
+  private readonly exceeded: BudgetExceededSignals
 
   constructor(
     store: IBudgetStore,
@@ -108,6 +105,8 @@ export class BudgetService {
   ) {
     this.store = guardedStore(store)
     this.signals = new BudgetSignals(events, () => this.now())
+    this.consumer = new BudgetConsumer(this.store, options, this.logger)
+    this.exceeded = new BudgetExceededSignals(events, options, this.logger)
   }
 
   /**
@@ -376,17 +375,17 @@ export class BudgetService {
     let increments: CounterIncrement[] = []
     let replayed: boolean
     if (effectivePolicy(located.budget.policy) === 'block') {
-      const result = await this.guardedConsume(located, delta, keyed)
+      const result = await this.consumer.guardedConsume(located, delta, keyed)
       if (!result.ok) {
         await this.rollback(consumed)
         if (result.mismatch === true) throw keyNamesAnotherCall()
-        await this.blockExceeded(context, located, before, delta, result.failing)
+        await this.exceeded.blockExceeded(context, located, before, delta, result.failing)
       }
       increments = result.increments
       replayed = result.replayed === true
     } else {
       replayed = await this.adjustForConsume(located, delta, keyed, consumed)
-      if (!replayed) await this.softOverLimit(context, located, before, delta)
+      if (!replayed) await this.exceeded.softOverLimit(context, located, before, delta)
     }
     // Every budget this attempt holds a reference on is kept for the rollback of a later budget's block, which drops only these references.
     consumed.push({ located, delta, increments, keyed })
@@ -406,140 +405,6 @@ export class BudgetService {
       throw keyNamesAnotherCall()
     }
     return outcome === 'replayed'
-  }
-
-  /** The authoritative consume of a window: once per application when keyed, every time when not. */
-  private async consumeInStore(located: LocatedWindow, delta: BudgetDelta, keyed?: Keyed): Promise<ApplicationOutcome> {
-    if (keyed !== undefined) return this.store.consumeWindowOnce(referenceOf(keyed, located.budget.id), located.windowStart, delta, located.limits)
-    return (await this.store.conditionalConsume(located.budget.id, located.windowStart, delta, located.limits)) ? 'applied' : 'refused'
-  }
-
-  /**
-   * The atomic §10.8 consume with the optional live-counter fast path and
-   * fail-closed fallback. With a counter bound, each limited dimension is checked
-   * cheaply via `incrIfBelow` FIRST (a reject touches no DB); on pass the DB
-   * conditional consume remains authoritative and rolls the counter back on a DB
-   * shortfall. A counter that is UNAVAILABLE falls back to the DB alone; if the DB
-   * is also down, `failClosed` blocks (else it allows with a warning). Without a
-   * counter it is the plain DB conditional consume.
-   */
-  private async guardedConsume(located: LocatedWindow, delta: BudgetDelta, keyed?: Keyed): Promise<GuardResult> {
-    const counter = this.options.counter
-    if (counter === undefined) return guardOf(await this.consumeInStore(located, delta, keyed))
-    const fast = await counterFastPath(this.logger, counter, located, delta)
-    if (!fast.rejected) return this.databaseConsume(counter, located, delta, fast.increments, keyed)
-    if (keyed === undefined) return { ok: false, increments: [], failing: fast.failing }
-    // A retry whose application is already recorded is over the counter only because its own consumption is in it:
-    // the database, which holds the application, decides.
-    // The counter's dimension is read only when the result is a block.
-    return { ...guardOf(await this.consumeInStore(located, delta, keyed)), failing: fast.failing }
-  }
-
-  /** Run the authoritative DB consume, rolling the counter back on a shortfall and failing closed on an outage. */
-  private async databaseConsume(
-    counter: IBudgetCounterStore,
-    located: LocatedWindow,
-    delta: BudgetDelta,
-    increments: CounterIncrement[],
-    keyed?: Keyed,
-  ): Promise<GuardResult> {
-    try {
-      const outcome = await this.consumeInStore(located, delta, keyed)
-      if (outcome === 'replayed') {
-        // Nothing moved, so the increments the fast path just made are given back.
-        await decrCounters(this.logger, counter, increments)
-        return { ok: true, increments: [], replayed: true }
-      }
-      if (outcome === 'mismatch') {
-        await decrCounters(this.logger, counter, increments)
-        return { ok: false, increments: [], mismatch: true }
-      }
-      if (outcome === 'refused') {
-        await decrCounters(this.logger, counter, increments)
-        return { ok: false, increments: [] }
-      }
-      return { ok: true, increments }
-    } catch (error) {
-      await decrCounters(this.logger, counter, increments)
-      if (this.options.failClosed) throw attachCause(new AiTokensException(storeFailureCode(error), undefined, {}), error)
-      logEvent(this.logger, LOG_EVENTS.budgetStoreUnavailable, 'the budget store is unavailable; allowing (failClosed disabled)', { budgetId: located.budget.id })
-      return { ok: true, increments: [] }
-    }
-  }
-
-  /**
-   * Emit `exceeded` and throw the dimension's typed error for a blocked budget. The
-   * failing dimension is threaded from the counter fast-path reject when it decided
-   * the block; the DB conditional-consume path passes none, so it defaults to the
-   * over-limit dimension of the DB window spend — both routes map to the same §16 code.
-   */
-  private async blockExceeded(
-    context: MeteringContext,
-    located: LocatedWindow,
-    before: BudgetWindowSpend,
-    delta: BudgetDelta,
-    failing: FailingDimension = failingDimension(addSpend(before, delta), located.limits),
-  ): Promise<never> {
-    await this.events.exceeded(context.tenantId, located.budget.scope, {
-      budgetId: located.budget.id,
-      policy: 'block',
-      dimension: failing.dimension,
-      limit: limitSnapshot(located.limits),
-      spent: spendSnapshot(before),
-      resetsAt: located.windowEnd,
-    })
-    throw new AiTokensException(failing.code, undefined, suppliedDetails({ budgetId: located.budget.id, dimension: failing.dimension }))
-  }
-
-  /** Signal an over-limit `'allow'`/`'throttle'` budget (records spend, never throws). */
-  private async softOverLimit(
-    context: MeteringContext,
-    located: LocatedWindow,
-    before: BudgetWindowSpend,
-    delta: BudgetDelta,
-  ): Promise<void> {
-    const failing = failingDimensionOrNull(addSpend(before, delta), located.limits)
-    if (failing === null) return
-    if (located.budget.policy === 'throttle') {
-      await this.throttle(context, located, before, failing.dimension)
-      return
-    }
-    await this.events.exceeded(context.tenantId, located.budget.scope, {
-      budgetId: located.budget.id,
-      policy: 'allow',
-      dimension: failing.dimension,
-      limit: limitSnapshot(located.limits),
-      spent: spendSnapshot(before),
-      resetsAt: located.windowEnd,
-    })
-  }
-
-  /** Announce the throttle as `exceeded`, then invoke the host throttle callback (or warn + allow when none is configured). */
-  private async throttle(context: MeteringContext, located: LocatedWindow, before: BudgetWindowSpend, dimension: 'cost' | 'tokens' | 'count'): Promise<void> {
-    await this.announceThrottled(context, located, before, dimension)
-    const status = buildStatus(located.budget, located.windowStart, located.windowEnd, before)
-    if (this.options.onThrottle === undefined) {
-      logEvent(this.logger, LOG_EVENTS.throttleNoCallback, "a budget was exceeded with policy 'throttle' but no onThrottle callback is configured", { budgetId: located.budget.id })
-      return
-    }
-    const onThrottle = this.options.onThrottle
-    await absorbHostCallAndWait(this.logger, LOG_EVENTS.onThrottleFailed, () => onThrottle({ context, budget: located.budget, status }))
-  }
-
-  /** Emit `exceeded` for a throttled budget. A hook that fails never turns the allowed consume into a failure or skips the callback. */
-  private async announceThrottled(context: MeteringContext, located: LocatedWindow, before: BudgetWindowSpend, dimension: 'cost' | 'tokens' | 'count'): Promise<void> {
-    try {
-      await this.events.exceeded(context.tenantId, located.budget.scope, {
-        budgetId: located.budget.id,
-        policy: 'throttle',
-        dimension,
-        limit: limitSnapshot(located.limits),
-        spent: spendSnapshot(before),
-        resetsAt: located.windowEnd,
-      })
-    } catch {
-      // The dispatcher behind the hook logs its own failures; the throttle goes on.
-    }
   }
 
   /** The matching, feature-relevant budgets located in the current window. */

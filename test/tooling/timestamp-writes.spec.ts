@@ -15,7 +15,7 @@ import { BUDGET_COLUMNS } from '../../src/prisma/budget-rows'
 import { defined } from '../fakes/defined'
 
 const SRC = join(__dirname, '../../src/prisma')
-const sources = ['index.ts', 'wallet-writes.ts', 'adapter-sql.ts', 'budget-rows.ts', 'budget-statements.ts', 'effects-owed-sql.ts'].map((file) => ({
+const sources = ['index.ts', 'wallet-writes.ts', 'wallet-transactions.ts', 'adapter-sql.ts', 'budget-rows.ts', 'budget-statements.ts', 'effects-owed-sql.ts'].map((file) => ({
   file,
   text: readFileSync(join(SRC, file), 'utf8'),
 }))

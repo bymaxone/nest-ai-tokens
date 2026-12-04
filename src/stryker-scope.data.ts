@@ -14,7 +14,7 @@ export const EXCLUSIONS: readonly Exclusion[] = [
       'The store runs its statements against PostgreSQL, so a mutant needs a database to be judged: it has no unit spec, ' +
       'and the Testcontainers suite on the four Prisma cells pins its behaviour. Mutating it would start one database ' +
       'per mutant, hours per cell.',
-    files: ['src/prisma/index.ts', 'src/prisma/wallet-writes.ts'],
+    files: ['src/prisma/index.ts', 'src/prisma/wallet-writes.ts', 'src/prisma/wallet-transactions.ts'],
   },
 ]
 
@@ -29,7 +29,7 @@ export const EXPECTED = {
     'src/prisma/index.ts',
     'src/observability/index.ts',
   ],
-  shipped: 184,
+  shipped: 189,
 } as const
 
 /** The end-to-end suites that exercise the subpath of the end-to-end-owned files. */
