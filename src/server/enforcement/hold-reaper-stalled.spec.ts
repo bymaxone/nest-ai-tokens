@@ -29,7 +29,7 @@ function hangingLedger(): { ledger: LedgerService; scans: { total: number; activ
         })
       })
     },
-    supportsOwedEffects: (): boolean => false,
+    findEffectsOwed: (): Promise<never[]> => Promise.resolve([]),
   } as unknown as LedgerService
   return { ledger, scans, releaseNth: (index) => pending[index]?.() }
 }
@@ -47,7 +47,7 @@ function ledgerHangingAt(hangs: readonly number[] | 'all'): { ledger: LedgerServ
       }
       return Promise.resolve([])
     },
-    supportsOwedEffects: (): boolean => false,
+    findEffectsOwed: (): Promise<never[]> => Promise.resolve([]),
   } as unknown as LedgerService
   return { ledger, scans }
 }
@@ -216,7 +216,7 @@ describe('HoldReaper with a sweep that never settles', () => {
 
   /** Invariant: a sweep that ends on its own is never abandoned, however many intervals pass. */
   it('logs no stall for sweeps that end', async () => {
-    const ledger = { findExpiredHolds: (): Promise<never[]> => Promise.resolve([]), supportsOwedEffects: (): boolean => false } as unknown as LedgerService
+    const ledger = { findExpiredHolds: (): Promise<never[]> => Promise.resolve([]), findEffectsOwed: (): Promise<never[]> => Promise.resolve([]) } as unknown as LedgerService
     const reaper = reaperOver(ledger, 1)
     reaper.onApplicationBootstrap()
     await jest.advanceTimersByTimeAsync(30 * MINUTE_MS)

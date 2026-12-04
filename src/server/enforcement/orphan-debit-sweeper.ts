@@ -78,15 +78,15 @@ export class OrphanDebitSweeper {
     this.pages = (fieldOf(tuning, 'pages') as number | undefined) ?? PAGES_PER_TICK
   }
 
-  /** Whether the sweep can run: the wallet store lists debits across wallets and the ledger keeps the marker. */
+  /** Whether the sweep can run: the wallet store lists debits across wallets. */
   get supported(): boolean {
-    return methodOf(this.wallets, 'findDebitsBefore') !== undefined && this.ledger.supportsOwedEffects()
+    return methodOf(this.wallets, 'findDebitsBefore') !== undefined
   }
 
   /** Walk one tick; the cursor wraps on an empty page. */
   async sweep(): Promise<void> {
     const list = methodOf(this.wallets, 'findDebitsBefore') as IWalletStore['findDebitsBefore']
-    if (list === undefined || !this.ledger.supportsOwedEffects()) return
+    if (list === undefined) return
     const now = this.now().getTime()
     const olderThan = new Date(now - this.options.graceSeconds * MS_PER_SECOND)
     const newerThan = new Date(now - this.options.retentionSeconds * MS_PER_SECOND)

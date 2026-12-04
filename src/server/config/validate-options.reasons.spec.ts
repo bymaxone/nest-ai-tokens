@@ -34,6 +34,11 @@ describe('the reason of a refused configuration names what is missing', () => {
     expect(reasonOf({ store: storeWithout('append') })).toBe('store is missing the required ledger method "append"')
   })
 
+  it.each(['findEffectsOwed', 'findEffectsOwedFor', 'clearEffectsOwed'])('names the owed-effects method %s a store lacks', (method) => {
+    // Scenario: a JavaScript host's store has no marker call; boot refuses it and names the call to add, so the settlement that finishes a hold cannot silently never run.
+    expect(reasonOf({ store: storeWithout(method) })).toBe(`store is missing the required ledger method "${method}"`)
+  })
+
   it('names the pricing method a store lacks', () => {
     // Scenario: a store without `resolveRate` is refused with that method named.
     expect(reasonOf({ store: storeWithout('resolveRate') })).toBe(

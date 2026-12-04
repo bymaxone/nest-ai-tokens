@@ -14,7 +14,7 @@ import { InMemoryPricingStore } from '../../../test/fakes/in-memory-pricing-stor
 import { InMemoryWalletStore } from '../../../test/fakes/in-memory-wallet-store'
 import { applyDefaults } from '../config'
 import type { ResolvedAiTokensOptions } from '../config'
-import type { HoldEstimate, ILedgerStore, MeteringContext } from '../interfaces'
+import type { HoldEstimate, MeteringContext } from '../interfaces'
 import { LedgerService } from '../services/ledger.service'
 import { MarkupResolver } from '../services/markup.resolver'
 import { MeteringService } from '../services/metering.service'
@@ -112,24 +112,14 @@ function rigOptions(): ResolvedAiTokensOptions {
   })
 }
 
-/** A ledger store that keeps no effects-owed marker: the three optional calls are absent. */
-function withoutMarker(store: InMemoryLedgerStore): ILedgerStore {
-  const absent = { value: undefined }
-  return Object.create(store, {
-    findEffectsOwed: absent,
-    findEffectsOwedFor: absent,
-    clearEffectsOwed: absent,
-  }) as ILedgerStore
-}
-
-async function rig(markerless = false): Promise<Rig> {
+async function rig(): Promise<Rig> {
   const { now, advance } = clock()
   const ledgerStore = new InMemoryLedgerStore(now)
   const pricingStore = new InMemoryPricingStore()
   const walletStore = new InMemoryWalletStore({ now })
   const options = rigOptions()
   if (!options.wallets.enabled) throw new Error('the fixture enables wallets')
-  const ledger = new LedgerService(markerless ? withoutMarker(ledgerStore) : ledgerStore, options)
+  const ledger = new LedgerService(ledgerStore, options)
   const wallets = new WalletService(walletStore, options.wallets)
   const instance = (): MeteringService =>
     new MeteringService(
@@ -663,18 +653,5 @@ describe('OrphanDebitSweeper', () => {
     await noListing.sweep()
     expect(await refunds(r)).toBe(0)
     expect(r.sweeper.supported).toBe(true)
-  })
-
-  /** A ledger without the effects-owed marker leaves the sweep inactive even when the listing is there: a claim could not owe its refund. */
-  it('does nothing for a ledger without the marker', async () => {
-    const r = await rig(true)
-    await orphanHold(r, 'k11')
-    r.advance(GRACE + 1)
-    expect(r.sweeper.supported).toBe(false)
-    const append = jest.spyOn(r.ledgerStore, 'append')
-    append.mockClear()
-    await r.sweeper.sweep()
-    expect(append).not.toHaveBeenCalled()
-    expect(await refunds(r)).toBe(0)
   })
 })

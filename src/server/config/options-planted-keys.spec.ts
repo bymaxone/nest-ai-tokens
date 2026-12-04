@@ -18,7 +18,7 @@ afterAll(() => { setRealmGuard(true); })
 /** A structurally complete store: validation checks the presence of the methods. */
 function store(): IAiTokensStore {
   const fn = (): Promise<never> => Promise.reject(new Error('stub'))
-  const names = ['append', 'transition', 'findByIdempotencyKey', 'findById', 'findExpiredHolds', 'query', 'sumCost', 'lastHash', 'resolveRate', 'upsertPrice', 'getPriceHistory', 'listModels', 'getWallet', 'appendEntry', 'conditionalDebit', 'openGrants', 'listEntries', 'reconcile', 'upsert', 'remove', 'findBudgetById', 'findMatching', 'conditionalConsume', 'adjustWindow', 'consumeWindowOnce', 'adjustWindowOnce', 'commitReference', 'dropReference', 'getWindow', 'setWindowStart']
+  const names = ['append', 'transition', 'findByIdempotencyKey', 'findById', 'findExpiredHolds', 'query', 'sumCost', 'lastHash', 'findEffectsOwed', 'findEffectsOwedFor', 'clearEffectsOwed', 'resolveRate', 'upsertPrice', 'getPriceHistory', 'listModels', 'getWallet', 'appendEntry', 'conditionalDebit', 'openGrants', 'listEntries', 'reconcile', 'upsert', 'remove', 'findBudgetById', 'findMatching', 'conditionalConsume', 'adjustWindow', 'consumeWindowOnce', 'adjustWindowOnce', 'commitReference', 'dropReference', 'getWindow', 'setWindowStart']
   return Object.fromEntries(names.map((name) => [name, fn])) as unknown as IAiTokensStore
 }
 

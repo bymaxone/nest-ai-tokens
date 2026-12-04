@@ -45,26 +45,6 @@ async function planted(name: string, run: () => Promise<unknown>): Promise<jest.
   return spy
 }
 
-const OWED = ['findEffectsOwed', 'findEffectsOwedFor', 'clearEffectsOwed']
-
-describe('the owed-effects methods of a ledger store', () => {
-  it.each(OWED)('is not found on Object.prototype under the name %s', async (name) => {
-    const ledger = new LedgerService(without(new InMemoryLedgerStore(), ...OWED))
-    const spy = await planted(name, async () => {
-      expect(ledger.supportsOwedEffects()).toBe(false)
-      expect(await ledger.findEffectsOwed(new Date(), 10)).toEqual([])
-      expect(await ledger.findEffectsOwedFor('r1')).toBeNull()
-      expect(await ledger.clearEffectsOwed('r1')).toBe(false)
-    })
-    expect(spy).not.toHaveBeenCalled()
-  })
-
-  it('still finds a method the store defines', () => {
-    const ledger = new LedgerService(new InMemoryLedgerStore())
-    expect(ledger.supportsOwedEffects()).toBe(true)
-  })
-})
-
 describe('the seedPrice method of a pricing store', () => {
   it('is not found on Object.prototype, so the seed goes through upsertPrice', async () => {
     const store = new InMemoryPricingStore()

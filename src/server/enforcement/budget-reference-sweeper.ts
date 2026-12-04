@@ -148,10 +148,10 @@ export class BudgetReferenceSweeper {
 
   /**
    * The tenants of the rows that have owed effects since before `before`, or `null` when they cannot be named: the store cannot
-   * spare a tenant, the ledger keeps no marker, or the listing came back longer than a page and may have left tenants out.
+   * spare a tenant, or the listing came back longer than a page and may have left tenants out.
    */
   private async tenantsOwingBefore(before: Date): Promise<string[] | null> {
-    if (methodOf(this.store, 'pruneGivenBackExcept') === undefined || !this.ledger.supportsOwedEffects()) return null
+    if (methodOf(this.store, 'pruneGivenBackExcept') === undefined) return null
     const owed = await this.ledger.findEffectsOwed(before, this.pageSize + 1)
     return owed.length > this.pageSize ? null : [...new Set(owed.map((item) => item.record.tenantId))]
   }
@@ -163,13 +163,13 @@ export class BudgetReferenceSweeper {
     const row = lookup.by === 'key' ? await this.ledger.findByIdempotencyKey(reference.tenantId, lookup.value) : await this.ledger.findById(lookup.value)
     if (row?.tenantId !== reference.tenantId || !lookup.ended(row.status)) return
     // A reversal's marker is on the compensating row, which the original names, so both rows are read.
-    if (this.ledger.supportsOwedEffects() && (await this.owesEffects(row))) return
+    if (await this.owesEffects(row)) return
     await (methodOf(this.store, 'pruneApplication') as IBudgetStore['pruneApplication'])?.(reference, before)
   }
 
-  /** Whether any row has owed its effects since before `before`; a ledger that keeps no marker owes nothing. */
+  /** Whether any row has owed its effects since before `before`. */
   private async owesBefore(before: Date): Promise<boolean> {
-    return this.ledger.supportsOwedEffects() && (await this.ledger.findEffectsOwed(before, 1)).length > 0
+    return (await this.ledger.findEffectsOwed(before, 1)).length > 0
   }
 
   /** Whether the row, or the compensating row that reversed it, still owes effects. */

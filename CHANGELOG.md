@@ -10,6 +10,14 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING for a host with its own store.** `findEffectsOwed`, `findEffectsOwedFor` and `clearEffectsOwed` are now required on `ILedgerStore` (they were optional). A store without one of them is refused at boot with `AI_TOKENS_INVALID_CONFIG`, and the reason names the missing method (`store is missing the required ledger method "findEffectsOwed"`). Add the three calls: `findEffectsOwed(olderThan, limit)` lists the rows whose effects have been owed since before `olderThan`, `findEffectsOwedFor(id)` returns the marker of one row or `null`, and `clearEffectsOwed(id)` clears it and says whether it did. `PrismaAiTokensStore` and the in-memory test store already have them, so a host on the shipped store changes nothing.
+
+### Removed
+
+- `LedgerService.supportsOwedEffects()` and the `AI_TOKENS_REAPER_SETTLEMENT_INACTIVE` warning: with the marker calls required, no store leaves the settlement sweep inactive. `settlement.enabled: false` still turns the sweep off, and it is now silent.
+
 ## [1.3.1] - 2026-12-04
 
 ### Fixed

@@ -282,7 +282,7 @@ describe('a promise on a decision path is not chained', () => {
     }
     let sweeps = 0
     let clock = 0
-    const ledger = { findExpiredHolds: (): Promise<never[]> => { sweeps += 1; return resolved([]) }, supportsOwedEffects: (): boolean => false }
+    const ledger = { findExpiredHolds: (): Promise<never[]> => { sweeps += 1; return resolved([]) }, findEffectsOwed: (): Promise<never[]> => Promise.resolve([]) }
     const reaper = new HoldReaper(ledger as never, {} as never, { holds: { reaperIntervalSeconds: 60, ttlSeconds: 60 } }, () => new Date(clock)) as unknown as { tick: () => void }
     for (let round = 0; round < 3; round += 1) {
       Object.defineProperty(Promise, Symbol.species, { configurable: true, get: () => never })

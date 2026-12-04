@@ -94,7 +94,7 @@ export interface BymaxAiTokensModuleOptions {
 
   /** The settlement sweep: finishes the effects a committed transition left owed (a capture, a release or a reversal). */
   settlement?: {
-    /** Run the sweep with the hold reaper. Default `true`; a store that keeps no effects-owed marker leaves it inactive. */
+    /** Run the sweep with the hold reaper. Default `true`. */
     enabled?: boolean
     /**
      * How long a row's effects may stay owed before the sweep runs them, in whole seconds from 1 to 2,147,483.

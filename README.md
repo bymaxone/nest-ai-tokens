@@ -324,7 +324,7 @@ export class AiController {
 | `budgets.defaultPolicy`     | `'block' \| 'throttle' \| 'allow'`    | `'block'`        | Default enforcement when a budget is exhausted                                   |
 | `budgets.alertThresholds`   | `number[]`                            | `[0.8, 1.0]`     | Soft-threshold events at these fractions                                         |
 | `holds.ttlSeconds`          | `number`                              | `3600`           | Spend-hold TTL; the reaper voids expired holds                                   |
-| `settlement.enabled`        | `boolean`                             | `true`           | Run the settlement sweep with the reaper; inactive for a store without the marker |
+| `settlement.enabled`        | `boolean`                             | `true`           | Run the settlement sweep with the reaper |
 | `settlement.graceSeconds`   | `number`                              | `300`            | How long a row's effects may stay owed before the sweep runs them (1 to 2,147,483) |
 | `settlement.retentionSeconds` | `number`                            | `604800`         | How long the record of a budget movement is kept after it was given back or its row ended; must exceed `graceSeconds` and `holds.ttlSeconds` |
 | `telemetry.sink`            | `ITelemetrySink`                      | — (off)          | Your OpenTelemetry sink; the library ships none and telemetry is off without it  |
@@ -721,7 +721,6 @@ used to carry a dotted tag (`ai_tokens.hold_reaper.tick_stalled`) keeps it at th
 | `AI_TOKENS_HOLD_RELEASE_FAILED`            | warn  | `holdId`, or `error` when the line itself failed | The interceptor could not release a hold after a handler error; the reaper reclaims it |
 | `AI_TOKENS_REAPER_SCAN_FAILED`             | warn  | `error`                                          | The scan of expired holds or of rows owing effects failed; the tick ends |
 | `AI_TOKENS_REAPER_SETTLEMENT_FAILED`       | warn  | `count`, `first`                                 | Rows the settlement sweep could not finish in a tick |
-| `AI_TOKENS_REAPER_SETTLEMENT_INACTIVE`     | warn  | none                                             | Once at boot: the ledger store keeps no effects-owed marker |
 | `AI_TOKENS_REAPER_ORPHAN_INACTIVE`         | warn  | none                                             | Once at boot: the wallet store cannot list debits across wallets |
 | `AI_TOKENS_REAPER_TICK_SKIPPED`            | warn  | none                                             | Once per run of ticks that found the previous sweep still running |
 | `AI_TOKENS_REAPER_TICK_STALLED`            | warn  | `seconds`                                        | A sweep ran too long and was abandoned |
@@ -1157,21 +1156,20 @@ legs. A marker row in `ai_usage_effects_owed`, written by the same statement as 
 a crash between the two no longer strands them. The ledger table itself gains no column. Each tick of the reaper finishes a batch of the rows whose marker is older than
 `settlement.graceSeconds`. Each leg is keyed by what causes it, so running it again moves nothing, and two replicas
 sweeping at once hold no lock between them. The sweep re-emits the event a write owes, at least once, so a consumer must be
-idempotent on the record id. A store without the optional marker calls leaves the sweep inactive, and the reaper says so
-once at boot.
+idempotent on the record id. The three marker calls (`findEffectsOwed`, `findEffectsOwedFor`, `clearEffectsOwed`) are required
+of every store: a store without one is refused at boot with `AI_TOKENS_INVALID_CONFIG`, whose reason names the missing call.
 
 **A reversal that fails part-way.** `reverse()` writes the compensating record, annotates the original and then refunds and
-releases; these are separate calls, not one transaction. It survives a crash at any of those points only with a store that
-implements the three marker calls (`findEffectsOwed`, `findEffectsOwedFor`, `clearEffectsOwed`) and with the sweep on. You
+releases; these are separate calls, not one transaction. It survives a crash at any of those points with the sweep on. You
 start nothing: the module's hold reaper runs the sweep from application bootstrap, every `holds.reaperIntervalSeconds`
 (default 300), over markers older than `settlement.graceSeconds` (default 300), 100 rows a tick. With
-`settlement.enabled: false` no sweep runs, and the reaper logs nothing about it.
+`settlement.enabled: false` no sweep runs.
 
 - Failed before the original was annotated: call `reverse()` again. It completes, with one compensating record.
 - Failed after the original was annotated: a retry answers `AI_TOKENS_IDEMPOTENCY_CONFLICT`, and the sweep finishes the
-  refund and the release. Without the marker calls or the sweep, what did not run stays undone.
+  refund and the release. With `settlement.enabled: false`, what did not run stays undone.
 
-**Known limit.** Without those calls, a leg that fails after the ledger commit is not finished by anyone: the record is posted at its actual cost while the wallet keeps the hold's reserved debit, and a second capture returns the posted record without running the leg again. Use a store that keeps the marker (the Prisma store does) when a failed capture leg must be repaired.
+**Known limit.** With `settlement.enabled: false`, a leg that fails after the ledger commit is not finished by anyone: the record is posted at its actual cost while the wallet keeps the hold's reserved debit, and a second capture returns the posted record without running the leg again.
 
 `LedgerService.transition(id, 'posted', 'reversed')` refuses a compensating record with `AI_TOKENS_IDEMPOTENCY_CONFLICT`, as `reverse()` does. Only that transition reads the record; a settlement or a release makes the store calls it made.
 

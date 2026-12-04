@@ -34,7 +34,7 @@ function ledgerOver(count: number, failing: (index: number) => boolean, honorsEx
       row.status = 'released'
       return Promise.resolve(row)
     },
-    supportsOwedEffects: (): boolean => false,
+    findEffectsOwed: (): Promise<never[]> => Promise.resolve([]),
   } as unknown as LedgerService
   return { ledger, scans, rows }
 }
