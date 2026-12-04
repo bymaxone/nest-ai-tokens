@@ -178,6 +178,24 @@ describe('BudgetService.adjust (capture ±delta, §11.2)', () => {
     for (const call of spy.mock.calls) expect(call[2]).toBeLessThanOrEqual(9_007_199_254_740_991n)
   })
 
+  /**
+   * A reseed the counter refuses (a window spend beyond its range) leaves the counter at zero and logs a failed adjustment; the next
+   * consume that would overspend the window still passes the counter and is blocked by the database.
+   */
+  it('keeps blocking on the database window when the reseed of a reset counter is refused', async () => {
+    const counter = new FakeCounter()
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const { service } = makeService({ options: { counter } })
+    await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
+    await service.consume(context(), delta(40n))
+    jest.spyOn(counter, 'incrIfBelow').mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('counter value exceeds the safe-integer range'))
+    await service.adjust(context(), delta(10n))
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: LOG_EVENTS.budgetCounterAdjustFailed.event }))
+    warn.mockRestore()
+    jest.restoreAllMocks()
+    await expectRejectCode(service.consume(context(), delta(60n)), 'AI_TOKENS_BUDGET_EXCEEDED')
+  })
+
   /** Without a counter, adjust moves only the DB window. */
   it('adjusts the window with no counter configured', async () => {
     const { service, store } = makeService()

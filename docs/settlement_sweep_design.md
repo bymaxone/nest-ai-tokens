@@ -28,7 +28,7 @@ Today a transition commits and its effects run afterwards. A crash between the t
 - `release` and the reaper: `pending → released`.
 - `reverse`: the compensating append (`reverse:<id>` key) carries it, because that is the first of the two ledger writes and a crash after it and before the annotation of the original is the case to recover (the original still reads `posted`).
 
-**Port changes (`ILedgerStore`). The two trailing arguments are optional; the three marker calls became required in 1.3.2, and a store without one is refused at boot:**
+**Port changes (`ILedgerStore`). The trailing arguments are optional; the three marker calls are required, and a store without one is refused at boot:**
 
 - `transition(id, from, to, patch?, hashChain?, owed?)`: a trailing optional argument; a store that ignores it never sets the marker.
 - `append(record, payloadHash, hashChain?, owed?)`: the same trailing optional argument, which is how the compensating append of a reversal carries the marker in its own statement.

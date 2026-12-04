@@ -80,10 +80,10 @@ export async function adjustCounter(
 /** Discard a diverged counter and reseed it to the authoritative DB window spend (§10.8). */
 async function resyncCounter(logger: Logger, counter: IBudgetCounterStore, key: string, authoritative: bigint, ttl: number): Promise<void> {
   await counter.reset(key)
-  // The reset cleared the key to zero and the authoritative window spend is a real accumulated
-  // value always within the counter range, so this seed can never be rejected — its boolean
-  // is intentionally not checked (unlike the overflowing increment that got us here). It restores
-  // counter == DB-window instead of trusting the overflowed fast-path value.
+  // The reset cleared the key to zero, and the seed's boolean is not checked: against the ceiling it answers true. A window spend
+  // above the counter range is refused by a store that bounds its values, which throws and leaves the counter at zero; the caller
+  // logs that as a failed adjustment. A counter below the window only lets the fast path pass, and the database consume that
+  // follows is the authoritative block, so no budget is overspent by it.
   await counter.incrIfBelow(key, authoritative, UNBOUNDED_COUNTER_LIMIT, ttl)
   logEvent(logger, LOG_EVENTS.budgetCounterOverflow, 'a budget counter overflowed its ceiling; resynced to the database window spend', { counterKey: key })
 }

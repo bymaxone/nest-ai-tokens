@@ -749,7 +749,7 @@ used to carry a dotted tag (`ai_tokens.hold_reaper.tick_stalled`) keeps it at th
 | `AI_TOKENS_BUDGET_STORE_UNAVAILABLE`       | warn  | `budgetId`                                       | The budget store is unavailable and the call is allowed (`failClosed` off) |
 | `AI_TOKENS_THROTTLE_NO_CALLBACK`           | warn  | `budgetId`                                       | A budget with policy `throttle` was exceeded and no `onThrottle` is set |
 | `AI_TOKENS_BUDGET_COUNTER_ADJUST_FAILED`   | warn  | `counterKey`                                     | A counter could not be adjusted |
-| `AI_TOKENS_BUDGET_COUNTER_OVERFLOW`        | warn  | `counterKey`                                     | A counter overflowed int64 and was resynced from the database |
+| `AI_TOKENS_BUDGET_COUNTER_OVERFLOW`        | warn  | `counterKey`                                     | A counter overflowed its ceiling (2^53 − 1) and was resynced from the database |
 | `AI_TOKENS_BUDGET_COUNTER_FALLBACK`        | warn  | `budgetId`                                       | A counter is unavailable; the database answers |
 | `AI_TOKENS_BUDGET_COUNTER_ROLLBACK_FAILED` | warn  | `counterKey`                                     | A counter rollback failed |
 | `AI_TOKENS_CONTENT_SIDECAR_FAILED`         | error | `recordId`                                       | A content sidecar could not be written |
@@ -1046,7 +1046,7 @@ specific to security is below.
   CI typechecks and unit-tests the declared floor, `@prisma/client` 6.0.0. Known limit: the e2e suite does not run
   at the floor. CI runs that suite on the locked 7.x,
   and the Prisma matrix workflow tests a later 6.x release on the pull requests its scope job selects
-- **Budget acceleration:** `ioredis ^6` (peer), optional
+- **Budget acceleration:** `ioredis ^6` (peer), optional; the Redis server must be 6.0 or later, because the counter script floors a value with `SET ... KEEPTTL`
 - **Events:** `@nestjs/event-emitter >=3 <13` (peer), optional
 - **Telemetry:** optional `ITelemetrySink` port; the main entry imports nothing from `@opentelemetry/api` (only `./observability` does, as an optional peer)
 - **Observability:** `./observability` — `@bymax-one/nest-core ^1.6.8` and `prom-client ^15` (needed by that subpath), `@opentelemetry/api ^1.9` (optional)
