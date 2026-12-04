@@ -191,7 +191,7 @@ that does, now gets `AI_TOKENS_IDEMPOTENCY_CONFLICT`. A host that calls `RedisBu
   sweep now reads further batches while one comes back full, up to 100 batches.
   - **Known limit.** A hold that keeps failing to be released can be tried again in each of a sweep's batches,
     with a warning each time.
-- A grant given no `effectiveAt` was left out of the stored balance, and out of the running balance of its entry, when the application clock was ahead of the database clock: it entered only at the next debit or `reconcile()`. The Prisma store now keeps the earlier of the two clocks for such a grant. A given `effectiveAt` is stored unchanged by the Prisma store unless it is not after the application's clock (see the entry above). Entries already written are not changed.
+- A grant given no `effectiveAt` was left out of the stored balance, and out of the running balance of its entry, when the application clock was ahead of the database clock: it entered only at the next debit or `reconcile()`. The Prisma store now keeps the earlier of the two clocks for such a grant. A given `effectiveAt`, `new Date()` included, is stored unchanged. Entries already written are not changed.
   - **Known limit.** Such a grant whose `expiresAt` is already past on the application clock, but not yet on the database clock, shows in a plain `getBalance()` until the next debit or `reconcile()`; a debit cannot spend it.
 
 ### For store implementors
