@@ -37,15 +37,16 @@ jobs:
       # other mutants x 1 s) / test runners, because each static mutant re-runs the whole suite. Hosted
       # runners vary 1.8x on the same work (27.3 s to 48.8 s net dry run), and the planner balances by
       # test executions without weighing static mutants, so shard times spread widely on equal
-      # weights. Measured on eight shards at concurrency 2: the shards took 44 to 130 minutes, the
-      # slowest 130. A ceiling that cuts a shard loses the whole run, so it is 1.5 times the slowest
-      # measured shard, rounded up to 200. Re-measure and move it when the suite or the shard count
-      # changes.
+      # weights. Measured on eight shards at concurrency 2: seven finished in 59 to 155 minutes, and
+      # one, holding 2072 mutants against 624 to 1496 in the others, was cut at this ceiling after 200.
+      # A ceiling that cuts a shard loses that shard's whole slice, so a slice must be small enough to
+      # finish well inside it: twelve shards give each about two thirds of the mutants of eight.
+      # Re-measure and move the ceiling when the suite or the shard count changes.
       timeout-minutes: 200
       # A unit spec the mutation run did not run fails the job; the one spec that reads source text
       # instead of executing it is listed with its reason in scripts/mutation-inventory.exempt.json.
       inventory: enforce
-      # Eight shards at concurrency 2: with the checker, each runs 1 checker and 1 test runner, then
+      # Twelve shards at concurrency 2: with the checker, each runs 1 checker and 1 test runner, then
       # 2 runners once checking ends. The cold run grows with the suite, so it is split across runners
       # instead of given a longer one. A test runner grows to several GiB over a long run and the
       # hosted runner has 16 GB, so two of them and their parent are what one runner holds. The count
@@ -54,5 +55,5 @@ jobs:
       # The static mutants (368 of the 4,795 tested) each re-run the whole suite. The files with most
       # of them are the seed table (64), argument-guards.ts (50), prisma/sql.ts (34),
       # prototype-guard.ts (34) and store-availability.ts (32).
-      shards: 8
+      shards: 12
       concurrency: 2
