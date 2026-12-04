@@ -2036,7 +2036,7 @@ Following the family (`@bymax-one/nest-storage`, `nest-queue`): the target is `"
 | 4 | HIGH | Metering lifecycle + Streaming + Telemetry + Reporting + E2E | `meter()`/`hold()`/`capture()`/`release()`/`reverse()`/`getStatus()`, **hold reaper**, `StreamUsageCollector`, `MeteringInterceptor` + `@Meter` (+ headers), OTel emission, `UsageReportService` (summarize incl. cache savings, CSV/JSON export), `forRootAsync()`, the §19.2 e2e suite |
 | 5 | LOW | Release v0.1.0 | README/CHANGELOG/SECURITY/CLAUDE/AGENTS, bundle budgets, final mutation run, tag + `npm publish --provenance`; `nest-ai-tokens-example` skeleton |
 
-**Bundle-size budgets (`scripts/check-size.mjs`, brotli bytes):** `dist/server` 68 107, `dist/shared` 5 852, `dist/prisma` 20 341, `dist/redis` 3 671, `dist/observability` 3 590, `dist/prices` 1 569.
+**Bundle-size budgets (`scripts/check-size.mjs`, brotli bytes):** `dist/server` 68 530, `dist/shared` 5 852, `dist/prisma` 20 341, `dist/redis` 3 671, `dist/observability` 3 590, `dist/prices` 1 569.
 
 ### 19.2 E2E scenarios (Phase 4, Testcontainers)
 

@@ -68,6 +68,7 @@ export function prepareRecord(deps: PrepareDeps, input: RecordInput): {
   return { shape: { normalized, context, serviceTier, occurredAt, ratedUnits, enforced: enforcing }, usageForRating, mode, basis }
 }
 
+/** The raw and billed nano-USD estimate of a hypothetical call: no ledger or event side effect. */
 export async function estimateCostOf(deps: EstimateDeps, given: EstimateCostInput): Promise<CostEstimate> {
   const input = readDatedArgument(given, ESTIMATE_COST_SHAPE, ['at'], newVisit())
   assertEstimateCostInput(input)
