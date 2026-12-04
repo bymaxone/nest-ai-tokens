@@ -155,7 +155,7 @@ describe('the refund modes of a wallet', () => {
 })
 
 describe('the default statuses of a report', () => {
-  it('sums posted and reversed records when no status is given', async () => {
+  it('asks the ledger for the posted and reversed statuses when no status is given', async () => {
     // Scenario: the ledger is asked for exactly the settled statuses.
     const ledgerStore = new InMemoryLedgerStore()
     const query = jest.spyOn(ledgerStore, 'query')
