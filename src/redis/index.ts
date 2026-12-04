@@ -108,6 +108,9 @@ const SAFE_INTEGER_MAX = '9007199254740991'
  * script undoes any increment and returns `-1` so the caller signals the counter as
  * unavailable and falls back to the authoritative DB conditional consume, which
  * compares int64 nano-USD exactly — a fail-safe to the source of truth.
+ *
+ * A key the call just created gets its TTL before either undo, so a refused first call in a window leaves a `0` that expires
+ * with the window and not one that never does.
  */
 const INCR_IF_BELOW_LUA = `
 local amount = tonumber(ARGV[1])
@@ -116,6 +119,9 @@ if amount > ${SAFE_INTEGER_MAX} or amount < -${SAFE_INTEGER_MAX} or limit > ${SA
   return -1
 end
 local newValue = redis.call('INCRBY', KEYS[1], ARGV[1])
+if redis.call('PTTL', KEYS[1]) < 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[3])
+end
 if newValue > ${SAFE_INTEGER_MAX} or newValue < -${SAFE_INTEGER_MAX} then
   redis.call('DECRBY', KEYS[1], ARGV[1])
   return -1

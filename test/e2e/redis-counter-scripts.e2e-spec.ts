@@ -46,6 +46,23 @@ describe('the counter scripts on a real Redis', () => {
     expect(left).toBeLessThanOrEqual(600_000)
   })
 
+  /** The first call in a window that is refused leaves a zero that expires with the window, not one that never does. */
+  it('gives a key a TTL when the first call in its window is refused', async () => {
+    expect(await redis.counter.incrIfBelow('scripts:refused', 50n, 10n, 600)).toBe(false)
+    const left = await redis.client.pttl('scripts:refused')
+    expect(left).toBeGreaterThan(0)
+    expect(left).toBeLessThanOrEqual(600_000)
+  })
+
+  /** A first call whose result leaves the counter range is undone and still leaves a key that expires. */
+  it('gives a key a TTL when the first call in its window leaves the counter range', async () => {
+    await redis.client.set('scripts:range', '9007199254740990')
+    await redis.client.persist('scripts:range')
+    await expect(redis.counter.incrIfBelow('scripts:range', 5n, 9_007_199_254_740_991n, 600)).rejects.toBeDefined()
+    const left = await redis.client.pttl('scripts:range')
+    expect(left).toBeGreaterThan(0)
+  })
+
   /** A key that is gone has nothing to give back, and the decrement does not leave a key that never expires. */
   it('does not create a key when it decrements one that is gone', async () => {
     await redis.counter.decr('scripts:absent', 3n)

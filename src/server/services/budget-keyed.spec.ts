@@ -404,6 +404,25 @@ describe('BudgetService keyed movements shared by several attempts', () => {
     expect((await store.getWindow(budget.id, MONTH))?.spentNanoUsd).toBe(40n)
   })
 
+  /**
+   * The sweeper drops a slow call's reference through the store and moves no counter: the counter still holds the call's
+   * movement. The commit that takes the movement again moves the window only, so the counter holds it once, not twice.
+   */
+  it('does not count a reclaimed call twice on the live counter when it commits', async () => {
+    const counter = new MapCounter()
+    const { service, store } = makeService({ options: { counter } })
+    const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
+    await service.consume(context(), delta(30n), undefined, 'call-1', 'slow')
+    await store.dropReference({ key: 'call-1', budgetId: budget.id, attempt: 'slow' })
+    expect((await store.getWindow(budget.id, MONTH))?.spentNanoUsd).toBe(0n)
+    expect(counter.values.get(costKey(budget.id))).toBe(30n)
+
+    await service.commit(context(), delta(30n), NOW, 'call-1', 'slow')
+
+    expect((await store.getWindow(budget.id, MONTH))?.spentNanoUsd).toBe(30n)
+    expect(counter.values.get(costKey(budget.id))).toBe(30n)
+  })
+
   /** A reclaimed reference on an application that is still held by another attempt is only given the committed name again. */
   it('does not count the movement twice when the application is still held by another attempt', async () => {
     const { service, store } = makeService()

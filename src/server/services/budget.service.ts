@@ -266,7 +266,8 @@ export class BudgetService {
     const windows = await this.matchingWindows(context.tenantId, context.scope, context.feature, at)
     for (const located of windows) {
       const outcome = await this.store.commitReference(referenceOf({ key, attempt }, located.budget.id))
-      if (outcome === 'gone') await this.adjustWindowOf(located, delta, { key, attempt: COMMITTED_REFERENCE })
+      // The sweeper that reclaimed the reference moved the window and no counter, so the counter still holds the movement: only the window takes it again.
+      if (outcome === 'gone') await this.adjustWindowOf(located, delta, { key, attempt: COMMITTED_REFERENCE }, false)
     }
   }
 
@@ -288,8 +289,8 @@ export class BudgetService {
     for (const located of windows) await this.adjustWindowOf(located, delta, key === undefined ? undefined : { key, attempt: COMMITTED_REFERENCE })
   }
 
-  /** Move one budget window by a signed delta, once per application when keyed, and keep its live counter in step. */
-  private async adjustWindowOf(located: LocatedWindow, delta: BudgetDelta, keyed?: Keyed): Promise<void> {
+  /** Move one budget window by a signed delta, once per application when keyed, and keep its live counter in step unless `moveCounter` is false. */
+  private async adjustWindowOf(located: LocatedWindow, delta: BudgetDelta, keyed?: Keyed, moveCounter = true): Promise<void> {
     const counter = this.options.counter
     const before = (await this.store.getWindow(located.budget.id, located.windowStart)) ?? ZERO_SPEND
     if (keyed === undefined) await this.store.adjustWindow(located.budget.id, located.windowStart, delta)
@@ -298,7 +299,7 @@ export class BudgetService {
       if (outcome === 'mismatch') throw keyNamesAnotherCall()
       if (outcome === 'replayed') return
     }
-    if (counter === undefined) return
+    if (counter === undefined || !moveCounter) return
     const spends = dimensionSpends(addSpend(before, delta))
     const ttl = counterTtlSeconds(located.windowStart, located.windowEnd)
     for (const dimension of counterDimensions(delta, located.limits)) {

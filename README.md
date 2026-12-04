@@ -749,7 +749,7 @@ used to carry a dotted tag (`ai_tokens.hold_reaper.tick_stalled`) keeps it at th
 | `AI_TOKENS_BUDGET_STORE_UNAVAILABLE`       | warn  | `budgetId`                                       | The budget store is unavailable and the call is allowed (`failClosed` off) |
 | `AI_TOKENS_THROTTLE_NO_CALLBACK`           | warn  | `budgetId`                                       | A budget with policy `throttle` was exceeded and no `onThrottle` is set |
 | `AI_TOKENS_BUDGET_COUNTER_ADJUST_FAILED`   | warn  | `counterKey`                                     | A counter could not be adjusted |
-| `AI_TOKENS_BUDGET_COUNTER_OVERFLOW`        | warn  | `counterKey`                                     | A counter overflowed its ceiling (2^53 − 1) and was resynced from the database |
+| `AI_TOKENS_BUDGET_COUNTER_OVERFLOW`        | warn  | `counterKey`                                     | A counter overflowed its ceiling (2^53 − 1) and was resynced from the database. The official Redis store throws on a value above it and logs `AI_TOKENS_BUDGET_COUNTER_ADJUST_FAILED` instead |
 | `AI_TOKENS_BUDGET_COUNTER_FALLBACK`        | warn  | `budgetId`                                       | A counter is unavailable; the database answers |
 | `AI_TOKENS_BUDGET_COUNTER_ROLLBACK_FAILED` | warn  | `counterKey`                                     | A counter rollback failed |
 | `AI_TOKENS_CONTENT_SIDECAR_FAILED`         | error | `recordId`                                       | A content sidecar could not be written |

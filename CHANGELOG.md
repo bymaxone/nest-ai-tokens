@@ -12,7 +12,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Changed
 
-- **BREAKING for a host with its own store.** `findEffectsOwed`, `findEffectsOwedFor` and `clearEffectsOwed` are now required on `ILedgerStore` (they were optional). A store without one of them is refused at boot with `AI_TOKENS_INVALID_CONFIG`, and the reason names the missing method (`store is missing the required ledger method "findEffectsOwed"`). Add the three calls: `findEffectsOwed(olderThan, limit)` lists the rows whose effects have been owed since before `olderThan`, `findEffectsOwedFor(id)` returns the marker of one row or `null`, and `clearEffectsOwed(id)` clears it and says whether it did. A host on `PrismaAiTokensStore` changes nothing.
+- **BREAKING for a host with its own store.** `findEffectsOwed`, `findEffectsOwedFor` and `clearEffectsOwed` are now required on `ILedgerStore` (they were optional). A store without one of them is refused at boot with `AI_TOKENS_INVALID_CONFIG`, and the reason names the missing method (`store is missing the required ledger method "findEffectsOwed"`). **Apply:** add the three calls, and persist the optional `owed` argument of `append` and `transition`: a store that adds the methods and ignores `owed` boots and never settles, because no row ever carries a marker for the sweep to find. `findEffectsOwed(olderThan, limit)` lists the rows whose effects have been owed since before `olderThan`, `findEffectsOwedFor(id)` returns the marker of one row or `null`, and `clearEffectsOwed(id)` clears it and says whether it did. A host on `PrismaAiTokensStore` changes nothing.
 
 ### Fixed
 

@@ -67,6 +67,9 @@ export interface ILedgerStore {
    * ATOMICALLY under a per-tenant lock (§8.6) — the read-compute-write is one
    * serialized operation so concurrent appends never fork the chain. When false
    * (the default), no chain lookup or hashing occurs.
+   *
+   * `owed`, when given, MUST be persisted with the row in the same write: it is the marker the owed-effects sweep finds
+   * through `findEffectsOwed`. A store that ignores it boots and never settles an interrupted row.
    */
   append(record: NewUsageRecord, payloadHash: string, hashChain?: boolean, owed?: OwedEffectsMarker): Promise<UsageRecord>
   /**
@@ -76,6 +79,8 @@ export interface ILedgerStore {
    * source state (how exactly one reaper replica wins an expired hold). When
    * `hashChain` is true and `to` is `posted` (settlement), the store computes and
    * persists the record's chain `prevHash`/`hash` under the same per-tenant lock (§8.6).
+   *
+   * `owed`, when given, MUST be persisted with the transition in the same write, as for `append`.
    */
   transition(
     id: string,
