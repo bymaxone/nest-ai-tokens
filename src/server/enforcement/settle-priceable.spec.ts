@@ -160,6 +160,37 @@ describe('what the preflight asks for when the context names less', () => {
   })
 })
 
+/** A class with one `run` method, as the guard reads it. */
+interface HandlerClass {
+  new (): { run(): void }
+  prototype: { run(): void }
+}
+
+/** A handler that asks for a budget and, when given, names a preset on `@Meter`. */
+function meteredHandler(meterPreset?: typeof providerPresets.openaiChat): HandlerClass {
+  class Handler {
+    run(): void { /* Never called: only the function itself is read. */ }
+  }
+  const descriptor = defined(Object.getOwnPropertyDescriptor(Handler.prototype, 'run'))
+  RequireBudget({ estimate: { amountNanoUsd: 5_000_000n } })(Handler.prototype, 'run', descriptor)
+  Meter({ feature: 'f', ...(meterPreset !== undefined ? { preset: meterPreset } : {}) })(Handler.prototype, 'run', descriptor)
+  return Handler
+}
+
+/** The metering service and the guard over it, with the module in one rating mode and the scope resolver naming a preset. */
+function guardStack(
+  moduleMode: 'rate-table' | 'provider-reported',
+  resolverPreset: typeof providerPresets.openaiChat,
+): { metering: MeteringService; guard: BudgetGuard } {
+  const { pricing, options: base } = world()
+  const options = { ...base, ratingMode: moduleMode }
+  const ledger = new LedgerService(new InMemoryLedgerStore())
+  const budgets = new BudgetService(new InMemoryBudgetStore(), ledger, { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true })
+  const metering = new MeteringService(ledger, pricing, new MarkupResolver(options), options, undefined, undefined, budgets)
+  const guard = new BudgetGuard(budgets, metering, new Reflector(), { ...options, scopeResolver: () => ({ ...context, preset: resolverPreset }) }, pricing)
+  return { metering, guard }
+}
+
 /** The guard as the interceptor's settle sees it: the rating mode comes from what `@Meter` names, the row's identity from the context the hold records. */
 function guardOf(
   moduleMode: 'rate-table' | 'provider-reported',
@@ -170,18 +201,8 @@ function guardOf(
   request: { aiTokens?: { hold?: Parameters<MeteringService['capture']>[0] } }
   run: () => Promise<boolean>
 } {
-  const { pricing, options: base } = world()
-  const options = { ...base, ratingMode: moduleMode }
-  const ledger = new LedgerService(new InMemoryLedgerStore())
-  const budgets = new BudgetService(new InMemoryBudgetStore(), ledger, { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true })
-  const metering = new MeteringService(ledger, pricing, new MarkupResolver(options), options, undefined, undefined, budgets)
-  const guard = new BudgetGuard(budgets, metering, new Reflector(), { ...options, scopeResolver: () => ({ ...context, preset: resolverPreset }) }, pricing)
-  class Handler {
-    run(): void { /* Never called: only the function itself is read. */ }
-  }
-  const descriptor = defined(Object.getOwnPropertyDescriptor(Handler.prototype, 'run'))
-  RequireBudget({ estimate: { amountNanoUsd: 5_000_000n } })(Handler.prototype, 'run', descriptor)
-  Meter({ feature: 'f', ...(meterPreset !== undefined ? { preset: meterPreset } : {}) })(Handler.prototype, 'run', descriptor)
+  const { metering, guard } = guardStack(moduleMode, resolverPreset)
+  const Handler = meteredHandler(meterPreset)
   const request: { aiTokens?: { hold?: Parameters<MeteringService['capture']>[0] } } = {}
   return { metering, request, run: () => guard.canActivate(new ExecutionContextHost([request], Handler, Reflect.get(Handler.prototype, 'run'))) }
 }

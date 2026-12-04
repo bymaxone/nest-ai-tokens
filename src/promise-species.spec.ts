@@ -33,6 +33,53 @@ const speciesKept = defined(Object.getOwnPropertyDescriptor(Promise, Symbol.spec
 beforeAll(() => { setRealmGuard(false); })
 afterAll(() => { setRealmGuard(true); })
 
+/** A user budget with one movement of 25 nano-USD held under a reference, and the posted usage row that names it. */
+async function staleReferenceFixture(clock: { now: Date }): Promise<{
+  budgets: InMemoryBudgetStore
+  ledgerStore: InMemoryLedgerStore
+  budget: Awaited<ReturnType<InMemoryBudgetStore['upsert']>>
+  found: Awaited<ReturnType<InMemoryBudgetStore['findBudgetById']>>
+  window: Date
+}> {
+  const budgets = new InMemoryBudgetStore({ now: () => clock.now })
+  const ledgerStore = new InMemoryLedgerStore(() => clock.now)
+  const budget = await budgets.upsert({ id: 'b1', tenantId: 't1', scope: { type: 'user', id: 'u1' }, window: 'month', softThresholds: [], policy: 'block' })
+  const reference = { key: 'reserve:k1', budgetId: 'b1', attempt: 'a1' }
+  const window = new Date('2026-06-01T00:00:00.000Z')
+  expect(await budgets.consumeWindowOnce(reference, window, { nanoUsd: 25n, tokens: 100, count: 1 }, {})).toBe('applied')
+  await ledgerStore.append({
+    ...usageRecord({
+      tenantId: 't1',
+      scope: { type: 'user', id: 'u1' },
+      billedCostNanoUsd: 25n,
+      inputTokens: 100,
+      totalTokens: 100,
+      occurredAt: new Date('2026-06-10T00:00:00.000Z'),
+      status: 'posted',
+      idempotencyKey: 'k1',
+    }),
+  }, 'hash')
+  const found = await budgets.findBudgetById({ tenantId: 't1', id: 'b1' })
+  return { budgets, ledgerStore, budget, found, window }
+}
+
+/** Plant `forged` as the species of the next chain; the returned function arms it, and one chain read after that gets it. */
+function plantSpeciesOnce(forged: unknown): () => void {
+  const intrinsic = Promise
+  let armed = false
+  Object.defineProperty(Promise, Symbol.species, {
+    configurable: true,
+    get: () => {
+      if (!armed) return intrinsic
+      armed = false
+      return forged
+    },
+  })
+  return (): void => {
+    armed = true
+  }
+}
+
 /** A constructor that runs the executor it is given and hands back `answer` as the promise the chain resolves to. */
 function forging(answer: Promise<unknown>): new (executor: (resolve: () => void, reject: () => void) => void) => Promise<unknown> {
   return function Forged(executor: (resolve: () => void, reject: () => void) => void): Promise<unknown> {
@@ -149,44 +196,16 @@ describe('a promise on a decision path is not chained', () => {
 
   it('the budget a stale reference names is the one the store returned', async () => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
-    let now = new Date('2026-06-10T12:00:00.000Z')
-    const budgets = new InMemoryBudgetStore({ now: () => now })
-    const ledgerStore = new InMemoryLedgerStore(() => now)
-    const budget = await budgets.upsert({ id: 'b1', tenantId: 't1', scope: { type: 'user', id: 'u1' }, window: 'month', softThresholds: [], policy: 'block' })
-    const reference = { key: 'reserve:k1', budgetId: 'b1', attempt: 'a1' }
-    const window = new Date('2026-06-01T00:00:00.000Z')
-    expect(await budgets.consumeWindowOnce(reference, window, { nanoUsd: 25n, tokens: 100, count: 1 }, {})).toBe('applied')
-    await ledgerStore.append({
-      ...usageRecord({
-        tenantId: 't1',
-        scope: { type: 'user', id: 'u1' },
-        billedCostNanoUsd: 25n,
-        inputTokens: 100,
-        totalTokens: 100,
-        occurredAt: new Date('2026-06-10T00:00:00.000Z'),
-        status: 'posted',
-        idempotencyKey: 'k1',
-      }),
-    }, 'hash')
-    const found = await budgets.findBudgetById({ tenantId: 't1', id: 'b1' })
+    const clock = { now: new Date('2026-06-10T12:00:00.000Z') }
+    const { budgets, ledgerStore, budget, found, window } = await staleReferenceFixture(clock)
     // The slot is planted for the sweep, and forges only the first chain after the store is asked for the budget.
-    const intrinsic = Promise
-    const forged = forging(Promise.resolve(null))
-    let armed = false
-    Object.defineProperty(Promise, Symbol.species, {
-      configurable: true,
-      get: () => {
-        if (!armed) return intrinsic
-        armed = false
-        return forged
-      },
-    })
+    const arm = plantSpeciesOnce(forging(Promise.resolve(null)))
     jest.spyOn(budgets, 'findBudgetById').mockImplementation(() => {
-      armed = true
+      arm()
       return Promise.resolve(found)
     })
-    const sweeper = new BudgetReferenceSweeper(budgets, new LedgerService(ledgerStore), { graceSeconds: 300, holdTtlSeconds: 900, retentionSeconds: 604_800 }, () => now)
-    now = new Date(now.getTime() + 1_201_000)
+    const sweeper = new BudgetReferenceSweeper(budgets, new LedgerService(ledgerStore), { graceSeconds: 300, holdTtlSeconds: 900, retentionSeconds: 604_800 }, () => clock.now)
+    clock.now = new Date(clock.now.getTime() + 1_201_000)
     try {
       await sweeper.sweep()
     } finally {

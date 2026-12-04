@@ -73,10 +73,9 @@ function handlerOf(value: unknown): CallHandler {
   return { handle: () => of(value) }
 }
 
-/** A world: a funded wallet, a priced model, the guard, the interceptor and the services. */
-async function world(): Promise<{ metering: MeteringService; wallets: WalletService; budgets: BudgetService; budgetStore: InMemoryBudgetStore; guard: BudgetGuard; interceptor: MeteringInterceptor }> {
-  const now = (): Date => new Date()
-  const options = {
+/** The resolved options of this spec: wallets and budgets enabled, a scope resolver that names the context. */
+function fixtureOptions(): ResolvedAiTokensOptions {
+  return {
     ratingMode: 'rate-table',
     markup: 1,
     ledger: { hashChain: false },
@@ -86,9 +85,20 @@ async function world(): Promise<{ metering: MeteringService; wallets: WalletServ
     budgets: { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true },
     scopeResolver: () => CONTEXT,
   } as unknown as ResolvedAiTokensOptions
+}
+
+/** Price gpt-5. */
+async function seedPrice(pricingStore: InMemoryPricingStore): Promise<void> {
+  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+}
+
+/** A world: a funded wallet, a priced model, the guard, the interceptor and the services. */
+async function world(): Promise<{ metering: MeteringService; wallets: WalletService; budgets: BudgetService; budgetStore: InMemoryBudgetStore; guard: BudgetGuard; interceptor: MeteringInterceptor }> {
+  const now = (): Date => new Date()
+  const options = fixtureOptions()
   const ledger = new LedgerService(new InMemoryLedgerStore(), options)
   const pricingStore = new InMemoryPricingStore()
-  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+  await seedPrice(pricingStore)
   const wallets = new WalletService(new InMemoryWalletStore({ now }), options.wallets as never)
   await wallets.grant(WALLET, { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' })
   const budgetStore = new InMemoryBudgetStore({ now })

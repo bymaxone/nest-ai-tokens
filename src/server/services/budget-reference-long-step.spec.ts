@@ -63,13 +63,9 @@ interface Rig {
   advance: (seconds: number) => void
 }
 
-async function rig(withWallet = true): Promise<Rig> {
-  const { now, advance } = clock()
-  const ledgerStore = new InMemoryLedgerStore()
-  const pricingStore = new InMemoryPricingStore()
-  const walletStore = new InMemoryWalletStore({ now })
-  const budgetStore = new InMemoryBudgetStore({ now })
-  const options = applyDefaults({
+/** The resolved options of this spec, with wallets, budgets and settlement. */
+function fixtureOptions(): ReturnType<typeof applyDefaults> {
+  return applyDefaults({
     store: makeFullStore(),
     markup: 1,
     pricing: { strict: true, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} },
@@ -78,6 +74,22 @@ async function rig(withWallet = true): Promise<Rig> {
     budgets: { defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true },
     settlement: { graceSeconds: GRACE },
   })
+}
+
+/** Price gpt-5, fund the wallet and give the tenant a monthly budget. */
+async function seedFixture(pricingStore: InMemoryPricingStore, wallets: WalletService, budgets: BudgetService): Promise<void> {
+  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+  await wallets.grant({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd: 10_000_000_000n, idempotencyKey: 'grant', reason: 'seed' })
+  await budgets.upsertBudget({ tenantId: 'tenant-1', scope: { type: 'tenant', id: 'tenant-1' }, window: 'month', limitNanoUsd: 1_000_000_000n })
+}
+
+async function rig(withWallet = true): Promise<Rig> {
+  const { now, advance } = clock()
+  const ledgerStore = new InMemoryLedgerStore()
+  const pricingStore = new InMemoryPricingStore()
+  const walletStore = new InMemoryWalletStore({ now })
+  const budgetStore = new InMemoryBudgetStore({ now })
+  const options = fixtureOptions()
   const { wallets: walletOptions, budgets: budgetOptions } = options
   if (!walletOptions.enabled || !budgetOptions.enabled) throw new Error('the fixture enables wallets and budgets')
   const ledger = new LedgerService(ledgerStore, options)
@@ -85,9 +97,7 @@ async function rig(withWallet = true): Promise<Rig> {
   const budgets = new BudgetService(budgetStore, ledger, budgetOptions, now)
   const instance = (): MeteringService => new MeteringService(ledger, new PricingService(options, pricingStore), new MarkupResolver(options), options, undefined, withWallet ? wallets : undefined, budgets, now)
   const service = instance()
-  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
-  await wallets.grant({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd: 10_000_000_000n, idempotencyKey: 'grant', reason: 'seed' })
-  await budgets.upsertBudget({ tenantId: 'tenant-1', scope: { type: 'tenant', id: 'tenant-1' }, window: 'month', limitNanoUsd: 1_000_000_000n })
+  await seedFixture(pricingStore, wallets, budgets)
   const sweeper = new BudgetReferenceSweeper(budgetStore, ledger, { graceSeconds: options.settlement.graceSeconds, holdTtlSeconds: options.holds.ttlSeconds, retentionSeconds: options.settlement.retentionSeconds }, now)
   return { service, other: instance(), ledgerStore, pricingStore, walletStore, budgetStore, budgets, sweeper, advance }
 }

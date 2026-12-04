@@ -227,6 +227,50 @@ describe('statusAssignments', () => {
   })
 })
 
+/** A filter that sets every field, and the condition and values it renders to, in order. */
+  const FULL_FILTER: LedgerFilter = {
+    tenantId: 't1',
+    scope: { type: 'user', id: 'u1' },
+    beneficiary: { type: 'team', id: 'team-1' },
+    feature: 'chat.reply',
+    features: ['a', 'b'],
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    serviceTier: 'batch',
+    tags: ['x'],
+    isSystemCost: false,
+    systemCostCategory: 'embedding',
+    correlationId: 'req-7',
+    status: ['posted'],
+    enforcedOnly: true,
+    from: T0,
+    to: T1,
+  }
+
+const FULL_WHERE = {
+    text: [
+      '"tenantId" = $1',
+      '"scopeType" = $2 AND "scopeId" = $3',
+      '"beneficiaryType" = $4 AND "beneficiaryId" = $5',
+      '"feature" = $6',
+      '"feature" = ANY($7::text[])',
+      '"provider" = $8',
+      '"model" = $9',
+      '"operation" = $10',
+      '"serviceTier" = $11',
+      '"tags" @> $12::text[]',
+      '"isSystemCost" = $13',
+      '"systemCostCategory" = $14',
+      '"correlationId" = $15',
+      '"status" = ANY($16::text[])',
+      '"enforced" = true',
+      `"occurredAt" >= ${UTC_PARAMETER(17)}`,
+      `"occurredAt" <= ${UTC_PARAMETER(18)}`,
+    ].join(' AND '),
+    values: ['t1', 'user', 'u1', 'team', 'team-1', 'chat.reply', ['a', 'b'], 'openai', 'gpt-5', 'chat', 'batch', ['x'], false, 'embedding', 'req-7', ['posted'], T0, T1],
+}
+
 describe('buildWhere', () => {
   /** The tenant is always the first condition. */
   it('starts from the tenant', () => {
@@ -235,47 +279,7 @@ describe('buildWhere', () => {
 
   /** Every filter field adds its own condition, in a fixed order, joined with AND, with bound values. */
   it('adds a condition per filter field, in order', () => {
-    const filter: LedgerFilter = {
-      tenantId: 't1',
-      scope: { type: 'user', id: 'u1' },
-      beneficiary: { type: 'team', id: 'team-1' },
-      feature: 'chat.reply',
-      features: ['a', 'b'],
-      provider: 'openai',
-      model: 'gpt-5',
-      operation: 'chat',
-      serviceTier: 'batch',
-      tags: ['x'],
-      isSystemCost: false,
-      systemCostCategory: 'embedding',
-      correlationId: 'req-7',
-      status: ['posted'],
-      enforcedOnly: true,
-      from: T0,
-      to: T1,
-    }
-    expect(rendered(buildWhere(filter))).toEqual({
-      text: [
-        '"tenantId" = $1',
-        '"scopeType" = $2 AND "scopeId" = $3',
-        '"beneficiaryType" = $4 AND "beneficiaryId" = $5',
-        '"feature" = $6',
-        '"feature" = ANY($7::text[])',
-        '"provider" = $8',
-        '"model" = $9',
-        '"operation" = $10',
-        '"serviceTier" = $11',
-        '"tags" @> $12::text[]',
-        '"isSystemCost" = $13',
-        '"systemCostCategory" = $14',
-        '"correlationId" = $15',
-        '"status" = ANY($16::text[])',
-        '"enforced" = true',
-        `"occurredAt" >= ${UTC_PARAMETER(17)}`,
-        `"occurredAt" <= ${UTC_PARAMETER(18)}`,
-      ].join(' AND '),
-      values: ['t1', 'user', 'u1', 'team', 'team-1', 'chat.reply', ['a', 'b'], 'openai', 'gpt-5', 'chat', 'batch', ['x'], false, 'embedding', 'req-7', ['posted'], T0, T1],
-    })
+    expect(rendered(buildWhere(FULL_FILTER))).toEqual(FULL_WHERE)
   })
 
   /** Only a literal `true` limits to enforced records; `false` adds nothing. */

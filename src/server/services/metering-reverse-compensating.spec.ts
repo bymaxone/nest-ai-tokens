@@ -48,26 +48,42 @@ const USAGE: NormalizedUsage = {
   imageOutTokens: 0,
 }
 
+/** What a test reads. */
+interface Stack {
+  service: MeteringService
+  ledger: LedgerService
+  ledgerStore: InMemoryLedgerStore
+  wallets: WalletService
+  budgets: BudgetService
+  events: { [K in keyof MeteringEventHooks]: jest.Mock }
+}
+
+/** A metering service over in-memory stores with a funded wallet, a budget and a price, and the collaborators a test reads. */
+const stack = async (): Promise<Stack> => {
+  const ledgerStore = new InMemoryLedgerStore()
+  const pricingStore = new InMemoryPricingStore()
+  const ledger = new LedgerService(ledgerStore, OPTIONS)
+  const wallets = new WalletService(new InMemoryWalletStore(), WALLETS)
+  const budgets = new BudgetService(new InMemoryBudgetStore(), ledger, BUDGETS)
+  const events: { [K in keyof MeteringEventHooks]: jest.Mock } = {
+    usageRecorded: jest.fn(() => Promise.resolve()),
+    priceMissing: jest.fn(() => Promise.resolve()),
+    holdReleased: jest.fn(() => Promise.resolve()),
+    usageReversed: jest.fn(() => Promise.resolve()),
+    settleFailed: jest.fn(() => Promise.resolve()),
+    audit: jest.fn(() => Promise.resolve()),
+  }
+  const service = new MeteringService(ledger, new PricingService(OPTIONS, pricingStore), new MarkupResolver(OPTIONS), OPTIONS, events, wallets, budgets)
+  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+  await wallets.grant(WALLET, { amountNanoUsd: 100_000_000n, idempotencyKey: 'grant', reason: 'seed' })
+  await budgets.upsertBudget({ tenantId: 'tenant-1', scope: { type: 'tenant', id: 'tenant-1' }, window: 'month', limitNanoUsd: 1_000_000_000n })
+  return { service, ledger, ledgerStore, wallets, budgets, events }
+}
+
 describe('MeteringService on a compensating record', () => {
   /** `reverse` refuses it, `capture` and `release` do nothing with it: everything stays as the first reversal left it. */
   it('is moved by neither reverse, capture nor release', async () => {
-    const ledgerStore = new InMemoryLedgerStore()
-    const pricingStore = new InMemoryPricingStore()
-    const ledger = new LedgerService(ledgerStore, OPTIONS)
-    const wallets = new WalletService(new InMemoryWalletStore(), WALLETS)
-    const budgets = new BudgetService(new InMemoryBudgetStore(), ledger, BUDGETS)
-    const events: { [K in keyof MeteringEventHooks]: jest.Mock } = {
-      usageRecorded: jest.fn(() => Promise.resolve()),
-      priceMissing: jest.fn(() => Promise.resolve()),
-      holdReleased: jest.fn(() => Promise.resolve()),
-      usageReversed: jest.fn(() => Promise.resolve()),
-      settleFailed: jest.fn(() => Promise.resolve()),
-      audit: jest.fn(() => Promise.resolve()),
-    }
-    const service = new MeteringService(ledger, new PricingService(OPTIONS, pricingStore), new MarkupResolver(OPTIONS), OPTIONS, events, wallets, budgets)
-    await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
-    await wallets.grant(WALLET, { amountNanoUsd: 100_000_000n, idempotencyKey: 'grant', reason: 'seed' })
-    await budgets.upsertBudget({ tenantId: 'tenant-1', scope: { type: 'tenant', id: 'tenant-1' }, window: 'month', limitNanoUsd: 1_000_000_000n })
+    const { service, ledger, ledgerStore, wallets, budgets, events } = await stack()
     const original = await service.record({ usage: USAGE, context: { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply', enforce: true } })
     const compensating = await service.reverse(original.id, 'first')
     const state = async (): Promise<unknown> => ({

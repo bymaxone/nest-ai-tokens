@@ -35,10 +35,9 @@ interface Stack {
   balance: () => Promise<bigint>
 }
 
-/** A funded metering stack over in-memory stores, with recording event hooks. */
-async function setup(): Promise<Stack> {
-  const now = (): Date => new Date()
-  const options = {
+/** The resolved options of this spec: wallets and budgets enabled, settlement off. */
+function fixtureOptions(): ResolvedAiTokensOptions {
+  return {
     ratingMode: 'rate-table',
     markup: 1,
     ledger: { hashChain: false },
@@ -48,7 +47,11 @@ async function setup(): Promise<Stack> {
     wallets: { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' },
     budgets: { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true },
   } as unknown as ResolvedAiTokensOptions
-  const events = {
+}
+
+/** The event hooks as jest mocks. */
+function mockEvents(): Stack['events'] {
+  return {
     usageRecorded: jest.fn(() => Promise.resolve()),
     priceMissing: jest.fn(() => Promise.resolve()),
     holdReleased: jest.fn(() => Promise.resolve()),
@@ -56,9 +59,21 @@ async function setup(): Promise<Stack> {
     settleFailed: jest.fn(() => Promise.resolve()),
     audit: jest.fn(() => Promise.resolve()),
   }
+}
+
+/** Price gpt-5. */
+async function seedPrice(pricingStore: InMemoryPricingStore): Promise<void> {
+  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+}
+
+/** A funded metering stack over in-memory stores, with recording event hooks. */
+async function setup(): Promise<Stack> {
+  const now = (): Date => new Date()
+  const options = fixtureOptions()
+  const events = mockEvents()
   const ledger = new LedgerService(new InMemoryLedgerStore(), options)
   const pricingStore = new InMemoryPricingStore()
-  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+  await seedPrice(pricingStore)
   const wallets = new WalletService(new InMemoryWalletStore({ now }), options.wallets as never)
   await wallets.grant(WALLET, { amountNanoUsd: FUNDED, idempotencyKey: 'g1', reason: 'seed' })
   const budgets = new BudgetService(new InMemoryBudgetStore({ now }), ledger, options.budgets as never, now)

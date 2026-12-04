@@ -53,12 +53,9 @@ interface Built {
   events: MockEvents
 }
 
-/** Build a metering service over in-memory stores with a wallet and budgets for two tenants. */
-async function build(): Promise<Built> {
-  const now = (): Date => new Date()
-  const ledgerStore = new InMemoryLedgerStore()
-  const pricingStore = new InMemoryPricingStore()
-  const options = {
+/** The resolved options of this spec: wallets and budgets enabled, settlement on. */
+function fixtureOptions(): ResolvedAiTokensOptions {
+  return {
     ratingMode: 'rate-table', markup: 1, ledger: { hashChain: false },
     pricing: { strict: true, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} },
     holds: { ttlSeconds: 3_600, reaperIntervalSeconds: 300 },
@@ -66,20 +63,38 @@ async function build(): Promise<Built> {
     wallets: { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' },
     budgets: { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true },
   } as unknown as ResolvedAiTokensOptions
-  const ledger = new LedgerService(ledgerStore, options)
-  const wallets = new WalletService(new InMemoryWalletStore({ now }), options.wallets as never)
-  const budgets = new BudgetService(new InMemoryBudgetStore({ now }), ledger, options.budgets as never, now)
-  const events: MockEvents = {
+}
+
+/** The event hooks as jest mocks. */
+function mockEvents(): MockEvents {
+  return {
     usageRecorded: jest.fn(() => Promise.resolve()), priceMissing: jest.fn(() => Promise.resolve()),
     holdReleased: jest.fn(() => Promise.resolve()), usageReversed: jest.fn(() => Promise.resolve()), settleFailed: jest.fn(() => Promise.resolve()),
     audit: jest.fn(() => Promise.resolve()),
   }
-  const service = new MeteringService(ledger, new PricingService(options, pricingStore), new MarkupResolver(options), options, events, wallets, budgets, now, new TelemetryEmitter(null), new ContentCapture({ enabled: false }))
+}
+
+/** Price gpt-5, fund a wallet and give a monthly budget to each of the two tenants. */
+async function seedFixture(pricingStore: InMemoryPricingStore, wallets: WalletService, budgets: BudgetService): Promise<void> {
   await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
   for (const tenantId of ['tenant-1', 'tenant-2']) {
     await wallets.grant({ tenantId, ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd: 10_000_000_000n, idempotencyKey: `grant-${tenantId}`, reason: 'seed' })
     await budgets.upsertBudget({ tenantId, scope: { type: 'tenant', id: tenantId }, window: 'month', limitNanoUsd: 5_000_000_000n } as Partial<Budget> as never)
   }
+}
+
+/** Build a metering service over in-memory stores with a wallet and budgets for two tenants. */
+async function build(): Promise<Built> {
+  const now = (): Date => new Date()
+  const ledgerStore = new InMemoryLedgerStore()
+  const pricingStore = new InMemoryPricingStore()
+  const options = fixtureOptions()
+  const ledger = new LedgerService(ledgerStore, options)
+  const wallets = new WalletService(new InMemoryWalletStore({ now }), options.wallets as never)
+  const budgets = new BudgetService(new InMemoryBudgetStore({ now }), ledger, options.budgets as never, now)
+  const events = mockEvents()
+  const service = new MeteringService(ledger, new PricingService(options, pricingStore), new MarkupResolver(options), options, events, wallets, budgets, now, new TelemetryEmitter(null), new ContentCapture({ enabled: false }))
+  await seedFixture(pricingStore, wallets, budgets)
   return { service, ledger, ledgerStore, wallets, budgets, events }
 }
 

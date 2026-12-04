@@ -26,23 +26,33 @@ const USAGE: NormalizedUsage = {
   cacheWrite1hTokens: 0, reasoningTokens: 0, audioInTokens: 0, audioOutTokens: 0, imageInTokens: 0, imageOutTokens: 0,
 }
 
-/** A metering service over in-memory stores, with a funded wallet and a gpt-5 price. */
-async function build(): Promise<MeteringService> {
-  const now = (): Date => new Date()
-  const pricingStore = new InMemoryPricingStore()
-  const options = {
+/** The resolved options of this spec: a wallet, no budgets. */
+function fixtureOptions(): ResolvedAiTokensOptions {
+  return {
     ratingMode: 'rate-table', markup: 1, ledger: { hashChain: false },
     pricing: { strict: true, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} },
     holds: { ttlSeconds: 3_600, reaperIntervalSeconds: 300 },
     wallets: { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' },
     budgets: { enabled: false },
   } as ResolvedAiTokensOptions
-  const wallets = new WalletService(new InMemoryWalletStore({ now }), options.wallets as never)
+}
+
+/** Price gpt-5 with a unit rate and fund the wallet. */
+async function seedFixture(pricingStore: InMemoryPricingStore, wallets: WalletService): Promise<void> {
   await pricingStore.upsertPrice({
     provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n,
     outputNanoUsdPerMillion: 10_000_000_000n, unitRates: { web_search_requests: 1n }, effectiveFrom: new Date(0),
   })
   await wallets.grant({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd: 100_000_000n, idempotencyKey: 'grant-u1', reason: 'seed' })
+}
+
+/** A metering service over in-memory stores, with a funded wallet and a gpt-5 price. */
+async function build(): Promise<MeteringService> {
+  const now = (): Date => new Date()
+  const pricingStore = new InMemoryPricingStore()
+  const options = fixtureOptions()
+  const wallets = new WalletService(new InMemoryWalletStore({ now }), options.wallets as never)
+  await seedFixture(pricingStore, wallets)
   const events = { usageRecorded: jest.fn(() => Promise.resolve()), priceMissing: jest.fn(() => Promise.resolve()), holdReleased: jest.fn(() => Promise.resolve()), usageReversed: jest.fn(() => Promise.resolve()), settleFailed: jest.fn(() => Promise.resolve()), audit: jest.fn(() => Promise.resolve()) }
   return new MeteringService(new LedgerService(new InMemoryLedgerStore(), options), new PricingService(options, pricingStore), new MarkupResolver(options), options, events, wallets, undefined, now, new TelemetryEmitter(null), new ContentCapture({ enabled: false }))
 }

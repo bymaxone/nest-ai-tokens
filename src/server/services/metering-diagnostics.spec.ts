@@ -44,24 +44,22 @@ function errorOf(error: unknown): AiTokensErrorResponse['error'] {
   return ((error as AiTokensException).getResponse() as AiTokensErrorResponse).error
 }
 
-/** A MeteringService with a priced model and, on demand, a funded wallet. */
-async function build(opts: { wallets?: boolean; clock?: () => Date } = {}): Promise<{ service: MeteringService; ledgerStore: InMemoryLedgerStore }> {
-  const now = opts.clock ?? ((): Date => new Date())
-  const options = {
+/** The resolved options of this spec; the wallet is on when asked for. */
+function fixtureOptions(wallets: boolean | undefined): ResolvedAiTokensOptions {
+  return {
     ratingMode: 'rate-table',
     markup: 1,
     ledger: { hashChain: false },
     pricing: { strict: true, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} },
     holds: { ttlSeconds: 60, reaperIntervalSeconds: 300 },
-    wallets: opts.wallets ? WALLETS : { enabled: false },
+    wallets: wallets ? WALLETS : { enabled: false },
     budgets: { enabled: false },
   } as ResolvedAiTokensOptions
-  const ledgerStore = new InMemoryLedgerStore()
-  const pricingStore = new InMemoryPricingStore()
-  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
-  const wallets = opts.wallets ? new WalletService(new InMemoryWalletStore({ now }), WALLETS) : undefined
-  await wallets?.grant({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd: 100_000_000n, idempotencyKey: 'grant', reason: 'seed' })
-  const events: MeteringEventHooks = {
+}
+
+/** Event hooks that do nothing. */
+function noopEvents(): MeteringEventHooks {
+  return {
     usageRecorded: () => Promise.resolve(),
     priceMissing: () => Promise.resolve(),
     holdReleased: () => Promise.resolve(),
@@ -69,6 +67,18 @@ async function build(opts: { wallets?: boolean; clock?: () => Date } = {}): Prom
     settleFailed: () => Promise.resolve(),
     audit: () => Promise.resolve(),
   }
+}
+
+/** A MeteringService with a priced model and, on demand, a funded wallet. */
+async function build(opts: { wallets?: boolean; clock?: () => Date } = {}): Promise<{ service: MeteringService; ledgerStore: InMemoryLedgerStore }> {
+  const now = opts.clock ?? ((): Date => new Date())
+  const options = fixtureOptions(opts.wallets)
+  const ledgerStore = new InMemoryLedgerStore()
+  const pricingStore = new InMemoryPricingStore()
+  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+  const wallets = opts.wallets ? new WalletService(new InMemoryWalletStore({ now }), WALLETS) : undefined
+  await wallets?.grant({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd: 100_000_000n, idempotencyKey: 'grant', reason: 'seed' })
+  const events = noopEvents()
   const service = new MeteringService(new LedgerService(ledgerStore, options), new PricingService(options, pricingStore), new MarkupResolver(options), options, events, wallets, undefined, now)
   return { service, ledgerStore }
 }

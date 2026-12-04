@@ -25,13 +25,21 @@ export function runRefundToSourceContract(kit: RefundSourceContext): void {
   describe('refund to source', () => {
     /** A debit written with several allocation rows on one grant is restored by that grant's total, so partial refunds sum to the debit and the last is accepted. */
     describe('a debit whose allocations repeat a grant', () => {
-      refundToSourceCases1(kit)
+      refundToSourceCases1a(kit)
+      refundToSourceCases1b(kit)
+      refundToSourceCases1c(kit)
     })
-    refundToSourceCases2(kit)
-    refundToSourceCases3(kit)
-    refundToSourceCases4(kit)
-    refundToSourceCases5(kit)
-    refundToSourceCases6(kit)
+    refundToSourceCases2a(kit)
+    refundToSourceCases2b(kit)
+    refundToSourceCases3a(kit)
+    refundToSourceCases3b(kit)
+    refundToSourceCases3c(kit)
+    refundToSourceCases4a(kit)
+    refundToSourceCases4b(kit)
+    refundToSourceCases5a(kit)
+    refundToSourceCases5b(kit)
+    refundToSourceCases6a(kit)
+    refundToSourceCases6b(kit)
   })
 }
 
@@ -66,7 +74,7 @@ function bindWritten(kit: RefundSourceContext): (rows: readonly (readonly [strin
 }
 
 /** Contract cases, registered by the runner above. */
-function refundToSourceCases1(kit: RefundSourceContext): void {
+function refundToSourceCases1a(kit: RefundSourceContext): void {
   const { ref, refundOf, remainingOf } = kit
   const written = bindWritten(kit)
   it('restores two rows of 50 on one grant by refunds of 60 and 40', async () => {
@@ -79,7 +87,12 @@ function refundToSourceCases1(kit: RefundSourceContext): void {
     expect(await remainingOf(c.store, now)).toEqual({ g1: 100n, g2: 100n })
     expect(await implementing(c.store, 'balanceAt').balanceAt(ref, now)).toBe(200n)
   })
+}
 
+/** Contract cases, registered by the runner above. */
+function refundToSourceCases1b(kit: RefundSourceContext): void {
+  const { ref, refundOf, remainingOf } = kit
+  const written = bindWritten(kit)
   it('restores three rows of 30, 30 and 40 on one grant by refunds of 25, 25 and 50', async () => {
     const { c, debit } = await written([['g1', 30n], ['g1', 30n], ['g1', 40n]])
     const now = await c.now()
@@ -89,7 +102,12 @@ function refundToSourceCases1(kit: RefundSourceContext): void {
     expect(await remainingOf(c.store, now)).toEqual({ g1: 100n, g2: 100n })
     expect(await implementing(c.store, 'balanceAt').balanceAt(ref, now)).toBe(200n)
   })
+}
 
+/** Contract cases, registered by the runner above. */
+function refundToSourceCases1c(kit: RefundSourceContext): void {
+  const { ref, refundOf, remainingOf } = kit
+  const written = bindWritten(kit)
   it('restores rows of 70 and 30 on one grant and 50 on another, in proportion to what each grant burned', async () => {
     const { c, debit } = await written([['g1', 70n], ['g1', 30n], ['g2', 50n]])
     const now = await c.now()
@@ -104,8 +122,8 @@ function refundToSourceCases1(kit: RefundSourceContext): void {
 }
 
 /** Contract cases, registered by the runner above. */
-function refundToSourceCases2(kit: RefundSourceContext): void {
-  const { ref, make, codeOf, refundOf, remainingOf } = kit
+function refundToSourceCases2a(kit: RefundSourceContext): void {
+  const { ref, codeOf, refundOf, remainingOf } = kit
   const burned = bindBurned(kit)
   /** The refund restores what the debit burned, in proportion to what each grant gave; no grant is created and nothing posted is touched. */
   it('puts the refund back on the grants the debit burned, in proportion, and creates no grant', async () => {
@@ -129,7 +147,12 @@ function refundToSourceCases2(kit: RefundSourceContext): void {
     expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(200n)
     expect(await codeOf(implementing(c.store, 'refundToSource').refundToSource(ref, { entry: refundOf(1n, { idempotencyKey: 'r3', usageRecordId: 'u-1' }), now }))).toBe('AI_TOKENS_INVALID_CONFIG')
   })
+}
 
+/** Contract cases, registered by the runner above. */
+function refundToSourceCases2b(kit: RefundSourceContext): void {
+  const { ref, make, codeOf, refundOf } = kit
+  const burned = bindBurned(kit)
   /** A refund above what is left of the debit is refused and writes nothing. */
   it('refuses a refund above what the debit has left', async () => {
     const { c, debit, now } = await burned()
@@ -147,8 +170,8 @@ function refundToSourceCases2(kit: RefundSourceContext): void {
 }
 
 /** Contract cases, registered by the runner above. */
-function refundToSourceCases3(kit: RefundSourceContext): void {
-  const { ref, make, codeOf, refundOf, remainingOf } = kit
+function refundToSourceCases3a(kit: RefundSourceContext): void {
+  const { ref, codeOf, refundOf } = kit
   const burned = bindBurned(kit)
   /** Unlinked credits with the same usageRecordId count against the cap: an unallocated refund first, then a source refund of the full amount. */
   it('counts an unlinked refund with the same usageRecordId against the cap', async () => {
@@ -158,7 +181,11 @@ function refundToSourceCases3(kit: RefundSourceContext): void {
     const ok = await implementing(c.store, 'refundToSource').refundToSource(ref, { entry: refundOf(50n, { idempotencyKey: 'rest', usageRecordId: 'u-1' }), debitEntryId: debit.id, now })
     expect(ok.amountNanoUsd).toBe(50n)
   })
+}
 
+/** Contract cases, registered by the runner above. */
+function refundToSourceCases3b(kit: RefundSourceContext): void {
+  const { ref, make, refundOf, remainingOf } = kit
   /** A debit that overdrew has an unfunded part: it comes back unallocated, and the funded grants are not over-restored. */
   it('credits the unfunded part of an overdrawn debit unallocated', async () => {
     const c = await make()
@@ -169,7 +196,12 @@ function refundToSourceCases3(kit: RefundSourceContext): void {
     expect(await remainingOf(c.store, now)).toEqual({ g1: 100n })
     expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(100n)
   })
+}
 
+/** Contract cases, registered by the runner above. */
+function refundToSourceCases3c(kit: RefundSourceContext): void {
+  const { ref, codeOf, refundOf } = kit
+  const burned = bindBurned(kit)
   /** A retry returns the stored refund; another amount on the key conflicts; and a plain refund reusing the key of a source refund conflicts too, and the other way round. */
   it('replays, and conflicts on a changed payload or a changed mode in either direction', async () => {
     const { c, debit, now } = await burned()
@@ -185,8 +217,8 @@ function refundToSourceCases3(kit: RefundSourceContext): void {
 }
 
 /** Contract cases, registered by the runner above. */
-function refundToSourceCases4(kit: RefundSourceContext): void {
-  const { ref, codeOf, refundOf } = kit
+function refundToSourceCases4a(kit: RefundSourceContext): void {
+  const { ref, refundOf } = kit
   const burned = bindBurned(kit)
   /** A retry is answered from the key alone: a second debit that took the same usageRecordId in between does not make it ambiguous. */
   it('replays by key even when a second debit with the same usageRecordId appeared', async () => {
@@ -196,7 +228,12 @@ function refundToSourceCases4(kit: RefundSourceContext): void {
     const again = await implementing(c.store, 'refundToSource').refundToSource(ref, { entry: refundOf(30n, { idempotencyKey: 'r1', usageRecordId: 'u-1' }), now })
     expect(again.id).toBe(first.id)
   })
+}
 
+/** Contract cases, registered by the runner above. */
+function refundToSourceCases4b(kit: RefundSourceContext): void {
+  const { ref, codeOf, refundOf } = kit
+  const burned = bindBurned(kit)
   /** The debit is not resolved when it is none, several, another wallet's or not a debit. */
   it('refuses a debit that is not found, is ambiguous, belongs to another wallet or is no debit', async () => {
     const { c, debit, now } = await burned()
@@ -217,7 +254,7 @@ function refundToSourceCases4(kit: RefundSourceContext): void {
 }
 
 /** Contract cases, registered by the runner above. */
-function refundToSourceCases5(kit: RefundSourceContext): void {
+function refundToSourceCases5a(kit: RefundSourceContext): void {
   const { ref, make, refundOf, remainingOf } = kit
   /** A part restored to a grant that expired by date and was not swept is taken out again, under its own key and not the sweep's. */
   it('takes a part restored to a grant expired by date out again, under the refund key', async () => {
@@ -235,7 +272,11 @@ function refundToSourceCases5(kit: RefundSourceContext): void {
     expect(defined(await c.store.getWallet(ref)).balanceNanoUsd).toBe(before)
     expect(await remainingOf(c.store, await c.now())).toEqual({ g2: 100n })
   })
+}
 
+/** Contract cases, registered by the runner above. */
+function refundToSourceCases5b(kit: RefundSourceContext): void {
+  const { ref, make, refundOf } = kit
   /** After a refund writes its part off an expired grant, the sweep takes only what the grant still holds: here the 40 the debit left unspent. */
   it('lets the sweep take only the residual of a grant after a refund wrote its part off', async () => {
     const c = await make()
@@ -253,8 +294,8 @@ function refundToSourceCases5(kit: RefundSourceContext): void {
 }
 
 /** Contract cases, registered by the runner above. */
-function refundToSourceCases6(kit: RefundSourceContext): void {
-  const { ref, make, refundOf, remainingOf } = kit
+function refundToSourceCases6a(kit: RefundSourceContext): void {
+  const { ref, make, refundOf } = kit
   /** A refund that writes off a grant's whole remaining part leaves the sweep nothing: no second expiry entry, and the balance does not move. */
   it('leaves the sweep nothing to take from a grant a refund emptied', async () => {
     const c = await make()
@@ -274,7 +315,11 @@ function refundToSourceCases6(kit: RefundSourceContext): void {
     expect(defined(await c.store.getWallet(ref)).balanceNanoUsd).toBe(balance)
     expect(balance).toBe(0n)
   })
+}
 
+/** Contract cases, registered by the runner above. */
+function refundToSourceCases6b(kit: RefundSourceContext): void {
+  const { ref, make, refundOf, remainingOf } = kit
   /** A grant the sweep already expired is treated as expired whatever the caller's clock says: the part is not written off a second time. */
   it('treats a grant with an expiry entry as expired even when the caller clock is behind', async () => {
     const c = await make()
@@ -295,4 +340,3 @@ function refundToSourceCases6(kit: RefundSourceContext): void {
     expect(next).not.toBeNull()
   })
 }
-

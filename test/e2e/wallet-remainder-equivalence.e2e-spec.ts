@@ -53,33 +53,48 @@ async function referenceBalance(walletId: string): Promise<bigint> {
   return BigInt(defined(result[0]).balance.toString())
 }
 
-/** Seed one wallet with every kind of grant, with allocations on several. */
-async function seed(ref: WalletRef, tag: string): Promise<string> {
-  const { store, prisma } = pg
+/** The grants the store writes by itself: open, partly spent, spent and not yet due. */
+async function seedStoreGrants(ref: WalletRef, tag: string): Promise<void> {
+  const { store } = pg
   await store.appendEntry(ref, grantEntry({ idempotencyKey: `${tag}-open`, amountNanoUsd: 1_000n, expiresAt: FAR }))
   await store.appendEntry(ref, grantEntry({ idempotencyKey: `${tag}-partly`, amountNanoUsd: 900n, expiresAt: new Date('2039-01-01T00:00:00.000Z') }))
   await store.appendEntry(ref, grantEntry({ idempotencyKey: `${tag}-spent`, amountNanoUsd: 300n, expiresAt: new Date('2038-01-01T00:00:00.000Z') }))
   await store.appendEntry(ref, grantEntry({ idempotencyKey: `${tag}-notdue`, amountNanoUsd: 700n, effectiveAt: FAR, expiresAt: new Date('2041-01-01T00:00:00.000Z') }))
-  const walletId = defined(await store.getWallet(ref)).id
-  // Expired with a remainder, and due-later-then-activated: shapes the store itself only produces over time.
-  await prisma.$executeRawUnsafe(
+}
+
+/** Expired with a remainder, and due-later-then-activated: shapes the store itself only produces over time. */
+async function seedTimeShapedRows(walletId: string, tag: string): Promise<void> {
+  await pg.prisma.$executeRawUnsafe(
     `INSERT INTO "ai_wallet_entries" ("id","walletId","type","amountNanoUsd","priority","effectiveAt","expiresAt","idempotencyKey","reason","createdAt")
      VALUES ('${tag}-expired','${walletId}','grant',500,0,TIMESTAMP '2020-01-01',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 hour','${tag}-expired','seed',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '2 days'),
             ('${tag}-later','${walletId}','grant',400,0,(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 hour',NULL,'${tag}-later','seed',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '2 days'),
             ('${tag}-dx','${walletId}','debit',-1,0,TIMESTAMP '2020-01-01',NULL,'${tag}-dx','seed',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 day')`,
   )
-  const spend = async (grant: string, amounts: number[]): Promise<void> => {
-    for (const [i, amount] of amounts.entries()) {
-      await prisma.$executeRawUnsafe(
-        `INSERT INTO "ai_wallet_debit_allocations" ("id","debitEntryId","grantEntryId","amountNanoUsd") VALUES ('${tag}-${grant}-${String(i)}','${tag}-dx','${grant}',${String(amount)})`,
-      )
-    }
+}
+
+/** Write allocations of the debit `${tag}-dx` against one grant, one row per amount. */
+async function spend(tag: string, grant: string, amounts: number[]): Promise<void> {
+  for (const [i, amount] of amounts.entries()) {
+    await pg.prisma.$executeRawUnsafe(
+      `INSERT INTO "ai_wallet_debit_allocations" ("id","debitEntryId","grantEntryId","amountNanoUsd") VALUES ('${tag}-${grant}-${String(i)}','${tag}-dx','${grant}',${String(amount)})`,
+    )
   }
-  const idOf = async (key: string): Promise<string> => defined((await rows<{ id: string }>(sql`SELECT "id" FROM "ai_wallet_entries" WHERE "walletId" = ${walletId} AND "idempotencyKey" = ${key}`))[0]).id
-  await spend(await idOf(`${tag}-partly`), [100, 150, 50])
-  await spend(await idOf(`${tag}-spent`), [100, 100, 100])
-  await spend(`${tag}-expired`, [120, 80])
-  await prisma.$executeRawUnsafe(`UPDATE "ai_wallets" SET "balanceNanoUsd" = 0 WHERE "id" = '${walletId}'`)
+}
+
+/** The id of a wallet's entry by its idempotency key. */
+async function idOf(walletId: string, key: string): Promise<string> {
+  return defined((await rows<{ id: string }>(sql`SELECT "id" FROM "ai_wallet_entries" WHERE "walletId" = ${walletId} AND "idempotencyKey" = ${key}`))[0]).id
+}
+
+/** Seed one wallet with every kind of grant, with allocations on several. */
+async function seed(ref: WalletRef, tag: string): Promise<string> {
+  await seedStoreGrants(ref, tag)
+  const walletId = defined(await pg.store.getWallet(ref)).id
+  await seedTimeShapedRows(walletId, tag)
+  await spend(tag, await idOf(walletId, `${tag}-partly`), [100, 150, 50])
+  await spend(tag, await idOf(walletId, `${tag}-spent`), [100, 100, 100])
+  await spend(tag, `${tag}-expired`, [120, 80])
+  await pg.prisma.$executeRawUnsafe(`UPDATE "ai_wallets" SET "balanceNanoUsd" = 0 WHERE "id" = '${walletId}'`)
   return walletId
 }
 
