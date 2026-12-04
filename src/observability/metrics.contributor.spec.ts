@@ -349,6 +349,21 @@ describe('AiTokensMetrics', () => {
     warn.mockRestore()
   })
 
+  /** A logger that throws while a failed count is written must not leave the read behind: the next cache window reads again and answers. */
+  it('recovers on the next cache window after a failed count with a logger that throws', async () => {
+    let at = 1_000_000
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {
+      throw new Error('logger down')
+    })
+    const count = jest.fn<Promise<unknown>, []>(() => Promise.reject(new Error('down')))
+    const { registry } = setup(storeWith(count), () => at)
+    expect(await sample(registry, 'bymax_ai_tokens_holds_active')).toBeUndefined()
+    count.mockImplementation(() => Promise.resolve(4))
+    at = 1_000_000 + HOLDS_COUNT_CACHE_MS
+    expect(await sample(registry, 'bymax_ai_tokens_holds_active')).toBe(4)
+    warn.mockRestore()
+  })
+
   /** A spend that is negative is refused as a failure of that event and adds nothing; zero is a valid spend. */
   it('refuses a negative spend and accepts zero', async () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)

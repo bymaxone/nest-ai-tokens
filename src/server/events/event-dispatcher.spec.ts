@@ -100,6 +100,28 @@ describe('EventDispatcher', () => {
     expect(delivered).toHaveLength(1)
   })
 
+  /** The host's logger can throw while the failure of a sink or a listener is written; emit() still resolves and the next sink still delivers. */
+  it('resolves when a sink and the logger both throw, and still reaches the next sink', async () => {
+    const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => {
+      throw new Error('logger down')
+    })
+    const emitter = {
+      emit: jest.fn(() => {
+        throw new Error('listener boom')
+      }),
+    }
+    const failing: IEventSink = { deliver: () => Promise.reject(new Error('webhook down')) }
+    const { sink: next, delivered } = capturingSink()
+    const tap = new ObservabilityTap()
+    tap.addEventSink(next)
+    const dispatcher = makeDispatcher({ emitter: true, sink: failing, tap, get: jest.fn().mockReturnValue(emitter) })
+    await dispatcher.onModuleInit()
+    await expect(dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})).resolves.toBeUndefined()
+    expect(errorSpy).toHaveBeenCalledTimes(2)
+    expect(delivered).toHaveLength(1)
+    errorSpy.mockRestore()
+  })
+
   /** When the emitter peer is absent, the sink still delivers. */
   it('still delivers via the sink when the emitter peer is absent', async () => {
     const { sink, delivered } = capturingSink()

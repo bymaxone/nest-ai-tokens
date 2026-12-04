@@ -48,4 +48,22 @@ describe('logEvent', () => {
     logEvent(logger, TAGGED, 'text')
     expect(warn).toHaveBeenCalledWith({ event: 'AI_TOKENS_Z', message: 'ai_tokens.z text' })
   })
+
+  /** The logger is the host's and can throw; a line it cannot write is dropped, so the caller carries on. */
+  it('drops the line when the logger throws', () => {
+    const warn = jest.fn(() => {
+      throw new Error('logger down')
+    })
+    expect(() => {
+      logEvent({ warn } as unknown as Logger, W, 'text')
+    }).not.toThrow()
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  /** A logger without the level asked for is the same failure and is dropped the same way. */
+  it('drops the line when the logger has no such level', () => {
+    expect(() => {
+      logEvent({} as unknown as Logger, E, 'text')
+    }).not.toThrow()
+  })
 })

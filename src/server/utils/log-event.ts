@@ -17,6 +17,8 @@ export type LogFields = Readonly<Record<string, LogFieldValue>>
 
 /**
  * Write one log event as an object message. `event` and `message` are set after the fields, so a field can never replace them.
+ * The logger is the host's (a Nest `LoggerService` can throw), so a line that cannot be written is dropped: the event it reports has
+ * already happened, and nothing else may fail on its account.
  *
  * @param logger The logger that writes the event.
  * @param def The catalog entry of the event: its code, its level and its optional text tag.
@@ -24,5 +26,9 @@ export type LogFields = Readonly<Record<string, LogFieldValue>>
  * @param fields The closed or numeric fields of the event.
  */
 export function logEvent(logger: Logger, def: LogEventDef, message: string, fields: LogFields = {}): void {
-  logger[def.level]({ ...fields, event: def.event, message: def.tag === undefined ? message : `${def.tag} ${message}` })
+  try {
+    logger[def.level]({ ...fields, event: def.event, message: def.tag === undefined ? message : `${def.tag} ${message}` })
+  } catch {
+    // The line is dropped.
+  }
 }

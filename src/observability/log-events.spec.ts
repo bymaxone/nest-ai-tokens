@@ -39,4 +39,15 @@ describe('observability log events', () => {
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn).toHaveBeenCalledWith({ event: 'AI_TOKENS_OBS_HOLDS_COUNT_FAILED', message: 'ai_tokens.observability.holds_count_failed could not count' })
   })
+
+  /** A logger that throws loses the line and nothing else: a scrape or an event never fails on its account. */
+  it('drops the line when the logger throws', () => {
+    const warn = jest.fn(() => {
+      throw new Error('logger down')
+    })
+    expect(() => {
+      warnEvent({ warn } as unknown as Logger, HOLDS_COUNT_FAILED, 'could not count')
+    }).not.toThrow()
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
 })
