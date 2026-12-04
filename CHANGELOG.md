@@ -10,6 +10,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-04
+
 ### Changed
 
 - **BREAKING for a host with its own store.** `findEffectsOwed`, `findEffectsOwedFor` and `clearEffectsOwed` are now required on `ILedgerStore` (they were optional). A store without one of them is refused at boot with `AI_TOKENS_INVALID_CONFIG`, and the reason names the missing method (`store is missing the required ledger method "findEffectsOwed"`). **Apply:** add the three calls, and persist the optional `owed` argument of `append` and `transition`: a store that adds the methods and ignores `owed` boots and never settles, because no row ever carries a marker for the sweep to find. `findEffectsOwed(olderThan, limit)` lists the rows whose effects have been owed since before `olderThan`, `findEffectsOwedFor(id)` returns the marker of one row or `null`, and `clearEffectsOwed(id)` clears it and says whether it did. A host on `PrismaAiTokensStore` changes nothing.
@@ -18,6 +20,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 - With the official Redis counter, every positive capture adjustment threw and was logged as `AI_TOKENS_BUDGET_COUNTER_ADJUST_FAILED`, so the live counter ran short of the database window. The adjustment passed an `int64` ceiling to a script that answers any limit above `2^53 − 1` as out of range. The ceiling is now `2^53 − 1`.
 - A counter rollback was refused when Redis was at its memory limit with `noeviction`, so the counter stayed too high until its TTL. The decrement script now runs a write that takes no memory before its decrement, so the decrement runs. Flooring a counter at zero also kept no TTL (`SET` dropped it); it now keeps the TTL, and a key that is already gone is left gone. The counter script now needs Redis 6.0 or later (`SET ... KEEPTTL`).
+- A call the sweeper reclaimed and a later capture committed again was counted twice on the live counter: the sweeper's reclaim moves no counter, so the counter still held the movement, and the commit took it into the counter again. The commit now takes it into the window only.
+- The first call of a window on the official Redis counter, when it was refused as over the limit, left a key at zero with no TTL, so the key never expired. A refused first call now leaves the key with the window's TTL.
 
 ### Removed
 
@@ -1570,4 +1574,5 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.2.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.1.27...v1.2.0
 [1.3.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.2.0...v1.3.0
 [1.3.1]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.0...v1.3.1
-[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.1...HEAD
+[1.3.2]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.1...v1.3.2
+[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.2...HEAD
