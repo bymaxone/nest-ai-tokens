@@ -179,4 +179,12 @@ describe('a grant that has lapsed on the application clock', () => {
     expect((await service.reconcile(REF)).nanoUsd).toBe(0n)
     expect(store.entriesOf(REF).map((entry) => entry.type)).toEqual(['grant', 'grant', 'grant', 'grant'])
   })
+
+  /** Invariant: the stored instant of a lapsed grant that was given none is its expiry, whatever the year, one before 1970 included. */
+  it('stores the expiry of a lapsed grant given no instant when the expiry is before 1970', async () => {
+    const { service } = skewed()
+    const expiresAt = new Date('0001-01-01T00:00:00.000Z')
+    const entry = await service.grant(REF, { amountNanoUsd: 3n, expiresAt, idempotencyKey: 'old', reason: 'r' })
+    expect(entry.effectiveAt).toEqual(expiresAt)
+  })
 })

@@ -269,7 +269,7 @@ export class WalletService {
       type: 'grant',
       amountNanoUsd: input.amountNanoUsd,
       priority: input.priority ?? 0,
-      effectiveAt: lapsedAt !== undefined ? new Date(Math.max(input.effectiveAt?.getTime() ?? 0, lapsedAt.getTime())) : (input.effectiveAt ?? now),
+      effectiveAt: lapsedAt !== undefined ? new Date(Math.max(input.effectiveAt?.getTime() ?? Number.NEGATIVE_INFINITY, lapsedAt.getTime())) : (input.effectiveAt ?? now),
       ...(input.expiresAt !== undefined ? { expiresAt: input.expiresAt } : {}),
       idempotencyKey: input.idempotencyKey,
       reason: input.reason,
