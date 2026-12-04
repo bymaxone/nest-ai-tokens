@@ -17,7 +17,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 ### Fixed
 
 - With the official Redis counter, every positive capture adjustment threw and was logged as `AI_TOKENS_BUDGET_COUNTER_ADJUST_FAILED`, so the live counter ran short of the database window. The adjustment passed an `int64` ceiling to a script that answers any limit above `2^53 − 1` as out of range. The ceiling is now `2^53 − 1`.
-- A counter rollback was refused when Redis was at its memory limit with `noeviction`, so the counter stayed too high until its TTL. The decrement script now starts with a write that takes no memory, so the rest of it runs. Flooring a counter at zero also kept no TTL (`SET` dropped it); it now keeps the TTL, and a key that is already gone is left gone. The counter script now needs Redis 6.0 or later (`SET ... KEEPTTL`).
+- A counter rollback was refused when Redis was at its memory limit with `noeviction`, so the counter stayed too high until its TTL. The decrement script now runs a write that takes no memory before its decrement, so the decrement runs. Flooring a counter at zero also kept no TTL (`SET` dropped it); it now keeps the TTL, and a key that is already gone is left gone. The counter script now needs Redis 6.0 or later (`SET ... KEEPTTL`).
 
 ### Removed
 

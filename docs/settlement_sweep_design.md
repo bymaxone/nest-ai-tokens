@@ -107,8 +107,8 @@ The ledger key of a `reserve:<key>` reference is `<key>`; a `record:<call key>` 
 
 ## 5. What changes for users, and the size
 
-- **Migration `0003`** (additive: three nullable columns on `ai_usage_records`) and the port additions above. A custom store must implement the three calls and persist `owed`: one without them is refused at boot; the Apply note says so. The Prisma store does not detect the columns at boot: the Apply note makes migration `0003` mandatory before the runtime update, as for `0002`, because a transition on an installation without the columns would fail the inline capture, release or reverse.
-- Three new options under `settlement`: `graceSeconds`, `retentionSeconds`, and `enabled` (default true, accepted in a patch), validated at boot. A custom store without the calls is refused at boot, as the Apply note says.
+- **Migration `0003`** (additive: the table `ai_usage_effects_owed`) and the port additions above. A custom store must implement the three calls and persist `owed`: one without them is refused at boot; the Apply note says so. The Prisma store does not detect the table at boot: the Apply note makes migration `0003` mandatory before the runtime update, as for `0002`, because a transition on an installation without the table would fail the inline capture, release or reverse.
+- Three new options under `settlement`: `graceSeconds`, `retentionSeconds`, and `enabled` (default true, accepted in a patch), validated at boot.
 - Patch release with an Apply note (DEC-063). The server bundle budget needs a new number, measured after the work; the PM sets the figure.
 
 ## 6. The orphan debit give-back (2b)
