@@ -677,6 +677,21 @@ describe('BudgetReferenceSweeper', () => {
       expect(spy).toHaveBeenCalledWith(expect.any(Date), expect.any(Number), [])
     })
 
+    /** The listing was longer than a page, and by the time the single check ran the markers had cleared: nothing is owed, so no tenant is spared. */
+    it('prunes with an empty list of spared tenants when the markers clear between the listing and the check', async () => {
+      const r = await rig({ pageSize: 1 })
+      const only = Object.create(r.budgets, { pruneGivenBack: { value: undefined } }) as InMemoryBudgetStore
+      const spy = jest.spyOn(only, 'pruneGivenBackExcept')
+      const ledger = new LedgerService(r.ledgerStore)
+      const owed = { record: usageRecord({ tenantId: 't1', idempotencyKey: 'x1' }), marker: { settlement: 'capture' } } as unknown as Awaited<ReturnType<LedgerService['findEffectsOwed']>>[number]
+      jest.spyOn(ledger, 'findEffectsOwed').mockResolvedValueOnce([owed, owed]).mockResolvedValue([])
+      const sweeper = new BudgetReferenceSweeper(only, ledger, { graceSeconds: GRACE, holdTtlSeconds: TTL, retentionSeconds: RETENTION }, r.now, { pageSize: 1 })
+      r.advance(RETENTION + 1)
+      await sweeper.sweep()
+      expect(spy).toHaveBeenCalledWith(expect.any(Date), 1, [])
+      expect(Reflect.get(Logger.prototype, 'warn')).not.toHaveBeenCalled()
+    })
+
     /** A store that knows no pruning of given-back applications says nothing about a marker that is owed: there is nothing to pause. */
     it('logs no pause for a store with no pruning at all, whatever is owed', async () => {
       const r = await rig({ pageSize: 1 })
