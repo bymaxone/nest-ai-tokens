@@ -253,7 +253,8 @@ function extractUsage(result: unknown, config: MeterConfig): unknown {
 function minBudgetRemaining(enrichment: RequestAiTokens | undefined): bigint | undefined {
   let min: bigint | undefined
   for (const status of enrichment?.status ?? []) {
-    const remaining = fieldOf(status.remaining, 'nanoUsd') as bigint | undefined
+    const field = fieldOf(status.remaining, 'nanoUsd')
+    const remaining = field as bigint | undefined
     if (remaining !== undefined) min = min === undefined ? remaining : minBig(min, remaining)
   }
   return min

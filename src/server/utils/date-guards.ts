@@ -81,9 +81,12 @@ export function readShape(input: object, shape: Shape, prefix: string, visit = n
   const copy = Object.create(null) as Record<string, unknown>
   // The parts of a shape are the shape's own, and so is each entry of them: a shape is a literal that leaves them out, and a name it lacks is
   // otherwise answered by the `Object.prototype` of the realm.
-  const nested = ownEntry(shape, 'nested') as Shape['nested']
-  const raw = ownEntry(shape, 'raw') as Shape['raw']
-  const limits = ownEntry(shape, 'limits') as Shape['limits']
+  const ownNested = ownEntry(shape, 'nested')
+  const ownRaw = ownEntry(shape, 'raw')
+  const ownLimits = ownEntry(shape, 'limits')
+  const nested = ownNested as Shape['nested']
+  const raw = ownRaw as Shape['raw']
+  const limits = ownLimits as Shape['limits']
   for (const key of Object.keys(shape.fields)) {
     const name = `${prefix}${key}`
     const value = readField(input, key, name)
@@ -190,7 +193,8 @@ export function withReadDates<T extends object>(input: T, fields: FieldList<T>, 
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the field that cannot be read.
  */
 export function snapshotOf<T extends object>(input: T, fields: FieldList<T>): T {
-  return readShape(input, { fields }, '') as T
+  const snapshot = readShape(input, { fields }, '')
+  return snapshot as T
 }
 
 /**

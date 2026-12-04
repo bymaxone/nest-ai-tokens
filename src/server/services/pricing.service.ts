@@ -184,7 +184,8 @@ export class PricingService implements OnModuleInit {
     const { MODEL_PRICES_SEED } = await import('@bymax-one/nest-ai-tokens/prices')
     for (const row of MODEL_PRICES_SEED) {
       const input = withEveryName({ ...row, effectiveFrom: SEED_EFFECTIVE_FROM }, PRICE_FIELDS)
-      const seed = methodOf(this.store, 'seedPrice') as IPricingStore['seedPrice']
+      const seedMethod = methodOf(this.store, 'seedPrice')
+      const seed = seedMethod as IPricingStore['seedPrice']
       if (seed !== undefined) {
         await seed(input)
         continue

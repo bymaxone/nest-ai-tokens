@@ -187,7 +187,8 @@ export class MeteringService {
     const normalized = withBaseModel(parsed, context.baseModel)
     const serviceTier = context.serviceTier ?? normalized.serviceTier ?? 'standard'
     const occurredAt = input.occurredAt ?? this.now()
-    const mode = context.ratingMode ?? input.preset?.ratingMode ?? (fieldOf(this.options, 'ratingMode') as RatingMode)
+    const defaultMode = fieldOf(this.options, 'ratingMode')
+    const mode = context.ratingMode ?? input.preset?.ratingMode ?? (defaultMode as RatingMode)
     const ratedUnits: Record<string, number> = { ...normalized.serverToolUse, ...context.extraUnits }
     const usageForRating = checkUsageCounts({ ...normalized, serverToolUse: ratedUnits })
     const basis: ReplayBasis = { providerReported: mode === 'provider-reported', occurredAtSupplied: input.occurredAt !== undefined, responseModel: parsed.model }
@@ -337,7 +338,8 @@ export class MeteringService {
     const { usage, preset, content } = captureInputs(givenUsage, givenPreset, givenContent)
     const normalized = await finalizeCaptureUsage(usage, record.totalTokens, preset)
     const { ratedUnits, usageForRating } = captureRating(normalized, record)
-    const mode = preset?.ratingMode ?? (fieldOf(this.options, 'ratingMode') as RatingMode)
+    const defaultMode = fieldOf(this.options, 'ratingMode')
+    const mode = preset?.ratingMode ?? (defaultMode as RatingMode)
     const rating = await rateCapture(this.pricing, usageForRating, record, mode)
     const markup = await resolveRecordMarkup(this.markup, record)
     assertCleanRealm()

@@ -74,8 +74,10 @@ export class OrphanDebitSweeper {
     tuning: OrphanDebitSweepTuning = {},
   ) {
     this.wallets = guardedStore(wallets)
-    this.pageSize = (fieldOf(tuning, 'pageSize') as number | undefined) ?? PAGE_SIZE
-    this.pages = (fieldOf(tuning, 'pages') as number | undefined) ?? PAGES_PER_TICK
+    const pageSize = fieldOf(tuning, 'pageSize')
+    const pages = fieldOf(tuning, 'pages')
+    this.pageSize = (pageSize as number | undefined) ?? PAGE_SIZE
+    this.pages = (pages as number | undefined) ?? PAGES_PER_TICK
   }
 
   /** Whether the sweep can run: the wallet store lists debits across wallets. */
@@ -85,7 +87,8 @@ export class OrphanDebitSweeper {
 
   /** Walk one tick; the cursor wraps on an empty page. */
   async sweep(): Promise<void> {
-    const list = methodOf(this.wallets, 'findDebitsBefore') as IWalletStore['findDebitsBefore']
+    const method = methodOf(this.wallets, 'findDebitsBefore')
+    const list = method as IWalletStore['findDebitsBefore']
     if (list === undefined) return
     const now = this.now().getTime()
     const olderThan = new Date(now - this.options.graceSeconds * MS_PER_SECOND)

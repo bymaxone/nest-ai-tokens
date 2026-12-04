@@ -238,7 +238,8 @@ export class WalletService {
   /** The instant a balance is evaluated at: now when none is given, now for one up to the tolerance behind it, a refusal for one further behind. */
   private resolveAsOf(given: BalanceOptions): Date {
     assertObject('options', given)
-    const asOf = withReadDates(given, BALANCE_OPTION_FIELDS, ['asOf'], 'options ').asOf as Date | undefined
+    const read = withReadDates(given, BALANCE_OPTION_FIELDS, ['asOf'], 'options ')
+    const asOf = read.asOf as Date | undefined
     const now = this.now()
     if (asOf === undefined) return now
     if (asOf.getTime() < now.getTime() - AS_OF_TOLERANCE_MS) throw this.invalid('asOf is in the past: a balance is answered for now or later, not for an instant that is gone')

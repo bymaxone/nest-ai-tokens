@@ -33,7 +33,10 @@ const UNSPECIFIED = 'unspecified'
 const PER_MILLION = 1_000_000n
 
 /** The ledger's ten token columns, derived once from the rated categories (§5). */
-const TOKEN_FIELDS = TOKEN_CATEGORIES.map((category) => `${category}Tokens` as keyof TokenCounts)
+const TOKEN_FIELDS = TOKEN_CATEGORIES.map((category) => {
+  const column = `${category}Tokens`
+  return column as keyof TokenCounts
+})
 
 /** The ten per-category token counts an estimate or a settlement writes. */
 export interface TokenCounts {

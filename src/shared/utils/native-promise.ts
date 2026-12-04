@@ -16,11 +16,13 @@ const defineProperty = Object.defineProperty
 // The engine's own `Promise.prototype`, taken from a promise an async function returns: the global `Promise` is the host's to replace (a subclass, a wrapper, bluebird, zone.js) and is never read here.
 const ASYNC_RESULT_PROTOTYPE: unknown = getPrototypeOf((async (value: number | PromiseLike<number>): Promise<number> => await value)(0))
 const PROMISE_PROTOTYPE = ASYNC_RESULT_PROTOTYPE as object
-const INTRINSIC_PROMISE = (getOwnPropertyDescriptor(PROMISE_PROTOTYPE, 'constructor') as { value: PromiseConstructor }).value
+const PROMISE_CONSTRUCTOR_DESCRIPTOR: unknown = getOwnPropertyDescriptor(PROMISE_PROTOTYPE, 'constructor')
+const INTRINSIC_PROMISE = (PROMISE_CONSTRUCTOR_DESCRIPTOR as { value: PromiseConstructor }).value
 const INTRINSIC_SPECIES: unknown = (getOwnPropertyDescriptor(INTRINSIC_PROMISE, Symbol.species) as { get?: unknown }).get
 const ARRAY_PROTOTYPE = Array.prototype
 const OBJECT_PROTOTYPE = Object.prototype
-const ARRAY_ITERATOR_PROTOTYPE = getPrototypeOf([][Symbol.iterator]()) as object
+const ARRAY_ITERATOR_PROTOTYPE_VALUE: unknown = getPrototypeOf(ARRAY_PROTOTYPE[Symbol.iterator]())
+const ARRAY_ITERATOR_PROTOTYPE = ARRAY_ITERATOR_PROTOTYPE_VALUE as object
 /** What a decision path reads off an array after a host call, by the key it is read with; each is compared with what the module captured. */
 interface ArrayRead {
   holder: object

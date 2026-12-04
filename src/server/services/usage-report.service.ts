@@ -117,7 +117,8 @@ export class UsageReportService {
     assertText('tenantId', filter.tenantId)
     assertGroupBy(groupBy)
     const max = this.options.reporting.maxExportRows
-    const summarizeInStore = methodOf(this.store, 'summarize') as ILedgerStore['summarize']
+    const summarizeMethod = methodOf(this.store, 'summarize')
+    const summarizeInStore = summarizeMethod as ILedgerStore['summarize']
     if (summarizeInStore !== undefined) return summarizeInStore(toLedgerFilter(filter, max), groupBy)
     const records = await this.store.query(toLedgerFilter(filter, max + 1))
     this.assertWithinMaxRows(records.length, 'summarize')

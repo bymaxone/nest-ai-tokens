@@ -148,7 +148,8 @@ function featureMatches(features: string[] | undefined, feature: string): boolea
  * when the budget is soft, does not apply to the feature, or still has headroom.
  */
 function exhaustedError(status: BudgetStatus, feature: string): Refusal | null {
-  if (effectivePolicy(status.policy) !== 'block' || !featureMatches(fieldOf(status, 'features') as string[] | undefined, feature)) return null
+  const features = fieldOf(status, 'features')
+  if (effectivePolicy(status.policy) !== 'block' || !featureMatches(features as string[] | undefined, feature)) return null
   // A dimension the budget does not limit is absent from its limit, so the limit is read as fields: a key planted on Object.prototype is no limit.
   const limit = fieldsOf(status.limit, LIMIT_FIELDS)
   if (limit.nanoUsd !== undefined && status.spent.nanoUsd >= limit.nanoUsd) {

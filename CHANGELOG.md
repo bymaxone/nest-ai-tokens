@@ -10,6 +10,10 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Changed
+
+- Internal: the reads that sat under a type assertion are bound to a name first, so the mutation test sees them. No behaviour or public type changes, except that the default `ratingMode` is now read on every metering call and `BudgetGuard` reads `features` whatever the policy.
+
 ## [1.3.2] - 2026-12-04
 
 ### Changed

@@ -64,13 +64,16 @@ export class BudgetReferenceSweeper {
     tuning: BudgetReferenceSweepTuning = {},
   ) {
     this.store = guardedStore(store)
-    this.pageSize = (fieldOf(tuning, 'pageSize') as number | undefined) ?? PAGE_SIZE
-    this.pages = (fieldOf(tuning, 'pages') as number | undefined) ?? PAGES_PER_TICK
+    const pageSize = fieldOf(tuning, 'pageSize')
+    const pages = fieldOf(tuning, 'pages')
+    this.pageSize = (pageSize as number | undefined) ?? PAGE_SIZE
+    this.pages = (pages as number | undefined) ?? PAGES_PER_TICK
   }
 
   /** Walk one tick: a bounded number of pages of each selection, one summary line for what could not be settled. */
   async sweep(): Promise<void> {
-    const list = methodOf(this.store, 'findStaleReferences') as ListStale | undefined
+    const method = methodOf(this.store, 'findStaleReferences')
+    const list = method as ListStale | undefined
     if (list === undefined) return
     const failed = { count: 0 }
     const graceMs = this.options.graceSeconds * MS_PER_SECOND
@@ -134,8 +137,10 @@ export class BudgetReferenceSweeper {
   private async pruneGivenBack(before: Date): Promise<void> {
     const owing = await this.tenantsOwingBefore(before)
     if (owing === null) {
-      const prune = methodOf(this.store, 'pruneGivenBack') as IBudgetStore['pruneGivenBack']
-      const pruneExcept = methodOf(this.store, 'pruneGivenBackExcept') as IBudgetStore['pruneGivenBackExcept']
+      const pruneMethod = methodOf(this.store, 'pruneGivenBack')
+      const pruneExceptMethod = methodOf(this.store, 'pruneGivenBackExcept')
+      const prune = pruneMethod as IBudgetStore['pruneGivenBack']
+      const pruneExcept = pruneExceptMethod as IBudgetStore['pruneGivenBackExcept']
       if (prune === undefined && pruneExcept === undefined) return
       if (await this.owesBefore(before)) logEvent(this.logger, LOG_EVENTS.budgetSweepPruneSkipped, 'given-back pruning skipped: an owed marker is older than the retention')
       else if (prune === undefined) await pruneExcept?.(before, this.pageSize, [])
@@ -143,7 +148,8 @@ export class BudgetReferenceSweeper {
       return
     }
     if (owing.length > 0) logEvent(this.logger, LOG_EVENTS.budgetSweepPruneSkipped, 'given-back pruning skipped for some tenants: an owed marker is older than the retention', { tenants: owing.length })
-    await (methodOf(this.store, 'pruneGivenBackExcept') as IBudgetStore['pruneGivenBackExcept'])?.(before, this.pageSize, owing)
+    const exceptMethod = methodOf(this.store, 'pruneGivenBackExcept')
+    await (exceptMethod as IBudgetStore['pruneGivenBackExcept'])?.(before, this.pageSize, owing)
   }
 
   /**
@@ -164,7 +170,8 @@ export class BudgetReferenceSweeper {
     if (row?.tenantId !== reference.tenantId || !lookup.ended(row.status)) return
     // A reversal's marker is on the compensating row, which the original names, so both rows are read.
     if (await this.owesEffects(row)) return
-    await (methodOf(this.store, 'pruneApplication') as IBudgetStore['pruneApplication'])?.(reference, before)
+    const applicationMethod = methodOf(this.store, 'pruneApplication')
+    await (applicationMethod as IBudgetStore['pruneApplication'])?.(reference, before)
   }
 
   /** Whether any row has owed its effects since before `before`. */
