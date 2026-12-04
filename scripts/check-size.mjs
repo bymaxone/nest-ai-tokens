@@ -70,7 +70,7 @@ const BUDGETS = [
   // 65_916 (server) is the measured size plus 30: the bundle measures 65_886, which includes the object log events and their catalog.
   // 67_962 (server) is the measured size plus 30: the bundle measures 67_932.
   // 68_000 (server) is the measured size plus 30: the bundle measures 67_970, which includes the guard that settles a bounded wait and releases a hold when a host rejects with a value whose type cannot be read.
-  // 67_877 (server) is the measured size plus 30: the bundle measures 67_847, after the code that existed only for a store without the marker calls was removed, the counter ceiling was lowered and a reclaimed call's commit stopped moving the counter.
+  // 67_877 (server) is the measured size plus 30: the bundle measures 67_847.
   { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 67_877 },
   // 5_852 (shared) and 20_287 (prisma) are the measured sizes plus 30: 5_822 and 20_257.
   // 3_636 (redis) is the measured size plus 30: the bundle measures 3_606, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
