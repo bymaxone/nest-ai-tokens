@@ -48,7 +48,17 @@ const ENRICHMENT_FIELDS: { readonly [K in keyof Required<RequestAiTokens>]: true
 
 /** What a settle threw, marked so that the one catch of the pipeline can tell it from the handler's own error. */
 class SettleFailure {
-  constructor(readonly thrown: unknown) {}
+  constructor(readonly thrown: unknown) {
+    settleFailures.add(this)
+  }
+}
+
+/** The settle failures made here. The pipeline's catch asks this and not `instanceof`, which throws for the handler's error when that is a revoked Proxy. */
+const settleFailures = new WeakSet()
+
+/** Whether a caught value is the marker of a settle failure; a handler's error of any kind is not. */
+function isSettleFailure(error: unknown): error is SettleFailure {
+  return typeof error === 'object' && error !== null && settleFailures.has(error)
 }
 
 /** What one intercepted call knows about its handler. */
@@ -112,7 +122,7 @@ export class MeteringInterceptor implements NestInterceptor {
         mergeMap((result: unknown) => from(this.settle(executionContext, config, enrichment, result, settleResult)).pipe(catchError((error: unknown) => throwError(() => new SettleFailure(error))))),
         // One catch, after the settle: a handler that fails while a settle is in flight ends the stream with its own error.
         catchError((error: unknown) => {
-          if (error instanceof SettleFailure) return throwError(() => error.thrown)
+          if (isSettleFailure(error)) return throwError(() => error.thrown)
           call.handlerFailed = true
           return this.onError(enrichment, error)
         }),
