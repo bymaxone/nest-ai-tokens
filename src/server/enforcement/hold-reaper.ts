@@ -169,7 +169,7 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
     // The holds that failed, in this sweep and in the one before it if that stopped early: the store is asked to leave them out, and a row of them that comes back anyway is dropped here.
     const failed = new Set(this.carriedFailed)
     let idle = 0
-    let reachedEnd = false
+    let reachedEnd: boolean | undefined
     for (let batch = 0; batch < REAP_BATCHES_PER_SWEEP; batch += 1) {
       let expired: UsageRecord[]
       try {
@@ -184,7 +184,7 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
       reachedEnd = expired.length < REAP_BATCH_SIZE || fresh.length === 0
       if (reachedEnd || idle >= IDLE_BATCHES_BEFORE_STOP) break
     }
-    this.carriedFailed = reachedEnd || failed.size > MAX_CARRIED_FAILED ? new Set() : failed
+    this.carriedFailed = reachedEnd === true || failed.size > MAX_CARRIED_FAILED ? new Set() : failed
     await this.settleOwed()
     await this.sweepReferences()
     await this.sweepOrphans()

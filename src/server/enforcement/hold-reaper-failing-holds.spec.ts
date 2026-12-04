@@ -110,6 +110,16 @@ describe('HoldReaper with holds that keep failing', () => {
     expect(Math.max(...scans.map((ids) => ids?.length ?? 0))).toBeLessThanOrEqual(10_000 + 300)
   })
 
+  /** Invariant: a sweep that stops with exactly as many failed ids as the bound hands all of them on; only a count past the bound starts the next sweep afresh. */
+  it('hands on exactly the bound of failed ids and leaves none out of the next scan', async () => {
+    const { ledger, scans } = ledgerOver(19_900, (index) => index < 10_000, true)
+    const reaper = reaperOver(ledger)
+    for (let sweep = 0; sweep < 34; sweep += 1) await reaper.sweep()
+    const before = scans.length
+    await reaper.sweep()
+    expect(scans[before]).toHaveLength(10_000)
+  })
+
   /** Invariant: a store that ignores the exclusion ends each sweep at once over the carried ids and retries them on the next, never within a tick. */
   it('ends each sweep over a store that ignores the exclusion, with 300 failing holds, and starts the next afresh', async () => {
     const { ledger, scans } = ledgerOver(300, () => true, false)
