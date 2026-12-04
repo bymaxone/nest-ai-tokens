@@ -82,16 +82,35 @@ describe.each([
 })
 
 describe('an effectiveAt the host gives', () => {
-  /** A given instant is stored as given: one the database has not reached is credited at the next debit. */
-  it('is stored unchanged', async () => {
+  /** An instant strictly after the application clock stays scheduled: stored as given, not credited at append, and refused by a debit. */
+  it('is stored unchanged when it is after the application clock', async () => {
     const wallets = walletsAt(2_000)
     const ref = freshRef()
-    const effectiveAt = new Date(Date.now() + 2_000)
+    const effectiveAt = new Date(Date.now() + 7_000)
     const entry = await wallets.grant(ref, { amountNanoUsd: 100n, idempotencyKey: 'g', reason: 'allowance', effectiveAt })
     expect(entry.effectiveAt).toEqual(effectiveAt)
     expect(entry.balanceAfterNanoUsd).toBe(0n)
-    await wallets.debit(ref, { amountNanoUsd: 40n, idempotencyKey: 'd', reason: 'use' })
-    expect((await wallets.getBalance(ref)).nanoUsd).toBe(60n)
+    await expect(wallets.debit(ref, { amountNanoUsd: 40n, idempotencyKey: 'd', reason: 'use' })).rejects.toThrow()
+  })
+
+  describe.each([
+    ['database clock behind', 60_000],
+    ['database clock ahead', -60_000],
+  ])('an instant equal to the application clock, with the %s it', (_label, skew) => {
+    /** The given instant is the application's present, so the store keeps the earlier of it and its own clock: the grant is due as it is appended. */
+    it('is stored as the earlier of the two clocks and credited at append', async () => {
+      const given = new Date(Date.now() + skew)
+      const options = { enabled: true as const, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' as const }
+      const wallets = new WalletService(pg.store, options, undefined, () => given)
+      const ref = freshRef()
+      const entry = await wallets.grant(ref, { amountNanoUsd: 100n, idempotencyKey: 'g', reason: 'allowance', effectiveAt: given })
+      expect(entry.effectiveAt.getTime()).toBeLessThanOrEqual(given.getTime())
+      expect(entry.effectiveAt.getTime()).toBeLessThanOrEqual(entry.createdAt.getTime())
+      // The database clock is behind the given instant when skew is positive: its earlier time is kept; otherwise the given instant is.
+      if (skew < 0) expect(entry.effectiveAt).toEqual(given)
+      else expect(entry.effectiveAt.getTime()).toBeLessThan(given.getTime())
+      expect(entry.balanceAfterNanoUsd).toBe(100n)
+    })
   })
 })
 

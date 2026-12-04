@@ -84,4 +84,39 @@ describe('HoldReaper with holds that keep failing', () => {
     expect(scans).toHaveLength(3)
     expect(failedLines(warn)).toHaveLength(300)
   })
+
+  /** Invariant: failing holds that fill three batches cannot hide the healthy holds behind them for good; the next sweep leaves them out and releases the healthy ones, and the sweep after that retries the failing ones. */
+  it.each([300, 301])('reaches a healthy hold behind %d failing ones on the next sweep, then retries the failing ones', async (failing) => {
+    const { ledger, rows, scans } = ledgerOver(failing + 1, (index) => index < failing, true)
+    const reaper = reaperOver(ledger)
+    await reaper.sweep()
+    expect(rows[failing]?.status).toBe('pending')
+    expect(failedLines(warn)).toHaveLength(300)
+    await reaper.sweep()
+    expect(rows[failing]?.status).toBe('released')
+    expect(scans.at(-1)).toHaveLength(300)
+    const warned = failedLines(warn).length
+    const before = scans.length
+    await reaper.sweep()
+    expect(scans[before]).toBeUndefined()
+    expect(failedLines(warn).length).toBe(warned + 300)
+  })
+
+  /** Invariant: the failed ids a stopped sweep hands on are bounded; past the bound the next sweep starts afresh. */
+  it('does not hand on more failed ids than the bound', async () => {
+    const { ledger, scans } = ledgerOver(100_000, () => true, true)
+    const reaper = reaperOver(ledger)
+    for (let sweep = 0; sweep < 40; sweep += 1) await reaper.sweep()
+    expect(Math.max(...scans.map((ids) => ids?.length ?? 0))).toBeLessThanOrEqual(10_000 + 300)
+  })
+
+  /** Invariant: a store that ignores the exclusion ends each sweep at once over the carried ids and retries them on the next, never within a tick. */
+  it('ends each sweep over a store that ignores the exclusion, with 300 failing holds, and starts the next afresh', async () => {
+    const { ledger, scans } = ledgerOver(300, () => true, false)
+    const reaper = reaperOver(ledger)
+    await reaper.sweep()
+    await reaper.sweep()
+    expect(scans).toHaveLength(4)
+    expect(scans[2]).toBeUndefined()
+  })
 })

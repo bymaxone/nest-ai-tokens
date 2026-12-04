@@ -1,6 +1,6 @@
 /**
  * @fileoverview The ledger service's correlation-id filter and the refusal of `transition()` to annotate a compensating
- * record as reversed, with the store calls a settlement and a release make.
+ * record as reversed, and the single store call a settlement and a release make.
  * @layer server
  */
 
@@ -129,7 +129,7 @@ describe('LedgerService.transition to reversed', () => {
     expect(await service.transition('missing', 'posted', 'reversed', { reversedByRecordId: 'c1' })).toBeNull()
   })
 
-  /** A settlement and a release make the one store call they made, with no read of the record. */
+  /** A settlement and a release make the one store call, `transition`, and read no record. */
   it('adds no store read to a settlement or a release', async () => {
     const store = new InMemoryLedgerStore()
     const service = new LedgerService(store)

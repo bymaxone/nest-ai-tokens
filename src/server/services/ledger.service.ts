@@ -248,7 +248,7 @@ export class LedgerService {
     owed?: OwedEffectsMarker,
   ): Promise<UsageRecord | null> {
     this.assertLegalTransition(from, to, patch)
-    // Only the annotation reads the row: a settlement or a release keeps the store calls it had.
+    // Only the annotation reads the row, to refuse a compensating one: a settlement or a release makes the one store call.
     if (to === 'reversed') assertNotCompensating(await this.store.findById(id))
     return this.store.transition(id, from, to, patch, this.hashChainEnabled, owed)
   }
