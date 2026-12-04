@@ -263,16 +263,19 @@ export class WalletService {
     const now = this.now()
     if (!isPositiveBigint(input.amountNanoUsd)) throw this.invalid('grant amount must be a bigint from 1 to 9223372036854775807')
     this.assertGrantFields(input)
+    // A grant that has lapsed on the application's clock is never credited, however far behind that clock the database's is: its instant is its expiry, which is not due on the database's clock while that is behind it and never due after.
+    const lapsedAt = input.expiresAt !== undefined && input.expiresAt.getTime() <= now.getTime() ? input.expiresAt : undefined
     const grant: Omit<NewWalletEntry, 'walletId'> = {
       type: 'grant',
       amountNanoUsd: input.amountNanoUsd,
       priority: input.priority ?? 0,
-      effectiveAt: input.effectiveAt ?? now,
+      effectiveAt: lapsedAt !== undefined ? new Date(Math.max(input.effectiveAt?.getTime() ?? Number.NEGATIVE_INFINITY, lapsedAt.getTime())) : (input.effectiveAt ?? now),
       ...(input.expiresAt !== undefined ? { expiresAt: input.expiresAt } : {}),
       idempotencyKey: input.idempotencyKey,
       reason: input.reason,
     }
-    const entry = await this.append(ref, grant, input.effectiveAt === undefined)
+    // An instant that is not after now is the caller's present or past: the store keeps the earlier of it and its own clock, so that the grant is due as it is appended.
+    const entry = await this.append(ref, grant, lapsedAt === undefined && (input.effectiveAt === undefined || input.effectiveAt.getTime() <= now.getTime()))
     const granted: WalletGrantedEventData = {
       walletId: entry.walletId,
       entryId: entry.id,

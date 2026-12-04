@@ -51,6 +51,7 @@ export const LEDGER_FILTER_FIELDS: FieldList<LedgerFilter> = {
   tags: true,
   isSystemCost: true,
   systemCostCategory: true,
+  correlationId: true,
   status: true,
   enforcedOnly: true,
   from: true,

@@ -30,6 +30,10 @@ import type { OrphanDebitSweeper } from './orphan-debit-sweeper'
 const REAP_BATCH_SIZE = 100
 /** The most batches of expired holds one sweep reclaims, so that no backlog keeps a sweep from ending. */
 const REAP_BATCHES_PER_SWEEP = 100
+/** Batches in a row of which no hold could be moved that end the reclaiming: a store that is down fails every hold, and the next tick retries; a few failing holds that fill a batch do not hide the healthy ones behind them. */
+const IDLE_BATCHES_BEFORE_STOP = 3
+/** The most failed ids a sweep that stopped early hands to the next one, so the list the store is given stays bounded: past it the next sweep starts afresh. */
+const MAX_CARRIED_FAILED = REAP_BATCH_SIZE * REAP_BATCHES_PER_SWEEP
 /** The maximum number of owed rows the settlement sweep finishes per tick. */
 const OWED_BATCH_SIZE = 100
 /** Milliseconds per second (interval/TTL are configured in seconds). */
@@ -67,6 +71,8 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
   private current: TimedSweep | undefined
   /** The sweep a tick abandoned and that has not settled: while it runs, no further sweep is started, so at most two run at once. */
   private abandoned: TimedSweep | undefined
+  /** The holds that failed in a sweep that stopped before the end of the scan; the next sweep leaves them out, and the first sweep that reaches the end of the scan clears them so they are retried. A restart clears them too. */
+  private carriedFailed = new Set<string>()
   /** How long a sweep may run before the next tick abandons it, in milliseconds. */
   private stallAfterMs = STALL_AFTER_MIN_MS
 
@@ -148,7 +154,10 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
 
   /**
    * Reclaim the expired pending holds, then run the settlement sweeps. Batches are read while one comes back full, up to a bound, and
-   * a batch of which no hold could be moved ends the reclaiming, so that the next tick retries it. For each hold: win the atomic
+   * a hold that failed is left out of the later batches of the same sweep, and three batches in a row of which no hold could be moved
+   * stop the reclaiming. A sweep that stops that way, or at its batch bound, hands the failed ids (at most 10 000) to the next sweep,
+   * which leaves them out so the healthy holds behind them are reached; the first sweep that reaches the end of the scan, or that
+   * starts over the bound, clears them, so a failing hold is retried then and never given up. For each hold: win the atomic
    * `pending → released` claim (a `null` result means another replica won — skip),
    * then run the shared restoration + `hold.released` emission. A failure on one
    * hold is logged and never aborts the batch; a failure of the expired-hold scan
@@ -157,24 +166,32 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
    */
   async sweep(): Promise<void> {
     const cutoff = new Date(this.now().getTime() - this.options.holds.ttlSeconds * MS_PER_SECOND)
+    // The holds that failed, in this sweep and in the one before it if that stopped early: the store is asked to leave them out, and a row of them that comes back anyway is dropped here.
+    const failed = new Set(this.carriedFailed)
+    let idle = 0
+    let reachedEnd: boolean | undefined
     for (let batch = 0; batch < REAP_BATCHES_PER_SWEEP; batch += 1) {
       let expired: UsageRecord[]
       try {
-        expired = await this.ledger.findExpiredHolds(cutoff, REAP_BATCH_SIZE)
+        expired = await this.ledger.findExpiredHolds(cutoff, REAP_BATCH_SIZE, failed.size === 0 ? undefined : [...failed])
       } catch (error) {
         logEvent(this.logger, LOG_EVENTS.reaperScanFailed, 'the scan of expired holds failed', { error: describeError(error) })
         return
       }
-      const moved = await this.reap(expired)
-      if (expired.length < REAP_BATCH_SIZE || !moved) break
+      const fresh = expired.filter((record) => !failed.has(record.id))
+      const moved = await this.reap(fresh, failed)
+      idle = moved ? 0 : idle + 1
+      reachedEnd = expired.length < REAP_BATCH_SIZE || fresh.length === 0
+      if (reachedEnd || idle >= IDLE_BATCHES_BEFORE_STOP) break
     }
+    this.carriedFailed = reachedEnd === true || failed.size > MAX_CARRIED_FAILED ? new Set() : failed
     await this.settleOwed()
     await this.sweepReferences()
     await this.sweepOrphans()
   }
 
-  /** Release each of these holds and restore what it reserved; returns whether any left `pending`, here or on another replica. */
-  private async reap(expired: readonly UsageRecord[]): Promise<boolean> {
+  /** Release each of these holds and restore what it reserved, adding the ids that fail to `failed`; returns whether any left `pending`, here or on another replica. */
+  private async reap(expired: readonly UsageRecord[], failed: Set<string>): Promise<boolean> {
     let moved = false
     for (const record of expired) {
       try {
@@ -183,6 +200,7 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
         if (claimed === null) continue
         await this.metering.restoreReleasedHold(claimed, 'expired', true)
       } catch {
+        failed.add(record.id)
         logEvent(this.logger, LOG_EVENTS.reaperHoldFailed, 'failed to reap an expired hold', { holdId: record.id })
       }
     }

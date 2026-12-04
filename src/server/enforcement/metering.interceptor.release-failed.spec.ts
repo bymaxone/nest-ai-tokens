@@ -84,4 +84,19 @@ describe('MeteringInterceptor — hold.release_failed', () => {
     const boom = new Error('handler exploded')
     expect(await run(new MeteringInterceptor(new Reflector(), metering, {}), boom)).toBe(boom)
   })
+
+  /** Invariant: a handler that fails with a value whose type cannot be read (a revoked Proxy) still has its hold released and its error handed on as it is. */
+  it('releases the hold and keeps the error when the handler throws a revoked Proxy', async () => {
+    const release = jest.fn(() => Promise.resolve(undefined))
+    const { interceptor } = build(release, () => undefined)
+    const { proxy, revoke } = Proxy.revocable({}, {})
+    revoke()
+    const request: { aiTokens?: RequestAiTokens } = { aiTokens: { status: [], context: CONTEXT, hold: HOLD as never } }
+    const context = { getHandler: () => Reflect.get(fixture, 'metered'), getClass: () => Fixture, switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({}) }) } as unknown as ExecutionContext
+    const handler: CallHandler = { handle: () => throwError(() => proxy) }
+    // The caught value is boxed: a promise that resolved with the Proxy itself would read its `then`, which a revoked Proxy refuses.
+    const caught = await lastValueFrom(interceptor.intercept(context, handler)).then(() => ({ value: undefined }), (value: unknown) => ({ value }))
+    expect(caught.value).toBe(proxy)
+    expect(release).toHaveBeenCalledTimes(1)
+  })
 })

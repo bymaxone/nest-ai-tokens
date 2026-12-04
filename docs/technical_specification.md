@@ -1076,7 +1076,7 @@ export class WalletService {
 
 Multiple grants (a monthly allowance, a top-up, a promo) are burned in `burnOrder`: `'expiry'` (soonest-expiring first — the OpenMeter/Orb credit-block model), `'priority'`, or `'fifo'`. Each debit's draw is persisted in a **debit-allocation table** (`AiWalletDebitAllocation`, §15.3) mapping debit entries to the grant entries they consumed — making expiry, refunds, and rollover fully auditable (a grant's remaining value = its amount − Σ allocations).
 
-**Grant lifecycle rules:** Burn-down ignores grants with `effectiveAt` in the future or `expiresAt` in the past. An omitted `effectiveAt` is the application's current instant; the service says so to `IWalletStore.appendEntry` (`options.effectiveAtDefaulted`), and a store that stamps `createdAt` from a clock of its own stores the earlier of the two, so that the grant is never due after it was appended. A given `effectiveAt` is stored unchanged. `expiry` entries (negating a grant's unspent remainder) are written lazily — at the next debit that observes the expired grant, or by the hold reaper's sweep. **Recurring allowances are host-triggered** (a renewal event calls `grant()`); for rollover policies the host computes the new grant using the documented formula `newBalance = MIN(maxRollover, MAX(balanceBeforeReset, minRollover))` — the library provides the balance, the host provides the policy.
+**Grant lifecycle rules:** Burn-down ignores grants with `effectiveAt` in the future or `expiresAt` in the past. An omitted `effectiveAt`, or one that is not after the application's current instant, is treated as that instant; the service says so to `IWalletStore.appendEntry` (`options.effectiveAtDefaulted`), and a store that stamps `createdAt` from a clock of its own stores the earlier of the two, so that the grant is never due after it was appended. A given `effectiveAt` after the application's current instant is stored unchanged (the grant stays scheduled). `expiry` entries (negating a grant's unspent remainder) are written lazily — at the next debit that observes the expired grant, or by the hold reaper's sweep. **Recurring allowances are host-triggered** (a renewal event calls `grant()`); for rollover policies the host computes the new grant using the documented formula `newBalance = MIN(maxRollover, MAX(balanceBeforeReset, minRollover))` — the library provides the balance, the host provides the policy.
 
 ### 9.4 Race-safe debit
 
@@ -2036,7 +2036,7 @@ Following the family (`@bymax-one/nest-storage`, `nest-queue`): the target is `"
 | 4 | HIGH | Metering lifecycle + Streaming + Telemetry + Reporting + E2E | `meter()`/`hold()`/`capture()`/`release()`/`reverse()`/`getStatus()`, **hold reaper**, `StreamUsageCollector`, `MeteringInterceptor` + `@Meter` (+ headers), OTel emission, `UsageReportService` (summarize incl. cache savings, CSV/JSON export), `forRootAsync()`, the §19.2 e2e suite |
 | 5 | LOW | Release v0.1.0 | README/CHANGELOG/SECURITY/CLAUDE/AGENTS, bundle budgets, final mutation run, tag + `npm publish --provenance`; `nest-ai-tokens-example` skeleton |
 
-**Bundle-size budgets (`scripts/check-size.mjs`, brotli bytes):** `dist/server` 65 318, `dist/shared` 5 852, `dist/prisma` 19 487, `dist/redis` 3 552, `dist/prices` 1 569.
+**Bundle-size budgets (`scripts/check-size.mjs`, brotli bytes):** `dist/server` 68 000, `dist/shared` 5 852, `dist/prisma` 20 287, `dist/redis` 3 592, `dist/observability` 3 590, `dist/prices` 1 569.
 
 ### 19.2 E2E scenarios (Phase 4, Testcontainers)
 

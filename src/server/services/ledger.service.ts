@@ -19,7 +19,7 @@ import type { LedgerFilter, NewUsageRecord, UsageRecord, UsageStatus } from '../
 import type { ResolvedAiTokensOptions } from '../config'
 import { AiTokensException } from '../errors'
 import { defined } from '../utils/defined'
-import { suppliedDetails } from '../utils/detail-text'
+import { MAX_DETAIL_CHARS, suppliedDetails } from '../utils/detail-text'
 import type { ILedgerStore, LedgerCostSummary, OwedEffects, OwedEffectsMarker } from '../interfaces'
 import { methodOf } from '../utils/field-names'
 import { guardedStore } from '../utils/guarded-store'
@@ -179,10 +179,11 @@ export class LedgerService {
    *
    * @param olderThan The cutoff instant (records created at or before are expired).
    * @param limit The maximum batch size.
+   * @param excludeIds Holds the sweep already failed to release; a store may leave them out of the scan.
    * @returns The expired pending records.
    */
-  findExpiredHolds(olderThan: Date, limit: number): Promise<UsageRecord[]> {
-    return this.store.findExpiredHolds(olderThan, limit)
+  findExpiredHolds(olderThan: Date, limit: number, excludeIds?: readonly string[]): Promise<UsageRecord[]> {
+    return this.store.findExpiredHolds(olderThan, limit, excludeIds)
   }
 
   /**
@@ -215,6 +216,7 @@ export class LedgerService {
     assertText('tenantId', clean.tenantId)
     assertOptionalCount('limit', clean.limit)
     assertOptionalCount('offset', clean.offset)
+    assertCorrelationFilter(clean.correlationId)
     return clean.status === undefined ? { ...clean, status: [...BALANCE_STATUSES] } : clean
   }
 
@@ -246,6 +248,8 @@ export class LedgerService {
     owed?: OwedEffectsMarker,
   ): Promise<UsageRecord | null> {
     this.assertLegalTransition(from, to, patch)
+    // Only the annotation reads the row, to refuse a compensating one: a settlement or a release makes the one store call.
+    if (to === 'reversed') assertNotCompensating(await this.store.findById(id))
     return this.store.transition(id, from, to, patch, this.hashChainEnabled, owed)
   }
 
@@ -391,6 +395,15 @@ export class LedgerService {
         })
       }
     }
+  }
+}
+
+/** A correlation id to filter by is text of at most 256 characters with no NUL, the rule the id carries on an event. */
+function assertCorrelationFilter(value: unknown): void {
+  if (value === undefined) return
+  assertText('correlationId', value)
+  if (value.length > MAX_DETAIL_CHARS) {
+    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: `correlationId must be at most ${String(MAX_DETAIL_CHARS)} characters` })
   }
 }
 

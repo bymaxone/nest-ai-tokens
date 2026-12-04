@@ -106,11 +106,19 @@ export interface ILedgerStore {
    * OPTIONAL: clear the marker of a row once its effects have run. Idempotent; `false` when the row has none.
    */
   clearEffectsOwed?(id: string): Promise<boolean>
-  /** Find pending holds older than `olderThan` for the reaper sweep. */
-  findExpiredHolds(olderThan: Date, limit: number): Promise<UsageRecord[]>
-  /** Query records by filter. */
+  /**
+   * Find pending holds older than `olderThan` for the reaper sweep. `excludeIds`, when given and not empty, names holds the sweep
+   * already failed to release: a store SHOULD leave them out of the scan, so that holds which keep failing cannot fill every
+   * batch and hide the healthy ones behind them. A store that ignores it is still correct: the reaper drops those rows itself,
+   * and the sweep ends without reaching the holds that stay hidden.
+   */
+  findExpiredHolds(olderThan: Date, limit: number, excludeIds?: readonly string[]): Promise<UsageRecord[]>
+  /**
+   * Query records by filter. A store MUST apply every populated filter field, `correlationId` included (a record matches when its
+   * `correlationId` equals it); a store that ignores a field returns unfiltered rows.
+   */
   query(filter: LedgerFilter): Promise<UsageRecord[]>
-  /** Aggregate cost/token totals for a filter. */
+  /** Aggregate cost/token totals for a filter; a store MUST apply `correlationId` here too, or the totals count unfiltered rows. */
   sumCost(filter: LedgerFilter): Promise<LedgerCostSummary>
   /**
    * OPTIONAL scalable aggregation (spec §13.1): `SUM … GROUP BY` across the report

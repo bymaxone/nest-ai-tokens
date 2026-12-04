@@ -113,6 +113,11 @@ export interface LedgerFilter {
   tags?: string[]
   isSystemCost?: boolean
   systemCostCategory?: string
+  /**
+   * Only records carrying this correlation id: text of at most 256 characters with no NUL. A custom `ILedgerStore` MUST apply it;
+   * a store that ignores it returns unfiltered rows.
+   */
+  correlationId?: string
   status?: UsageStatus[]
   enforcedOnly?: boolean
   from?: Date

@@ -82,8 +82,10 @@ export interface RefundToSourceInput {
 /** What {@link IWalletStore.appendEntry} is told about an entry besides its fields. */
 export interface AppendEntryOptions {
   /**
-   * The host gave no `effectiveAt`, so the entry carries the caller's current instant. A store that stamps `createdAt` from a
-   * clock of its own stores the earlier of the two, and judges the entry's balance contribution on what it stored.
+   * The entry's `effectiveAt` is the caller's present: the host gave none, or gave an instant that is not after the caller's
+   * clock. A store that stamps `createdAt` from a clock of its own stores the earlier of `entry.effectiveAt` and that stamp
+   * (`LEAST(given, store now)`), never replacing a real past date wholesale, and judges the entry's balance contribution on
+   * what it stored. An instant after the caller's clock arrives with the flag unset and is stored as given.
    */
   effectiveAtDefaulted?: boolean
 }

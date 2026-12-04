@@ -314,6 +314,19 @@ function walletStoreCases5(kit: WalletKit): void {
     expect(await entriesWithKey(c.store, 'expiry', 'expiry:')).toHaveLength(0)
     expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(0n)
   })
+
+  /** A grant stored with `effectiveAt` equal to its `expiresAt`, which is what the service writes for one already lapsed on its clock, is never credited, before or after that instant. */
+  it('never credits a grant whose effectiveAt is its expiresAt', async () => {
+    const c = await make()
+    const at = new Date((await c.now()).getTime() + 1_500)
+    const entry = await c.store.appendEntry(ref, grantEntry({ idempotencyKey: 'lapsed', amountNanoUsd: 100n, effectiveAt: at, expiresAt: at }))
+    expect(entry.balanceAfterNanoUsd).toBe(0n)
+    await c.advance(2_500)
+    expect(await c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'late' }), 0n)).toBeNull()
+    expect(await entriesWithKey(c.store, 'adjustment', 'activate:')).toHaveLength(0)
+    expect(await entriesWithKey(c.store, 'expiry', 'expiry:')).toHaveLength(0)
+    expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(0n)
+  })
 }
 
 /** Contract cases, registered by the runner above. */

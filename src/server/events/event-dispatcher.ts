@@ -18,11 +18,15 @@ import type { AiTokensEvent, AiTokensEventType, AuditEventData, MeteringScope } 
 import type { ResolvedAiTokensOptions } from '../config'
 import type { IEventSink } from '../interfaces'
 import { toJsonSafe } from '../utils/to-json-safe'
+import { boundedWait } from '../utils/bounded-wait'
 import { settled } from '../utils/host-settled'
 import { logEvent } from '../utils/log-event'
 import { LOG_EVENTS } from '../utils/log-events'
 import { resolveEmitterChannel, type EmitterChannel } from './event-emitter.bridge'
 import { ObservabilityTap } from './observability-tap'
+
+/** How long one sink is waited for, in milliseconds. The delivery itself is not cancelled: `IEventSink.deliver` takes no signal. */
+export const SINK_DELIVERY_BOUND_MS = 5_000
 
 /**
  * Internal fan-out bridge between the domain event hooks and the optional
@@ -100,10 +104,16 @@ export class EventDispatcher implements OnModuleInit {
     for (const each of sinks) await this.deliverTo(each, envelope)
   }
 
-  /** Deliver on one sink; a failure of it is logged and never reaches the next sink or the caller. */
+  /**
+   * Deliver on one sink, waiting for it at most {@link SINK_DELIVERY_BOUND_MS}: a sink that has not settled by then is logged once and left
+   * running, and the next sink and the caller go on. A failure of the sink is logged and never reaches the next sink or the caller.
+   */
   private async deliverTo(sink: IEventSink, envelope: AiTokensEvent): Promise<void> {
     try {
-      await settled(sink.deliver(toJsonSafe(envelope)))
+      // The delivery is checked by `settled`; the wait for it is the bounded one.
+      const delivery = settled(sink.deliver(toJsonSafe(envelope)))
+      const inTime = await boundedWait(delivery, SINK_DELIVERY_BOUND_MS)
+      if (!inTime) logEvent(this.logger, LOG_EVENTS.sinkDeliveryTimedOut, 'an event sink did not settle in time and was left running', { eventType: envelope.type, eventId: envelope.id })
     } catch {
       logEvent(this.logger, LOG_EVENTS.sinkDeliveryFailed, 'an event sink delivery failed', { eventType: envelope.type, eventId: envelope.id })
     }

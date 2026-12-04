@@ -422,6 +422,7 @@ export function buildWhere(filter: LedgerFilter): Sql {
   if (filter.tags !== undefined) parts.push(sql`"tags" @> ${filter.tags}::text[]`)
   if (filter.isSystemCost !== undefined) parts.push(sql`"isSystemCost" = ${filter.isSystemCost}`)
   if (filter.systemCostCategory !== undefined) parts.push(sql`"systemCostCategory" = ${filter.systemCostCategory}`)
+  if (filter.correlationId !== undefined) parts.push(sql`"correlationId" = ${filter.correlationId}`)
   if (filter.status !== undefined) parts.push(sql`"status" = ANY(${filter.status}::text[])`)
   if (filter.enforcedOnly === true) parts.push(sql`"enforced" = true`)
   if (filter.from !== undefined) parts.push(sql`"occurredAt" >= ${filter.from}`)

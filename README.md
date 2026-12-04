@@ -457,21 +457,13 @@ console.log(balance.nanoUsd) // current balance
 
 A grant is spendable from its `effectiveAt` (now, when omitted) until its `expiresAt`, judged on your application's
 clock: the service passes the current instant to the store with each debit and reconcile. When `effectiveAt` is
-omitted, the Prisma store keeps the earlier of your application's clock and the database's, so the grant is in the
-balance as soon as it is written. Entries are ordered by the database's creation time, which is the `'fifo'` burn order and breaks ties in the others. Keep NTP running on the application hosts, since their clocks
+omitted, or is not after your application's clock, the Prisma store keeps the earlier of that instant and the database's, so the grant is in the
+balance as soon as it is written (a later `effectiveAt` stays scheduled; an instant that is not after your clock is stored as the earlier of itself and the database's, so one between the database clock and yours reads back as the database's earlier time, and one earlier than both is kept as given). Entries are ordered by the database's creation time, which is the `'fifo'` burn order and breaks ties in the others. Keep NTP running on the application hosts, since their clocks
 are the ones that decide and instances that disagree move a grant between them. One that is not
 yet due is credited when it falls due, at the next debit or `reconcile()`, through an `adjustment`
 entry keyed `activate:<grantId>` (reason `grant activated`); that entry is bookkeeping, so a report of
 operator adjustments should skip it. Keys starting `activate:` or `expiry:` are reserved for the store,
 and a clash fails with `AI_TOKENS_INVALID_CONFIG`.
-
-> **Known limit.** An `effectiveAt` you pass is stored as given, `new Date()` included. When your application's clock
-> is ahead of the database's, such a grant is not yet in the stored balance as it is written: it enters at the next debit
-> or `reconcile()`. Omit `effectiveAt` for a grant meant to count at once.
-
-> **Known limit.** A grant with no `effectiveAt` whose `expiresAt` is already past on your application's clock, but not
-> yet on the database's, is counted in the stored balance as it is written. A plain `getBalance()` shows it until the
-> next debit or `reconcile()`, which writes its `expiry` entry; a debit cannot spend it.
 
 > **`getBalance()` can trail the clock.** It reads the stored balance, which changes at a debit or a
 > `reconcile()`, so a grant that has just fallen due is not in it until one of them runs. Call `reconcile()`
@@ -661,6 +653,8 @@ When `@nestjs/event-emitter` is installed and `EventEmitterModule.forRoot()` is 
 
 All event payloads use `bigint` nano-USD internally and `string` decimal at JSON boundaries.
 
+The `events.sink` and any sink the observability subpath adds are awaited one after another, each for at most 5 s. A sink that has not settled by then is logged once (`AI_TOKENS_SINK_DELIVERY_TIMED_OUT`, with the event's type and id and no payload) and the call goes on to the next sink and to its caller. The delivery is not cancelled, because `IEventSink.deliver` takes no signal: it keeps running, and a failure of it after the bound is dropped without a line. A sink that settles in time, or fails in time, is handled as before.
+
 When a served call cannot be settled, `MeteringInterceptor` leaves the guard's hold to the reaper, which releases it after
 `holds.ttlSeconds`, normally within one `holds.reaperIntervalSeconds`. Until then its reservation goes on counting against the wallet and budget, and a retry with the same
 idempotency key gets the same hold. To give the reservation back sooner, call `release()` with a hold whose `id` is the event's
@@ -672,8 +666,8 @@ not be read back after the failure, the row may exist all the same: check the le
 
 **Known limits of `ai_tokens.settle.failed`.**
 
-- It is a snapshot: the row may post after it, and `LedgerFilter` has no `correlationId` to look it up by.
-- The error reaches the caller after the event is delivered, so a sink that never settles holds the failed request.
+- It is a snapshot: the row may post after it. To look it up, query the ledger with the event's `correlationId`: `ledger.query({ tenantId, correlationId, status: ['pending', 'posted', 'released', 'reversed'] })`, or `sumCost` with the same filter. Name the `status` list: `query()` defaults to `posted` and `reversed` rows, so without it a hold that is still `pending` (the interceptor leaves it to the reaper) or was `released` (`meter()` releases it) is not returned. The filter is text of at most 256 characters with no NUL, and `LedgerFilter.correlationId` matches the column exactly, which `PrismaAiTokensStore` does without an index: a tenant with a very large ledger should narrow it with `from`/`to` too. A custom `ILedgerStore` MUST apply `correlationId` in `query` and `sumCost`, otherwise it returns unfiltered rows.
+- The error reaches the caller after the event is delivered, and a sink that never settles holds the failed request for 5 s for each event it is waited on: the bound is per sink and per event, so the wait is at most 5 s times the sinks times the events. The interceptor emits one event on a failed settle (`ai_tokens.settle.failed`), and `meter()` with a hold emits two, `ai_tokens.hold.released` from the release it makes and `ai_tokens.settle.failed` (measured 10.0 s with one hung sink). The delivery a bound abandons is not cancelled.
 - A small budget or wallet can refuse further calls while an unsettled hold's reservation waits for the reaper; `release()` it as above.
 
 ---
@@ -743,6 +737,7 @@ used to carry a dotted tag (`ai_tokens.hold_reaper.tick_stalled`) keeps it at th
 | `AI_TOKENS_ON_THROTTLE_FAILED`             | warn  | `error`                                          | The `onThrottle` callback threw or rejected |
 | `AI_TOKENS_EMITTER_LISTENER_FAILED`        | error | `eventType`, `eventId`                           | An event-emitter listener threw |
 | `AI_TOKENS_SINK_DELIVERY_FAILED`           | error | `eventType`, `eventId`                           | The event sink failed to deliver |
+| `AI_TOKENS_SINK_DELIVERY_TIMED_OUT`        | warn  | `eventType`, `eventId`                           | An event sink had not settled after 5 s; it was left running and the call went on |
 | `AI_TOKENS_ROLLBACK_HOLD_REFUND_FAILED`    | warn  | none                                             | The wallet refund of a hold rollback failed |
 | `AI_TOKENS_ROLLBACK_BUDGET_RELEASE_FAILED` | warn  | none                                             | The budget release of a hold rollback failed |
 | `AI_TOKENS_REVERSAL_REFUND_FAILED`         | warn  | none                                             | The wallet refund of a reversal failed |
@@ -955,7 +950,7 @@ specific to security is below.
   sweep's late end does not mark the fresh sweep as finished. An abandoned sweep keeps its store connection until
   the store gives it up, so while it is still running a second stall starts no third sweep, with one
   `AI_TOKENS_REAPER_SWEEP_BLOCKED` line per run of such ticks, and the reaper sweeps again when either settles. The timer never stops.
-  **Known limit.** A hold that keeps failing to be released can be tried again in each of a sweep's batches, with a warning each time.
+  A hold that fails to be released is tried once per sweep, with one warning: the sweep names it to the store (`findExpiredHolds`'s optional third argument, which `PrismaAiTokensStore` applies in SQL), so the healthy holds behind it are still reached. After three consecutive batches in which no hold could be moved the sweep stops and hands the ids that failed (at most 10 000) to the next sweep, which leaves them out so the healthy holds behind them are reached; the first sweep that reaches the end of the scan, or that finds more than 10 000 carried ids, forgets them, so a failing hold is retried then. A restart also forgets them. A custom store that ignores the argument is still correct: the reaper drops the failed holds it is given again, and the sweep ends without reaching the holds they hide.
 - **The scope resolver is trusted input.** `scopeResolver` decides whose budget and wallet a request
   draws on, so it must read the host's **verified** auth context, never the body or query: a resolver
   that reads a tenant id from request input lets a caller bill someone else.
@@ -1104,6 +1099,8 @@ The sections above document each of these with a runnable example. This is the i
 | `UsageReportService`   | `summarize` · `export`                                                                                                               |
 | `StreamUsageCollector` | Accumulates streamed chunks; prefers the provider's final usage over its own count                                                   |
 
+`LedgerService.query` and `sumCost` take a `LedgerFilter`. A custom `ILedgerStore` MUST apply every field it receives, `correlationId` included, in both calls; a store that ignores one returns unfiltered rows.
+
 #### Verifying the hash chain
 
 `LedgerService.verifyChain(tenantId, from?, to?)` resolves to a `ChainVerification`:
@@ -1176,7 +1173,7 @@ start nothing: the module's hold reaper runs the sweep from application bootstra
 
 **Known limit.** Without those calls, a leg that fails after the ledger commit is not finished by anyone: the record is posted at its actual cost while the wallet keeps the hold's reserved debit, and a second capture returns the posted record without running the leg again. Use a store that keeps the marker (the Prisma store does) when a failed capture leg must be repaired.
 
-**Known limit.** `LedgerService.transition()` checks the status change, not the record: a host that calls it can annotate a compensating record as `reversed`. No money moves. Use `reverse()`.
+`LedgerService.transition(id, 'posted', 'reversed')` refuses a compensating record with `AI_TOKENS_IDEMPOTENCY_CONFLICT`, as `reverse()` does. Only that transition reads the record; a settlement or a release makes the store calls it made.
 
 The budget has a second sweep on the same tick. A keyed budget movement holds one reference per attempt, and an attempt that
 dies between taking the movement and writing its ledger row leaves its reference, so the window counts a call nobody
