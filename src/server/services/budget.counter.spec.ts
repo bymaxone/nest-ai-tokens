@@ -100,7 +100,7 @@ describe('BudgetService.adjust (capture ±delta, §11.2)', () => {
   })
 
   /**
-   * A normal positive adjust whose increment fits under the int64 ceiling returns early and
+   * A normal positive adjust whose increment fits under the ceiling returns early and
    * never resyncs — kills the CE→false mutant on the `incrIfBelow` guard, which would always
    * fall through to the reset+reseed path even on a successful, non-overflowing increment.
    */
@@ -145,21 +145,37 @@ describe('BudgetService.adjust (capture ±delta, §11.2)', () => {
   })
 
   /**
-   * When incrIfBelow returns false at the int64 ceiling (no throw), the increment cannot
+   * When incrIfBelow returns false at the ceiling (no throw), the increment cannot
    * land and would leave the counter BELOW the authoritative DB window; adjust discards the
    * diverged value and reseeds it to the window spend so the fast path never trusts a stale
    * number.
    */
-  it('resyncs the counter to the database window when incrIfBelow overflows the int64 ceiling', async () => {
+  it('resyncs the counter to the database window when incrIfBelow overflows the ceiling', async () => {
     const counter = new FakeCounter()
     const { service, store } = makeService({ options: { counter } })
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.consume(context(), delta(40n)) // window = counter = 40
-    counter.values.set(costKey(budget.id), 9_223_372_036_854_775_807n) // counter driven to the int64 ceiling
+    counter.values.set(costKey(budget.id), 9_007_199_254_740_991n) // counter driven to the ceiling
     await service.adjust(context(), delta(10n)) // DB window → 50; the increment cannot land
     expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(50n)
     expect(counter.values.get(costKey(budget.id))).toBe(50n) // resynced to the window, not left at the ceiling
     expect(counter.resetKeys).toContain(costKey(budget.id)) // the diverged value was invalidated first
+  })
+
+  /**
+   * The limit of an unconditional increment is one the Redis counter accepts: the official store answers any limit above
+   * `2^53 − 1` as out of range, which would make every positive adjustment throw and leave the counter short.
+   */
+  it('adjusts a counter with a limit the Redis counter accepts', async () => {
+    const counter = new FakeCounter()
+    const spy = jest.spyOn(counter, 'incrIfBelow')
+    const { service } = makeService({ options: { counter } })
+    await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
+    await service.consume(context(), delta(40n))
+    spy.mockClear()
+    await service.adjust(context(), delta(10n))
+    expect(spy).toHaveBeenCalled()
+    for (const call of spy.mock.calls) expect(call[2]).toBeLessThanOrEqual(9_007_199_254_740_991n)
   })
 
   /** Without a counter, adjust moves only the DB window. */

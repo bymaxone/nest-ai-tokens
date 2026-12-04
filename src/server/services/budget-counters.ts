@@ -29,8 +29,12 @@ export type FastPathResult =
   | { rejected: true; failing: FailingDimension }
   | { rejected: false; increments: CounterIncrement[] }
 
-/** The int64 ceiling used as the limit for an unconditional counter increment (capture ±delta never re-blocks). */
-export const UNBOUNDED_COUNTER_LIMIT = 9_223_372_036_854_775_807n
+/**
+ * The ceiling used as the limit for an unconditional counter increment (capture ±delta never re-blocks): `2^53 − 1`, the largest
+ * integer the Redis Lua doubles hold exactly. A larger limit is answered as out of range by the official Redis store, so every
+ * positive adjustment would throw and leave the counter short.
+ */
+export const UNBOUNDED_COUNTER_LIMIT = 9_007_199_254_740_991n
 
 /** Decrement the live counter of each limited dimension by `delta`, when a counter is bound. */
 export async function decrementCounters(
@@ -47,8 +51,8 @@ export async function decrementCounters(
 
 /**
  * Unconditionally move a live counter by a signed capture ±delta (never re-blocks).
- * A positive move uses `incrIfBelow` against the int64 ceiling; a `false` result
- * means the increment would overflow int64 (or the backend treats the ceiling as a
+ * A positive move uses `incrIfBelow` against the counter ceiling; a `false` result
+ * means the increment would pass it (or the backend treats the ceiling as a
  * hard cap), so the counter has DIVERGED from the authoritative DB window — it is
  * then resynced to `authoritative` (the post-adjust window spend) rather than left
  * holding a stale value the fast path would trust. A negative move decrements.
@@ -77,11 +81,11 @@ export async function adjustCounter(
 async function resyncCounter(logger: Logger, counter: IBudgetCounterStore, key: string, authoritative: bigint, ttl: number): Promise<void> {
   await counter.reset(key)
   // The reset cleared the key to zero and the authoritative window spend is a real accumulated
-  // value always within the int64 counter range, so this seed can never be rejected — its boolean
+  // value always within the counter range, so this seed can never be rejected — its boolean
   // is intentionally not checked (unlike the overflowing increment that got us here). It restores
   // counter == DB-window instead of trusting the overflowed fast-path value.
   await counter.incrIfBelow(key, authoritative, UNBOUNDED_COUNTER_LIMIT, ttl)
-  logEvent(logger, LOG_EVENTS.budgetCounterOverflow, 'a budget counter overflowed the int64 ceiling; resynced to the database window spend', { counterKey: key })
+  logEvent(logger, LOG_EVENTS.budgetCounterOverflow, 'a budget counter overflowed its ceiling; resynced to the database window spend', { counterKey: key })
 }
 
 /**

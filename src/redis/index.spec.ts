@@ -20,7 +20,7 @@ class FakeRedis {
 
   eval(script: string, _numKeys: number, key: string, ...args: string[]): Promise<number> {
     this.scripts.push(script)
-    if (script.includes('PEXPIRE')) {
+    if (script.includes('INCRBY')) {
       const [amount, limit, ttl] = args as [string, string, string]
       const amt = BigInt(amount)
       const lim = BigInt(limit)
@@ -32,6 +32,7 @@ class FakeRedis {
       return Promise.resolve(1)
     }
     const [amount] = args as [string]
+    if (!this.values.has(key)) return Promise.resolve(1)
     const next = (this.values.get(key) ?? 0n) - BigInt(amount)
     this.values.set(key, next < 0n ? 0n : next)
     return Promise.resolve(1)
@@ -195,12 +196,30 @@ describe('RedisBudgetCounterStore scripts and errors', () => {
     ])
   })
 
-  /** The decrement script is sent verbatim: it decrements, then clamps a negative result to zero. */
-  it('sends the decrement script that floors the counter at zero', async () => {
+  /**
+   * The decrement script is sent verbatim: it leaves a gone key alone, writes the key's own TTL back first so a Redis at its memory
+   * limit still runs the decrement, and clamps a negative result to zero without dropping the TTL.
+   */
+  it('sends the decrement script that floors the counter at zero and keeps its TTL', async () => {
     const redis = new FakeRedis()
     await new RedisBudgetCounterStore(asRedis(redis)).decr('k', 1n)
     expect(redis.scripts).toEqual([
-      ['', "local newValue = redis.call('DECRBY', KEYS[1], ARGV[1])", 'if newValue < 0 then', "  redis.call('SET', KEYS[1], '0')", 'end', 'return 1', ''].join('\n'),
+      [
+        '',
+        "local ttl = redis.call('PTTL', KEYS[1])",
+        'if ttl == -2 then',
+        '  return 1',
+        'end',
+        'if ttl > 0 then',
+        "  redis.call('PEXPIRE', KEYS[1], ttl)",
+        'end',
+        "local newValue = redis.call('DECRBY', KEYS[1], ARGV[1])",
+        'if newValue < 0 then',
+        "  redis.call('SET', KEYS[1], '0', 'KEEPTTL')",
+        'end',
+        'return 1',
+        '',
+      ].join('\n'),
     ])
   })
 

@@ -173,7 +173,7 @@ describe('BudgetService — the counter and store trouble each warning names', (
     const { service } = makeService({ options: { counter: counterOf({ incrIfBelow }) } })
     const budget = await service.upsertBudget(budgetInput())
     await service.adjust(context(), delta(30n))
-    expect(warn).toHaveBeenCalledWith({ counterKey: COUNTER_KEY(budget.id), event: LOG_EVENTS.budgetCounterOverflow.event, message: 'a budget counter overflowed the int64 ceiling; resynced to the database window spend' })
+    expect(warn).toHaveBeenCalledWith({ counterKey: COUNTER_KEY(budget.id), event: LOG_EVENTS.budgetCounterOverflow.event, message: 'a budget counter overflowed its ceiling; resynced to the database window spend' })
   })
 
   it('names the budget when the counter is unavailable and the database takes over', async () => {

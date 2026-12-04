@@ -128,11 +128,24 @@ redis.call('PEXPIRE', KEYS[1], ARGV[3])
 return 1
 `
 
-/** Atomically decrement `KEYS[1]` by `ARGV[1]`, flooring the stored value at `0`. */
+/**
+ * Atomically decrement `KEYS[1]` by `ARGV[1]`, flooring the stored value at `0` and keeping the key's TTL.
+ *
+ * A key that is gone is left gone: there is nothing to give back. The leading `PEXPIRE` to the TTL the key
+ * already has is a write that takes no memory, so a Redis at its memory limit still runs the `DECRBY` that follows,
+ * which it refuses as the first write of a script. Every counter this adapter writes carries a TTL.
+ */
 const DECR_FLOOR_LUA = `
+local ttl = redis.call('PTTL', KEYS[1])
+if ttl == -2 then
+  return 1
+end
+if ttl > 0 then
+  redis.call('PEXPIRE', KEYS[1], ttl)
+end
 local newValue = redis.call('DECRBY', KEYS[1], ARGV[1])
 if newValue < 0 then
-  redis.call('SET', KEYS[1], '0')
+  redis.call('SET', KEYS[1], '0', 'KEEPTTL')
 end
 return 1
 `

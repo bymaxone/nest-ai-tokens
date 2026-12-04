@@ -70,12 +70,13 @@ const BUDGETS = [
   // 65_916 (server) is the measured size plus 30: the bundle measures 65_886, which includes the object log events and their catalog.
   // 67_962 (server) is the measured size plus 30: the bundle measures 67_932.
   // 68_000 (server) is the measured size plus 30: the bundle measures 67_970, which includes the guard that settles a bounded wait and releases a hold when a host rejects with a value whose type cannot be read.
-  // 67_840 (server) is the measured size plus 30: the bundle measures 67_810, after the code that existed only for a store without the marker calls was removed.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 67_840 },
-  // 5_852 (shared), 20_287 (prisma) and 3_592 (redis) are the measured sizes plus 30: 5_822, 20_257 and 3_562.
+  // 67_855 (server) is the measured size plus 30: the bundle measures 67_825, after the code that existed only for a store without the marker calls was removed and the counter ceiling was lowered.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 67_855 },
+  // 5_852 (shared) and 20_287 (prisma) are the measured sizes plus 30: 5_822 and 20_257.
+  // 3_626 (redis) is the measured size plus 30: the bundle measures 3_596, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit.
   { name: 'shared (types + normalizers + cost math)', path: 'dist/shared/index.mjs', brotli: 5_852 },
   { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 20_287 },
-  { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_592 },
+  { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_626 },
   // 3_590 is the measured size of the observability subpath (3_560) plus 30.
   { name: 'observability (metrics, health, spans)', path: 'dist/observability/index.mjs', brotli: 3_590 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
