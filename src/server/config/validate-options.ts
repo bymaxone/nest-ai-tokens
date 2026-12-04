@@ -26,6 +26,9 @@ const LEDGER_METHODS = [
   'query',
   'sumCost',
   'lastHash',
+  'findEffectsOwed',
+  'findEffectsOwedFor',
+  'clearEffectsOwed',
 ] as const
 const PRICING_METHODS = ['resolveRate', 'upsertPrice', 'getPriceHistory', 'listModels'] as const
 const WALLET_METHODS = [

@@ -31,7 +31,7 @@ function storeWithout(name: string): IAiTokensStore {
 }
 
 describe('the methods a host object is validated for', () => {
-  it.each(['append', 'resolveRate'])('refuses a store with no %s although a function of that name is planted on Object.prototype', (name) => {
+  it.each(['append', 'resolveRate', 'findEffectsOwed', 'findEffectsOwedFor', 'clearEffectsOwed'])('refuses a store with no %s although a function of that name is planted on Object.prototype', (name) => {
     const options = { store: storeWithout(name), scopeResolver } as BymaxAiTokensModuleOptions
     expect(() => { planted(name, () => Promise.resolve(), () => { validateOptions(options); }); }).toThrow()
   })

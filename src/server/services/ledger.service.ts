@@ -21,7 +21,6 @@ import { AiTokensException } from '../errors'
 import { defined } from '../utils/defined'
 import { MAX_DETAIL_CHARS, suppliedDetails } from '../utils/detail-text'
 import type { ILedgerStore, LedgerCostSummary, OwedEffects, OwedEffectsMarker } from '../interfaces'
-import { methodOf } from '../utils/field-names'
 import { guardedStore } from '../utils/guarded-store'
 import { verifyChainRecords, type ChainVerification } from '../utils/hash-chain'
 import { assertObject, assertOptionalCount, assertText } from '../utils/argument-guards'
@@ -253,41 +252,33 @@ export class LedgerService {
     return this.store.transition(id, from, to, patch, this.hashChainEnabled, owed)
   }
 
-  /** Whether the store keeps the effects-owed marker, so the owed-effects sweep can run against it. */
-  supportsOwedEffects(): boolean {
-    return methodOf(this.store, 'findEffectsOwed') !== undefined && methodOf(this.store, 'findEffectsOwedFor') !== undefined && methodOf(this.store, 'clearEffectsOwed') !== undefined
-  }
-
   /**
-   * Rows whose effects have been owed since before `olderThan`, oldest first; none when the store keeps no marker.
+   * Rows whose effects have been owed since before `olderThan`, oldest first.
    *
    * @param olderThan Only rows whose marker is older than this are returned.
    * @param limit The most rows to return.
    */
   async findEffectsOwed(olderThan: Date, limit: number): Promise<OwedEffects[]> {
-    const find = methodOf(this.store, 'findEffectsOwed') as ILedgerStore['findEffectsOwed']
-    return find === undefined ? [] : find(olderThan, limit)
+    return this.store.findEffectsOwed(olderThan, limit)
   }
 
   /**
-   * The marker of one row, or `null` when it owes nothing or the store keeps no marker.
+   * The marker of one row, or `null` when it owes nothing.
    *
    * @param id The row id.
    */
   async findEffectsOwedFor(id: string): Promise<OwedEffects | null> {
-    const find = methodOf(this.store, 'findEffectsOwedFor') as ILedgerStore['findEffectsOwedFor']
-    return find === undefined ? null : find(id)
+    return this.store.findEffectsOwedFor(id)
   }
 
   /**
-   * Clear the marker of a row whose effects have run; a no-op when the store keeps no marker.
+   * Clear the marker of a row whose effects have run.
    *
    * @param id The row id.
    * @returns Whether the row had a marker.
    */
   async clearEffectsOwed(id: string): Promise<boolean> {
-    const clear = methodOf(this.store, 'clearEffectsOwed') as ILedgerStore['clearEffectsOwed']
-    return clear === undefined ? false : clear(id)
+    return this.store.clearEffectsOwed(id)
   }
 
   /**

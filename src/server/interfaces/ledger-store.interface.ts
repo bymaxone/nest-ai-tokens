@@ -67,6 +67,9 @@ export interface ILedgerStore {
    * ATOMICALLY under a per-tenant lock (§8.6) — the read-compute-write is one
    * serialized operation so concurrent appends never fork the chain. When false
    * (the default), no chain lookup or hashing occurs.
+   *
+   * `owed`, when given, MUST be persisted with the row in the same write: it is the marker the owed-effects sweep finds
+   * through `findEffectsOwed`. A store that ignores it boots and never settles an interrupted row.
    */
   append(record: NewUsageRecord, payloadHash: string, hashChain?: boolean, owed?: OwedEffectsMarker): Promise<UsageRecord>
   /**
@@ -76,6 +79,8 @@ export interface ILedgerStore {
    * source state (how exactly one reaper replica wins an expired hold). When
    * `hashChain` is true and `to` is `posted` (settlement), the store computes and
    * persists the record's chain `prevHash`/`hash` under the same per-tenant lock (§8.6).
+   *
+   * `owed`, when given, MUST be persisted with the transition in the same write, as for `append`.
    */
   transition(
     id: string,
@@ -93,19 +98,19 @@ export interface ILedgerStore {
    */
   findById(id: string): Promise<UsageRecord | null>
   /**
-   * OPTIONAL: rows whose marker was written before `olderThan` and not yet cleared, oldest first. A store that omits
-   * it, or {@link ILedgerStore.clearEffectsOwed}, leaves the owed-effects sweep inactive.
+   * Rows whose marker was written before `olderThan` and not yet cleared, oldest first. Required: the owed-effects sweep
+   * finishes the effects of a row whose write committed and whose legs did not, and it cannot run without the marker.
    */
-  findEffectsOwed?(olderThan: Date, limit: number): Promise<OwedEffects[]>
+  findEffectsOwed(olderThan: Date, limit: number): Promise<OwedEffects[]>
   /**
-   * OPTIONAL: the marker of one row with what it kept, or `null` when the row owes nothing. A reversal reads it to
-   * settle the original's capture legs before it reverses.
+   * The marker of one row with what it kept, or `null` when the row owes nothing. A reversal reads it to settle the
+   * original's capture legs before it reverses. Required.
    */
-  findEffectsOwedFor?(id: string): Promise<OwedEffects | null>
+  findEffectsOwedFor(id: string): Promise<OwedEffects | null>
   /**
-   * OPTIONAL: clear the marker of a row once its effects have run. Idempotent; `false` when the row has none.
+   * Clear the marker of a row once its effects have run. Idempotent; `false` when the row has none. Required.
    */
-  clearEffectsOwed?(id: string): Promise<boolean>
+  clearEffectsOwed(id: string): Promise<boolean>
   /**
    * Find pending holds older than `olderThan` for the reaper sweep. `excludeIds`, when given and not empty, names holds the sweep
    * already failed to release: a store SHOULD leave them out of the scan, so that holds which keep failing cannot fill every

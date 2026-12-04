@@ -108,6 +108,9 @@ const SAFE_INTEGER_MAX = '9007199254740991'
  * script undoes any increment and returns `-1` so the caller signals the counter as
  * unavailable and falls back to the authoritative DB conditional consume, which
  * compares int64 nano-USD exactly — a fail-safe to the source of truth.
+ *
+ * A key the call just created gets its TTL before either undo, so a refused first call in a window leaves a `0` that expires
+ * with the window and not one that never does.
  */
 const INCR_IF_BELOW_LUA = `
 local amount = tonumber(ARGV[1])
@@ -116,6 +119,9 @@ if amount > ${SAFE_INTEGER_MAX} or amount < -${SAFE_INTEGER_MAX} or limit > ${SA
   return -1
 end
 local newValue = redis.call('INCRBY', KEYS[1], ARGV[1])
+if redis.call('PTTL', KEYS[1]) < 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[3])
+end
 if newValue > ${SAFE_INTEGER_MAX} or newValue < -${SAFE_INTEGER_MAX} then
   redis.call('DECRBY', KEYS[1], ARGV[1])
   return -1
@@ -128,11 +134,24 @@ redis.call('PEXPIRE', KEYS[1], ARGV[3])
 return 1
 `
 
-/** Atomically decrement `KEYS[1]` by `ARGV[1]`, flooring the stored value at `0`. */
+/**
+ * Atomically decrement `KEYS[1]` by `ARGV[1]`, flooring the stored value at `0` and keeping the key's TTL.
+ *
+ * A key that is gone is left gone: there is nothing to give back. The leading `PEXPIRE` to the TTL the key
+ * already has is a write that takes no memory, so a Redis at its memory limit still runs the `DECRBY` that follows,
+ * which it refuses as the first write of a script. Every counter this adapter writes carries a TTL.
+ */
 const DECR_FLOOR_LUA = `
+local ttl = redis.call('PTTL', KEYS[1])
+if ttl == -2 then
+  return 1
+end
+if ttl > 0 then
+  redis.call('PEXPIRE', KEYS[1], ttl)
+end
 local newValue = redis.call('DECRBY', KEYS[1], ARGV[1])
 if newValue < 0 then
-  redis.call('SET', KEYS[1], '0')
+  redis.call('SET', KEYS[1], '0', 'KEEPTTL')
 end
 return 1
 `

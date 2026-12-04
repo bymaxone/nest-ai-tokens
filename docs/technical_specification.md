@@ -1608,12 +1608,12 @@ export interface ILedgerStore {
     hashChain?: boolean,
     owed?: OwedEffectsMarker,
   ): Promise<UsageRecord | null>
-  /** Optional: rows whose effects have been owed since before `olderThan`, oldest first (the settlement sweep). */
-  findEffectsOwed?(olderThan: Date, limit: number): Promise<OwedEffects[]>
-  /** Optional: the marker of one row, read by a reversal before it reverses; `null` when the row owes nothing. */
-  findEffectsOwedFor?(id: string): Promise<OwedEffects | null>
-  /** Optional: clear the marker of a row whose effects have run; idempotent. */
-  clearEffectsOwed?(id: string): Promise<boolean>
+  /** Required: rows whose effects have been owed since before `olderThan`, oldest first (the settlement sweep). */
+  findEffectsOwed(olderThan: Date, limit: number): Promise<OwedEffects[]>
+  /** Required: the marker of one row, read by a reversal before it reverses; `null` when the row owes nothing. */
+  findEffectsOwedFor(id: string): Promise<OwedEffects | null>
+  /** Required: clear the marker of a row whose effects have run; idempotent. */
+  clearEffectsOwed(id: string): Promise<boolean>
   findByIdempotencyKey(tenantId: string, key: string): Promise<UsageRecord | null>
   /** Load one record by its global id — the reversal path loads the original to negate it (§8.5). */
   findById(id: string): Promise<UsageRecord | null>
@@ -2036,7 +2036,7 @@ Following the family (`@bymax-one/nest-storage`, `nest-queue`): the target is `"
 | 4 | HIGH | Metering lifecycle + Streaming + Telemetry + Reporting + E2E | `meter()`/`hold()`/`capture()`/`release()`/`reverse()`/`getStatus()`, **hold reaper**, `StreamUsageCollector`, `MeteringInterceptor` + `@Meter` (+ headers), OTel emission, `UsageReportService` (summarize incl. cache savings, CSV/JSON export), `forRootAsync()`, the §19.2 e2e suite |
 | 5 | LOW | Release v0.1.0 | README/CHANGELOG/SECURITY/CLAUDE/AGENTS, bundle budgets, final mutation run, tag + `npm publish --provenance`; `nest-ai-tokens-example` skeleton |
 
-**Bundle-size budgets (`scripts/check-size.mjs`, brotli bytes):** `dist/server` 68 000, `dist/shared` 5 852, `dist/prisma` 20 287, `dist/redis` 3 592, `dist/observability` 3 590, `dist/prices` 1 569.
+**Bundle-size budgets (`scripts/check-size.mjs`, brotli bytes):** `dist/server` 67 877, `dist/shared` 5 852, `dist/prisma` 20 287, `dist/redis` 3 636, `dist/observability` 3 590, `dist/prices` 1 569.
 
 ### 19.2 E2E scenarios (Phase 4, Testcontainers)
 

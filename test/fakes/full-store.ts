@@ -12,8 +12,8 @@ import { InMemoryPricingStore } from './in-memory-pricing-store'
 import { InMemoryWalletStore } from './in-memory-wallet-store'
 
 /**
- * A store whose four halves are all live. With `settlement`, the ledger also keeps the effects-owed marker and the wallet
- * half lists debits across wallets, which is what the settlement sweeps need.
+ * A store whose four halves are all live. The ledger half always keeps the effects-owed marker, which the port requires. With `settlement`, the wallet
+ * half also lists debits across wallets, which is what the orphan-debit sweep needs.
  */
 export function makeFullStore(settlement = false): IAiTokensStore {
   const ledger = new InMemoryLedgerStore()
@@ -52,13 +52,9 @@ export function makeFullStore(settlement = false): IAiTokensStore {
     dropReference: budget.dropReference.bind(budget),
     getWindow: budget.getWindow.bind(budget),
     setWindowStart: budget.setWindowStart.bind(budget),
-    ...(settlement
-      ? {
-          findEffectsOwed: ledger.findEffectsOwed.bind(ledger),
-          findEffectsOwedFor: ledger.findEffectsOwedFor.bind(ledger),
-          clearEffectsOwed: ledger.clearEffectsOwed.bind(ledger),
-          findDebitsBefore: wallet.findDebitsBefore.bind(wallet),
-        }
-      : {}),
+    findEffectsOwed: ledger.findEffectsOwed.bind(ledger),
+    findEffectsOwedFor: ledger.findEffectsOwedFor.bind(ledger),
+    clearEffectsOwed: ledger.clearEffectsOwed.bind(ledger),
+    ...(settlement ? { findDebitsBefore: wallet.findDebitsBefore.bind(wallet) } : {}),
   }
 }

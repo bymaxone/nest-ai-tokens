@@ -30,7 +30,7 @@ function hangingLedger(): { ledger: LedgerService; scans: { active: number; peak
         })
       })
     },
-    supportsOwedEffects: (): boolean => false,
+    findEffectsOwed: (): Promise<never[]> => Promise.resolve([]),
   } as unknown as LedgerService
   return { ledger, scans, release: () => { pending.splice(0).forEach((done) => { done(); }); } }
 }

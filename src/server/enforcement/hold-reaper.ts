@@ -95,8 +95,7 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
 
   /** Start the periodic sweep on module boot (interval `unref()`'d so it never blocks exit). */
   onApplicationBootstrap(): void {
-    if (this.settlementEnabled() && !this.ledger.supportsOwedEffects()) logEvent(this.logger, LOG_EVENTS.reaperSettlementInactive, 'the ledger store keeps no effects-owed marker')
-    if (this.settlementEnabled() && this.orphans !== undefined && this.ledger.supportsOwedEffects() && !this.orphans.supported) logEvent(this.logger, LOG_EVENTS.reaperOrphanInactive, 'the wallet store lists no debits across wallets')
+    if (this.settlementEnabled() && this.orphans !== undefined && !this.orphans.supported) logEvent(this.logger, LOG_EVENTS.reaperOrphanInactive, 'the wallet store lists no debits across wallets')
     const intervalMs = this.options.holds.reaperIntervalSeconds * MS_PER_SECOND
     this.stallAfterMs = Math.max(STALL_AFTER_INTERVALS * intervalMs, STALL_AFTER_MIN_MS)
     this.timer = setInterval(() => {
@@ -228,7 +227,7 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
    * tick; the tick logs one line with the count of failures, never one per row and never an amount.
    */
   private async settleOwed(): Promise<void> {
-    if (!this.settlementEnabled() || !this.ledger.supportsOwedEffects()) return
+    if (!this.settlementEnabled()) return
     const graceSeconds = this.options.settlement?.graceSeconds ?? DEFAULT_GRACE_SECONDS
     let owed: OwedEffects[]
     try {

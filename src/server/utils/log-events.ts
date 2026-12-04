@@ -26,7 +26,6 @@ export const LOG_EVENTS = {
   holdReleaseFailed: { event: 'AI_TOKENS_HOLD_RELEASE_FAILED', level: 'warn', tag: 'ai_tokens.hold.release_failed' },
   reaperScanFailed: { event: 'AI_TOKENS_REAPER_SCAN_FAILED', level: 'warn', tag: 'ai_tokens.hold_reaper.scan_failed' },
   reaperSettlementFailed: { event: 'AI_TOKENS_REAPER_SETTLEMENT_FAILED', level: 'warn', tag: 'ai_tokens.hold_reaper.settlement_sweep_failed' },
-  reaperSettlementInactive: { event: 'AI_TOKENS_REAPER_SETTLEMENT_INACTIVE', level: 'warn', tag: 'ai_tokens.hold_reaper.settlement_sweep_inactive' },
   reaperOrphanInactive: { event: 'AI_TOKENS_REAPER_ORPHAN_INACTIVE', level: 'warn', tag: 'ai_tokens.hold_reaper.orphan_debit_sweep_inactive' },
   reaperTickSkipped: { event: 'AI_TOKENS_REAPER_TICK_SKIPPED', level: 'warn', tag: 'ai_tokens.hold_reaper.tick_skipped' },
   reaperTickStalled: { event: 'AI_TOKENS_REAPER_TICK_STALLED', level: 'warn', tag: 'ai_tokens.hold_reaper.tick_stalled' },

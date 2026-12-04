@@ -390,48 +390,6 @@ describe('HoldReaper', () => {
       }
     })
 
-    /** A store that keeps no marker leaves the sweep inactive, and the reaper says so once at boot. */
-    it('says once at boot that the sweep is inactive for a store without the marker', () => {
-      const built = build()
-      ;(built.ledgerStore as { findEffectsOwed?: unknown }).findEffectsOwed = undefined
-      const log = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
-      jest.useFakeTimers()
-      const reaper = built.reaper()
-      try {
-        reaper.onApplicationBootstrap()
-        jest.advanceTimersByTime(5_000)
-        expect(eventsOf(log, LOG_EVENTS.reaperSettlementInactive)).toEqual([
-          { event: LOG_EVENTS.reaperSettlementInactive.event, message: 'ai_tokens.hold_reaper.settlement_sweep_inactive the ledger store keeps no effects-owed marker' },
-        ])
-      } finally {
-        reaper.onApplicationShutdown()
-        jest.useRealTimers()
-        log.mockRestore()
-      }
-    })
-
-    /** Nothing is said at boot when the store keeps the marker, or when the sweep is switched off. */
-    it('says nothing at boot when the store keeps the marker or the sweep is disabled', () => {
-      const log = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
-      jest.useFakeTimers()
-      try {
-        const kept = build()
-        const keptReaper = kept.reaper()
-        keptReaper.onApplicationBootstrap()
-        keptReaper.onApplicationShutdown()
-        const off = build()
-        ;(off.ledgerStore as { findEffectsOwed?: unknown }).findEffectsOwed = undefined
-        off.options.settlement = { enabled: false, graceSeconds: 300, retentionSeconds: 604_800 }
-        const offReaper = off.reaper()
-        offReaper.onApplicationBootstrap()
-        offReaper.onApplicationShutdown()
-        expect(eventsOf(log, LOG_EVENTS.reaperSettlementInactive)).toHaveLength(0)
-      } finally {
-        jest.useRealTimers()
-        log.mockRestore()
-      }
-    })
-
     /** The reaper's own release carries the marker too, so a refund that fails on an expired hold is finished by the next tick. */
     it('finishes an expired hold whose refund failed', async () => {
       const built = build(60)
