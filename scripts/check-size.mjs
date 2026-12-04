@@ -68,8 +68,8 @@ const BUDGETS = [
   // 65_905 (server) and 19_572 (prisma) also hold the fourth argument of a wallet append that says a grant's `effectiveAt` was defaulted, and the
   // earlier-of-two-clocks expression the Prisma store writes for it; they measure 65_875 and 19_542.
   // 65_916 (server) is the measured size plus 30: the bundle measures 65_886, which includes the object log events and their catalog.
-  // 67_966 (server) is the measured size plus 30: the bundle measures 67_936.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 67_966 },
+  // 67_962 (server) is the measured size plus 30: the bundle measures 67_932.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 67_962 },
   // 5_852 (shared), 20_287 (prisma) and 3_592 (redis) are the measured sizes plus 30: 5_822, 20_257 and 3_562.
   { name: 'shared (types + normalizers + cost math)', path: 'dist/shared/index.mjs', brotli: 5_852 },
   { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 20_287 },

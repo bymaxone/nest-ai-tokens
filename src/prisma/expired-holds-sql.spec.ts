@@ -1,6 +1,6 @@
 /**
- * @fileoverview The statement that lists the expired pending holds: with no exclusion its text is the one the store always ran, and
- * with the ids a sweep already failed to release it leaves those out, as one bound array.
+ * @fileoverview The statement that lists the expired pending holds: an absent or empty exclusion produces no exclusion predicate, and
+ * the ids a sweep already failed to release are bound as one array that the statement leaves out.
  * @layer prisma
  */
 
@@ -9,7 +9,7 @@ import { expiredHoldsSql } from './ledger-statements'
 const CUTOFF = new Date('2026-01-01T00:00:00.000Z')
 
 describe('expiredHoldsSql', () => {
-  /** Invariant: the scan of a sweep that has failed nothing is unchanged. */
+  /** Invariant: a sweep that has failed nothing scans with no exclusion predicate. */
   it('adds no exclusion when no id is given', () => {
     const none = expiredHoldsSql(CUTOFF, 100)
     expect(none.text).not.toContain('ANY')

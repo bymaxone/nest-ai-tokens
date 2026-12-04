@@ -465,10 +465,6 @@ entry keyed `activate:<grantId>` (reason `grant activated`); that entry is bookk
 operator adjustments should skip it. Keys starting `activate:` or `expiry:` are reserved for the store,
 and a clash fails with `AI_TOKENS_INVALID_CONFIG`.
 
-> **Known limit.** A grant whose `expiresAt` is already past on your application's clock, but not
-> yet on the database's, is counted in the stored balance as it is written. A plain `getBalance()` shows it until the
-> next debit or `reconcile()`, which writes its `expiry` entry; a debit cannot spend it.
-
 > **`getBalance()` can trail the clock.** It reads the stored balance, which changes at a debit or a
 > `reconcile()`, so a grant that has just fallen due is not in it until one of them runs. Call `reconcile()`
 > when you need the figure that includes every due grant.
