@@ -50,7 +50,7 @@ jobs:
       # 1 checker and 1 test runner, then 2 runners once checking ends.
       # On the default branch a run that would be cold is not made here: full-mutation starts
       # mutation-full instead. Only a manual dispatch of another branch makes a cold run in this job.
-      # A cold run cannot finish here: the 8 shards of "Mutation (full)" add up to 764 job-minutes.
+      # A cold run cannot finish here: a cold run of "Mutation (full)" took 764 job-minutes.
       # A job that reaches the ceiling is CANCELLED rather than failed, which reads as an
       # infrastructure blip instead of a budget.
       mutation-timeout-minutes: 180
