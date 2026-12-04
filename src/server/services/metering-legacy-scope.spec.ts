@@ -45,16 +45,14 @@ function context(over: Partial<MeteringContext> = {}): MeteringContext {
   return { ...CALLER, feature: 'chat.reply', ...over }
 }
 
-/** A metering service with wallets, budgets and settlement over in-memory stores, on a clock that moves only when told to. */
-async function build(): Promise<{
-  metering: MeteringService; wallets: WalletService; ledgerStore: InMemoryLedgerStore; orphans: OrphanDebitSweeper; reaper: HoldReaper
-  balance: () => Promise<bigint>; spent: () => Promise<bigint>; advance: (seconds: number) => void
-}> {
-  let at = Date.now()
-  const now = (): Date => new Date((at += 1))
-  const ledgerStore = new InMemoryLedgerStore(now)
-  const walletStore = new InMemoryWalletStore({ now })
-  const pricingStore = new InMemoryPricingStore()
+type ResolvedOptions = ReturnType<typeof applyDefaults>
+
+/** The resolved options of this spec, with wallets and budgets enabled, and the parts the services take. */
+function fixtureOptions(): {
+  options: ResolvedOptions
+  walletOptions: Extract<ResolvedOptions['wallets'], { enabled: true }>
+  budgetOptions: Extract<ResolvedOptions['budgets'], { enabled: true }>
+} {
   const options = applyDefaults({
     store: makeFullStore(),
     markup: 1,
@@ -65,15 +63,46 @@ async function build(): Promise<{
     settlement: { graceSeconds: GRACE },
   })
   if (!options.wallets.enabled || !options.budgets.enabled) throw new Error('the fixture enables wallets and budgets')
-  const ledger = new LedgerService(ledgerStore, options)
-  const wallets = new WalletService(walletStore, options.wallets)
-  const budgets = new BudgetService(new InMemoryBudgetStore({ now }), ledger, options.budgets, now)
-  const metering = new MeteringService(ledger, new PricingService(options, pricingStore), new MarkupResolver(options), options, undefined, wallets, budgets, now)
+  return { options, walletOptions: options.wallets, budgetOptions: options.budgets }
+}
+
+/** Price gpt-5 and give the tenant a monthly budget. */
+async function seedPriceAndBudget(pricingStore: InMemoryPricingStore, budgets: BudgetService): Promise<void> {
   await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
   await budgets.upsertBudget({ tenantId: 't1', scope: { type: 'tenant', id: 't1' }, window: 'month', limitNanoUsd: 5_000_000_000n } as Partial<Budget> as never)
+}
+
+/** The orphan-debit sweeper and the hold reaper over the same clock. */
+function sweepersOf(
+  walletStore: InMemoryWalletStore,
+  ledger: LedgerService,
+  metering: MeteringService,
+  options: ResolvedOptions,
+  now: () => Date,
+): { orphans: OrphanDebitSweeper; reaper: HoldReaper } {
   const settings = { graceSeconds: options.settlement.graceSeconds, retentionSeconds: options.settlement.retentionSeconds }
   const orphans = new OrphanDebitSweeper(walletStore, ledger, settings, now, (owed) => metering.settleOwedEffects(owed))
   const reaper = new HoldReaper(ledger, metering, options, now, undefined, orphans)
+  return { orphans, reaper }
+}
+
+/** A metering service with wallets, budgets and settlement over in-memory stores, on a clock that moves only when told to. */
+async function build(): Promise<{
+  metering: MeteringService; wallets: WalletService; ledgerStore: InMemoryLedgerStore; orphans: OrphanDebitSweeper; reaper: HoldReaper
+  balance: () => Promise<bigint>; spent: () => Promise<bigint>; advance: (seconds: number) => void
+}> {
+  let at = Date.now()
+  const now = (): Date => new Date((at += 1))
+  const ledgerStore = new InMemoryLedgerStore(now)
+  const walletStore = new InMemoryWalletStore({ now })
+  const pricingStore = new InMemoryPricingStore()
+  const { options, walletOptions, budgetOptions } = fixtureOptions()
+  const ledger = new LedgerService(ledgerStore, options)
+  const wallets = new WalletService(walletStore, walletOptions)
+  const budgets = new BudgetService(new InMemoryBudgetStore({ now }), ledger, budgetOptions, now)
+  const metering = new MeteringService(ledger, new PricingService(options, pricingStore), new MarkupResolver(options), options, undefined, wallets, budgets, now)
+  await seedPriceAndBudget(pricingStore, budgets)
+  const { orphans, reaper } = sweepersOf(walletStore, ledger, metering, options, now)
   const balance = async (): Promise<bigint> => (await wallets.getBalance(WALLET)).nanoUsd
   const spent = async (): Promise<bigint> => (await budgets.status('t1', { type: 'tenant', id: 't1' }))[0]?.spent.nanoUsd ?? -1n
   const advance = (seconds: number): void => void (at += seconds * 1000)

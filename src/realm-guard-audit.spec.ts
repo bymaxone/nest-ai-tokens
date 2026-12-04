@@ -159,39 +159,53 @@ describe('the realm guard after the last await', () => {
   })
 })
 
+const MARKUP_ESTIMATE = { provider: 'openai', model: 'gpt-4o', operation: 'chat', inputTokens: 10, maxOutputTokens: 10 } as never
+const MARKUP_USAGE = { model: 'gpt-4o', usage: { prompt_tokens: 5, completion_tokens: 5, total_tokens: 10 } }
+
+/** A context with a fresh idempotency key on every call. */
+function markupContext(): never {
+  return ({ tenantId: 't', scope: { type: 'user', id: 'u' }, feature: 'f', idempotencyKey: `k${String(Math.random())}`, baseModel: 'gpt-4o' }) as never
+}
+
+/** A metering service whose markup policy replaces `Object.values` as it answers once armed. */
+async function markupRig(): Promise<{ metering: MeteringService; ledgerStore: InMemoryLedgerStore; arm: () => void; disarm: () => void }> {
+  let armed = false
+  const policy = {
+    resolve: (): Promise<number> => {
+      if (armed) (Object as { values: unknown }).values = (): unknown[] => []
+      return Promise.resolve(1)
+    },
+  }
+  const options = applyDefaults({ store: makeFullStore(), markup: policy, pricing: { seedFromSnapshot: false, strict: true, cacheTtlMs: 1 } })
+  const pricing = new PricingService(options, new InMemoryPricingStore())
+  const ledgerStore = new InMemoryLedgerStore()
+  const metering = new MeteringService(new LedgerService(ledgerStore, options), pricing, new MarkupResolver(options), options)
+  await pricing.upsertPrice({ provider: 'openai', model: 'gpt-4o', operation: 'chat', inputNanoUsdPerMillion: 2_500_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+  return { metering, ledgerStore, arm: (): void => { armed = true }, disarm: (): void => { armed = false } }
+}
+
+/** The one call of `metering` that `name` stands for, with the hold `capture` settles. */
+function callNamed(metering: MeteringService, name: 'record' | 'hold' | 'estimateCost' | 'capture', held: unknown): unknown {
+  if (name === 'record') return metering.record({ usage: MARKUP_USAGE, preset: { ...providerPresets.openaiChat }, context: markupContext() })
+  if (name === 'hold') return metering.hold(markupContext(), MARKUP_ESTIMATE)
+  if (name === 'estimateCost') return metering.estimateCost(MARKUP_ESTIMATE)
+  return metering.capture(held as never, { tenantId: 't', scope: { type: 'user', id: 'u' } } as never, MARKUP_USAGE, { ...providerPresets.openaiChat })
+}
+
 describe('the realm guard after the awaited read of a price and of a markup', () => {
   /** The host's markup policy answers after the price was read: a built-in is replaced as it answers, and nothing is posted or reserved. */
   it.each(['record', 'hold', 'estimateCost', 'capture'] as const)('refuses %s when a built-in is replaced while the markup policy runs', async (name) => {
-    let armed = false
-    const values = Object.values
-    const policy = {
-      resolve: (): Promise<number> => {
-        if (armed) (Object as { values: unknown }).values = (): unknown[] => []
-        return Promise.resolve(1)
-      },
-    }
-    const options = applyDefaults({ store: makeFullStore(), markup: policy, pricing: { seedFromSnapshot: false, strict: true, cacheTtlMs: 1 } })
-    const pricing = new PricingService(options, new InMemoryPricingStore())
-    const ledgerStore = new InMemoryLedgerStore()
-    const metering = new MeteringService(new LedgerService(ledgerStore, options), pricing, new MarkupResolver(options), options)
-    await pricing.upsertPrice({ provider: 'openai', model: 'gpt-4o', operation: 'chat', inputNanoUsdPerMillion: 2_500_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
-    const context = (): never => ({ tenantId: 't', scope: { type: 'user', id: 'u' }, feature: 'f', idempotencyKey: `k${String(Math.random())}`, baseModel: 'gpt-4o' }) as never
-    const estimate = { provider: 'openai', model: 'gpt-4o', operation: 'chat', inputTokens: 10, maxOutputTokens: 10 } as never
-    const usage = { model: 'gpt-4o', usage: { prompt_tokens: 5, completion_tokens: 5, total_tokens: 10 } }
-    const held = name === 'capture' ? await metering.hold(context(), estimate) : undefined
+    const { metering, ledgerStore, arm, disarm } = await markupRig()
+    const held = name === 'capture' ? await metering.hold(markupContext(), MARKUP_ESTIMATE) : undefined
     const before = (await ledgerStore.query({ tenantId: 't' })).length
-    armed = true
+    const values = Object.values
+    arm()
     let code: string | undefined
     try {
-      code = await codeOf(() => {
-        if (name === 'record') return metering.record({ usage, preset: { ...providerPresets.openaiChat }, context: context() })
-        if (name === 'hold') return metering.hold(context(), estimate)
-        if (name === 'estimateCost') return metering.estimateCost(estimate)
-        return metering.capture(held as never, { tenantId: 't', scope: { type: 'user', id: 'u' } } as never, usage, { ...providerPresets.openaiChat })
-      })
+      code = await codeOf(() => callNamed(metering, name, held))
     } finally {
       ;(Object as { values: unknown }).values = values
-      armed = false
+      disarm()
     }
     expect(code).toBe('AI_TOKENS_INVALID_CONFIG')
     expect((await ledgerStore.query({ tenantId: 't' })).length).toBe(before)

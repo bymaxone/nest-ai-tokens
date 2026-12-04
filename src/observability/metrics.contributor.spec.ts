@@ -58,6 +58,14 @@ async function sample(registry: Registry, name: string, labels?: Record<string, 
   return values.find((each) => labels === undefined || each.labels.outcome === labels.outcome)?.value
 }
 
+/** The warning lines of the subpath, in the order the four failures above raise them. */
+const PINNED_WARNINGS = [
+      { context: 'AiTokensObservability', line: { event: 'AI_TOKENS_OBS_HOLDS_GAUGE_UNSUPPORTED', message: 'ai_tokens.observability.holds_gauge_unsupported the store has no countActiveHolds, so the holds gauge is not registered' } },
+      { context: 'AiTokensObservability', line: { event: 'AI_TOKENS_OBS_HOLDS_GAUGE_UNSUPPORTED', message: 'ai_tokens.observability.holds_gauge_unsupported the store has no countActiveHolds, so the holds gauge is not registered' } },
+      { context: 'AiTokensObservability', line: { event: 'AI_TOKENS_OBS_METRIC_RECORD_FAILED', message: 'ai_tokens.observability.metric_record_failed a metric could not be recorded from an event' } },
+      { context: 'AiTokensObservability', line: { event: 'AI_TOKENS_OBS_HOLDS_COUNT_FAILED', message: 'ai_tokens.observability.holds_count_failed the active holds could not be counted; the gauge reports nothing' } }
+]
+
 describe('AiTokensMetrics', () => {
   /** A recorded usage is an ok consumption and adds its billed cost. */
   it('counts a recorded usage as ok and adds its billed nano-USD', async () => {
@@ -415,12 +423,7 @@ describe('AiTokensMetrics', () => {
     await none.deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'bad', billedCostNanoUsd: 'x' }))
     const failing = setup(storeWith(() => Promise.reject(new Error('down'))))
     await failing.registry.metrics()
-    expect(lines).toEqual([
-      { context: 'AiTokensObservability', line: { event: 'AI_TOKENS_OBS_HOLDS_GAUGE_UNSUPPORTED', message: 'ai_tokens.observability.holds_gauge_unsupported the store has no countActiveHolds, so the holds gauge is not registered' } },
-      { context: 'AiTokensObservability', line: { event: 'AI_TOKENS_OBS_HOLDS_GAUGE_UNSUPPORTED', message: 'ai_tokens.observability.holds_gauge_unsupported the store has no countActiveHolds, so the holds gauge is not registered' } },
-      { context: 'AiTokensObservability', line: { event: 'AI_TOKENS_OBS_METRIC_RECORD_FAILED', message: 'ai_tokens.observability.metric_record_failed a metric could not be recorded from an event' } },
-      { context: 'AiTokensObservability', line: { event: 'AI_TOKENS_OBS_HOLDS_COUNT_FAILED', message: 'ai_tokens.observability.holds_count_failed the active holds could not be counted; the gauge reports nothing' } }
-    ])
+    expect(lines).toEqual(PINNED_WARNINGS)
     warn.mockRestore()
   })
 

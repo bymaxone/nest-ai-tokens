@@ -72,19 +72,35 @@ async function world(): Promise<World> {
   return { pricing, ledger, metering, wallets, budgets, reports, budget, seeded }
 }
 
-/** Every public method as a call, with the arguments that make it succeed. */
-function callsOf({ pricing, ledger, metering, wallets, budgets, reports, budget, seeded }: World): Rig['calls'] {
-  const heldHold = (): Promise<unknown> => metering.hold(context() as never, estimate() as never)
-  const call = (fn: (a: Args) => unknown, base: () => unknown[] | Promise<unknown[]>): Rig['calls'][string] => ({ run: (args) => fn(args as Args), base })
+/** One call: the method run over the arguments it is given, and the arguments that make it succeed. */
+const call = (fn: (a: Args) => unknown, base: () => unknown[] | Promise<unknown[]>): Rig['calls'][string] => ({ run: (args) => fn(args as Args), base })
+
+/** A hold taken on the metering service, for the calls that capture or release one. */
+const heldHold = (metering: MeteringService): Promise<unknown> => metering.hold(context() as never, estimate() as never)
+
+/** The hold, record and estimate calls of the metering service. */
+function meteringHoldAndRecordCalls({ metering }: World): Rig['calls'] {
   return {
     'metering.hold': call((a) => metering.hold(a[0], a[1]), () => [context(), estimate()]),
     'metering.hold(amount)': call((a) => metering.hold(a[0], a[1]), () => [context(), { amountNanoUsd: 5n }]),
     'metering.record': call((a) => metering.record(a[0]), () => [{ usage: usage(), preset: { ...preset }, context: context() }]),
     'metering.estimateCost': call((a) => metering.estimateCost(a[0]), () => [{ ...estimate(), feature: 'f' }]),
+  }
+}
+
+/** The status, reverse, capture and release calls of the metering service. */
+function meteringSettleCalls({ metering, seeded }: World): Rig['calls'] {
+  return {
     'metering.getStatus': call((a) => metering.getStatus(a[0], a[1]), () => [TENANT, scope()]),
     'metering.reverse': call((a) => metering.reverse(a[0], a[1]), () => [seeded.id, 'why']),
-    'metering.capture': call((a) => metering.capture(a[0], a[1], a[2], a[3], a[4]), async () => [await heldHold(), caller(), usage(), { ...preset }, { prompt: 'p', completion: 'c' }]),
-    'metering.release': call((a) => metering.release(a[0], a[1], a[2]), async () => [await heldHold(), caller(), 'why']),
+    'metering.capture': call((a) => metering.capture(a[0], a[1], a[2], a[3], a[4]), async () => [await heldHold(metering), caller(), usage(), { ...preset }, { prompt: 'p', completion: 'c' }]),
+    'metering.release': call((a) => metering.release(a[0], a[1], a[2]), async () => [await heldHold(metering), caller(), 'why']),
+  }
+}
+
+/** Every public method of the wallet service as a call. */
+function walletCalls({ wallets }: World): Rig['calls'] {
+  return {
     'wallets.getBalance': call((a) => wallets.getBalance(a[0]), () => [ref()]),
     'wallets.grant': call((a) => wallets.grant(a[0], a[1]), () => [ref(), entry()]),
     'wallets.debit': call((a) => wallets.debit(a[0], a[1]), () => [ref(), entry()]),
@@ -93,12 +109,24 @@ function callsOf({ pricing, ledger, metering, wallets, budgets, reports, budget,
     'wallets.settleAdjustment': call((a) => wallets.settleAdjustment(a[0], a[1]), () => [ref(), entry()]),
     'wallets.getEntries': call((a) => wallets.getEntries(a[0], a[1]), () => [ref(), { limit: 5 }]),
     'wallets.reconcile': call((a) => wallets.reconcile(a[0]), () => [ref()]),
+  }
+}
+
+/** Every public method of the budget service as a call. */
+function budgetCalls({ budgets, budget }: World): Rig['calls'] {
+  return {
     'budgets.upsertBudget': call((a) => budgets.upsertBudget(a[0]), () => [{ tenantId: TENANT, scope: { type: 'user', id: `b${next()}` }, window: 'day', limitCount: 5, limitNanoUsd: 100n, limitTokens: 10 }]),
     'budgets.rotateWindow': call((a) => budgets.rotateWindow(a[0], a[1], a[2]), () => [budget.id, TENANT, new Date()]),
     'budgets.reconcileWindow': call((a) => budgets.reconcileWindow(a[0], a[1], a[2]), () => [budget.id, TENANT, new Date()]),
     'budgets.list': call((a) => budgets.list(a[0], a[1]), () => [TENANT, scope()]),
     'budgets.status': call((a) => budgets.status(a[0], a[1]), () => [TENANT, scope()]),
     'budgets.removeBudget': call((a) => budgets.removeBudget(a[0], a[1]), () => [`${budget.id}x`, TENANT]),
+  }
+}
+
+/** The ledger, report and pricing calls. */
+function ledgerReportAndPricingCalls({ pricing, ledger, reports }: World): Rig['calls'] {
+  return {
     'ledger.findById': call((a) => ledger.findById(a[0]), () => ['abc']),
     'ledger.findByIdempotencyKey': call((a) => ledger.findByIdempotencyKey(a[0], a[1]), () => [TENANT, 'abc']),
     'ledger.query': call((a) => ledger.query(a[0]), () => [{ tenantId: TENANT, limit: 5 }]),
@@ -108,6 +136,17 @@ function callsOf({ pricing, ledger, metering, wallets, budgets, reports, budget,
     'pricing.resolveRate': call((a) => pricing.resolveRate(a[0]), () => [{ provider: 'openai', model: 'gpt-4o', operation: 'chat', at: new Date() }]),
     'pricing.upsertPrice': call((a) => pricing.upsertPrice(a[0]), () => [{ provider: 'openai', model: `m${next()}`, operation: 'chat', inputNanoUsdPerMillion: 1n, outputNanoUsdPerMillion: 1n }]),
     'pricing.getPriceHistory': call((a) => pricing.getPriceHistory(a[0], a[1], a[2], a[3]), () => ['openai', 'gpt-4o', 'chat']),
+  }
+}
+
+/** Every public method as a call, with the arguments that make it succeed. */
+function callsOf(world: World): Rig['calls'] {
+  return {
+    ...meteringHoldAndRecordCalls(world),
+    ...meteringSettleCalls(world),
+    ...walletCalls(world),
+    ...budgetCalls(world),
+    ...ledgerReportAndPricingCalls(world),
   }
 }
 

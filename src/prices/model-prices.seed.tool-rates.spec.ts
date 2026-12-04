@@ -40,9 +40,7 @@ interface Built {
   now: () => Date
 }
 
-/** Build a MeteringService over in-memory stores; enable wallets/budgets on demand. */
-function build(
-  opts: {
+interface BuildOpts {
     markup?: number
     strict?: boolean
     ratingMode?: 'rate-table' | 'provider-reported'
@@ -53,14 +51,11 @@ function build(
     clock?: () => Date
     telemetry?: ITelemetrySink
     content?: IContentStore
-  } = {},
-): Built {
-  const now = opts.clock ?? ((): Date => new Date())
-  const ledgerStore = new InMemoryLedgerStore()
-  const pricingStore = new InMemoryPricingStore()
-  const walletStore = new InMemoryWalletStore({ now })
-  const budgetStore = new InMemoryBudgetStore({ now })
-  const options = {
+  }
+
+/** The resolved options a MeteringService is built over, from the test options. */
+function buildOptions(opts: BuildOpts): ResolvedAiTokensOptions {
+  return {
     ratingMode: opts.ratingMode ?? 'rate-table',
     markup: opts.markup ?? 1,
     ledger: { hashChain: false },
@@ -71,16 +66,31 @@ function build(
       : { enabled: false },
     budgets: opts.budgets ? { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true } : { enabled: false },
   } as ResolvedAiTokensOptions
-  const ledger = new LedgerService(ledgerStore, options)
-  const wallets = opts.wallets ? new WalletService(walletStore, options.wallets as never) : undefined
-  const budgets = opts.budgets ? new BudgetService(budgetStore, ledger, options.budgets as never, now) : undefined
-  const events: MockEvents = {
+}
+
+/** The event hooks as jest mocks. */
+function buildEvents(): MockEvents {
+  return {
     usageRecorded: jest.fn(() => Promise.resolve()),
     priceMissing: jest.fn(() => Promise.resolve()),
     holdReleased: jest.fn(() => Promise.resolve()),
     usageReversed: jest.fn(() => Promise.resolve()), settleFailed: jest.fn(() => Promise.resolve()),
     audit: jest.fn(() => Promise.resolve()),
   }
+}
+
+/** Build a MeteringService over in-memory stores; enable wallets/budgets on demand. */
+function build(opts: BuildOpts = {}): Built {
+  const now = opts.clock ?? ((): Date => new Date())
+  const ledgerStore = new InMemoryLedgerStore()
+  const pricingStore = new InMemoryPricingStore()
+  const walletStore = new InMemoryWalletStore({ now })
+  const budgetStore = new InMemoryBudgetStore({ now })
+  const options = buildOptions(opts)
+  const ledger = new LedgerService(ledgerStore, options)
+  const wallets = opts.wallets ? new WalletService(walletStore, options.wallets as never) : undefined
+  const budgets = opts.budgets ? new BudgetService(budgetStore, ledger, options.budgets as never, now) : undefined
+  const events = buildEvents()
   const telemetry = new TelemetryEmitter(opts.telemetry ?? null)
   const content = new ContentCapture(opts.content !== undefined ? { enabled: true, store: opts.content, ttlSeconds: 3_600 } : { enabled: false })
   const service = new MeteringService(ledger, new PricingService(options, pricingStore), new MarkupResolver(options), options, events, wallets, budgets, now, telemetry, content)

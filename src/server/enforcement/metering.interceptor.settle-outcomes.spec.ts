@@ -41,9 +41,9 @@ class Fixture {
 const fixture = new Fixture()
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** A funded metering stack over in-memory stores, with recording event hooks. */
-async function setup(): Promise<{ metering: MeteringService; interceptor: MeteringInterceptor; ledger: LedgerService; events: Record<keyof MeteringEventHooks, jest.Mock>; statusOf: (hold: Hold) => Promise<string | undefined> }> {
-  const options = {
+/** The resolved options of this spec. */
+function fixtureOptions(): ResolvedAiTokensOptions {
+  return {
     ratingMode: 'rate-table',
     markup: 1,
     ledger: { hashChain: false },
@@ -53,7 +53,11 @@ async function setup(): Promise<{ metering: MeteringService; interceptor: Meteri
     wallets: { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' },
     budgets: { enabled: false },
   } as unknown as ResolvedAiTokensOptions
-  const events = {
+}
+
+/** The event hooks as jest mocks. */
+function mockEvents(): Record<keyof MeteringEventHooks, jest.Mock> {
+  return {
     usageRecorded: jest.fn(() => Promise.resolve()),
     priceMissing: jest.fn(() => Promise.resolve()),
     holdReleased: jest.fn(() => Promise.resolve()),
@@ -61,9 +65,20 @@ async function setup(): Promise<{ metering: MeteringService; interceptor: Meteri
     settleFailed: jest.fn(() => Promise.resolve()),
     audit: jest.fn(() => Promise.resolve()),
   }
+}
+
+/** Price gpt-5. */
+async function seedPrice(pricingStore: InMemoryPricingStore): Promise<void> {
+  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+}
+
+/** A funded metering stack over in-memory stores, with recording event hooks. */
+async function setup(): Promise<{ metering: MeteringService; interceptor: MeteringInterceptor; ledger: LedgerService; events: Record<keyof MeteringEventHooks, jest.Mock>; statusOf: (hold: Hold) => Promise<string | undefined> }> {
+  const options = fixtureOptions()
+  const events = mockEvents()
   const ledger = new LedgerService(new InMemoryLedgerStore(), options)
   const pricingStore = new InMemoryPricingStore()
-  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+  await seedPrice(pricingStore)
   const wallets = new WalletService(new InMemoryWalletStore(), options.wallets as never)
   await wallets.grant(WALLET, { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' })
   const metering = new MeteringService(ledger, new PricingService(options, pricingStore), new MarkupResolver(options), options, events, wallets)

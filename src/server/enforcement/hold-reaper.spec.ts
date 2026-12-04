@@ -32,6 +32,24 @@ function context(over: Partial<MeteringContext> = {}): MeteringContext {
 /** A variant-A estimate for a 1000-in / 500-out gpt-5 chat call. */
 const ESTIMATE = { provider: 'openai' as const, model: 'gpt-5', operation: 'chat' as const, inputTokens: 1000, maxOutputTokens: 500 }
 
+/** The resolved options of this spec: a wallet, no budgets, a one-second reaper interval. */
+function fixtureOptions(ttlSeconds: number): ResolvedAiTokensOptions {
+  return {
+    ratingMode: 'rate-table',
+    markup: 1,
+    ledger: { hashChain: false },
+    pricing: { strict: false, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} },
+    holds: { ttlSeconds, reaperIntervalSeconds: 1 },
+    wallets: { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' },
+    budgets: { enabled: false },
+  } as ResolvedAiTokensOptions
+}
+
+/** Price gpt-5 (the write is not awaited, as the in-memory store settles it at once). */
+function seedPrice(pricingStore: InMemoryPricingStore): void {
+  void pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+}
+
 /** Build a metering stack sharing ONE ledger store across N reaper instances. */
 function build(ttlSeconds = 60): {
   ledgerStore: InMemoryLedgerStore
@@ -47,20 +65,12 @@ function build(ttlSeconds = 60): {
   const ledgerStore = new InMemoryLedgerStore()
   const pricingStore = new InMemoryPricingStore()
   const walletStore = new InMemoryWalletStore({ now })
-  const options = {
-    ratingMode: 'rate-table',
-    markup: 1,
-    ledger: { hashChain: false },
-    pricing: { strict: false, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} },
-    holds: { ttlSeconds, reaperIntervalSeconds: 1 },
-    wallets: { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' },
-    budgets: { enabled: false },
-  } as ResolvedAiTokensOptions
+  const options = fixtureOptions(ttlSeconds)
   const ledger = new LedgerService(ledgerStore, options)
   const pricing = new PricingService(options, pricingStore)
   const wallets = new WalletService(walletStore, options.wallets as never)
   const service = new MeteringService(ledger, pricing, new MarkupResolver(options), options, undefined, wallets, undefined, now)
-  void pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+  seedPrice(pricingStore)
   return { ledgerStore, walletStore, service, ledger, options, now, reaper: (): HoldReaper => new HoldReaper(ledger, service, options, now) }
 }
 
