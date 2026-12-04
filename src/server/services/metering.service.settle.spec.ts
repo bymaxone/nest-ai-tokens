@@ -60,6 +60,8 @@ describe('MeteringService additional edges', () => {
     jest
       .spyOn(built.ledgerStore, 'findById')
       .mockResolvedValueOnce(original)
+      // The annotation reads the record once more, to check it is not a compensating one.
+      .mockResolvedValueOnce(original)
       .mockResolvedValueOnce(null)
     const compensating = await built.service.reverse(record.id, 'gone')
     expect(built.events.usageReversed).toHaveBeenCalledWith(compensating, compensating.id, 'gone')

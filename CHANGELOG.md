@@ -10,6 +10,17 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Fixed
+
+- A grant given an `effectiveAt` that is not after the application's clock, `new Date()` included, was left out of the stored balance, and out of the running balance of its entry, when the application clock was ahead of the database clock: it entered only at the next debit or `reconcile()`. `grant()` now tells the store to keep the earlier of that instant and the store's own, as it does for an omitted `effectiveAt`: a past `effectiveAt` is kept as given and a later one stays scheduled. Entries already written are not changed.
+- A sink that never settled held the request that emitted the event: `EventDispatcher` awaited each sink with no bound, so an `ai_tokens.settle.failed` event with a hung sink kept the error from its caller. Each sink is now waited for at most 5 s, one `AI_TOKENS_SINK_DELIVERY_TIMED_OUT` warning is logged (event type and id, no payload) and the call goes on to the next sink and to its caller. The delivery is not cancelled, since `IEventSink.deliver` takes no signal, and a rejection of it after the bound is absorbed. A sink that is slower than 5 s but does finish now sees its event delivered after the call went on.
+- A hold that failed to be released was read again in each batch of the reaper's sweep, so failing holds that filled a batch hid the healthy ones behind them, with a warning per batch. The sweep now passes the ids that failed to `findExpiredHolds` as an optional third argument, `excludeIds`, which `PrismaAiTokensStore` applies in SQL (`AND NOT ("id" = ANY(...))`), and drops them itself from a store that ignores it. A sweep ends after three batches in a row of which no hold could be moved, where it ended after one. The argument is optional on `ILedgerStore`, so a custom store keeps compiling.
+- `LedgerService.transition(id, 'posted', 'reversed')` could annotate a compensating record as reversed, which `reverse()` refuses. It now throws `AI_TOKENS_IDEMPOTENCY_CONFLICT` for a compensating record. Only that transition reads the record: a settlement and a release make the same store calls, and `reverse()` reads the original once more.
+
+### Added
+
+- `LedgerFilter.correlationId`, an optional filter on the correlation id a record carries (text of at most 256 characters, no NUL), applied by `query()` and `sumCost()` and by `PrismaAiTokensStore` in SQL (`"correlationId" = $n`, no new index or migration). It lets a host look up the row behind an `ai_tokens.settle.failed` event. A custom `ILedgerStore` MUST apply it, otherwise it returns unfiltered rows.
+
 ## [1.3.0] - 2026-12-03
 
 ### Added

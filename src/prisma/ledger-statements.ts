@@ -18,6 +18,16 @@ export function usageQuerySql(filter: LedgerFilter): Sql {
     `
 }
 
+/** The pending holds created before a cutoff, oldest first, without the ids a sweep already failed to release. */
+export function expiredHoldsSql(olderThan: Date, limit: number, excludeIds: readonly string[] = []): Sql {
+  const exclusion = excludeIds.length === 0 ? empty : sql`AND NOT ("id" = ANY(${excludeIds}::text[]))`
+  return sql`
+      SELECT * FROM "ai_usage_records"
+      WHERE "status" = 'pending' AND "createdAt" < ${olderThan} ${exclusion}
+      ORDER BY "createdAt" ASC LIMIT ${limit}
+    `
+}
+
 /** The cost and token totals of the records a filter selects. */
 export function costSummarySql(filter: LedgerFilter): Sql {
   return sql`

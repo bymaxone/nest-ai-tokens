@@ -248,6 +248,7 @@ describe('buildWhere', () => {
       tags: ['x'],
       isSystemCost: false,
       systemCostCategory: 'embedding',
+      correlationId: 'req-7',
       status: ['posted'],
       enforcedOnly: true,
       from: T0,
@@ -267,12 +268,13 @@ describe('buildWhere', () => {
         '"tags" @> $12::text[]',
         '"isSystemCost" = $13',
         '"systemCostCategory" = $14',
-        '"status" = ANY($15::text[])',
+        '"correlationId" = $15',
+        '"status" = ANY($16::text[])',
         '"enforced" = true',
-        `"occurredAt" >= ${UTC_PARAMETER(16)}`,
-        `"occurredAt" <= ${UTC_PARAMETER(17)}`,
+        `"occurredAt" >= ${UTC_PARAMETER(17)}`,
+        `"occurredAt" <= ${UTC_PARAMETER(18)}`,
       ].join(' AND '),
-      values: ['t1', 'user', 'u1', 'team', 'team-1', 'chat.reply', ['a', 'b'], 'openai', 'gpt-5', 'chat', 'batch', ['x'], false, 'embedding', ['posted'], T0, T1],
+      values: ['t1', 'user', 'u1', 'team', 'team-1', 'chat.reply', ['a', 'b'], 'openai', 'gpt-5', 'chat', 'batch', ['x'], false, 'embedding', 'req-7', ['posted'], T0, T1],
     })
   })
 

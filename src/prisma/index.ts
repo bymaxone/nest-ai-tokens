@@ -104,7 +104,7 @@ import { balanceAtSql, balanceBreakdownSql, breakdownOf, type BreakdownRow } fro
 import { activateDueGrants, applyBalanceDelta, burnDown, ensureWallet, getWalletWithin, insertAllocations, insertWalletEntry, lockWallet, lockedBalance, sweepExpiredGrants } from './wallet-writes'
 import { refundWithin } from './refund-to-source'
 import { untilAborted } from './abortable'
-import { activeHoldsSql, closeOpenPriceSql, costSummarySql, existingPriceSql, pingSql, priceHistorySql, resolveRateSql, usageQuerySql } from './ledger-statements'
+import { activeHoldsSql, closeOpenPriceSql, costSummarySql, existingPriceSql, expiredHoldsSql, pingSql, priceHistorySql, resolveRateSql, usageQuerySql } from './ledger-statements'
 import { mapWalletDebitRow, openGrantsSql, reconcileWalletSql, walletDebitsSql, walletEntriesCountSql, walletEntriesPageSql, type WalletDebitRow } from './wallet-statements'
 import type { BudgetRow, BudgetWindowRow, OpenGrantRow, PriceRow, UsageRow, WalletEntryRow, WalletRow } from './adapter-sql'
 
@@ -189,12 +189,8 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     return rows[0] === undefined ? null : mapUsageRow(rows[0])
   }
 
-  async findExpiredHolds(olderThan: Date, limit: number): Promise<UsageRecord[]> {
-    const rows = await this.prisma.query<UsageRow[]>(sql`
-      SELECT * FROM "ai_usage_records"
-      WHERE "status" = 'pending' AND "createdAt" < ${olderThan}
-      ORDER BY "createdAt" ASC LIMIT ${limit}
-    `)
+  async findExpiredHolds(olderThan: Date, limit: number, excludeIds?: readonly string[]): Promise<UsageRecord[]> {
+    const rows = await this.prisma.query<UsageRow[]>(expiredHoldsSql(olderThan, limit, excludeIds))
     return rows.map(mapUsageRow)
   }
 

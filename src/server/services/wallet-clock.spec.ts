@@ -96,29 +96,48 @@ describe('wallet grants are judged on the application clock', () => {
 
   /*
    * Invariant: a grant given no `effectiveAt` counts as it is appended although the store clock has not reached the
-   * application's instant, while one the host gave is kept as given.
+   * application's instant, while a later one the host gave is kept as given.
    */
-  it('counts a grant with no effectiveAt as it is appended and keeps a given one', async () => {
+  it('counts a grant with no effectiveAt as it is appended and keeps a later given one', async () => {
     const { service, store } = skewed()
     const omitted = await service.grant(REF, { amountNanoUsd: 5n, idempotencyKey: 'a', reason: 'r' })
-    const given = await service.grant(REF, { amountNanoUsd: 7n, effectiveAt: new Date(START), idempotencyKey: 'b', reason: 'r' })
+    const given = await service.grant(REF, { amountNanoUsd: 7n, effectiveAt: new Date(START + 1_000), idempotencyKey: 'b', reason: 'r' })
     expect(omitted.effectiveAt).toEqual(new Date(START - SKEW_MS))
-    expect(given.effectiveAt).toEqual(new Date(START))
+    expect(given.effectiveAt).toEqual(new Date(START + 1_000))
     expect((await store.getWallet(REF))?.balanceNanoUsd).toBe(5n)
   })
 
   /*
-   * Invariant: only a grant tells the store its instant was defaulted; the other entries the service stamps keep the
+   * Invariant: only a grant whose instant is omitted or not after now tells the store it was defaulted; the other entries the service stamps keep the
    * application clock, which is the one their grants are judged on.
    */
-  it('tells the store about a defaulted instant for a grant with none and for no other entry', async () => {
+  it('tells the store about a defaulted instant for a grant with none or not after now and for no other entry', async () => {
     const { service, store } = skewed()
     const append = jest.spyOn(store, 'appendEntry')
     await service.grant(REF, { amountNanoUsd: 5n, idempotencyKey: 'a', reason: 'r' })
-    await service.grant(REF, { amountNanoUsd: 5n, effectiveAt: new Date(START), idempotencyKey: 'b', reason: 'r' })
+    await service.grant(REF, { amountNanoUsd: 5n, effectiveAt: new Date(START + 1_000), idempotencyKey: 'b', reason: 'r' })
     await service.adjust(REF, { amountNanoUsd: 1n, idempotencyKey: 'c', reason: 'r' })
     expect(append.mock.calls.map((call) => call[3])).toEqual([{ effectiveAtDefaulted: true }, { effectiveAtDefaulted: false }, { effectiveAtDefaulted: false }])
     // No allocations are named: a store that tests the argument for presence is called as it was.
     expect(append.mock.calls.map((call) => call[2])).toStrictEqual([undefined, undefined, undefined])
+  })
+})
+
+describe('a grant given an effectiveAt that is not after the application clock', () => {
+  /*
+   * Invariant: an effectiveAt equal to the application's now (new Date()) counts as it is appended although the store
+   * clock is behind it, a past one is kept as given, and a later one stays scheduled; a replay returns the same entry.
+   */
+  it('counts at once when the instant is now, keeps a past one and leaves a later one scheduled', async () => {
+    const { service, store } = skewed()
+    const now = await service.grant(REF, { amountNanoUsd: 5n, effectiveAt: new Date(START), idempotencyKey: 'n', reason: 'r' })
+    const past = await service.grant(REF, { amountNanoUsd: 7n, effectiveAt: new Date(START - 60_000), idempotencyKey: 'p', reason: 'r' })
+    const later = await service.grant(REF, { amountNanoUsd: 11n, effectiveAt: new Date(START + 60_000), idempotencyKey: 'l', reason: 'r' })
+    expect(now.effectiveAt).toEqual(new Date(START - SKEW_MS))
+    expect(past.effectiveAt).toEqual(new Date(START - 60_000))
+    expect(later.effectiveAt).toEqual(new Date(START + 60_000))
+    expect((await store.getWallet(REF))?.balanceNanoUsd).toBe(12n)
+    const replay = await service.grant(REF, { amountNanoUsd: 5n, effectiveAt: new Date(START), idempotencyKey: 'n', reason: 'r' })
+    expect(replay.id).toBe(now.id)
   })
 })

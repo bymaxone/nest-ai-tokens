@@ -272,7 +272,8 @@ export class WalletService {
       idempotencyKey: input.idempotencyKey,
       reason: input.reason,
     }
-    const entry = await this.append(ref, grant, input.effectiveAt === undefined)
+    // An instant that is not after now is the caller's present or past: the store keeps the earlier of it and its own clock, so that the grant is due as it is appended.
+    const entry = await this.append(ref, grant, input.effectiveAt === undefined || input.effectiveAt.getTime() <= now.getTime())
     const granted: WalletGrantedEventData = {
       walletId: entry.walletId,
       entryId: entry.id,

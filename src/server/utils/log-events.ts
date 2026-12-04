@@ -42,6 +42,7 @@ export const LOG_EVENTS = {
   onThrottleFailed: { event: 'AI_TOKENS_ON_THROTTLE_FAILED', level: 'warn', tag: 'ai_tokens.budget.on_throttle_failed' },
   emitterListenerFailed: { event: 'AI_TOKENS_EMITTER_LISTENER_FAILED', level: 'error' },
   sinkDeliveryFailed: { event: 'AI_TOKENS_SINK_DELIVERY_FAILED', level: 'error' },
+  sinkDeliveryTimedOut: { event: 'AI_TOKENS_SINK_DELIVERY_TIMED_OUT', level: 'warn' },
   rollbackHoldRefundFailed: { event: 'AI_TOKENS_ROLLBACK_HOLD_REFUND_FAILED', level: 'warn' },
   rollbackBudgetReleaseFailed: { event: 'AI_TOKENS_ROLLBACK_BUDGET_RELEASE_FAILED', level: 'warn' },
   reversalRefundFailed: { event: 'AI_TOKENS_REVERSAL_REFUND_FAILED', level: 'warn' },

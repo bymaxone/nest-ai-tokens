@@ -276,7 +276,7 @@ describe('HoldReaper', () => {
     expect(Reflect.get(built.ledger, 'findExpiredHolds')).toHaveBeenCalledTimes(3)
   })
 
-  /** A batch of which no hold can be moved ends the loop; the next tick retries. */
+  /** A batch of which no hold can be moved ends the loop; the next tick retries. A store that ignores the exclusion answers the failed holds again, which ends it at the second scan. */
   it('stops after a full batch it could not move', async () => {
     const built = build()
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
@@ -284,7 +284,7 @@ describe('HoldReaper', () => {
     jest.spyOn(built.ledger, 'findExpiredHolds').mockResolvedValue(stuck as never)
     jest.spyOn(built.ledger, 'transition').mockRejectedValue(new Error('store down'))
     await built.reaper().sweep()
-    expect(Reflect.get(built.ledger, 'findExpiredHolds')).toHaveBeenCalledTimes(1)
+    expect(Reflect.get(built.ledger, 'findExpiredHolds')).toHaveBeenCalledTimes(2)
     jest.restoreAllMocks()
   })
 
