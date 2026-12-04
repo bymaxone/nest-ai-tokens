@@ -14,19 +14,14 @@ import { logEvent } from './log-event'
 import type { LogEventDef } from './log-events'
 
 /**
- * Write the line of an absorbed failure. The logger is the host's too (a `LoggerService` of Nest can throw), and a line that cannot be
- * written is dropped: the failure it reports has already been absorbed, and nothing else may fail on its account.
+ * Write the line of an absorbed failure. `logEvent` drops a line the host's logger cannot write, and `describeError` never throws.
  *
  * @param logger The logger that writes the line.
  * @param def The log event of the line.
  * @param error What the host's call threw or rejected with.
  */
 function warnFailure(logger: Logger, def: LogEventDef, error: unknown): void {
-  try {
-    logEvent(logger, def, 'a call into the host failed', { error: describeError(error) })
-  } catch {
-    // The line is dropped.
-  }
+  logEvent(logger, def, 'a call into the host failed', { error: describeError(error) })
 }
 
 /**

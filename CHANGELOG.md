@@ -54,6 +54,10 @@ None of these changes a result: an event that fails to deliver is logged by the 
 - A Proxy argument itself is still read through its traps, as the README states, and is refused only where a store takes it. Called directly, the PostgreSQL adapter reports a Proxy
   argument as `AI_TOKENS_STORE_ERROR` with the refusal on `cause`, not `AI_TOKENS_INVALID_CONFIG`; a service that reaches it through the store maps it as above.
 
+### Fixed
+
+- A host logger that throws no longer fails the library. `logEvent` and the `./observability` `warnEvent` drop a line the logger cannot write, so `record()` no longer rejects for a usage row that is already posted when an event listener or sink fails and the logger throws too, the holds gauge no longer fails every scrape until restart after a failed count, and `ContentCapture` and the late-append conflict keep their own outcome.
+
 ### Internal
 
 - The promise-chain scanner has no allowed chains left: the code it covered is written with `await` and `try`/`catch` instead of `.then`,

@@ -34,12 +34,17 @@ export const METRIC_RECORD_FAILED: ObservabilityLogEvent = {
 export const OBSERVABILITY_LOG_EVENTS: readonly ObservabilityLogEvent[] = [HOLDS_GAUGE_UNSUPPORTED, HOLDS_COUNT_FAILED, METRIC_RECORD_FAILED]
 
 /**
- * Write one observability event as a warn object message: closed code, library text, no host string.
+ * Write one observability event as a warn object message: closed code, library text, no host string. The logger is the host's and can
+ * throw; a line that cannot be written is dropped, so a failed log never fails a scrape or an event.
  *
  * @param logger The logger that writes the event.
  * @param def The event.
  * @param message The library's own text.
  */
 export function warnEvent(logger: Logger, def: ObservabilityLogEvent, message: string): void {
-  logger.warn({ event: def.event, message: `${def.tag} ${message}` })
+  try {
+    logger.warn({ event: def.event, message: `${def.tag} ${message}` })
+  } catch {
+    // The line is dropped.
+  }
 }

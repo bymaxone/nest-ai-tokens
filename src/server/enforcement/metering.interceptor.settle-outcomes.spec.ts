@@ -164,8 +164,8 @@ describe('MeteringInterceptor settle outcomes', () => {
     expect(await run(built.interceptor, hold, { handle: () => throwError(() => down) })).toBe(down)
   })
 
-  /** The line the logger refused is reported under a stable key, for an operator to search by. */
-  it('names the release failure by its log key when the logger refuses the line', async () => {
+  /** The line the logger refuses is dropped by `logEvent` itself, so the release failure writes no second line under another text. */
+  it('writes no second line when the logger refuses the release failure line', async () => {
     const built = await setup()
     const hold = await built.metering.hold(CONTEXT, ESTIMATE)
     jest.spyOn(built.metering, 'release').mockRejectedValueOnce(new Error('release down'))
@@ -173,7 +173,8 @@ describe('MeteringInterceptor settle outcomes', () => {
       throw new Error('logger down')
     })
     await run(built.interceptor, hold, { handle: () => throwError(() => down) })
-    expect(warn).toHaveBeenLastCalledWith({ error: 'name=Error', event: LOG_EVENTS.holdReleaseFailed.event, message: 'ai_tokens.hold.release_failed a call into the host failed' })
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: LOG_EVENTS.holdReleaseFailed.event, holdId: hold.id }))
   })
 
   /** The reservation of an unsettled hold is given back with what the event carries. */
