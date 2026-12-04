@@ -69,7 +69,8 @@ const BUDGETS = [
   // earlier-of-two-clocks expression the Prisma store writes for it; they measure 65_875 and 19_542.
   // 65_916 (server) is the measured size plus 30: the bundle measures 65_886, which includes the object log events and their catalog.
   // 67_962 (server) is the measured size plus 30: the bundle measures 67_932.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 67_962 },
+  // 68_000 (server) is the measured size plus 30: the bundle measures 67_970, which includes the guard that settles a bounded wait and releases a hold when a host rejects with a value whose type cannot be read.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 68_000 },
   // 5_852 (shared), 20_287 (prisma) and 3_592 (redis) are the measured sizes plus 30: 5_822, 20_257 and 3_562.
   { name: 'shared (types + normalizers + cost math)', path: 'dist/shared/index.mjs', brotli: 5_852 },
   { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 20_287 },
