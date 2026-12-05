@@ -21,20 +21,37 @@ describe('shared catalogs', () => {
   /** The provider catalog is exactly this list: an id dropped from it breaks every preset that names it. */
   it('lists exactly the shipped providers', () => {
     expect(PROVIDER_IDS).toEqual([
-      'openai', 'azure-openai', 'anthropic', 'gemini', 'vertex', 'mistral', 'bedrock', 'openrouter', 'deepseek', 'xai', 'groq',
+      'openai',
+      'azure-openai',
+      'anthropic',
+      'gemini',
+      'vertex',
+      'mistral',
+      'bedrock',
+      'openrouter',
+      'deepseek',
+      'xai',
+      'groq'
     ])
   })
 
   /** Operations include the chat/responses pair that shares price rows. */
   it('lists the operation kinds', () => {
-    expect(AI_OPERATIONS).toEqual(
-      expect.arrayContaining(['chat', 'responses', 'embeddings']),
-    )
+    expect(AI_OPERATIONS).toEqual(expect.arrayContaining(['chat', 'responses', 'embeddings']))
   })
 
   /** The operation catalog is exactly this list: each kind is part of the price-resolution key. */
   it('lists exactly the operation kinds', () => {
-    expect(AI_OPERATIONS).toEqual(['chat', 'responses', 'embeddings', 'image', 'video', 'audio', 'rerank', 'moderation'])
+    expect(AI_OPERATIONS).toEqual([
+      'chat',
+      'responses',
+      'embeddings',
+      'image',
+      'video',
+      'audio',
+      'rerank',
+      'moderation'
+    ])
   })
 
   /** Service tiers cover the standard plus discounted/premium tiers. */
@@ -44,7 +61,18 @@ describe('shared catalogs', () => {
 
   /** The ten independently rated token categories, each by name: the library reads this list to find a usage's counts. */
   it('lists the token categories', () => {
-    expect(TOKEN_CATEGORIES).toEqual(['input', 'output', 'cacheRead', 'cacheWrite5m', 'cacheWrite1h', 'reasoning', 'audioIn', 'audioOut', 'imageIn', 'imageOut'])
+    expect(TOKEN_CATEGORIES).toEqual([
+      'input',
+      'output',
+      'cacheRead',
+      'cacheWrite5m',
+      'cacheWrite1h',
+      'reasoning',
+      'audioIn',
+      'audioOut',
+      'imageIn',
+      'imageOut'
+    ])
   })
 
   /** Wallet entry types cover credits and debits. */

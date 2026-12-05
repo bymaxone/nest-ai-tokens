@@ -21,7 +21,7 @@ export const ORPHAN_CLAIM = 'orphan-claim'
 /** The wallet debit key prefixes of a hold and of an enforced record, with the refund the inline rollback of each sends. */
 const DEBITS = [
   { prefix: 'hold:', refundPrefix: 'hold-rollback:', reason: 'hold rollback' },
-  { prefix: 'record:', refundPrefix: 'record-rollback:', reason: 'enforcement rollback' },
+  { prefix: 'record:', refundPrefix: 'record-rollback:', reason: 'enforcement rollback' }
 ] as const
 
 /** The prefixes of the debit keys the sweep lists. */
@@ -57,8 +57,14 @@ export function isOrphanClaim(row: Pick<UsageRecord, 'provider' | 'feature'>): b
  * @param claim The claim row found under the key.
  */
 export function lateAppend(logger: Logger, claim: UsageRecord): AiTokensException {
-  logEvent(logger, LOG_EVENTS.orphanClaimLateAppend, 'an append found a claim row under its key', { claimId: claim.id })
-  return new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, suppliedDetails({ tenantId: claim.tenantId, idempotencyKey: claim.idempotencyKey }))
+  logEvent(logger, LOG_EVENTS.orphanClaimLateAppend, 'an append found a claim row under its key', {
+    claimId: claim.id
+  })
+  return new AiTokensException(
+    'AI_TOKENS_IDEMPOTENCY_CONFLICT',
+    undefined,
+    suppliedDetails({ tenantId: claim.tenantId, idempotencyKey: claim.idempotencyKey })
+  )
 }
 
 /**
@@ -70,7 +76,7 @@ export function lateAppend(logger: Logger, claim: UsageRecord): AiTokensExceptio
  */
 export function claimShares(
   row: Pick<UsageRecord, 'provider' | 'feature' | 'requestId'>,
-  kind: (typeof DEBIT_PREFIXES)[number],
+  kind: (typeof DEBIT_PREFIXES)[number]
 ): boolean {
   return isOrphanClaim(row) && row.requestId?.startsWith(kind) === true
 }

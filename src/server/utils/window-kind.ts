@@ -19,9 +19,19 @@ export const MAX_CUSTOM_SECONDS = 3_153_600_000
  */
 export function assertWindowKind(window: unknown): void {
   if (window === 'day' || window === 'week' || window === 'month' || window === 'total') return
-  const seconds = typeof window === 'object' && window !== null ? (window as { customSeconds?: unknown }).customSeconds : undefined
-  if (typeof seconds === 'number' && Number.isInteger(seconds) && seconds > 0 && seconds <= MAX_CUSTOM_SECONDS) return
+  const seconds =
+    typeof window === 'object' && window !== null
+      ? (window as { customSeconds?: unknown }).customSeconds
+      : undefined
+  if (
+    typeof seconds === 'number' &&
+    Number.isInteger(seconds) &&
+    seconds > 0 &&
+    seconds <= MAX_CUSTOM_SECONDS
+  )
+    return
   throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
-    reason: "window must be 'day', 'week', 'month', 'total' or { customSeconds } with a positive whole number of seconds up to 3153600000 (100 years)",
+    reason:
+      "window must be 'day', 'week', 'month', 'total' or { customSeconds } with a positive whole number of seconds up to 3153600000 (100 years)"
   })
 }

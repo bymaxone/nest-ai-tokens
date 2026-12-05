@@ -12,7 +12,7 @@ import type {
   NewPriceVersion,
   PriceVersion,
   ProviderId,
-  ServiceTier,
+  ServiceTier
 } from '@bymax-one/nest-ai-tokens/shared'
 import type { IPricingStore, PricedModel } from '@bymax-one/nest-ai-tokens'
 
@@ -28,7 +28,7 @@ export class InMemoryPricingStore implements IPricingStore {
         row.provider === input.provider &&
         row.model === input.model &&
         row.operation === input.operation &&
-        row.serviceTier === serviceTier,
+        row.serviceTier === serviceTier
     )
     if (exists) return Promise.resolve(false)
     void this.upsertPrice(input)
@@ -40,7 +40,7 @@ export class InMemoryPricingStore implements IPricingStore {
     model: string,
     operation: AiOperation,
     serviceTier: ServiceTier,
-    at: Date,
+    at: Date
   ): Promise<PriceVersion | null> {
     const match = this.rows.find(
       (row) =>
@@ -49,7 +49,7 @@ export class InMemoryPricingStore implements IPricingStore {
         row.operation === operation &&
         row.serviceTier === serviceTier &&
         row.effectiveFrom <= at &&
-        (row.effectiveTo === null || row.effectiveTo >= at),
+        (row.effectiveTo === null || row.effectiveTo >= at)
     )
     return Promise.resolve(match ?? null)
   }
@@ -63,7 +63,7 @@ export class InMemoryPricingStore implements IPricingStore {
         row.model === input.model &&
         row.operation === input.operation &&
         row.serviceTier === serviceTier &&
-        row.effectiveTo === null,
+        row.effectiveTo === null
     )
     if (open) open.effectiveTo = effectiveFrom
     const row: PriceVersion = {
@@ -82,7 +82,9 @@ export class InMemoryPricingStore implements IPricingStore {
       audioOutNanoUsdPerMillion: input.audioOutNanoUsdPerMillion ?? 0n,
       imageInNanoUsdPerMillion: input.imageInNanoUsdPerMillion ?? 0n,
       imageOutNanoUsdPerMillion: input.imageOutNanoUsdPerMillion ?? 0n,
-      ...(input.tierThresholdTokens !== undefined ? { tierThresholdTokens: input.tierThresholdTokens } : {}),
+      ...(input.tierThresholdTokens !== undefined
+        ? { tierThresholdTokens: input.tierThresholdTokens }
+        : {}),
       ...(input.tierInputNanoUsdPerMillion !== undefined
         ? { tierInputNanoUsdPerMillion: input.tierInputNanoUsdPerMillion }
         : {}),
@@ -93,7 +95,7 @@ export class InMemoryPricingStore implements IPricingStore {
       currency: 'USD',
       effectiveFrom,
       effectiveTo: null,
-      source: input.source ?? 'manual',
+      source: input.source ?? 'manual'
     }
     this.rows.push(row)
     return Promise.resolve(row)
@@ -103,7 +105,7 @@ export class InMemoryPricingStore implements IPricingStore {
     provider: ProviderId,
     model: string,
     operation: AiOperation,
-    serviceTier?: ServiceTier,
+    serviceTier?: ServiceTier
   ): Promise<PriceVersion[]> {
     const history = this.rows
       .filter(
@@ -111,7 +113,7 @@ export class InMemoryPricingStore implements IPricingStore {
           row.provider === provider &&
           row.model === model &&
           row.operation === operation &&
-          (serviceTier === undefined || row.serviceTier === serviceTier),
+          (serviceTier === undefined || row.serviceTier === serviceTier)
       )
       .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())
     return Promise.resolve(history)

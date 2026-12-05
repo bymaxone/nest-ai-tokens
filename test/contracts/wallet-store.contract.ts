@@ -10,13 +10,18 @@
  * @layer test
  */
 
-import { walletStoreCases1, walletStoreCases2, walletStoreCases3, walletStoreCases4 } from './wallet-store.contract.basics'
+import {
+  walletStoreCases1,
+  walletStoreCases2,
+  walletStoreCases3,
+  walletStoreCases4
+} from './wallet-store.contract.basics'
 import {
   walletStoreCases5,
   walletStoreCases6,
   walletStoreCases7,
   walletStoreCases8,
-  walletStoreCases9,
+  walletStoreCases9
 } from './wallet-store.contract.activation'
 import {
   walletStoreCases10,
@@ -24,7 +29,7 @@ import {
   walletStoreCases12,
   walletStoreCases13,
   walletStoreCases14,
-  walletStoreCases15,
+  walletStoreCases15
 } from './wallet-store.contract.listing'
 import type { WalletContractStore, WalletKit } from './wallet-store.contract.kit'
 
@@ -37,10 +42,13 @@ export type { WalletContractStore } from './wallet-store.contract.kit'
  * @param label A human-readable store name for the describe block.
  * @param make Produces a fresh store (+ skew hook) per test.
  */
-export function runWalletStoreContract(label: string, make: () => Promise<WalletContractStore> | WalletContractStore): void {
+export function runWalletStoreContract(
+  label: string,
+  make: () => Promise<WalletContractStore> | WalletContractStore
+): void {
   const kit: WalletKit = {
     make,
-    ref: { tenantId: 'wallet-contract', ownerType: 'user', ownerId: 'u1' },
+    ref: { tenantId: 'wallet-contract', ownerType: 'user', ownerId: 'u1' }
   }
 
   describe(`IWalletStore contract — ${label}`, () => {

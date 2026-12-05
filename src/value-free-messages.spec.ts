@@ -30,7 +30,9 @@ function thrownBy(run: () => unknown): unknown {
  * when `reason` is given, the reason is exactly it, which is how a number supplied by the test is shown not to be in it.
  */
 function expectValueFree(options: object, reason?: string): void {
-  const error = thrownBy(() => { validateOptions({ store: makeFullStore(), ...options }); })
+  const error = thrownBy(() => {
+    validateOptions({ store: makeFullStore(), ...options })
+  })
   expect(error).toBeInstanceOf(AiTokensException)
   const body = JSON.stringify((error as AiTokensException).getResponse())
   expect(body).toContain('AI_TOKENS_INVALID_CONFIG')
@@ -48,31 +50,45 @@ describe('the message of a refused option', () => {
     ['settlement.enabled', { settlement: { enabled: MARKER } }],
     ['content.ttlSeconds', { content: { store: {}, ttlSeconds: MARKER } }],
     ['reporting.maxExportRows', { reporting: { maxExportRows: MARKER } }],
-    ['pricing.cacheTtlMs', { pricing: { cacheTtlMs: MARKER } }],
+    ['pricing.cacheTtlMs', { pricing: { cacheTtlMs: MARKER } }]
   ])('keeps the value of %s out of the reason', (_name, options) => {
     expectValueFree(options)
   })
 
-  it.each([Number.NaN, 0, -1, Number.POSITIVE_INFINITY])('keeps a numeric markup of %p out of the reason', (markup) => {
-    expectValueFree({ markup }, 'markup must be a finite number greater than 0')
-  })
+  it.each([Number.NaN, 0, -1, Number.POSITIVE_INFINITY])(
+    'keeps a numeric markup of %p out of the reason',
+    (markup) => {
+      expectValueFree({ markup }, 'markup must be a finite number greater than 0')
+    }
+  )
 
   /** The relation between the retention and the grace or the hold TTL names the three options and none of their values. */
   it('keeps the numbers of a retention that does not exceed the grace out of the reason', () => {
-    const reason = 'settlement.retentionSeconds must exceed settlement.graceSeconds and holds.ttlSeconds'
+    const reason =
+      'settlement.retentionSeconds must exceed settlement.graceSeconds and holds.ttlSeconds'
     expectValueFree({ settlement: { retentionSeconds: 100, graceSeconds: 300 } }, reason)
     expectValueFree({ settlement: { retentionSeconds: 100 }, holds: { ttlSeconds: 4_000 } }, reason)
   })
 
   it.each([0, 1.5, -3])('keeps a numeric bound violation of %p out of the reason', (value) => {
-    expectValueFree({ holds: { ttlSeconds: value } }, 'holds.ttlSeconds must be an integer from 1 to 2147483647')
-    expectValueFree({ pricing: { cacheTtlMs: value } }, 'pricing.cacheTtlMs must be a positive integer number of milliseconds')
+    expectValueFree(
+      { holds: { ttlSeconds: value } },
+      'holds.ttlSeconds must be an integer from 1 to 2147483647'
+    )
+    expectValueFree(
+      { pricing: { cacheTtlMs: value } },
+      'pricing.cacheTtlMs must be a positive integer number of milliseconds'
+    )
   })
 })
 
 describe('the message of a refused pricing input', () => {
   it('keeps the value out of the RangeError of a cost conversion, a format and a markup', () => {
-    for (const run of [() => floatUsdToNanoUsd(MARKER as never), () => formatNanoUsd(1n, { decimals: MARKER as never }), () => applyMarkup(1n, MARKER as never)]) {
+    for (const run of [
+      () => floatUsdToNanoUsd(MARKER as never),
+      () => formatNanoUsd(1n, { decimals: MARKER as never }),
+      () => applyMarkup(1n, MARKER as never)
+    ]) {
       const error = thrownBy(run)
       expect(error).toBeInstanceOf(RangeError)
       expect((error as RangeError).message).not.toContain(MARKER)
@@ -92,4 +108,3 @@ describe('the message of a refused budget id', () => {
     expect(body).not.toContain(MARKER)
   })
 })
-

@@ -11,7 +11,19 @@
 
 import { randomUUID } from 'node:crypto'
 import type { Budget, MeteringScope } from '@bymax-one/nest-ai-tokens/shared'
-import type { ApplicationOutcome, BudgetDelta, BudgetKey, BudgetLimits, BudgetReference, BudgetWindowSpend, CommitOutcome, DropOutcome, IBudgetStore, StaleReference, StaleReferenceQuery } from '@bymax-one/nest-ai-tokens'
+import type {
+  ApplicationOutcome,
+  BudgetDelta,
+  BudgetKey,
+  BudgetLimits,
+  BudgetReference,
+  BudgetWindowSpend,
+  CommitOutcome,
+  DropOutcome,
+  IBudgetStore,
+  StaleReference,
+  StaleReferenceQuery
+} from '@bymax-one/nest-ai-tokens'
 import { COMMITTED_REFERENCE } from '../../src/server/utils/budget-references'
 import { AiTokensException } from '../../src/server/errors'
 
@@ -33,7 +45,17 @@ export class InMemoryBudgetStore implements IBudgetStore {
   /** Window spend keyed by `${budgetId}|${windowStartISO}`. */
   private readonly windows = new Map<string, BudgetWindowSpend>()
   /** What each application moved, keyed by application and budget. */
-  private readonly applications = new Map<string, { windowStart: Date; delta: BudgetDelta; active: boolean; references: Map<string, Date>; createdAt: Date; unappliedAt?: Date }>()
+  private readonly applications = new Map<
+    string,
+    {
+      windowStart: Date
+      delta: BudgetDelta
+      active: boolean
+      references: Map<string, Date>
+      createdAt: Date
+      unappliedAt?: Date
+    }
+  >()
   private readonly now: () => Date
   private readonly unstampedOffsetMs: number
 
@@ -51,15 +73,24 @@ export class InMemoryBudgetStore implements IBudgetStore {
     return `${budgetId}|${windowStart.toISOString()}`
   }
 
-  upsert(input: Omit<Budget, 'id' | 'createdAt'> & { id?: string; createdAt?: Date }): Promise<Budget> {
+  upsert(
+    input: Omit<Budget, 'id' | 'createdAt'> & { id?: string; createdAt?: Date }
+  ): Promise<Budget> {
     const existing = input.id === undefined ? undefined : this.budgets.get(input.id)
     if (existing !== undefined && existing.tenantId !== input.tenantId) {
-      return Promise.reject(new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'budget id is not available' }))
+      return Promise.reject(
+        new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+          reason: 'budget id is not available'
+        })
+      )
     }
     const budget: Budget = {
       ...input,
       id: input.id ?? randomUUID(),
-      createdAt: existing?.createdAt ?? input.createdAt ?? new Date(this.now().getTime() + this.unstampedOffsetMs),
+      createdAt:
+        existing?.createdAt ??
+        input.createdAt ??
+        new Date(this.now().getTime() + this.unstampedOffsetMs)
     }
     this.budgets.set(budget.id, budget)
     return Promise.resolve({ ...budget })
@@ -85,7 +116,12 @@ export class InMemoryBudgetStore implements IBudgetStore {
     return Promise.resolve(matched.map((budget) => ({ ...budget })))
   }
 
-  conditionalConsume(budgetId: string, windowStart: Date, delta: BudgetDelta, limits: BudgetLimits): Promise<boolean> {
+  conditionalConsume(
+    budgetId: string,
+    windowStart: Date,
+    delta: BudgetDelta,
+    limits: BudgetLimits
+  ): Promise<boolean> {
     return Promise.resolve(this.tryConsume(budgetId, windowStart, delta, limits))
   }
 
@@ -94,18 +130,30 @@ export class InMemoryBudgetStore implements IBudgetStore {
     return Promise.resolve()
   }
 
-  consumeWindowOnce(reference: BudgetReference, windowStart: Date, delta: BudgetDelta, limits: BudgetLimits): Promise<ApplicationOutcome> {
+  consumeWindowOnce(
+    reference: BudgetReference,
+    windowStart: Date,
+    delta: BudgetDelta,
+    limits: BudgetLimits
+  ): Promise<ApplicationOutcome> {
     // Critical section — synchronous, no await: the application is checked, recorded and referenced in one step.
     const found = this.applications.get(InMemoryBudgetStore.applicationKey(reference))
-    if (found?.active === true) return Promise.resolve(this.replayOrMismatch(found, reference, windowStart, delta))
-    if (!this.tryConsume(reference.budgetId, windowStart, delta, limits)) return Promise.resolve('refused')
+    if (found?.active === true)
+      return Promise.resolve(this.replayOrMismatch(found, reference, windowStart, delta))
+    if (!this.tryConsume(reference.budgetId, windowStart, delta, limits))
+      return Promise.resolve('refused')
     this.record(reference, windowStart, delta)
     return Promise.resolve('applied')
   }
 
-  adjustWindowOnce(reference: BudgetReference, windowStart: Date, delta: BudgetDelta): Promise<'applied' | 'replayed' | 'mismatch'> {
+  adjustWindowOnce(
+    reference: BudgetReference,
+    windowStart: Date,
+    delta: BudgetDelta
+  ): Promise<'applied' | 'replayed' | 'mismatch'> {
     const found = this.applications.get(InMemoryBudgetStore.applicationKey(reference))
-    if (found?.active === true) return Promise.resolve(this.replayOrMismatch(found, reference, windowStart, delta))
+    if (found?.active === true)
+      return Promise.resolve(this.replayOrMismatch(found, reference, windowStart, delta))
     this.moveWindow(reference.budgetId, windowStart, delta)
     this.record(reference, windowStart, delta)
     return Promise.resolve('applied')
@@ -130,7 +178,11 @@ export class InMemoryBudgetStore implements IBudgetStore {
     if (found === undefined) return Promise.resolve('absent')
     if (!found.references.delete(reference.attempt)) return Promise.resolve('missing')
     if (!found.active || found.references.size > 0) return Promise.resolve('kept')
-    this.moveWindow(reference.budgetId, found.windowStart, { nanoUsd: -found.delta.nanoUsd, tokens: -found.delta.tokens, count: -found.delta.count })
+    this.moveWindow(reference.budgetId, found.windowStart, {
+      nanoUsd: -found.delta.nanoUsd,
+      tokens: -found.delta.tokens,
+      count: -found.delta.count
+    })
     found.active = false
     found.unappliedAt = this.now()
     return Promise.resolve('unapplied')
@@ -144,13 +196,27 @@ export class InMemoryBudgetStore implements IBudgetStore {
       if (tenantId === undefined) continue
       for (const [attempt, createdAt] of application.references) {
         if (createdAt >= query.olderThan) continue
-        const wanted = query.selection === 'attempt' ? attempt !== COMMITTED_REFERENCE : attempt === COMMITTED_REFERENCE && (query.selection === 'retained' || key.startsWith('reserve:'))
-        if (wanted) listed.push({ key, budgetId, tenantId, attempt, createdAt, windowStart: application.windowStart, delta: { ...application.delta } })
+        const wanted =
+          query.selection === 'attempt'
+            ? attempt !== COMMITTED_REFERENCE
+            : attempt === COMMITTED_REFERENCE &&
+              (query.selection === 'retained' || key.startsWith('reserve:'))
+        if (wanted)
+          listed.push({
+            key,
+            budgetId,
+            tenantId,
+            attempt,
+            createdAt,
+            windowStart: application.windowStart,
+            delta: { ...application.delta }
+          })
       }
     }
     listed.sort(compareStale)
     const after = query.after
-    const rest = after === undefined ? listed : listed.filter((found) => compareStale(found, after) > 0)
+    const rest =
+      after === undefined ? listed : listed.filter((found) => compareStale(found, after) > 0)
     return Promise.resolve(rest.slice(0, query.limit))
   }
 
@@ -158,7 +224,8 @@ export class InMemoryBudgetStore implements IBudgetStore {
     const name = InMemoryBudgetStore.applicationKey(application)
     const found = this.applications.get(name)
     if (found === undefined || found.createdAt >= before) return Promise.resolve(false)
-    if ([...found.references.keys()].some((attempt) => attempt !== COMMITTED_REFERENCE)) return Promise.resolve(false)
+    if ([...found.references.keys()].some((attempt) => attempt !== COMMITTED_REFERENCE))
+      return Promise.resolve(false)
     this.applications.delete(name)
     return Promise.resolve(true)
   }
@@ -200,7 +267,7 @@ export class InMemoryBudgetStore implements IBudgetStore {
     this.windows.set(InMemoryBudgetStore.windowKey(key.id, windowStart), {
       spentNanoUsd: 0n,
       spentTokens: 0,
-      spentCount: 0,
+      spentCount: 0
     })
     return Promise.resolve()
   }
@@ -208,7 +275,11 @@ export class InMemoryBudgetStore implements IBudgetStore {
   /** Test helper — create or replace a budget WITHOUT the tenant check, as a tenant-blind store would. */
   upsertAnyTenant(input: Omit<Budget, 'id' | 'createdAt'> & { id?: string }): Promise<Budget> {
     const existing = input.id === undefined ? undefined : this.budgets.get(input.id)
-    const budget: Budget = { ...input, id: input.id ?? randomUUID(), createdAt: existing?.createdAt ?? this.now() }
+    const budget: Budget = {
+      ...input,
+      id: input.id ?? randomUUID(),
+      createdAt: existing?.createdAt ?? this.now()
+    }
     this.budgets.set(budget.id, budget)
     return Promise.resolve({ ...budget })
   }
@@ -222,7 +293,9 @@ export class InMemoryBudgetStore implements IBudgetStore {
   /** Test helper — every budget matching the scope across ALL tenants, as a tenant-blind store would answer. */
   findMatchingAnyTenant(scope: MeteringScope): Promise<Budget[]> {
     return Promise.resolve(
-      [...this.budgets.values()].filter((budget) => isTenantWide(budget.scope) || isExactScope(budget.scope, scope)).map((budget) => ({ ...budget })),
+      [...this.budgets.values()]
+        .filter((budget) => isTenantWide(budget.scope) || isExactScope(budget.scope, scope))
+        .map((budget) => ({ ...budget }))
     )
   }
 
@@ -243,21 +316,40 @@ export class InMemoryBudgetStore implements IBudgetStore {
 
   /** Record an application as active and held by the attempt. */
   private record(reference: BudgetReference, windowStart: Date, delta: BudgetDelta): void {
-    this.applications.set(InMemoryBudgetStore.applicationKey(reference), { windowStart, delta, active: true, references: new Map([[reference.attempt, this.now()]]), createdAt: this.now() })
+    this.applications.set(InMemoryBudgetStore.applicationKey(reference), {
+      windowStart,
+      delta,
+      active: true,
+      references: new Map([[reference.attempt, this.now()]]),
+      createdAt: this.now()
+    })
   }
 
   /** An active application met again: a replay (the attempt takes a reference) when it moved this window by this delta, else a mismatch. */
-  private replayOrMismatch(found: { windowStart: Date; delta: BudgetDelta; references: Map<string, Date> }, reference: BudgetReference, windowStart: Date, delta: BudgetDelta): 'replayed' | 'mismatch' {
-    if (found.windowStart.getTime() !== windowStart.getTime() || !sameDelta(found.delta, delta)) return 'mismatch'
+  private replayOrMismatch(
+    found: { windowStart: Date; delta: BudgetDelta; references: Map<string, Date> },
+    reference: BudgetReference,
+    windowStart: Date,
+    delta: BudgetDelta
+  ): 'replayed' | 'mismatch' {
+    if (found.windowStart.getTime() !== windowStart.getTime() || !sameDelta(found.delta, delta))
+      return 'mismatch'
     found.references.set(reference.attempt, this.now())
     return 'replayed'
   }
 
   /** The fake's model of the atomic §10.8 multi-dimension conditional UPDATE: every dimension passes or nothing moves. */
-  private tryConsume(budgetId: string, windowStart: Date, delta: BudgetDelta, limits: BudgetLimits): boolean {
+  private tryConsume(
+    budgetId: string,
+    windowStart: Date,
+    delta: BudgetDelta,
+    limits: BudgetLimits
+  ): boolean {
     const window = this.ensureWindow(budgetId, windowStart)
-    if (limits.nanoUsd !== undefined && window.spentNanoUsd + delta.nanoUsd > limits.nanoUsd) return false
-    if (limits.tokens !== undefined && window.spentTokens + delta.tokens > limits.tokens) return false
+    if (limits.nanoUsd !== undefined && window.spentNanoUsd + delta.nanoUsd > limits.nanoUsd)
+      return false
+    if (limits.tokens !== undefined && window.spentTokens + delta.tokens > limits.tokens)
+      return false
     if (limits.count !== undefined && window.spentCount + delta.count > limits.count) return false
     window.spentNanoUsd += delta.nanoUsd
     window.spentTokens += delta.tokens
@@ -306,8 +398,16 @@ function max0(value: bigint): bigint {
 }
 
 /** The order the sweep pages in: `(createdAt, key, budgetId, attempt)`, ascending. */
-function compareStale(a: { createdAt: Date; key: string; budgetId: string; attempt: string }, b: { createdAt: Date; key: string; budgetId: string; attempt: string }): number {
-  return a.createdAt.getTime() - b.createdAt.getTime() || compareText(a.key, b.key) || compareText(a.budgetId, b.budgetId) || compareText(a.attempt, b.attempt)
+function compareStale(
+  a: { createdAt: Date; key: string; budgetId: string; attempt: string },
+  b: { createdAt: Date; key: string; budgetId: string; attempt: string }
+): number {
+  return (
+    a.createdAt.getTime() - b.createdAt.getTime() ||
+    compareText(a.key, b.key) ||
+    compareText(a.budgetId, b.budgetId) ||
+    compareText(a.attempt, b.attempt)
+  )
 }
 
 /** Code-unit order of two strings. */

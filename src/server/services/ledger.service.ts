@@ -97,7 +97,7 @@ export class LedgerService {
   constructor(
     store: ILedgerStore,
     private readonly options: LedgerServiceOptions = { ledger: { hashChain: false } },
-    private readonly audit: LedgerAuditHook = (): void => undefined,
+    private readonly audit: LedgerAuditHook = (): void => undefined
   ) {
     this.store = guardedStore(store)
   }
@@ -122,25 +122,40 @@ export class LedgerService {
    * @returns The stored record (new or the existing one on a matching replay).
    * @throws {AiTokensException} `AI_TOKENS_IDEMPOTENCY_CONFLICT` on a payload mismatch, or when `reversesRecordId` names a compensating record.
    */
-  async append(input: LedgerAppendInput, ctxKey?: string, owed?: OwedEffectsMarker): Promise<UsageRecord> {
-    if (input.reversesRecordId !== undefined) assertNotCompensating(await this.store.findById(input.reversesRecordId))
+  async append(
+    input: LedgerAppendInput,
+    ctxKey?: string,
+    owed?: OwedEffectsMarker
+  ): Promise<UsageRecord> {
+    if (input.reversesRecordId !== undefined)
+      assertNotCompensating(await this.store.findById(input.reversesRecordId))
     return await this.write(input, ctxKey, owed)
   }
 
   /** The write of {@link append}, for an input whose link has been checked. */
-  private async write(input: LedgerAppendInput, ctxKey?: string, owed?: OwedEffectsMarker): Promise<UsageRecord> {
+  private async write(
+    input: LedgerAppendInput,
+    ctxKey?: string,
+    owed?: OwedEffectsMarker
+  ): Promise<UsageRecord> {
     const record: NewUsageRecord = {
       ...input,
       idempotencyKey: ctxKey ?? randomUUID(),
-      totalTokens: sumTokens(input),
+      totalTokens: sumTokens(input)
     }
     const hashedModel = hashedModelOf(input)
-    const payloadHash = computePayloadHash(hashedModel === undefined ? record : { ...record, model: hashedModel })
+    const payloadHash = computePayloadHash(
+      hashedModel === undefined ? record : { ...record, model: hashedModel }
+    )
     try {
       return await this.store.append(record, payloadHash, this.hashChainEnabled, owed)
     } catch (error) {
       if (isLedgerIdempotencyConflict(error)) {
-        throw new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, suppliedDetails({ tenantId: error.tenantId, idempotencyKey: error.idempotencyKey }))
+        throw new AiTokensException(
+          'AI_TOKENS_IDEMPOTENCY_CONFLICT',
+          undefined,
+          suppliedDetails({ tenantId: error.tenantId, idempotencyKey: error.idempotencyKey })
+        )
       }
       throw error
     }
@@ -181,7 +196,11 @@ export class LedgerService {
    * @param excludeIds Holds the sweep already failed to release; a store may leave them out of the scan.
    * @returns The expired pending records.
    */
-  findExpiredHolds(olderThan: Date, limit: number, excludeIds?: readonly string[]): Promise<UsageRecord[]> {
+  findExpiredHolds(
+    olderThan: Date,
+    limit: number,
+    excludeIds?: readonly string[]
+  ): Promise<UsageRecord[]> {
     return this.store.findExpiredHolds(olderThan, limit, excludeIds)
   }
 
@@ -244,7 +263,7 @@ export class LedgerService {
     from: UsageStatus,
     to: UsageStatus,
     patch?: Partial<UsageRecord>,
-    owed?: OwedEffectsMarker,
+    owed?: OwedEffectsMarker
   ): Promise<UsageRecord | null> {
     this.assertLegalTransition(from, to, patch)
     // Only the annotation reads the row, to refuse a compensating one: a settlement or a release makes the one store call.
@@ -321,7 +340,11 @@ export class LedgerService {
     const settled = await this.store.query(filter)
     const result = verifyChainRecords(settled, from === undefined && to === undefined)
 
-    const details: Record<string, unknown> = { tenantId, valid: result.valid, unchainedCount: result.unchainedCount }
+    const details: Record<string, unknown> = {
+      tenantId,
+      valid: result.valid,
+      unchainedCount: result.unchainedCount
+    }
     if (!result.valid) {
       if ('status' in result) details.status = result.status
       else details.brokenAtRecordId = result.brokenAtRecordId
@@ -354,13 +377,20 @@ export class LedgerService {
     const original = await this.store.findById(recordId)
     if (original?.status !== 'posted') {
       throw new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, {
-        reason: original === null ? 'record not found' : `cannot reverse a ${original.status} record`,
-        ...suppliedDetails({ recordId }),
+        reason:
+          original === null ? 'record not found' : `cannot reverse a ${original.status} record`,
+        ...suppliedDetails({ recordId })
       })
     }
     assertNotCompensating(original)
-    const compensating = await this.write(buildCompensatingRecord(original), `reverse:${recordId}`, owed)
-    await this.transition(original.id, 'posted', 'reversed', { reversedByRecordId: compensating.id })
+    const compensating = await this.write(
+      buildCompensatingRecord(original),
+      `reverse:${recordId}`,
+      owed
+    )
+    await this.transition(original.id, 'posted', 'reversed', {
+      reversedByRecordId: compensating.id
+    })
     return compensating
   }
 
@@ -372,17 +402,21 @@ export class LedgerService {
    * mutate an immutable field (`id`/`tenantId`/`idempotencyKey`) or write an
    * out-of-contract column.
    */
-  private assertLegalTransition(from: UsageStatus, to: UsageStatus, patch?: Partial<UsageRecord>): void {
+  private assertLegalTransition(
+    from: UsageStatus,
+    to: UsageStatus,
+    patch?: Partial<UsageRecord>
+  ): void {
     if (!isLegalLedgerTransition(from, to)) {
       throw new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, {
-        reason: `illegal transition ${from} → ${to}`,
+        reason: `illegal transition ${from} → ${to}`
       })
     }
     if (patch === undefined) return
     for (const key of Object.keys(patch)) {
       if (!isLegalTransitionPatchKey(from, to, key)) {
         throw new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, {
-          reason: `${from} → ${to} may not patch "${key}"`,
+          reason: `${from} → ${to} may not patch "${key}"`
         })
       }
     }
@@ -394,14 +428,19 @@ function assertCorrelationFilter(value: unknown): void {
   if (value === undefined) return
   assertText('correlationId', value)
   if (value.length > MAX_DETAIL_CHARS) {
-    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: `correlationId must be at most ${String(MAX_DETAIL_CHARS)} characters` })
+    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+      reason: `correlationId must be at most ${String(MAX_DETAIL_CHARS)} characters`
+    })
   }
 }
 
 /** A compensating row is `posted`; negating it would count the charge again, and no wallet debit stands behind that row. */
 function assertNotCompensating(target: UsageRecord | null): void {
   if (target?.reversesRecordId !== undefined) {
-    throw new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, { reason: 'cannot reverse a compensating record', ...suppliedDetails({ recordId: target.id }) })
+    throw new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, {
+      reason: 'cannot reverse a compensating record',
+      ...suppliedDetails({ recordId: target.id })
+    })
   }
 }
 
@@ -451,6 +490,6 @@ function buildCompensatingRecord(original: UsageRecord): LedgerAppendInput {
     isSystemCost: original.isSystemCost,
     ...defined({ systemCostCategory: original.systemCostCategory }),
     enforced: original.enforced,
-    occurredAt: original.occurredAt,
+    occurredAt: original.occurredAt
   }
 }

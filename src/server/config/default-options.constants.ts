@@ -18,5 +18,5 @@ export const DEFAULT_AI_TOKENS_OPTIONS = {
   events: { emitter: true },
   telemetry: { metrics: true },
   reporting: { maxExportRows: 1_000_000 },
-  content: { ttlSeconds: 604_800 },
+  content: { ttlSeconds: 604_800 }
 } as const

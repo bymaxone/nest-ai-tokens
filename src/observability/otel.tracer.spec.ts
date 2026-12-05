@@ -48,24 +48,38 @@ describe('OtelOperationTracer', () => {
   /** Each operation is one span under its closed name, ended once. */
   it.each(['consume', 'hold', 'settle'] as const)('opens one span for %s', async (operation) => {
     const { api, spans } = fakeApi()
-    await expect(new OtelOperationTracer(api).trace(operation, () => Promise.resolve(7))).resolves.toBe(7)
-    expect(spans).toEqual([{ name: `ai_tokens.${operation}`, attributes: { 'bymax.ai_tokens.operation': operation }, ended: 1 }])
+    await expect(
+      new OtelOperationTracer(api).trace(operation, () => Promise.resolve(7))
+    ).resolves.toBe(7)
+    expect(spans).toEqual([
+      {
+        name: `ai_tokens.${operation}`,
+        attributes: { 'bymax.ai_tokens.operation': operation },
+        ended: 1
+      }
+    ])
   })
 
   /** A library refusal sets ERROR with its code and is rethrown unchanged. */
   it('sets ERROR with the library error code and rethrows', async () => {
     const { api, spans } = fakeApi()
     const error = new AiTokensException('AI_TOKENS_INSUFFICIENT_CREDITS')
-    await expect(new OtelOperationTracer(api).trace('consume', () => Promise.reject(error))).rejects.toBe(error)
+    await expect(
+      new OtelOperationTracer(api).trace('consume', () => Promise.reject(error))
+    ).rejects.toBe(error)
     expect(spans[0]?.status).toEqual({ code: 2, message: 'AI_TOKENS_INSUFFICIENT_CREDITS' })
-    expect(spans[0]?.attributes['bymax.ai_tokens.error_code']).toBe('AI_TOKENS_INSUFFICIENT_CREDITS')
+    expect(spans[0]?.attributes['bymax.ai_tokens.error_code']).toBe(
+      'AI_TOKENS_INSUFFICIENT_CREDITS'
+    )
     expect(spans[0]?.ended).toBe(1)
   })
 
   /** A host error text never reaches a span: an unknown error is reported as UNKNOWN. */
   it('reports a non-library error as UNKNOWN without its text', async () => {
     const { api, spans } = fakeApi()
-    await expect(new OtelOperationTracer(api).trace('hold', () => Promise.reject(new Error('token=sk-secret')))).rejects.toThrow('token=sk-secret')
+    await expect(
+      new OtelOperationTracer(api).trace('hold', () => Promise.reject(new Error('token=sk-secret')))
+    ).rejects.toThrow('token=sk-secret')
     expect(JSON.stringify(spans)).not.toContain('sk-secret')
     expect(spans[0]?.status?.message).toBe('UNKNOWN')
   })
@@ -81,7 +95,9 @@ describe('OtelOperationTracer', () => {
   ])('reports the code %j as %s', async (code, expected) => {
     const { api, spans } = fakeApi()
     const error = Object.assign(new Error('refused'), { getResponse: () => ({ error: { code } }) })
-    await expect(new OtelOperationTracer(api).trace('consume', () => Promise.reject(error))).rejects.toBe(error)
+    await expect(
+      new OtelOperationTracer(api).trace('consume', () => Promise.reject(error))
+    ).rejects.toBe(error)
     expect(spans[0]?.attributes['bymax.ai_tokens.error_code']).toBe(expected)
   })
 
@@ -99,7 +115,9 @@ describe('OtelOperationTracer', () => {
     const tracer = new OtelOperationTracer(api)
     await tracer.trace('settle', () => Promise.resolve(1))
     await tracer.trace('settle', () => Promise.reject(new Error('x'))).catch(() => undefined)
-    for (const span of spans) for (const key of Object.keys(span.attributes)) expect(['bymax.ai_tokens.operation', 'bymax.ai_tokens.error_code']).toContain(key)
+    for (const span of spans)
+      for (const key of Object.keys(span.attributes))
+        expect(['bymax.ai_tokens.operation', 'bymax.ai_tokens.error_code']).toContain(key)
   })
 
   /** A host without the API gets `undefined`, not a throw. */

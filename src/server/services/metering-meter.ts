@@ -19,20 +19,39 @@ export interface MeterFlow {
   telemetry: TelemetryEmitter
   recordSettled: (input: RecordInput, onAppended?: () => void) => Promise<RecordOutcome>
   hold: (context: MeteringContext, estimate: HoldEstimate) => Promise<Hold>
-  capture: (hold: Hold, caller: HoldCaller, usage: unknown, preset: MeteringContext['preset']) => Promise<UsageRecord>
+  capture: (
+    hold: Hold,
+    caller: HoldCaller,
+    usage: unknown,
+    preset: MeteringContext['preset']
+  ) => Promise<UsageRecord>
   release: (hold: Hold, caller: HoldCaller, reason: string) => Promise<void>
-  reportSettleFailure: (hold: Hold | undefined, caller: HoldCaller, error: unknown, where: 'meter') => Promise<void>
+  reportSettleFailure: (
+    hold: Hold | undefined,
+    caller: HoldCaller,
+    error: unknown,
+    where: 'meter'
+  ) => Promise<void>
 }
 
 /** Run `fn` under the metering of `flow`: with an estimate it holds first and settles by capture, without one it records post-hoc. */
-export async function meterFlow<T>(flow: MeterFlow, fn: () => Promise<T>, context: MeteringContext, extract: (result: T) => unknown, estimate?: HoldEstimate): Promise<MeterResult<T>> {
+export async function meterFlow<T>(
+  flow: MeterFlow,
+  fn: () => Promise<T>,
+  context: MeteringContext,
+  extract: (result: T) => unknown,
+  estimate?: HoldEstimate
+): Promise<MeterResult<T>> {
   const startedAt = flow.now().getTime()
   if (estimate === undefined) {
     assertMeterContext(context)
     const result = await settled(fn(), true)
     const row = { appended: false }
     try {
-      const { record: usage, replayed } = await flow.recordSettled(postHocInput(context, extract(result)), () => (row.appended = true))
+      const { record: usage, replayed } = await flow.recordSettled(
+        postHocInput(context, extract(result)),
+        () => (row.appended = true)
+      )
       if (!replayed) flow.telemetry.recordDuration(usage, flow.now().getTime() - startedAt)
       return { result, usage }
     } catch (error) {

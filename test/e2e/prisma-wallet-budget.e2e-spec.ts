@@ -20,7 +20,6 @@ import { delta, runBudgetStoreContract } from '../contracts/budget-store.contrac
 import { POSTGRES_IMAGE } from './images'
 import { shippedMigrationSql } from './migration-files'
 
-
 /**
  * Build a client for a Testcontainers database.
  *
@@ -53,7 +52,9 @@ let storeB: PrismaAiTokensStore
 
 /** Wipe the wallet tables between contract tests so each gets a fresh wallet. */
 async function truncateWallets(): Promise<void> {
-  await prisma.$executeRawUnsafe('TRUNCATE TABLE "ai_wallet_debit_allocations", "ai_wallet_entries", "ai_wallets" CASCADE')
+  await prisma.$executeRawUnsafe(
+    'TRUNCATE TABLE "ai_wallet_debit_allocations", "ai_wallet_entries", "ai_wallets" CASCADE'
+  )
 }
 
 /** Wipe the budget tables between contract tests. */
@@ -88,7 +89,7 @@ runWalletStoreContract('Prisma / PostgreSQL', async () => {
       const rows = await prisma.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS "now"`
       return rows[0]?.now ?? new Date()
     },
-    advance: (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms)),
+    advance: (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
   }
 })
 
@@ -106,7 +107,7 @@ describe('PrismaAiTokensStore wallet + budget halves (real connections)', () => 
     await store.appendEntry(ref, grantEntry({ idempotencyKey: 'g1', amountNanoUsd: 100n }))
     const [a, b] = await Promise.all([
       store.conditionalDebit(ref, debitEntry(80n, { idempotencyKey: 'race-a' }), 0n),
-      storeB.conditionalDebit(ref, debitEntry(80n, { idempotencyKey: 'race-b' }), 0n),
+      storeB.conditionalDebit(ref, debitEntry(80n, { idempotencyKey: 'race-b' }), 0n)
     ])
     expect([a, b].filter((entry) => entry === null)).toHaveLength(1)
     expect((await store.getWallet(ref))?.balanceNanoUsd).toBe(20n)
@@ -115,11 +116,18 @@ describe('PrismaAiTokensStore wallet + budget halves (real connections)', () => 
   /** Two connections racing a consume with headroom for one: exactly one wins. */
   it('lets exactly one of two connections win a consume race', async () => {
     await truncateBudgets()
-    await store.upsert({ id: 'race', tenantId: 'e2e', scope: { type: 'tenant', id: 'e2e' }, window: 'total', softThresholds: [], policy: 'block' })
+    await store.upsert({
+      id: 'race',
+      tenantId: 'e2e',
+      scope: { type: 'tenant', id: 'e2e' },
+      window: 'total',
+      softThresholds: [],
+      policy: 'block'
+    })
     const windowStart = new Date('2026-06-01T00:00:00.000Z')
     const [a, b] = await Promise.all([
       store.conditionalConsume('race', windowStart, delta(80n), { nanoUsd: 100n }),
-      storeB.conditionalConsume('race', windowStart, delta(80n), { nanoUsd: 100n }),
+      storeB.conditionalConsume('race', windowStart, delta(80n), { nanoUsd: 100n })
     ])
     expect([a, b].filter((ok) => ok)).toHaveLength(1)
     expect((await store.getWindow('race', windowStart))?.spentNanoUsd).toBe(80n)
@@ -128,8 +136,22 @@ describe('PrismaAiTokensStore wallet + budget halves (real connections)', () => 
   /** A debit spanning two grants burns the soonest-expiring first and records the allocation trail. */
   it('records the grant burn-down allocation trail', async () => {
     await truncateWallets()
-    await store.appendEntry(ref, grantEntry({ idempotencyKey: 'soon', amountNanoUsd: 30n, expiresAt: new Date('2027-01-01T00:00:00.000Z') }))
-    await store.appendEntry(ref, grantEntry({ idempotencyKey: 'late', amountNanoUsd: 30n, expiresAt: new Date('2030-01-01T00:00:00.000Z') }))
+    await store.appendEntry(
+      ref,
+      grantEntry({
+        idempotencyKey: 'soon',
+        amountNanoUsd: 30n,
+        expiresAt: new Date('2027-01-01T00:00:00.000Z')
+      })
+    )
+    await store.appendEntry(
+      ref,
+      grantEntry({
+        idempotencyKey: 'late',
+        amountNanoUsd: 30n,
+        expiresAt: new Date('2030-01-01T00:00:00.000Z')
+      })
+    )
     const debit = await store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'span' }), 0n)
     const allocations = await prisma.$queryRaw<{ sum: bigint; rows: bigint }[]>`
       SELECT COALESCE(SUM("amountNanoUsd"), 0)::bigint AS "sum", COUNT(*)::bigint AS "rows"
@@ -144,11 +166,19 @@ describe('PrismaAiTokensStore wallet + budget halves (real connections)', () => 
   /** A wallet-entry replay returns the stored entry; a key reuse with a different payload conflicts (§15.2). */
   it('maps wallet-entry idempotency replay and conflict', async () => {
     await truncateWallets()
-    const first = await store.appendEntry(ref, grantEntry({ idempotencyKey: 'idem', amountNanoUsd: 50n }))
-    const replay = await store.appendEntry(ref, grantEntry({ idempotencyKey: 'idem', amountNanoUsd: 50n }))
+    const first = await store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'idem', amountNanoUsd: 50n })
+    )
+    const replay = await store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'idem', amountNanoUsd: 50n })
+    )
     expect(replay.id).toBe(first.id)
-    await expect(store.appendEntry(ref, grantEntry({ idempotencyKey: 'idem', amountNanoUsd: 99n }))).rejects.toMatchObject({
-      isAiTokensLedgerConflict: true,
+    await expect(
+      store.appendEntry(ref, grantEntry({ idempotencyKey: 'idem', amountNanoUsd: 99n }))
+    ).rejects.toMatchObject({
+      isAiTokensLedgerConflict: true
     })
   })
 
@@ -159,13 +189,27 @@ describe('PrismaAiTokensStore wallet + budget halves (real connections)', () => 
    */
   it('refuses a debit when the expiry key of an expired grant is taken by another entry', async () => {
     await truncateWallets()
-    const grant = await store.appendEntry(ref, grantEntry({ idempotencyKey: 'exp', amountNanoUsd: 100n, expiresAt: new Date(Date.now() + 1_000) }))
+    const grant = await store.appendEntry(
+      ref,
+      grantEntry({
+        idempotencyKey: 'exp',
+        amountNanoUsd: 100n,
+        expiresAt: new Date(Date.now() + 1_000)
+      })
+    )
     const wallet = await store.getWallet(ref)
     await prisma.$executeRaw`INSERT INTO "ai_wallet_entries" ("id", "walletId", "type", "amountNanoUsd", "idempotencyKey") VALUES ('foreign', ${wallet?.id}, 'refund', 1, ${`expiry:${grant.id}`})`
     await new Promise((resolve) => setTimeout(resolve, 1_500))
-    const error = (await store.conditionalDebit(ref, debitEntry(50n, { idempotencyKey: 'after' }), 0n).catch((e: unknown) => e)) as AiTokensException
+    const error = (await store
+      .conditionalDebit(ref, debitEntry(50n, { idempotencyKey: 'after' }), 0n)
+      .catch((e: unknown) => e)) as AiTokensException
     expect(error).toBeInstanceOf(AiTokensException)
-    expect(error.getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_INVALID_CONFIG', message: expect.stringContaining('reserved wallet entry is held') as unknown } })
+    expect(error.getResponse()).toMatchObject({
+      error: {
+        code: 'AI_TOKENS_INVALID_CONFIG',
+        message: expect.stringContaining('reserved wallet entry is held') as unknown
+      }
+    })
     expect(error.message).toContain('reserved wallet entry is held')
     const body = JSON.stringify(error.getResponse())
     for (const id of [wallet?.id, grant.id, `expiry:${grant.id}`]) expect(body).not.toContain(id)
@@ -181,22 +225,37 @@ describe('PrismaAiTokensStore wallet + budget halves (real connections)', () => 
    */
   it.each([
     ['rejected password', (uri: URL) => uri, 'AI_TOKENS_STORE_ERROR'],
-    ['closed port', (uri: URL) => { uri.port = '1'; return uri }, 'AI_TOKENS_STORE_UNAVAILABLE'],
+    [
+      'closed port',
+      (uri: URL) => {
+        uri.port = '1'
+        return uri
+      },
+      'AI_TOKENS_STORE_UNAVAILABLE'
+    ]
   ])('keeps the database password out of the cause chain on a %s', async (_name, break_, code) => {
     const password = 'S3cretPw-9f2c'
     const uri = new URL(container.getConnectionUri())
     uri.password = password
     const bad = clientFor(break_(uri).toString())
     try {
-      const error = (await new PrismaAiTokensStore(bad).appendEntry(ref, grantEntry({ idempotencyKey: 'pw', amountNanoUsd: 1n })).catch((e: unknown) => e)) as AiTokensException
+      const error = (await new PrismaAiTokensStore(bad)
+        .appendEntry(ref, grantEntry({ idempotencyKey: 'pw', amountNanoUsd: 1n }))
+        .catch((e: unknown) => e)) as AiTokensException
       expect(error).toBeInstanceOf(AiTokensException)
       expect(error.getResponse()).toMatchObject({ error: { code } })
       expect(JSON.stringify(error.getResponse())).not.toContain(password)
       let walked = ''
       let link: unknown = error.cause
       for (let depth = 0; typeof link === 'object' && link !== null && depth < 8; depth++) {
-        const node = link as { message?: unknown; stack?: unknown; cause?: unknown; errors?: unknown[] }
-        for (const member of node.errors ?? []) walked += `${String((member as { message?: unknown }).message)}\n${String((member as { stack?: unknown }).stack)}\n`
+        const node = link as {
+          message?: unknown
+          stack?: unknown
+          cause?: unknown
+          errors?: unknown[]
+        }
+        for (const member of node.errors ?? [])
+          walked += `${String((member as { message?: unknown }).message)}\n${String((member as { stack?: unknown }).stack)}\n`
         walked += `${String(node.message)}\n${String(node.stack)}\n${JSON.stringify(link, Object.getOwnPropertyNames(link))}\n`
         link = node.cause
       }
@@ -215,33 +274,50 @@ describe('PrismaAiTokensStore wallet + budget halves (real connections)', () => 
   it.each([
     ['a host marker of amount zero', 'adjustment', 'host marker', 0n],
     ['the store reason with another amount', 'adjustment', 'grant activated', 1n],
-    ['the store reason and amount with another type', 'refund', 'grant activated', 100n],
-  ])('refuses a debit and a reconcile when a due grant\'s activation key holds %s', async (_name, type, reason, amount) => {
-    await truncateWallets()
-    const scheduled = await store.appendEntry(ref, grantEntry({ idempotencyKey: 'sched', amountNanoUsd: 100n, effectiveAt: new Date(Date.now() + 1_500) }))
-    const wallet = await store.getWallet(ref)
-    await prisma.$executeRaw`INSERT INTO "ai_wallet_entries" ("id", "walletId", "type", "amountNanoUsd", "idempotencyKey", "reason") VALUES ('foreign-marker', ${wallet?.id}, ${type}, ${amount}, ${`activate:${scheduled.id}`}, ${reason})`
-    await new Promise((resolve) => setTimeout(resolve, 2_000))
-    for (const call of [
-      () => store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'after' }), 0n),
-      () => store.reconcile(ref),
-    ]) {
-      const error = (await call().catch((e: unknown) => e)) as AiTokensException
-      expect(error).toBeInstanceOf(AiTokensException)
-      expect(error.getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_INVALID_CONFIG', message: expect.stringContaining('reserved wallet entry is held') as unknown } })
-      expect(error.message).toContain('reserved wallet entry is held')
-      for (const id of [wallet?.id, scheduled.id, `activate:${scheduled.id}`]) {
-        expect(JSON.stringify(error.getResponse())).not.toContain(id)
-        expect((error.cause as Error).message).toContain(id)
+    ['the store reason and amount with another type', 'refund', 'grant activated', 100n]
+  ])(
+    "refuses a debit and a reconcile when a due grant's activation key holds %s",
+    async (_name, type, reason, amount) => {
+      await truncateWallets()
+      const scheduled = await store.appendEntry(
+        ref,
+        grantEntry({
+          idempotencyKey: 'sched',
+          amountNanoUsd: 100n,
+          effectiveAt: new Date(Date.now() + 1_500)
+        })
+      )
+      const wallet = await store.getWallet(ref)
+      await prisma.$executeRaw`INSERT INTO "ai_wallet_entries" ("id", "walletId", "type", "amountNanoUsd", "idempotencyKey", "reason") VALUES ('foreign-marker', ${wallet?.id}, ${type}, ${amount}, ${`activate:${scheduled.id}`}, ${reason})`
+      await new Promise((resolve) => setTimeout(resolve, 2_000))
+      for (const call of [
+        () => store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'after' }), 0n),
+        () => store.reconcile(ref)
+      ]) {
+        const error = (await call().catch((e: unknown) => e)) as AiTokensException
+        expect(error).toBeInstanceOf(AiTokensException)
+        expect(error.getResponse()).toMatchObject({
+          error: {
+            code: 'AI_TOKENS_INVALID_CONFIG',
+            message: expect.stringContaining('reserved wallet entry is held') as unknown
+          }
+        })
+        expect(error.message).toContain('reserved wallet entry is held')
+        for (const id of [wallet?.id, scheduled.id, `activate:${scheduled.id}`]) {
+          expect(JSON.stringify(error.getResponse())).not.toContain(id)
+          expect((error.cause as Error).message).toContain(id)
+        }
       }
     }
-  })
+  )
 
   /** A debit with no headroom affects no row and returns null (never a store error, §15.2). */
   it('returns null on an insufficient conditional debit', async () => {
     await truncateWallets()
     await store.appendEntry(ref, grantEntry({ idempotencyKey: 'small', amountNanoUsd: 10n }))
-    expect(await store.conditionalDebit(ref, debitEntry(50n, { idempotencyKey: 'over' }), 0n)).toBeNull()
+    expect(
+      await store.conditionalDebit(ref, debitEntry(50n, { idempotencyKey: 'over' }), 0n)
+    ).toBeNull()
     expect((await store.getWallet(ref))?.balanceNanoUsd).toBe(10n) // unchanged
   })
 
@@ -249,13 +325,22 @@ describe('PrismaAiTokensStore wallet + budget halves (real connections)', () => 
   it('returns null when debiting a nonexistent wallet', async () => {
     await truncateWallets()
     const missing: WalletRef = { tenantId: 'e2e', ownerType: 'user', ownerId: 'ghost' }
-    expect(await store.conditionalDebit(missing, debitEntry(10n, { idempotencyKey: 'x' }), 0n)).toBeNull()
+    expect(
+      await store.conditionalDebit(missing, debitEntry(10n, { idempotencyKey: 'x' }), 0n)
+    ).toBeNull()
   })
 
   /** A budget window row is deleted with its budget (remove clears windows first). */
   it('removes a budget and its windows', async () => {
     await truncateBudgets()
-    const budget = await store.upsert({ tenantId: 'e2e', scope: { type: 'user', id: 'u1' }, limitNanoUsd: 100n, window: 'month', softThresholds: [], policy: 'block' })
+    const budget = await store.upsert({
+      tenantId: 'e2e',
+      scope: { type: 'user', id: 'u1' },
+      limitNanoUsd: 100n,
+      window: 'month',
+      softThresholds: [],
+      policy: 'block'
+    })
     const windowStart = new Date('2026-06-01T00:00:00.000Z')
     await store.conditionalConsume(budget.id, windowStart, delta(10n), { nanoUsd: 100n })
     await store.remove({ tenantId: 'e2e', id: budget.id })
@@ -266,9 +351,31 @@ describe('PrismaAiTokensStore wallet + budget halves (real connections)', () => 
   /** findMatching returns the exact scope and tenant-wide budgets, excluding expired ones. */
   it('matches scope and tenant-wide budgets, excluding expired', async () => {
     await truncateBudgets()
-    await store.upsert({ tenantId: 'e2e', scope: { type: 'user', id: 'u1' }, limitNanoUsd: 100n, window: 'month', softThresholds: [], policy: 'block' })
-    await store.upsert({ tenantId: 'e2e', scope: { type: 'tenant', id: 'e2e' }, limitTokens: 1_000, window: 'month', softThresholds: [], policy: 'block' })
-    await store.upsert({ tenantId: 'e2e', scope: { type: 'user', id: 'u1' }, limitCount: 5, window: 'month', softThresholds: [], policy: 'block', expiresAt: new Date('2020-01-01T00:00:00.000Z') })
+    await store.upsert({
+      tenantId: 'e2e',
+      scope: { type: 'user', id: 'u1' },
+      limitNanoUsd: 100n,
+      window: 'month',
+      softThresholds: [],
+      policy: 'block'
+    })
+    await store.upsert({
+      tenantId: 'e2e',
+      scope: { type: 'tenant', id: 'e2e' },
+      limitTokens: 1_000,
+      window: 'month',
+      softThresholds: [],
+      policy: 'block'
+    })
+    await store.upsert({
+      tenantId: 'e2e',
+      scope: { type: 'user', id: 'u1' },
+      limitCount: 5,
+      window: 'month',
+      softThresholds: [],
+      policy: 'block',
+      expiresAt: new Date('2020-01-01T00:00:00.000Z')
+    })
     const matched = await store.findMatching('e2e', { type: 'user', id: 'u1' })
     expect(matched).toHaveLength(2) // user + tenant-wide; expired excluded
     const tenantWide = matched.find((budget) => budget.scope.type === 'tenant')
@@ -278,7 +385,14 @@ describe('PrismaAiTokensStore wallet + budget halves (real connections)', () => 
   /** A custom-seconds window round-trips through its stored text encoding. */
   it('round-trips a custom-seconds window', async () => {
     await truncateBudgets()
-    const budget = await store.upsert({ tenantId: 'e2e', scope: { type: 'user', id: 'u1' }, limitNanoUsd: 100n, window: { customSeconds: 86_400 }, softThresholds: [0.9], policy: 'allow' })
+    const budget = await store.upsert({
+      tenantId: 'e2e',
+      scope: { type: 'user', id: 'u1' },
+      limitNanoUsd: 100n,
+      window: { customSeconds: 86_400 },
+      softThresholds: [0.9],
+      policy: 'allow'
+    })
     const reloaded = await store.findBudgetById({ tenantId: 'e2e', id: budget.id })
     expect(reloaded?.window).toEqual({ customSeconds: 86_400 })
     expect(reloaded?.softThresholds).toEqual([0.9])

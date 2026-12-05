@@ -12,7 +12,14 @@ import { KeyedSerial } from '../utils/keyed-serial'
 import { computePayloadHash } from '../utils/payload-hash'
 import { defined } from '../../../test/fakes/defined'
 import { heard } from '../../../test/fakes/settled'
-import { CONTENT, CONTEXT, OCCURRED_AT, RAW, SCOPE, boot } from '../../../test/fakes/metering-replay-fixtures'
+import {
+  CONTENT,
+  CONTEXT,
+  OCCURRED_AT,
+  RAW,
+  SCOPE,
+  boot
+} from '../../../test/fakes/metering-replay-fixtures'
 import type { Booted } from '../../../test/fakes/metering-replay-fixtures'
 
 describe('record(): calls with one idempotency key run one at a time', () => {
@@ -39,14 +46,23 @@ describe('record(): calls with one idempotency key run one at a time', () => {
   it('produces one set of effects and one record for two concurrent calls', async () => {
     const booted = await boot()
     const serializer = watchSerializer()
-    const call = (): Promise<UsageRecord> => booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: CONTEXT, content: CONTENT, occurredAt: OCCURRED_AT })
+    const call = (): Promise<UsageRecord> =>
+      booted.metering.record({
+        usage: RAW,
+        preset: providerPresets.openaiChat,
+        context: CONTEXT,
+        content: CONTENT,
+        occurredAt: OCCURRED_AT
+      })
 
     const [a, b] = await Promise.all([call(), call()])
 
     expect(b.id).toBe(a.id)
     const [status] = await booted.budgets.status('t', SCOPE)
     expect(status?.spent.count).toBe(1)
-    expect(booted.probe.events.filter((type) => type === 'ai_tokens.usage.recorded')).toHaveLength(1)
+    expect(booted.probe.events.filter((type) => type === 'ai_tokens.usage.recorded')).toHaveLength(
+      1
+    )
     expect(booted.probe.telemetry).toBe(1)
     expect(booted.probe.content).toBe(2)
     expect(inflight(serializer)).toBe(0)
@@ -56,8 +72,16 @@ describe('record(): calls with one idempotency key run one at a time', () => {
   it('records normally when the call ahead of it failed before appending', async () => {
     const booted = await boot()
     const serializer = watchSerializer()
-    const failing = heard(booted.metering.record({ usage: { ...RAW, model: 'unpriced-model' }, preset: providerPresets.openaiChat, context: CONTEXT }))
-    const following = heard(booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: CONTEXT }))
+    const failing = heard(
+      booted.metering.record({
+        usage: { ...RAW, model: 'unpriced-model' },
+        preset: providerPresets.openaiChat,
+        context: CONTEXT
+      })
+    )
+    const following = heard(
+      booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: CONTEXT })
+    )
 
     await expect(failing).rejects.toBeInstanceOf(AiTokensException)
     const record = await following
@@ -80,8 +104,18 @@ describe('record(): calls with one idempotency key run one at a time', () => {
       return null
     })
 
-    const held = heard(booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: { ...CONTEXT, idempotencyKey: 'held' } }))
-    const other = await booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: { ...CONTEXT, idempotencyKey: 'other' } })
+    const held = heard(
+      booted.metering.record({
+        usage: RAW,
+        preset: providerPresets.openaiChat,
+        context: { ...CONTEXT, idempotencyKey: 'held' }
+      })
+    )
+    const other = await booted.metering.record({
+      usage: RAW,
+      preset: providerPresets.openaiChat,
+      context: { ...CONTEXT, idempotencyKey: 'other' }
+    })
 
     expect(other.idempotencyKey).toBe('other')
     expect(inflight(serializer)).toBe(1)
@@ -93,12 +127,14 @@ describe('record(): calls with one idempotency key run one at a time', () => {
   /** The map holds only keys with a call in flight, however the call ends. */
   it.each([
     ['succeeds', undefined],
-    ['is rejected by the store', new Error('store down')],
+    ['is rejected by the store', new Error('store down')]
   ])('holds no key once a call that %s has settled', async (_name, failure) => {
     const booted = await boot()
     const serializer = watchSerializer()
     if (failure !== undefined) jest.spyOn(booted.ledger, 'append').mockRejectedValueOnce(failure)
-    await booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: CONTEXT }).catch(() => undefined)
+    await booted.metering
+      .record({ usage: RAW, preset: providerPresets.openaiChat, context: CONTEXT })
+      .catch(() => undefined)
     expect(inflight(serializer)).toBe(0)
   })
 
@@ -106,7 +142,13 @@ describe('record(): calls with one idempotency key run one at a time', () => {
   it('holds no key once a call that throws has settled', async () => {
     const booted = await boot()
     const serializer = watchSerializer()
-    await expect(booted.metering.record({ usage: { not: 'usage' }, preset: providerPresets.openaiChat, context: CONTEXT })).rejects.toBeInstanceOf(AiTokensException)
+    await expect(
+      booted.metering.record({
+        usage: { not: 'usage' },
+        preset: providerPresets.openaiChat,
+        context: CONTEXT
+      })
+    ).rejects.toBeInstanceOf(AiTokensException)
     expect(inflight(serializer)).toBe(0)
   })
 })
@@ -115,7 +157,12 @@ describe('meter(): a retry', () => {
   /** The duration metric belongs to the call that did the work, not to a replay of it. */
   it('records no duration for a replay', async () => {
     const booted = await boot()
-    const run = (): Promise<unknown> => booted.metering.meter(() => Promise.resolve(RAW), { ...CONTEXT, preset: providerPresets.openaiChat }, (response) => response)
+    const run = (): Promise<unknown> =>
+      booted.metering.meter(
+        () => Promise.resolve(RAW),
+        { ...CONTEXT, preset: providerPresets.openaiChat },
+        (response) => response
+      )
 
     await run()
     await run()
@@ -127,7 +174,12 @@ describe('meter(): a retry', () => {
 describe('record(): what a replay, a keyless call and a store failure must not do', () => {
   /** The first call under the key, with a fixed `occurredAt`, so a later call can repeat or differ from it. */
   function first(booted: Booted): Promise<UsageRecord> {
-    return booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: CONTEXT, occurredAt: OCCURRED_AT })
+    return booted.metering.record({
+      usage: RAW,
+      preset: providerPresets.openaiChat,
+      context: CONTEXT,
+      occurredAt: OCCURRED_AT
+    })
   }
 
   /** Make the next `findByIdempotencyKey` miss, so the call reaches `append` even though the key is stored. */
@@ -147,10 +199,19 @@ describe('record(): what a replay, a keyless call and a store failure must not d
       await gate
       throw new Error('held call abandoned')
     })
-    const held = booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: keyless }).catch(() => undefined)
+    const held = booted.metering
+      .record({ usage: RAW, preset: providerPresets.openaiChat, context: keyless })
+      .catch(() => undefined)
 
-    const waited = new Promise<'waited'>((resolve) => setTimeout(() => { resolve('waited'); }, 300))
-    const other = await Promise.race([booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: keyless }), waited])
+    const waited = new Promise<'waited'>((resolve) =>
+      setTimeout(() => {
+        resolve('waited')
+      }, 300)
+    )
+    const other = await Promise.race([
+      booted.metering.record({ usage: RAW, preset: providerPresets.openaiChat, context: keyless }),
+      waited
+    ])
 
     release()
     await held
@@ -163,28 +224,53 @@ describe('record(): what a replay, a keyless call and a store failure must not d
    * boundary, because a same-version retry is decided by the lookup and never reaches the hash.
    */
   it.each([
-    ['names an empty model after baseModel', { usage: { inputTokens: 1000, outputTokens: 500 } }, providerPresets.bedrock, { baseModel: 'claude-sonnet-4-5' }, ''],
-    ['keeps the model the response carried', RAW, providerPresets.openaiChat, { baseModel: 'gpt-5-mini' }, 'gpt-5-mini'],
-  ])('hashes the response model when record() %s', async (_name, usage, preset, extra, hashedModel) => {
-    const store = makeFullStore()
-    const seen: { record: NewUsageRecord; hash: string }[] = []
-    const append = store.append.bind(store)
-    store.append = (record, hash, chain): Promise<UsageRecord> => {
-      seen.push({ record, hash })
-      return append(record, hash, chain)
+    [
+      'names an empty model after baseModel',
+      { usage: { inputTokens: 1000, outputTokens: 500 } },
+      providerPresets.bedrock,
+      { baseModel: 'claude-sonnet-4-5' },
+      ''
+    ],
+    [
+      'keeps the model the response carried',
+      RAW,
+      providerPresets.openaiChat,
+      { baseModel: 'gpt-5-mini' },
+      'gpt-5-mini'
+    ]
+  ])(
+    'hashes the response model when record() %s',
+    async (_name, usage, preset, extra, hashedModel) => {
+      const store = makeFullStore()
+      const seen: { record: NewUsageRecord; hash: string }[] = []
+      const append = store.append.bind(store)
+      store.append = (record, hash, chain): Promise<UsageRecord> => {
+        seen.push({ record, hash })
+        return append(record, hash, chain)
+      }
+      const booted = await boot(false, store)
+
+      await booted.metering.record({
+        usage,
+        preset,
+        context: { ...CONTEXT, ...extra, enforce: false },
+        occurredAt: OCCURRED_AT
+      })
+
+      const call = seen[0]
+      expect(call?.hash).toBe(computePayloadHash({ ...defined(call).record, model: hashedModel }))
     }
-    const booted = await boot(false, store)
-
-    await booted.metering.record({ usage, preset, context: { ...CONTEXT, ...extra, enforce: false }, occurredAt: OCCURRED_AT })
-
-    const call = seen[0]
-    expect(call?.hash).toBe(computePayloadHash({ ...defined(call).record, model: hashedModel }))
-  })
+  )
 
   /** A replay resolved from the store's conflict did no work, so it has no duration to record. */
   it('records no duration for a meter() replay that the store reported as a conflict', async () => {
     const booted = await boot()
-    const run = (): Promise<unknown> => booted.metering.meter(() => Promise.resolve(RAW), { ...CONTEXT, preset: providerPresets.openaiChat }, (response) => response)
+    const run = (): Promise<unknown> =>
+      booted.metering.meter(
+        () => Promise.resolve(RAW),
+        { ...CONTEXT, preset: providerPresets.openaiChat },
+        (response) => response
+      )
     await run()
     await new Promise((resolve) => setTimeout(resolve, 5))
     missTheLookup(booted)

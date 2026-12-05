@@ -8,7 +8,10 @@ import { join } from 'node:path'
 import { LOG_EVENTS } from './log-events'
 
 const README = readFileSync(join(__dirname, '../../../README.md'), 'utf8')
-const SECTION = README.slice(README.indexOf('### Log events'), README.indexOf('### Logging the cause of a store error'))
+const SECTION = README.slice(
+  README.indexOf('### Log events'),
+  README.indexOf('### Logging the cause of a store error')
+)
 
 /** The rows of the README table as [event, level]. */
 function tableRows(): [string, string][] {

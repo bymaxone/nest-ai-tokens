@@ -8,7 +8,16 @@
  */
 
 import type { NormalizedUsage } from '../types/normalized-usage'
-import { buildUsage, detailsArray, detailsObject, num, readResponse, requireNum, str, sumCounts } from './usage-fields'
+import {
+  buildUsage,
+  detailsArray,
+  detailsObject,
+  num,
+  readResponse,
+  requireNum,
+  str,
+  sumCounts
+} from './usage-fields'
 
 /** Split Bedrock cache-write tokens into 5-minute and 1-hour categories. */
 function splitCacheWrite(usage: Record<string, unknown>): {
@@ -24,15 +33,22 @@ function splitCacheWrite(usage: Record<string, unknown>): {
   let cacheWrite1hTokens = 0
   for (const item of details) {
     const entry = detailsObject(item, 'bedrock-converse', 'usage.cacheDetails[]')
-    if (entry === undefined) throw new Error('bedrock-converse: "usage.cacheDetails[]" must be an object')
+    if (entry === undefined)
+      throw new Error('bedrock-converse: "usage.cacheDetails[]" must be an object')
     const count = num(entry.cacheWriteInputTokens)
     if (str(entry.ttl) === '1h') cacheWrite1hTokens = sumCounts(cacheWrite1hTokens, count)
     else cacheWrite5mTokens = sumCounts(cacheWrite5mTokens, count)
   }
   const total = usage.cacheWriteInputTokens
   // A total next to a split is the same tokens twice: the two must agree.
-  if (total !== undefined && total !== null && num(total) !== sumCounts(cacheWrite5mTokens, cacheWrite1hTokens)) {
-    throw new Error('bedrock-converse: "usage.cacheWriteInputTokens" and the entries of "usage.cacheDetails" differ')
+  if (
+    total !== undefined &&
+    total !== null &&
+    num(total) !== sumCounts(cacheWrite5mTokens, cacheWrite1hTokens)
+  ) {
+    throw new Error(
+      'bedrock-converse: "usage.cacheWriteInputTokens" and the entries of "usage.cacheDetails" differ'
+    )
   }
   return { cacheWrite5mTokens, cacheWrite1hTokens }
 }
@@ -61,6 +77,6 @@ export function normalizeBedrockConverseUsage(raw: unknown): NormalizedUsage {
     cacheReadTokens: num(usage.cacheReadInputTokens),
     cacheWrite5mTokens,
     cacheWrite1hTokens,
-    raw: usage,
+    raw: usage
   })
 }

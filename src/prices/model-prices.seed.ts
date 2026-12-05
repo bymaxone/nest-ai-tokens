@@ -44,7 +44,7 @@ const ZERO_RATES: RateFields = {
   audioInNanoUsdPerMillion: 0n,
   audioOutNanoUsdPerMillion: 0n,
   imageInNanoUsdPerMillion: 0n,
-  imageOutNanoUsdPerMillion: 0n,
+  imageOutNanoUsdPerMillion: 0n
 }
 
 /** The shorthand a seed entry is written as before {@link makeRow} normalizes it. */
@@ -83,7 +83,7 @@ function makeRow(input: SeedInput): SeedPriceRow {
     ...(tierOutputNanoUsdPerMillion !== undefined ? { tierOutputNanoUsdPerMillion } : {}),
     ...(unitRates !== undefined ? { unitRates } : {}),
     currency: 'USD',
-    source: 'snapshot',
+    source: 'snapshot'
   }
 }
 
@@ -101,10 +101,10 @@ export const MODEL_PRICES_SEED: readonly SeedPriceRow[] = [
       inputNanoUsdPerMillion: 1_250_000_000n,
       outputNanoUsdPerMillion: 10_000_000_000n,
       cacheReadNanoUsdPerMillion: 125_000_000n,
-      reasoningNanoUsdPerMillion: 10_000_000_000n,
+      reasoningNanoUsdPerMillion: 10_000_000_000n
     },
     // source: OpenAI API pricing, Tools table, read 2026-11-21 (https://developers.openai.com/api/docs/pricing) — web search $10.00 / 1k calls; the search content tokens arrive as input tokens, billed at the model's rate.
-    unitRates: { web_search_requests: 10_000_000n },
+    unitRates: { web_search_requests: 10_000_000n }
   }),
   // source: OpenAI pricing snapshot 2026-07 — Batch API ~50% of standard.
   makeRow({
@@ -115,8 +115,8 @@ export const MODEL_PRICES_SEED: readonly SeedPriceRow[] = [
       inputNanoUsdPerMillion: 625_000_000n,
       outputNanoUsdPerMillion: 5_000_000_000n,
       cacheReadNanoUsdPerMillion: 62_500_000n,
-      reasoningNanoUsdPerMillion: 5_000_000_000n,
-    },
+      reasoningNanoUsdPerMillion: 5_000_000_000n
+    }
   }),
   // source: OpenAI pricing snapshot 2026-07 — gpt-5-mini $0.25/$2 per M.
   makeRow({
@@ -126,24 +126,24 @@ export const MODEL_PRICES_SEED: readonly SeedPriceRow[] = [
       inputNanoUsdPerMillion: 250_000_000n,
       outputNanoUsdPerMillion: 2_000_000_000n,
       cacheReadNanoUsdPerMillion: 25_000_000n,
-      reasoningNanoUsdPerMillion: 2_000_000_000n,
+      reasoningNanoUsdPerMillion: 2_000_000_000n
     },
     // source: OpenAI API pricing, Tools table, read 2026-11-21 (https://developers.openai.com/api/docs/pricing) — web search $10.00 / 1k calls, not priced per model; the search content tokens arrive as input tokens, billed at the model's rate.
-    unitRates: { web_search_requests: 10_000_000n },
+    unitRates: { web_search_requests: 10_000_000n }
   }),
   // source: OpenAI pricing snapshot 2026-07 — text-embedding-3-small $0.02/M.
   makeRow({
     provider: 'openai',
     model: 'text-embedding-3-small',
     operation: 'embeddings',
-    rates: { inputNanoUsdPerMillion: 20_000_000n },
+    rates: { inputNanoUsdPerMillion: 20_000_000n }
   }),
   // source: OpenAI pricing snapshot 2026-07 — text-embedding-3-large $0.13/M.
   makeRow({
     provider: 'openai',
     model: 'text-embedding-3-large',
     operation: 'embeddings',
-    rates: { inputNanoUsdPerMillion: 130_000_000n },
+    rates: { inputNanoUsdPerMillion: 130_000_000n }
   }),
 
   // ── Anthropic ────────────────────────────────────────────────────────────
@@ -157,10 +157,10 @@ export const MODEL_PRICES_SEED: readonly SeedPriceRow[] = [
       cacheReadNanoUsdPerMillion: 1_500_000_000n,
       cacheWrite5mNanoUsdPerMillion: 18_750_000_000n,
       cacheWrite1hNanoUsdPerMillion: 30_000_000_000n,
-      reasoningNanoUsdPerMillion: 75_000_000_000n,
+      reasoningNanoUsdPerMillion: 75_000_000_000n
     },
     // source: Claude API web search tool docs, read 2026-11-21 (https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) — $10 per 1,000 searches.
-    unitRates: { web_search_requests: 10_000_000n },
+    unitRates: { web_search_requests: 10_000_000n }
   }),
   // source: Anthropic pricing snapshot 2026-07 — Sonnet $3/$15 per M.
   makeRow({
@@ -172,10 +172,10 @@ export const MODEL_PRICES_SEED: readonly SeedPriceRow[] = [
       cacheReadNanoUsdPerMillion: 300_000_000n,
       cacheWrite5mNanoUsdPerMillion: 3_750_000_000n,
       cacheWrite1hNanoUsdPerMillion: 6_000_000_000n,
-      reasoningNanoUsdPerMillion: 15_000_000_000n,
+      reasoningNanoUsdPerMillion: 15_000_000_000n
     },
     // source: Claude API web search tool docs, read 2026-11-21 (https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) — $10 per 1,000 searches.
-    unitRates: { web_search_requests: 10_000_000n },
+    unitRates: { web_search_requests: 10_000_000n }
   }),
   // source: Anthropic pricing snapshot 2026-07 — Haiku $0.80/$4 per M.
   makeRow({
@@ -187,10 +187,10 @@ export const MODEL_PRICES_SEED: readonly SeedPriceRow[] = [
       cacheReadNanoUsdPerMillion: 80_000_000n,
       cacheWrite5mNanoUsdPerMillion: 1_000_000_000n,
       cacheWrite1hNanoUsdPerMillion: 1_600_000_000n,
-      reasoningNanoUsdPerMillion: 4_000_000_000n,
+      reasoningNanoUsdPerMillion: 4_000_000_000n
     },
     // source: Claude API web search tool docs, read 2026-11-21 (https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) — $10 per 1,000 searches.
-    unitRates: { web_search_requests: 10_000_000n },
+    unitRates: { web_search_requests: 10_000_000n }
   }),
   // source: Anthropic pricing snapshot 2026-07 — Sonnet Batch API ~50% of standard.
   makeRow({
@@ -203,10 +203,10 @@ export const MODEL_PRICES_SEED: readonly SeedPriceRow[] = [
       cacheReadNanoUsdPerMillion: 150_000_000n,
       cacheWrite5mNanoUsdPerMillion: 1_875_000_000n,
       cacheWrite1hNanoUsdPerMillion: 3_000_000_000n,
-      reasoningNanoUsdPerMillion: 7_500_000_000n,
+      reasoningNanoUsdPerMillion: 7_500_000_000n
     },
     // source: Claude API web search tool docs, read 2026-11-21 (https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) — Batch API web search "priced the same as" regular requests.
-    unitRates: { web_search_requests: 10_000_000n },
+    unitRates: { web_search_requests: 10_000_000n }
   }),
 
   // ── Google Gemini ────────────────────────────────────────────────────────
@@ -218,11 +218,11 @@ export const MODEL_PRICES_SEED: readonly SeedPriceRow[] = [
       inputNanoUsdPerMillion: 1_250_000_000n,
       outputNanoUsdPerMillion: 10_000_000_000n,
       cacheReadNanoUsdPerMillion: 125_000_000n,
-      reasoningNanoUsdPerMillion: 10_000_000_000n,
+      reasoningNanoUsdPerMillion: 10_000_000_000n
     },
     tierThresholdTokens: 200_000,
     tierInputNanoUsdPerMillion: 2_500_000_000n,
-    tierOutputNanoUsdPerMillion: 15_000_000_000n,
+    tierOutputNanoUsdPerMillion: 15_000_000_000n
   }),
   // source: Gemini pricing snapshot 2026-07 — 2.5 Flash $0.30/$2.50; long-context tier VERIFY.
   makeRow({
@@ -232,11 +232,11 @@ export const MODEL_PRICES_SEED: readonly SeedPriceRow[] = [
       inputNanoUsdPerMillion: 300_000_000n,
       outputNanoUsdPerMillion: 2_500_000_000n,
       cacheReadNanoUsdPerMillion: 30_000_000n,
-      reasoningNanoUsdPerMillion: 2_500_000_000n,
+      reasoningNanoUsdPerMillion: 2_500_000_000n
     },
     tierThresholdTokens: 200_000, // VERIFY: Flash long-context surcharge.
     tierInputNanoUsdPerMillion: 600_000_000n,
-    tierOutputNanoUsdPerMillion: 5_000_000_000n,
+    tierOutputNanoUsdPerMillion: 5_000_000_000n
   }),
 
   // ── Mistral ──────────────────────────────────────────────────────────────
@@ -244,19 +244,19 @@ export const MODEL_PRICES_SEED: readonly SeedPriceRow[] = [
   makeRow({
     provider: 'mistral',
     model: 'mistral-large-latest',
-    rates: { inputNanoUsdPerMillion: 2_000_000_000n, outputNanoUsdPerMillion: 6_000_000_000n },
+    rates: { inputNanoUsdPerMillion: 2_000_000_000n, outputNanoUsdPerMillion: 6_000_000_000n }
   }),
   // source: Mistral pricing snapshot 2026-07 — Medium $0.40/$2 per M.
   makeRow({
     provider: 'mistral',
     model: 'mistral-medium-latest',
-    rates: { inputNanoUsdPerMillion: 400_000_000n, outputNanoUsdPerMillion: 2_000_000_000n },
+    rates: { inputNanoUsdPerMillion: 400_000_000n, outputNanoUsdPerMillion: 2_000_000_000n }
   }),
   // source: Mistral pricing snapshot 2026-07 — Small $0.10/$0.30 per M.
   makeRow({
     provider: 'mistral',
     model: 'mistral-small-latest',
-    rates: { inputNanoUsdPerMillion: 100_000_000n, outputNanoUsdPerMillion: 300_000_000n },
+    rates: { inputNanoUsdPerMillion: 100_000_000n, outputNanoUsdPerMillion: 300_000_000n }
   }),
 
   // ── DeepSeek / xAI / Groq (headline models) ──────────────────────────────
@@ -267,8 +267,8 @@ export const MODEL_PRICES_SEED: readonly SeedPriceRow[] = [
     rates: {
       inputNanoUsdPerMillion: 270_000_000n,
       outputNanoUsdPerMillion: 1_100_000_000n,
-      cacheReadNanoUsdPerMillion: 70_000_000n,
-    },
+      cacheReadNanoUsdPerMillion: 70_000_000n
+    }
   }),
   // source: xAI pricing snapshot 2026-07 — Grok $3/$15 per M.
   makeRow({
@@ -277,15 +277,15 @@ export const MODEL_PRICES_SEED: readonly SeedPriceRow[] = [
     rates: {
       inputNanoUsdPerMillion: 3_000_000_000n,
       outputNanoUsdPerMillion: 15_000_000_000n,
-      reasoningNanoUsdPerMillion: 15_000_000_000n,
+      reasoningNanoUsdPerMillion: 15_000_000_000n
     },
     // source: xAI API pricing, Tools Pricing, read 2026-11-21 (https://docs.x.ai/docs/pricing) — Web Search $5 / 1k calls, not priced per model.
-    unitRates: { web_search_requests: 5_000_000n },
+    unitRates: { web_search_requests: 5_000_000n }
   }),
   // source: Groq pricing snapshot 2026-07 — Llama 3.3 70B $0.59/$0.79 per M. VERIFY.
   makeRow({
     provider: 'groq',
     model: 'llama-3.3-70b-versatile',
-    rates: { inputNanoUsdPerMillion: 590_000_000n, outputNanoUsdPerMillion: 790_000_000n },
-  }),
+    rates: { inputNanoUsdPerMillion: 590_000_000n, outputNanoUsdPerMillion: 790_000_000n }
+  })
 ]

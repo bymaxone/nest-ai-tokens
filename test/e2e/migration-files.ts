@@ -22,8 +22,11 @@ export function shippedMigrationSql(): string {
  * the ones that came after it.
  */
 export function migrationSqlStartingWith(prefix: string): string {
-  const names = readdirSync(DIRECTORY).filter((name) => name.startsWith(prefix) && name.endsWith('.sql'))
+  const names = readdirSync(DIRECTORY).filter(
+    (name) => name.startsWith(prefix) && name.endsWith('.sql')
+  )
   const [only] = names
-  if (names.length !== 1 || only === undefined) throw new Error(`expected exactly one migration starting with ${prefix}`)
+  if (names.length !== 1 || only === undefined)
+    throw new Error(`expected exactly one migration starting with ${prefix}`)
   return readFileSync(join(DIRECTORY, only), 'utf8')
 }

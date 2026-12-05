@@ -12,7 +12,13 @@
  * @layer server
  */
 
-import type { AiOperation, NormalizedUsage, ProviderId, ProviderPreset, UsageNormalizer } from '../../shared'
+import type {
+  AiOperation,
+  NormalizedUsage,
+  ProviderId,
+  ProviderPreset,
+  UsageNormalizer
+} from '../../shared'
 import { normalizeAnthropicUsage, normalizeOpenAiChatUsage } from '../../shared'
 import { AiTokensException } from '../errors'
 import { suppliedDetails } from '../utils/detail-text'
@@ -48,7 +54,7 @@ function zeroUsage(provider: ProviderId, model: string, operation: AiOperation):
     audioInTokens: 0,
     audioOutTokens: 0,
     imageInTokens: 0,
-    imageOutTokens: 0,
+    imageOutTokens: 0
   }
 }
 
@@ -135,13 +141,20 @@ export class StreamUsageCollector {
    * @throws {AiTokensException} `AI_TOKENS_STREAM_USAGE_MISSING` on an abort with no tokenizer; a re-use error on a second call.
    */
   async finalize(): Promise<NormalizedUsage> {
-    if (this.finalized) throw new AiTokensException('AI_TOKENS_STREAM_USAGE_MISSING', undefined, { reason: 'the collector was already finalized' })
+    if (this.finalized)
+      throw new AiTokensException('AI_TOKENS_STREAM_USAGE_MISSING', undefined, {
+        reason: 'the collector was already finalized'
+      })
     this.finalized = true
     const provider = this.opts.provider
     if (this.finalResponse !== null) return this.normalizeFinal(this.finalResponse)
     const tokenizer = this.opts.tokenizer
     if (tokenizer !== undefined) return this.fallbackUsage(provider, tokenizer)
-    throw new AiTokensException('AI_TOKENS_STREAM_USAGE_MISSING', undefined, suppliedDetails({ provider, model: this.opts.model }))
+    throw new AiTokensException(
+      'AI_TOKENS_STREAM_USAGE_MISSING',
+      undefined,
+      suppliedDetails({ provider, model: this.opts.model })
+    )
   }
 
   /** Accumulate an OpenAI-shaped chunk and capture its trailing usage. */
@@ -161,7 +174,8 @@ export class StreamUsageCollector {
       this.anthropicOutputTokens = numberOf(usage?.output_tokens)
     } else if (type === 'content_block_delta') {
       const delta = asRecord(record.delta)
-      const text = this.opts.outputText?.(record) ?? (typeof delta?.text === 'string' ? delta.text : undefined)
+      const text =
+        this.opts.outputText?.(record) ?? (typeof delta?.text === 'string' ? delta.text : undefined)
       if (text !== undefined) this.outputText += text
     } else if (type === 'message_delta') {
       const usage = asRecord(record.usage)
@@ -169,7 +183,7 @@ export class StreamUsageCollector {
     } else if (type === 'message_stop') {
       this.finalResponse = {
         model: this.anthropicModel,
-        usage: { ...this.anthropicBaseUsage, output_tokens: this.anthropicOutputTokens },
+        usage: { ...this.anthropicBaseUsage, output_tokens: this.anthropicOutputTokens }
       }
     }
   }
@@ -177,20 +191,34 @@ export class StreamUsageCollector {
   /** Normalize a captured provider-final response via the preset or the provider default. */
   private normalizeFinal(response: unknown): NormalizedUsage {
     const normalizer: UsageNormalizer =
-      this.opts.preset?.normalizer ?? (this.opts.provider === 'anthropic' ? normalizeAnthropicUsage : normalizeOpenAiChatUsage)
+      this.opts.preset?.normalizer ??
+      (this.opts.provider === 'anthropic' ? normalizeAnthropicUsage : normalizeOpenAiChatUsage)
     try {
       return normalizer(response)
     } catch (error) {
       if (error instanceof AiTokensException) throw error
-      throw new AiTokensException('AI_TOKENS_USAGE_MALFORMED', undefined, { reason: 'the normalizer could not read the usage token fields' })
+      throw new AiTokensException('AI_TOKENS_USAGE_MALFORMED', undefined, {
+        reason: 'the normalizer could not read the usage token fields'
+      })
     }
   }
 
   /** Build the tokenizer-counted fallback usage for an aborted stream. */
-  private async fallbackUsage(provider: ProviderId, tokenizer: ITokenizer): Promise<NormalizedUsage> {
+  private async fallbackUsage(
+    provider: ProviderId,
+    tokenizer: ITokenizer
+  ): Promise<NormalizedUsage> {
     this.usedFallback = true
-    const outputTokens = await settled(tokenizer.countTokens({ text: this.outputText, model: this.opts.model, provider }))
-    const inputTokens = this.promptTokens ?? (this.promptText !== undefined ? await settled(tokenizer.countTokens({ text: this.promptText, model: this.opts.model, provider })) : 0)
+    const outputTokens = await settled(
+      tokenizer.countTokens({ text: this.outputText, model: this.opts.model, provider })
+    )
+    const inputTokens =
+      this.promptTokens ??
+      (this.promptText !== undefined
+        ? await settled(
+            tokenizer.countTokens({ text: this.promptText, model: this.opts.model, provider })
+          )
+        : 0)
     return { ...zeroUsage(provider, this.opts.model, this.operation), inputTokens, outputTokens }
   }
 }

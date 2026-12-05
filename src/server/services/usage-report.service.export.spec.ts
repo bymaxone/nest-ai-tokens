@@ -7,7 +7,15 @@ import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import { InMemoryPricingStore } from '../../../test/fakes/in-memory-pricing-store'
 import { UsageReportService } from './usage-report.service'
 import { defined } from '../../../test/fakes/defined'
-import { FILTER, appendInput, build, codeOf, collect, everyColumnRow, everyFieldInput } from '../../../test/fakes/usage-report-fixtures'
+import {
+  FILTER,
+  appendInput,
+  build,
+  codeOf,
+  collect,
+  everyColumnRow,
+  everyFieldInput
+} from '../../../test/fakes/usage-report-fixtures'
 
 describe('UsageReportService.export', () => {
   /** CSV export streams the §13.2 field set with bigints as decimal strings + audit. */
@@ -21,7 +29,9 @@ describe('UsageReportService.export', () => {
     expect(row).toContain('6250000')
     expect(row).toContain('a;b')
     expect(built.audits[0]?.action).toBe('ai_tokens.audit')
-    expect(built.audits[0]?.details).toEqual(expect.objectContaining({ action: 'export', format: 'csv' }))
+    expect(built.audits[0]?.details).toEqual(
+      expect.objectContaining({ action: 'export', format: 'csv' })
+    )
   })
 
   /** The CSV header lists every §13.2 column name in exact declaration order. */
@@ -31,19 +41,45 @@ describe('UsageReportService.export', () => {
     const csv = await collect(await built.service.export(FILTER, 'csv'))
     const headers = defined(csv.trim().split('\n')[0]).split(',')
     expect(headers).toEqual([
-      'tenantId', 'scopeType', 'scopeId',
-      'beneficiaryType', 'beneficiaryId', 'requestedBy',
-      'feature', 'tags',
-      'provider', 'model', 'requestedModel',
-      'operation', 'serviceTier',
-      'inputTokens', 'outputTokens', 'cacheReadTokens',
-      'cacheWrite5mTokens', 'cacheWrite1hTokens', 'reasoningTokens',
-      'audioInTokens', 'audioOutTokens', 'imageInTokens', 'imageOutTokens',
-      'totalTokens', 'extraUnits',
-      'rawCostNanoUsd', 'surchargeNanoUsd', 'billedCostNanoUsd',
-      'markupMultiplier', 'currency', 'priceMissing',
-      'occurredAt', 'idempotencyKey', 'correlationId', 'requestId',
-      'isSystemCost', 'systemCostCategory', 'enforced', 'status',
+      'tenantId',
+      'scopeType',
+      'scopeId',
+      'beneficiaryType',
+      'beneficiaryId',
+      'requestedBy',
+      'feature',
+      'tags',
+      'provider',
+      'model',
+      'requestedModel',
+      'operation',
+      'serviceTier',
+      'inputTokens',
+      'outputTokens',
+      'cacheReadTokens',
+      'cacheWrite5mTokens',
+      'cacheWrite1hTokens',
+      'reasoningTokens',
+      'audioInTokens',
+      'audioOutTokens',
+      'imageInTokens',
+      'imageOutTokens',
+      'totalTokens',
+      'extraUnits',
+      'rawCostNanoUsd',
+      'surchargeNanoUsd',
+      'billedCostNanoUsd',
+      'markupMultiplier',
+      'currency',
+      'priceMissing',
+      'occurredAt',
+      'idempotencyKey',
+      'correlationId',
+      'requestId',
+      'isSystemCost',
+      'systemCostCategory',
+      'enforced',
+      'status'
     ])
   })
 
@@ -52,27 +88,57 @@ describe('UsageReportService.export', () => {
     const built = build()
     await built.ledger.append(everyFieldInput(), 'key-1')
     const [stored] = await built.ledger.query({ tenantId: 'tenant-1' })
-    const row: unknown = JSON.parse((await collect(await built.service.export(FILTER, 'json'))).trim())
+    const row: unknown = JSON.parse(
+      (await collect(await built.service.export(FILTER, 'json'))).trim()
+    )
     expect(row).toEqual(everyColumnRow(stored))
   })
 
   /** Two records give each flag column its own pair of values, so no flag column can be filled from another flag. */
   it('fills each flag column from its own flag', async () => {
     const built = build()
-    await built.ledger.append(appendInput({ priceMissing: true, enforced: false, isSystemCost: true, systemCostCategory: 'cat' }), 'first')
-    await built.ledger.append(appendInput({ priceMissing: false, enforced: true, isSystemCost: true, systemCostCategory: 'cat' }), 'second')
+    await built.ledger.append(
+      appendInput({
+        priceMissing: true,
+        enforced: false,
+        isSystemCost: true,
+        systemCostCategory: 'cat'
+      }),
+      'first'
+    )
+    await built.ledger.append(
+      appendInput({
+        priceMissing: false,
+        enforced: true,
+        isSystemCost: true,
+        systemCostCategory: 'cat'
+      }),
+      'second'
+    )
     const lines = (await collect(await built.service.export(FILTER, 'json'))).trim().split('\n')
     const rows = lines.map((line): unknown => JSON.parse(line))
     expect(rows).toEqual([
       expect.objectContaining({ priceMissing: 'true', enforced: 'false', isSystemCost: 'true' }),
-      expect.objectContaining({ priceMissing: 'false', enforced: 'true', isSystemCost: 'true' }),
+      expect.objectContaining({ priceMissing: 'false', enforced: 'true', isSystemCost: 'true' })
     ])
   })
 
   /** Every optional record field renders in the export row. */
   it('renders all optional record fields', async () => {
     const built = build()
-    await built.ledger.append(appendInput({ beneficiary: { type: 'user', id: 'client-1' }, requestedBy: 'actor-1', requestedModel: 'gpt-5', extraUnits: { web_search_requests: 2 }, correlationId: 'corr-1', requestId: 'req-1', systemCostCategory: 'cat', isSystemCost: true }), 'a')
+    await built.ledger.append(
+      appendInput({
+        beneficiary: { type: 'user', id: 'client-1' },
+        requestedBy: 'actor-1',
+        requestedModel: 'gpt-5',
+        extraUnits: { web_search_requests: 2 },
+        correlationId: 'corr-1',
+        requestId: 'req-1',
+        systemCostCategory: 'cat',
+        isSystemCost: true
+      }),
+      'a'
+    )
     const ndjson = (await collect(await built.service.export(FILTER, 'json'))).trim().split('\n')
     const row = JSON.parse(defined(ndjson[0])) as Record<string, string>
     expect(row.beneficiaryId).toBe('client-1')
@@ -229,7 +295,10 @@ describe('UsageReportService.export', () => {
 
   /** The default no-op audit hook is used when none is wired. */
   it('runs without an audit hook', async () => {
-    const service = new UsageReportService(new InMemoryLedgerStore(), new InMemoryPricingStore(), { currency: 'USD', reporting: { maxExportRows: 10 } })
+    const service = new UsageReportService(new InMemoryLedgerStore(), new InMemoryPricingStore(), {
+      currency: 'USD',
+      reporting: { maxExportRows: 10 }
+    })
     await expect(collect(await service.export(FILTER, 'json'))).resolves.toBe('')
   })
 })

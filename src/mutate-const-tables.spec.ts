@@ -70,7 +70,10 @@ function repo(files: Record<string, string>, required: readonly string[]): strin
     ].join('\n')
   )
   symlinkSync(REPOSITORY_MODULES, join(root, 'node_modules'))
-  spawnSync('git', ['add', 'package.json', 'checker.mjs', ...Object.keys(files)], { cwd: root, env: ENV })
+  spawnSync('git', ['add', 'package.json', 'checker.mjs', ...Object.keys(files)], {
+    cwd: root,
+    env: ENV
+  })
   return root
 }
 
@@ -82,7 +85,10 @@ const CHECKER = ['--', 'node', 'checker.mjs', '{file}', '--runInBand'] as const
 
 /** Runs the script against `root`, with the checker as the test command unless `args` say otherwise. */
 function run(root: string, args: readonly string[] = CHECKER): Result {
-  const result = spawnSync('node', [SCRIPT, '--root', root, ...args], { encoding: 'utf8', env: ENV })
+  const result = spawnSync('node', [SCRIPT, '--root', root, ...args], {
+    encoding: 'utf8',
+    env: ENV
+  })
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }
 }
 

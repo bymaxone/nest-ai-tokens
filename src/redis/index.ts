@@ -50,7 +50,10 @@ function boxed(client: Redis): ClientBox {
  * store's own error.
  */
 async function reply<T>(pending: Promise<T>): Promise<T> {
-  if (refusesPromise(pending, true, types.isProxy)) throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'a promise the Redis client returned reads a constructor or then of its own' })
+  if (refusesPromise(pending, true, types.isProxy))
+    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+      reason: 'a promise the Redis client returned reads a constructor or then of its own'
+    })
   try {
     return await pending
   } catch (error) {
@@ -89,7 +92,9 @@ const MAX_CLOSE_TIMEOUT_MS = 2_147_483_647
 function requireMillis(name: string, value: number | undefined, fallback: number): number {
   if (value === undefined) return fallback
   if (!Number.isInteger(value) || value < 1 || value > MAX_CLOSE_TIMEOUT_MS) {
-    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: `${name} must be an integer from 1 to ${String(MAX_CLOSE_TIMEOUT_MS)}` })
+    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+      reason: `${name} must be an integer from 1 to ${String(MAX_CLOSE_TIMEOUT_MS)}`
+    })
   }
   return value
 }
@@ -206,10 +211,21 @@ export class RedisBudgetCounterStore implements IBudgetCounterStore {
    */
   constructor(redis: Redis | string, options: RedisBudgetCounterStoreOptions = {}) {
     // The options are read as the host's own: an option left out is not answered by a key planted on `Object.prototype`.
-    const own = <K extends keyof RedisBudgetCounterStoreOptions>(key: K): RedisBudgetCounterStoreOptions[K] | undefined => (Object.hasOwn(options, key) ? options[key] : undefined)
+    const own = <K extends keyof RedisBudgetCounterStoreOptions>(
+      key: K
+    ): RedisBudgetCounterStoreOptions[K] | undefined =>
+      Object.hasOwn(options, key) ? options[key] : undefined
     this.keyPrefix = own('keyPrefix') ?? ''
-    this.closeTimeoutMs = requireMillis('closeTimeoutMs', own('closeTimeoutMs'), DEFAULT_CLOSE_TIMEOUT_MS)
-    this.commandTimeoutMs = requireMillis('commandTimeoutMs', own('commandTimeoutMs'), DEFAULT_COMMAND_TIMEOUT_MS)
+    this.closeTimeoutMs = requireMillis(
+      'closeTimeoutMs',
+      own('closeTimeoutMs'),
+      DEFAULT_CLOSE_TIMEOUT_MS
+    )
+    this.commandTimeoutMs = requireMillis(
+      'commandTimeoutMs',
+      own('commandTimeoutMs'),
+      DEFAULT_COMMAND_TIMEOUT_MS
+    )
     this.#source = redis
   }
 
@@ -224,10 +240,22 @@ export class RedisBudgetCounterStore implements IBudgetCounterStore {
    * @returns `true` when incremented within the limit, `false` when it would exceed it.
    * @throws {CounterValueOutOfRangeError} when an operand or the resulting counter exceeds the safe-integer range.
    */
-  async incrIfBelow(key: string, amount: bigint, limit: bigint, ttlSeconds: number): Promise<boolean> {
+  async incrIfBelow(
+    key: string,
+    amount: bigint,
+    limit: bigint,
+    ttlSeconds: number
+  ): Promise<boolean> {
     const { client } = await this.resolve()
     const result = await reply(
-      client.eval(INCR_IF_BELOW_LUA, 1, this.prefixed(key), amount.toString(), limit.toString(), Math.ceil(ttlSeconds * 1_000).toString()),
+      client.eval(
+        INCR_IF_BELOW_LUA,
+        1,
+        this.prefixed(key),
+        amount.toString(),
+        limit.toString(),
+        Math.ceil(ttlSeconds * 1_000).toString()
+      )
     )
     if (result === -1) throw new CounterValueOutOfRangeError()
     return result === 1
@@ -299,7 +327,10 @@ export class RedisBudgetCounterStore implements IBudgetCounterStore {
     if (this.#closed) throw new Error('counter store is closed')
     this.#connecting ??= this.connect(this.#source)
     const connecting = this.#connecting
-    if (refusesPromise(connecting, undefined, types.isProxy)) throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'the connection reads a constructor or then of its own' })
+    if (refusesPromise(connecting, undefined, types.isProxy))
+      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+        reason: 'the connection reads a constructor or then of its own'
+      })
     return await connecting
   }
 
@@ -311,7 +342,11 @@ export class RedisBudgetCounterStore implements IBudgetCounterStore {
     if (this.#closed) throw new Error('counter store is closed')
     let client: Redis
     try {
-      client = new RedisClient(url, { maxRetriesPerRequest: 1, enableOfflineQueue: true, commandTimeout: this.commandTimeoutMs })
+      client = new RedisClient(url, {
+        maxRetriesPerRequest: 1,
+        enableOfflineQueue: true,
+        commandTimeout: this.commandTimeoutMs
+      })
     } catch {
       // The error of a URL that cannot be parsed keeps the URL as a field.
       throw new Error('invalid connection URL')
@@ -328,7 +363,11 @@ export class RedisBudgetCounterStore implements IBudgetCounterStore {
   private warnClientError(failure: unknown): void {
     const code = codeOf(failure)
     try {
-      this.logger.warn({ ...(code === undefined ? {} : { code }), event: CLIENT_ERROR_EVENT, message: `${CLIENT_ERROR_LOG_KEY} an error event of the owned client` })
+      this.logger.warn({
+        ...(code === undefined ? {} : { code }),
+        event: CLIENT_ERROR_EVENT,
+        message: `${CLIENT_ERROR_LOG_KEY} an error event of the owned client`
+      })
     } catch {
       // The line is dropped: a logger of the host that throws here would throw out of the client's event.
     }

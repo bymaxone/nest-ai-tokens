@@ -16,7 +16,4 @@ import type { IWalletStore } from './wallet-store.interface'
  * (§4.6).
  */
 export interface IAiTokensStore
-  extends ILedgerStore,
-    IPricingStore,
-    Partial<IWalletStore>,
-    Partial<IBudgetStore> {}
+  extends ILedgerStore, IPricingStore, Partial<IWalletStore>, Partial<IBudgetStore> {}

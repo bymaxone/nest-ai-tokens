@@ -16,7 +16,7 @@ export const TOKEN_CATEGORIES = [
   'audioIn',
   'audioOut',
   'imageIn',
-  'imageOut',
+  'imageOut'
 ] as const
 
 /** A single rated token category. */

@@ -14,11 +14,18 @@ const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor
 const hasOwn = Object.hasOwn
 const defineProperty = Object.defineProperty
 // The engine's own `Promise.prototype`, taken from a promise an async function returns: the global `Promise` is the host's to replace (a subclass, a wrapper, bluebird, zone.js) and is never read here.
-const ASYNC_RESULT_PROTOTYPE: unknown = getPrototypeOf((async (value: number | PromiseLike<number>): Promise<number> => await value)(0))
+const ASYNC_RESULT_PROTOTYPE: unknown = getPrototypeOf(
+  (async (value: number | PromiseLike<number>): Promise<number> => await value)(0)
+)
 const PROMISE_PROTOTYPE = ASYNC_RESULT_PROTOTYPE as object
-const PROMISE_CONSTRUCTOR_DESCRIPTOR: unknown = getOwnPropertyDescriptor(PROMISE_PROTOTYPE, 'constructor')
+const PROMISE_CONSTRUCTOR_DESCRIPTOR: unknown = getOwnPropertyDescriptor(
+  PROMISE_PROTOTYPE,
+  'constructor'
+)
 const INTRINSIC_PROMISE = (PROMISE_CONSTRUCTOR_DESCRIPTOR as { value: PromiseConstructor }).value
-const INTRINSIC_SPECIES: unknown = (getOwnPropertyDescriptor(INTRINSIC_PROMISE, Symbol.species) as { get?: unknown }).get
+const INTRINSIC_SPECIES: unknown = (
+  getOwnPropertyDescriptor(INTRINSIC_PROMISE, Symbol.species) as { get?: unknown }
+).get
 const ARRAY_PROTOTYPE = Array.prototype
 const OBJECT_PROTOTYPE = Object.prototype
 const ARRAY_ITERATOR_PROTOTYPE_VALUE: unknown = getPrototypeOf(ARRAY_PROTOTYPE[Symbol.iterator]())
@@ -34,7 +41,11 @@ const ARRAY_READS: readonly [ArrayRead, ArrayRead, ArrayRead, ArrayRead, ArrayRe
   { holder: ARRAY_PROTOTYPE, key: 'filter', value: ARRAY_PROTOTYPE.filter },
   { holder: ARRAY_PROTOTYPE, key: 'push', value: ARRAY_PROTOTYPE.push },
   { holder: ARRAY_PROTOTYPE, key: Symbol.iterator, value: ARRAY_PROTOTYPE[Symbol.iterator] },
-  { holder: ARRAY_ITERATOR_PROTOTYPE, key: 'next', value: (ARRAY_ITERATOR_PROTOTYPE as { next: unknown }).next },
+  {
+    holder: ARRAY_ITERATOR_PROTOTYPE,
+    key: 'next',
+    value: (ARRAY_ITERATOR_PROTOTYPE as { next: unknown }).next
+  }
 ]
 /** Tells a Proxy from any other value; the shared layer imports no Node built-in, so each layer passes `types.isProxy`. */
 export type ProxyProbe = (value: unknown) => boolean
@@ -53,7 +64,13 @@ const MAX_CHAIN = 64
 export function arrayIntrinsicsIntact(): boolean {
   if (hasOwn(ARRAY_PROTOTYPE, 'then') || hasOwn(OBJECT_PROTOTYPE, 'then')) return false
   // Reads only what the module captured and the own entries of its private tuple: no global, no member of `Array.prototype`, so replacing one leaves the check as it was.
-  return unchanged(ARRAY_READS[0]) && unchanged(ARRAY_READS[1]) && unchanged(ARRAY_READS[2]) && unchanged(ARRAY_READS[3]) && unchanged(ARRAY_READS[4])
+  return (
+    unchanged(ARRAY_READS[0]) &&
+    unchanged(ARRAY_READS[1]) &&
+    unchanged(ARRAY_READS[2]) &&
+    unchanged(ARRAY_READS[3]) &&
+    unchanged(ARRAY_READS[4])
+  )
 }
 
 /** Whether `read.holder[read.key]` is still the data property captured at load. */
@@ -91,7 +108,13 @@ export function chainHasThen(value: unknown, isProxy: ProxyProbe = noProxy): boo
  * @param element What to append.
  */
 export function appendTo<T>(list: T[], element: T): void {
-  const descriptor = { __proto__: null, value: element, writable: true, enumerable: true, configurable: true }
+  const descriptor = {
+    __proto__: null,
+    value: element,
+    writable: true,
+    enumerable: true,
+    configurable: true
+  }
   defineProperty(list, list.length, descriptor)
 }
 
@@ -102,9 +125,13 @@ export function appendTo<T>(list: T[], element: T): void {
  * @param transform Applied to each element and its index.
  * @returns A new list.
  */
-export function mapList<T, U>(list: readonly T[], transform: (element: T, index: number) => U): U[] {
+export function mapList<T, U>(
+  list: readonly T[],
+  transform: (element: T, index: number) => U
+): U[] {
   const mapped: U[] = []
-  for (let index = 0; index < list.length; index += 1) appendTo(mapped, transform(list[index] as T, index))
+  for (let index = 0; index < list.length; index += 1)
+    appendTo(mapped, transform(list[index] as T, index))
   return mapped
 }
 
@@ -136,7 +163,14 @@ export function filterList<T>(list: readonly T[], keep: (element: T) => boolean)
 export function promiseIntrinsicsIntact(): boolean {
   const made = getOwnPropertyDescriptor(PROMISE_PROTOTYPE, 'constructor')
   const then = getOwnPropertyDescriptor(PROMISE_PROTOTYPE, 'then')
-  return made !== undefined && hasOwn(made, 'value') && made.value === INTRINSIC_PROMISE && then !== undefined && hasOwn(then, 'value') && typeof then.value === 'function'
+  return (
+    made !== undefined &&
+    hasOwn(made, 'value') &&
+    made.value === INTRINSIC_PROMISE &&
+    then !== undefined &&
+    hasOwn(then, 'value') &&
+    typeof then.value === 'function'
+  )
 }
 
 /**
@@ -164,7 +198,11 @@ export function promiseSpeciesIntact(): boolean {
  * @param isProxy Tells a Proxy from an object; a Proxy, or one on the prototype chain, is refused before any property of it is read.
  * @returns `true` when the caller must refuse it.
  */
-export function refusesPromise(value: unknown, thenables = false, isProxy: ProxyProbe = noProxy): boolean {
+export function refusesPromise(
+  value: unknown,
+  thenables = false,
+  isProxy: ProxyProbe = noProxy
+): boolean {
   if (!refused(value, thenables, isProxy)) return false
   if (proxyOnChain(value, isProxy)) return true
   swallow(value)
@@ -181,7 +219,11 @@ export function refusesPromise(value: unknown, thenables = false, isProxy: Proxy
  * @param thenables As in {@link refusesPromise}.
  * @param isProxy Tells a Proxy from an object.
  */
-export function absorbRejection(value: unknown, thenables = false, isProxy: ProxyProbe = noProxy): void {
+export function absorbRejection(
+  value: unknown,
+  thenables = false,
+  isProxy: ProxyProbe = noProxy
+): void {
   if (!isNativePromise(value, isProxy)) {
     refusesPromise(value, thenables, isProxy)
     return
@@ -209,7 +251,11 @@ function isNativePromise(value: unknown, isProxy: ProxyProbe): boolean {
 /** Whether `value` or a prototype of it is a Proxy: a wait on it would run its traps, so a refused one is not waited for. */
 function proxyOnChain(value: unknown, isProxy: ProxyProbe): boolean {
   let holder: unknown = value
-  for (let depth = 0; (typeof holder === 'object' || typeof holder === 'function') && holder !== null; depth += 1) {
+  for (
+    let depth = 0;
+    (typeof holder === 'object' || typeof holder === 'function') && holder !== null;
+    depth += 1
+  ) {
     if (depth > MAX_CHAIN || isProxy(holder)) return true
     holder = getPrototypeOf(holder)
   }
@@ -221,7 +267,8 @@ function refused(value: unknown, thenables: boolean, isProxy: ProxyProbe): boole
   if (!arrayIntrinsicsIntact()) return true
   if ((typeof value !== 'object' && typeof value !== 'function') || value === null) return false
   if (isProxy(value)) return true
-  if (getPrototypeOf(value) === PROMISE_PROTOTYPE) return hasOwn(value, 'then') || hasOwn(value, 'constructor') || !promiseIntrinsicsIntact()
+  if (getPrototypeOf(value) === PROMISE_PROTOTYPE)
+    return hasOwn(value, 'then') || hasOwn(value, 'constructor') || !promiseIntrinsicsIntact()
   // A thenable a caller allows is run by that caller, but a Proxy on its chain answers a `then` with the host's trap, which is never run.
   return thenables ? proxyOnChain(value, isProxy) : chainHasThen(value, isProxy)
 }

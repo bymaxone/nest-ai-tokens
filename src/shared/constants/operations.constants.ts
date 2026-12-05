@@ -14,7 +14,7 @@ export const AI_OPERATIONS = [
   'video',
   'audio',
   'rerank',
-  'moderation',
+  'moderation'
 ] as const
 
 /** A logical AI operation kind. */

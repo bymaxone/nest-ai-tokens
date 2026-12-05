@@ -13,7 +13,17 @@ import * as services from './server/services'
 import * as shared from './shared'
 import * as normalizers from './shared/normalizers'
 
-const BARRELS = { prices, server, config, enforcement, errors, interfaces, services, shared, normalizers }
+const BARRELS = {
+  prices,
+  server,
+  config,
+  enforcement,
+  errors,
+  interfaces,
+  services,
+  shared,
+  normalizers
+}
 
 describe('barrels', () => {
   /** Reading the names is also what runs the barrels' functions for the coverage gate. */
@@ -21,7 +31,7 @@ describe('barrels', () => {
     const unresolved = Object.entries(BARRELS).flatMap(([barrel, names]) =>
       Object.entries(names)
         .filter(([, value]) => value === undefined)
-        .map(([name]) => `${barrel}.${name}`),
+        .map(([name]) => `${barrel}.${name}`)
     )
     expect(unresolved).toEqual([])
   })

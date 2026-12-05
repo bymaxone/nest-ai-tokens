@@ -55,6 +55,6 @@ export function makeFullStore(settlement = false): IAiTokensStore {
     findEffectsOwed: ledger.findEffectsOwed.bind(ledger),
     findEffectsOwedFor: ledger.findEffectsOwedFor.bind(ledger),
     clearEffectsOwed: ledger.clearEffectsOwed.bind(ledger),
-    ...(settlement ? { findDebitsBefore: wallet.findDebitsBefore.bind(wallet) } : {}),
+    ...(settlement ? { findDebitsBefore: wallet.findDebitsBefore.bind(wallet) } : {})
   }
 }

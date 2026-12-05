@@ -6,12 +6,33 @@
  * @layer server
  */
 
-import type { MeteringScope, NormalizedUsage, PriceVersion, ProviderId, ProviderPreset, ReportFilter, WalletRef, LedgerFilter } from '../../shared'
-import type { Hold, HoldCaller, HoldEstimate, MeteringContext, WalletEntryFilter } from '../interfaces'
+import type {
+  MeteringScope,
+  NormalizedUsage,
+  PriceVersion,
+  ProviderId,
+  ProviderPreset,
+  ReportFilter,
+  WalletRef,
+  LedgerFilter
+} from '../../shared'
+import type {
+  Hold,
+  HoldCaller,
+  HoldEstimate,
+  MeteringContext,
+  WalletEntryFilter
+} from '../interfaces'
 import type { EstimateCostInput, RecordInput } from '../services/metering.service'
 import type { SettleAdjustmentInput } from '../services/wallet.service'
 import type { ResolveRateInput } from '../services/pricing.service'
-import type { AdjustInput, BalanceOptions, DebitInput, GrantInput, RefundInput } from '../services/wallet.service'
+import type {
+  AdjustInput,
+  BalanceOptions,
+  DebitInput,
+  GrantInput,
+  RefundInput
+} from '../services/wallet.service'
 import type { UpsertBudgetInput } from '../services/budget.service'
 import type { SummarizeInput } from '../services/usage-report.service'
 
@@ -35,7 +56,11 @@ type RatedHoldEstimate = Extract<HoldEstimate, { provider: ProviderId }>
 export const SCOPE_FIELDS: FieldList<MeteringScope> = { type: true, id: true }
 
 /** The fields of the reference of a wallet. */
-export const WALLET_REF_FIELDS: FieldList<WalletRef> = { tenantId: true, ownerType: true, ownerId: true }
+export const WALLET_REF_FIELDS: FieldList<WalletRef> = {
+  tenantId: true,
+  ownerType: true,
+  ownerId: true
+}
 
 /** The fields of a ledger filter. */
 export const LEDGER_FILTER_FIELDS: FieldList<LedgerFilter> = {
@@ -57,7 +82,7 @@ export const LEDGER_FILTER_FIELDS: FieldList<LedgerFilter> = {
   from: true,
   to: true,
   limit: true,
-  offset: true,
+  offset: true
 }
 
 /** The fields of a report filter with the grouping of a summary. */
@@ -78,7 +103,7 @@ export const SUMMARIZE_FIELDS: FieldList<SummarizeInput> = {
   status: true,
   from: true,
   to: true,
-  groupBy: true,
+  groupBy: true
 }
 
 /** The fields of a report filter. */
@@ -98,26 +123,56 @@ export const REPORT_FILTER_FIELDS: FieldList<ReportFilter> = {
   enforcedOnly: true,
   status: true,
   from: true,
-  to: true,
+  to: true
 }
 
 /** The fields of a filter of wallet entries. */
-export const WALLET_ENTRY_FILTER_FIELDS: FieldList<WalletEntryFilter> = { from: true, to: true, type: true, limit: true, offset: true, order: true }
+export const WALLET_ENTRY_FILTER_FIELDS: FieldList<WalletEntryFilter> = {
+  from: true,
+  to: true,
+  type: true,
+  limit: true,
+  offset: true,
+  order: true
+}
 
 /** The fields of a grant. */
-export const GRANT_FIELDS: FieldList<GrantInput> = { amountNanoUsd: true, priority: true, effectiveAt: true, expiresAt: true, idempotencyKey: true, reason: true }
+export const GRANT_FIELDS: FieldList<GrantInput> = {
+  amountNanoUsd: true,
+  priority: true,
+  effectiveAt: true,
+  expiresAt: true,
+  idempotencyKey: true,
+  reason: true
+}
 
 /** The fields of a debit. */
-export const DEBIT_FIELDS: FieldList<DebitInput> = { amountNanoUsd: true, usageRecordId: true, idempotencyKey: true, reason: true }
+export const DEBIT_FIELDS: FieldList<DebitInput> = {
+  amountNanoUsd: true,
+  usageRecordId: true,
+  idempotencyKey: true,
+  reason: true
+}
 
 /** The fields of a refund. */
-export const REFUND_FIELDS: FieldList<RefundInput> = { amountNanoUsd: true, usageRecordId: true, idempotencyKey: true, reason: true, restore: true, debitEntryId: true }
+export const REFUND_FIELDS: FieldList<RefundInput> = {
+  amountNanoUsd: true,
+  usageRecordId: true,
+  idempotencyKey: true,
+  reason: true,
+  restore: true,
+  debitEntryId: true
+}
 
 /** The fields of the options of a balance read. */
 export const BALANCE_OPTION_FIELDS: FieldList<BalanceOptions> = { asOf: true }
 
 /** The fields of an adjustment. */
-export const ADJUST_FIELDS: FieldList<AdjustInput> = { amountNanoUsd: true, idempotencyKey: true, reason: true }
+export const ADJUST_FIELDS: FieldList<AdjustInput> = {
+  amountNanoUsd: true,
+  idempotencyKey: true,
+  reason: true
+}
 
 /** The fields of a budget definition. */
 export const UPSERT_BUDGET_FIELDS: FieldList<UpsertBudgetInput> = {
@@ -132,7 +187,7 @@ export const UPSERT_BUDGET_FIELDS: FieldList<UpsertBudgetInput> = {
   anchorAt: true,
   expiresAt: true,
   softThresholds: true,
-  policy: true,
+  policy: true
 }
 
 /** The fields of a new price version. */
@@ -157,17 +212,31 @@ export const PRICE_FIELDS: FieldList<Omit<PriceVersion, 'id' | 'effectiveTo'>> =
   unitRates: true,
   currency: true,
   effectiveFrom: true,
-  source: true,
+  source: true
 }
 
 /** The fields of the input of a rate lookup. */
-export const RESOLVE_RATE_FIELDS: FieldList<ResolveRateInput> = { provider: true, model: true, operation: true, at: true, serviceTier: true, baseModel: true }
+export const RESOLVE_RATE_FIELDS: FieldList<ResolveRateInput> = {
+  provider: true,
+  model: true,
+  operation: true,
+  at: true,
+  serviceTier: true,
+  baseModel: true
+}
 
 /** The fields of a provider preset. */
-export const PRESET_FIELDS: FieldList<ProviderPreset> = { provider: true, normalizer: true, ratingMode: true }
+export const PRESET_FIELDS: FieldList<ProviderPreset> = {
+  provider: true,
+  normalizer: true,
+  ratingMode: true
+}
 
 /** The fields of the content a capture or a record may carry. */
-export const CONTENT_FIELDS: FieldList<{ prompt?: string; completion?: string }> = { prompt: true, completion: true }
+export const CONTENT_FIELDS: FieldList<{ prompt?: string; completion?: string }> = {
+  prompt: true,
+  completion: true
+}
 
 /** The fields of a metering context. */
 export const METERING_CONTEXT_FIELDS: FieldList<MeteringContext> = {
@@ -186,11 +255,18 @@ export const METERING_CONTEXT_FIELDS: FieldList<MeteringContext> = {
   correlationId: true,
   enforce: true,
   isSystemCost: true,
-  systemCostCategory: true,
+  systemCostCategory: true
 }
 
 /** The fields of the input of a record. */
-export const RECORD_INPUT_FIELDS: FieldList<RecordInput> = { usage: true, preset: true, normalizer: true, context: true, occurredAt: true, content: true }
+export const RECORD_INPUT_FIELDS: FieldList<RecordInput> = {
+  usage: true,
+  preset: true,
+  normalizer: true,
+  context: true,
+  occurredAt: true,
+  content: true
+}
 
 /** The fields of the input of a cost estimate. */
 export const ESTIMATE_COST_FIELDS: FieldList<EstimateCostInput> = {
@@ -202,7 +278,7 @@ export const ESTIMATE_COST_FIELDS: FieldList<EstimateCostInput> = {
   maxOutputTokens: true,
   at: true,
   scope: true,
-  feature: true,
+  feature: true
 }
 
 /** The fields of the estimate of a hold that is rated by model. */
@@ -212,17 +288,29 @@ export const RATED_ESTIMATE_FIELDS: FieldList<RatedHoldEstimate> = {
   operation: true,
   serviceTier: true,
   inputTokens: true,
-  maxOutputTokens: true,
+  maxOutputTokens: true
 }
 
 /** The fields of the estimate of a hold that is sized in nano-USD. */
 export const AMOUNT_ESTIMATE_FIELDS: FieldList<{ amountNanoUsd: bigint }> = { amountNanoUsd: true }
 
 /** The fields of the signed adjustment a capture settles. */
-export const SETTLE_ADJUSTMENT_FIELDS: FieldList<SettleAdjustmentInput> = { amountNanoUsd: true, usageRecordId: true, idempotencyKey: true, reason: true }
+export const SETTLE_ADJUSTMENT_FIELDS: FieldList<SettleAdjustmentInput> = {
+  amountNanoUsd: true,
+  usageRecordId: true,
+  idempotencyKey: true,
+  reason: true
+}
 
 /** The fields of a hold. */
-export const HOLD_FIELDS: FieldList<Hold> = { id: true, tenantId: true, scope: true, estimatedTokens: true, estimatedCostNanoUsd: true, expiresAt: true }
+export const HOLD_FIELDS: FieldList<Hold> = {
+  id: true,
+  tenantId: true,
+  scope: true,
+  estimatedTokens: true,
+  estimatedCostNanoUsd: true,
+  expiresAt: true
+}
 
 /** The fields of the caller of a capture or a release. */
 export const HOLD_CALLER_FIELDS: FieldList<HoldCaller> = { tenantId: true, scope: true }
@@ -234,19 +322,32 @@ export const PRESET_SHAPE: Shape = { fields: PRESET_FIELDS }
 export const CONTENT_SHAPE: Shape = { fields: CONTENT_FIELDS }
 
 /** A metering context read by name, its scopes and preset by name. */
-export const CONTEXT_SHAPE: Shape = { fields: METERING_CONTEXT_FIELDS, nested: { scope: SCOPE_SHAPE, beneficiary: SCOPE_SHAPE, preset: PRESET_SHAPE } }
+export const CONTEXT_SHAPE: Shape = {
+  fields: METERING_CONTEXT_FIELDS,
+  nested: { scope: SCOPE_SHAPE, beneficiary: SCOPE_SHAPE, preset: PRESET_SHAPE }
+}
 
 /** The input of a record read by name, its context, preset and content by name. */
-export const RECORD_SHAPE: Shape = { fields: RECORD_INPUT_FIELDS, nested: { context: CONTEXT_SHAPE, preset: PRESET_SHAPE, content: CONTENT_SHAPE }, raw: ['usage'] }
+export const RECORD_SHAPE: Shape = {
+  fields: RECORD_INPUT_FIELDS,
+  nested: { context: CONTEXT_SHAPE, preset: PRESET_SHAPE, content: CONTENT_SHAPE },
+  raw: ['usage']
+}
 
 /** The input of a cost estimate read by name. */
-export const ESTIMATE_COST_SHAPE: Shape = { fields: ESTIMATE_COST_FIELDS, nested: { scope: SCOPE_SHAPE } }
+export const ESTIMATE_COST_SHAPE: Shape = {
+  fields: ESTIMATE_COST_FIELDS,
+  nested: { scope: SCOPE_SHAPE }
+}
 
 /** A hold read by name. */
 export const HOLD_SHAPE: Shape = { fields: HOLD_FIELDS, nested: { scope: SCOPE_SHAPE } }
 
 /** The caller of a capture or a release read by name. */
-export const HOLD_CALLER_SHAPE: Shape = { fields: HOLD_CALLER_FIELDS, nested: { scope: SCOPE_SHAPE } }
+export const HOLD_CALLER_SHAPE: Shape = {
+  fields: HOLD_CALLER_FIELDS,
+  nested: { scope: SCOPE_SHAPE }
+}
 
 /** The fields of a usage that is already normalized. */
 export const NORMALIZED_USAGE_FIELDS: FieldList<NormalizedUsage> = {
@@ -266,5 +367,5 @@ export const NORMALIZED_USAGE_FIELDS: FieldList<NormalizedUsage> = {
   imageOutTokens: true,
   serverToolUse: true,
   providerReportedCostNanoUsd: true,
-  raw: true,
+  raw: true
 }

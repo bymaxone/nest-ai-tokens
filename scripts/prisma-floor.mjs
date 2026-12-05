@@ -25,13 +25,17 @@ function fail(message) {
   process.exit(1)
 }
 
-if (!process.env.CI) fail('this rewrites package.json, the lockfile and the Prisma files: run it in a throwaway checkout with CI set')
+if (!process.env.CI)
+  fail(
+    'this rewrites package.json, the lockfile and the Prisma files: run it in a throwaway checkout with CI set'
+  )
 
 const manifest = JSON.parse(readFileSync(at('package.json'), 'utf8'))
 const range = String(manifest.peerDependencies?.['@prisma/client'])
 // The lowest of the caret alternatives; any other form is refused rather than guessed.
 const floors = range.split('||').map((part) => /^\s*\^(\d+)\.(\d+)\.(\d+)\s*$/.exec(part))
-if (floors.some((found) => found === null)) fail(`no floor can be read from '@prisma/client': '${range}'`)
+if (floors.some((found) => found === null))
+  fail(`no floor can be read from '@prisma/client': '${range}'`)
 const [floor] = floors
   .map((found) => found.slice(1).map(Number))
   .sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])
@@ -41,7 +45,10 @@ for (const name of ['@prisma/client', 'prisma']) manifest.devDependencies[name] 
 writeFileSync(at('package.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 
 const head = `generator client {\n  provider = "prisma-client-js"\n}\n\ndatasource db {\n  provider = "postgresql"\n  url      = "postgresql://localhost:5432/ai_tokens_floor"\n}\n\n`
-writeFileSync(at('prisma/schema.prisma'), `${head}${readFileSync(at('src/prisma/schema.prisma.fragment'), 'utf8')}`)
+writeFileSync(
+  at('prisma/schema.prisma'),
+  `${head}${readFileSync(at('src/prisma/schema.prisma.fragment'), 'utf8')}`
+)
 rmSync(at('prisma.config.ts'))
 
 execFileSync('pnpm', ['install', '--no-frozen-lockfile'], { cwd: ROOT, stdio: 'inherit' })

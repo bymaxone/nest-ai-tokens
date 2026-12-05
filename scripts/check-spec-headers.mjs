@@ -40,7 +40,19 @@ const MIN_PURPOSE_LENGTH = 20
 const LAYER_MARKER = /(?:\bLayer:|@layer)\s+([A-Za-z-]+)/i
 
 /** The layers a spec may declare: the package's subpaths, its tests, the docs fixtures and the repository checks. */
-export const LAYERS = ['server', 'shared', 'prices', 'prisma', 'redis', 'observability', 'test', 'tests', 'docs', 'repository', 'scripts']
+export const LAYERS = [
+  'server',
+  'shared',
+  'prices',
+  'prisma',
+  'redis',
+  'observability',
+  'test',
+  'tests',
+  'docs',
+  'repository',
+  'scripts'
+]
 
 /** Tracked files named like a spec: `*.spec.ts` and the end-to-end `*-spec.ts`. */
 const SPEC_FILE = /(?:\.spec\.ts|-spec\.ts)$/
@@ -63,9 +75,14 @@ export function headerProblem(source) {
   const marker = LAYER_MARKER.exec(body)
   if (marker === null) return 'header has no layer marker (`@layer <layer>` or `Layer: <layer>.`)'
   const layer = (marker[1] ?? '').toLowerCase()
-  if (!LAYERS.includes(layer)) return `header names the layer "${layer}", which is not one of ${LAYERS.join(', ')}`
-  const purpose = body.replace(LAYER_MARKER, '').replace(/@fileoverview/gi, '').trim()
-  if (purpose.length < MIN_PURPOSE_LENGTH) return 'header states a layer but not what the file tests'
+  if (!LAYERS.includes(layer))
+    return `header names the layer "${layer}", which is not one of ${LAYERS.join(', ')}`
+  const purpose = body
+    .replace(LAYER_MARKER, '')
+    .replace(/@fileoverview/gi, '')
+    .trim()
+  if (purpose.length < MIN_PURPOSE_LENGTH)
+    return 'header states a layer but not what the file tests'
   return null
 }
 
@@ -84,11 +101,17 @@ export function problemsOf(offenders, baseline, base) {
     if (!baseline.has(file)) problems.push(`${file}: ${reason}.`)
   }
   for (const file of baseline) {
-    if (!offenders.has(file)) problems.push(`${file} is on the baseline but now has a valid header or is no longer tracked. Remove its entry.`)
+    if (!offenders.has(file))
+      problems.push(
+        `${file} is on the baseline but now has a valid header or is no longer tracked. Remove its entry.`
+      )
   }
   if (base !== null) {
     for (const file of baseline) {
-      if (!base.has(file)) problems.push(`${file} is on the baseline but the base revision does not have it. A new spec gets a header, it is not listed.`)
+      if (!base.has(file))
+        problems.push(
+          `${file} is on the baseline but the base revision does not have it. A new spec gets a header, it is not listed.`
+        )
     }
   }
   return problems
@@ -131,7 +154,10 @@ export function parseBaseline(text, path) {
  */
 function baselineAt(root, ref, path) {
   try {
-    execFileSync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: root, stdio: 'ignore' })
+    execFileSync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
+      cwd: root,
+      stdio: 'ignore'
+    })
   } catch {
     throw new Error(`${ref}: not a revision in this repository`)
   }
@@ -163,7 +189,9 @@ export function offendersOf(root) {
 /** Runs the gate and exits non-zero when any spec is a new offender or the baseline is stale or widened. */
 function main() {
   const root = resolve(option('--root', process.cwd()))
-  const baselinePath = resolve(option('--baseline', join(root, 'scripts', 'spec-header-baseline.json')))
+  const baselinePath = resolve(
+    option('--baseline', join(root, 'scripts', 'spec-header-baseline.json'))
+  )
   const baseline = parseBaseline(readFileSync(baselinePath, 'utf8'), baselinePath)
   const baseRef = option('--base', undefined)
   const base = baseRef === undefined ? null : baselineAt(root, baseRef, baselinePath)
@@ -173,7 +201,9 @@ function main() {
     console.error(`\n${problems.length} spec header problem(s).`)
     process.exit(1)
   }
-  console.log('Every spec file opens with a purpose and layer header, or is on the frozen baseline.')
+  console.log(
+    'Every spec file opens with a purpose and layer header, or is on the frozen baseline.'
+  )
 }
 
 /**

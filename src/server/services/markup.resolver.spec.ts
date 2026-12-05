@@ -15,7 +15,7 @@ const CONTEXT: MarkupContext = {
   model: 'gpt-5',
   operation: 'chat',
   serviceTier: 'standard',
-  feature: 'chat.reply',
+  feature: 'chat.reply'
 }
 
 /** Read the typed error code from a thrown `AiTokensException`. */
@@ -39,7 +39,7 @@ describe('MarkupResolver', () => {
       resolve: (ctx) => {
         received = ctx
         return Promise.resolve(2)
-      },
+      }
     }
     const resolved = await new MarkupResolver({ markup: policy }).resolve(CONTEXT)
     expect(resolved.multiplier).toBe(2)
@@ -73,23 +73,32 @@ describe('MarkupResolver', () => {
     const policy: IMarkupPolicy = {
       resolve: () => {
         throw new Error('policy exploded')
-      },
+      }
     }
-    const error = await new MarkupResolver({ markup: policy }).resolve(CONTEXT).catch((e: unknown) => e)
+    const error = await new MarkupResolver({ markup: policy })
+      .resolve(CONTEXT)
+      .catch((e: unknown) => e)
     expect(error).toBeInstanceOf(AiTokensException)
     expect(codeOf(error as AiTokensException)).toBe('AI_TOKENS_INVALID_CONFIG')
     expect((error as AiTokensException).getStatus()).toBe(500)
-    expect(error).toHaveProperty('response.error.details', { reason: 'markup policy failed to resolve a multiplier' })
+    expect(error).toHaveProperty('response.error.details', {
+      reason: 'markup policy failed to resolve a multiplier'
+    })
   })
 
   /** A policy returning an invalid multiplier fails the call. */
   it('rejects an invalid policy multiplier', async () => {
     for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
       const policy: IMarkupPolicy = { resolve: () => bad }
-      const error = await new MarkupResolver({ markup: policy }).resolve(CONTEXT).catch((e: unknown) => e)
+      const error = await new MarkupResolver({ markup: policy })
+        .resolve(CONTEXT)
+        .catch((e: unknown) => e)
       expect(error).toBeInstanceOf(AiTokensException)
       expect(codeOf(error as AiTokensException)).toBe('AI_TOKENS_INVALID_CONFIG')
-      expect(error).toHaveProperty('response.error.details', { reason: 'markup policy returned an invalid multiplier', valueType: 'number' })
+      expect(error).toHaveProperty('response.error.details', {
+        reason: 'markup policy returned an invalid multiplier',
+        valueType: 'number'
+      })
     }
   })
 })

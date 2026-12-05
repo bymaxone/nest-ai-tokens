@@ -20,10 +20,14 @@ const USAGE: NormalizedUsage = {
   audioInTokens: 0,
   audioOutTokens: 0,
   imageInTokens: 0,
-  imageOutTokens: 0,
+  imageOutTokens: 0
 }
 
-const BASIS: ReplayBasis = { providerReported: false, occurredAtSupplied: false, responseModel: 'gpt-5' }
+const BASIS: ReplayBasis = {
+  providerReported: false,
+  occurredAtSupplied: false,
+  responseModel: 'gpt-5'
+}
 
 /** The body of the error a call throws. */
 function errorOf(call: () => unknown): AiTokensErrorResponse['error'] {
@@ -40,7 +44,7 @@ describe('requireReportedCost', () => {
   it('refuses a usage without a provider-reported cost, naming it', () => {
     expect(errorOf(() => requireReportedCost(USAGE))).toMatchObject({
       code: 'AI_TOKENS_USAGE_MALFORMED',
-      details: { reason: 'provider-reported rating requires providerReportedCostNanoUsd' },
+      details: { reason: 'provider-reported rating requires providerReportedCostNanoUsd' }
     })
   })
 })
@@ -48,12 +52,20 @@ describe('requireReportedCost', () => {
 describe('unratedFor', () => {
   /** Nothing is priced: no surcharge, no price version, and no missing price is reported. */
   it('rates nothing for a call that is only compared', () => {
-    expect(unratedFor(USAGE, BASIS)).toStrictEqual({ rawCostNanoUsd: 0n, surchargeNanoUsd: 0n, priceVersionId: null, priceMissing: false })
+    expect(unratedFor(USAGE, BASIS)).toStrictEqual({
+      rawCostNanoUsd: 0n,
+      surchargeNanoUsd: 0n,
+      priceVersionId: null,
+      priceMissing: false
+    })
   })
 
   /** A provider-reported cost is part of the request, so it is carried. */
   it('carries the provider-reported cost', () => {
-    const rated = unratedFor({ ...USAGE, providerReportedCostNanoUsd: 7n }, { ...BASIS, providerReported: true })
+    const rated = unratedFor(
+      { ...USAGE, providerReportedCostNanoUsd: 7n },
+      { ...BASIS, providerReported: true }
+    )
     expect(rated.rawCostNanoUsd).toBe(7n)
   })
 })

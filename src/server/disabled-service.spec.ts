@@ -23,7 +23,10 @@ describe('disabledService', () => {
       stub.ping()
     } catch (error) {
       expect((error as AiTokensException).getResponse()).toMatchObject({
-        error: { code: 'AI_TOKENS_INVALID_CONFIG', details: { reason: 'wallets not configured: set options.wallets to enable Thing' } },
+        error: {
+          code: 'AI_TOKENS_INVALID_CONFIG',
+          details: { reason: 'wallets not configured: set options.wallets to enable Thing' }
+        }
       })
     }
   })

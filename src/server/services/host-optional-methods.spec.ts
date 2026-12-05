@@ -17,17 +17,26 @@ import { UsageReportService } from './usage-report.service'
 import { setRealmGuard } from '../utils/prototype-guard'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => { setRealmGuard(false); })
-afterAll(() => { setRealmGuard(true); })
+beforeAll(() => {
+  setRealmGuard(false)
+})
+afterAll(() => {
+  setRealmGuard(true)
+})
 
 /** A copy of `store` as a plain object that has every method of it except `names`, so those are found nowhere but on `Object.prototype`. */
 function without<T extends object>(store: T, ...names: string[]): T {
   const copy: Record<string, unknown> = {}
-  for (let holder: object | null = store; holder !== null && holder !== Object.prototype; holder = Object.getPrototypeOf(holder) as object | null) {
+  for (
+    let holder: object | null = store;
+    holder !== null && holder !== Object.prototype;
+    holder = Object.getPrototypeOf(holder) as object | null
+  ) {
     for (const key of Object.getOwnPropertyNames(holder)) {
       if (key === 'constructor' || names.includes(key) || key in copy) continue
       const value = (store as Record<string, unknown>)[key]
-      copy[key] = typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(store) : value
+      copy[key] =
+        typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(store) : value
     }
   }
   return copy as T
@@ -36,7 +45,12 @@ function without<T extends object>(store: T, ...names: string[]): T {
 /** Plant a spy as `name` on `Object.prototype`, run `run`, remove it, and return the spy. */
 async function planted(name: string, run: () => Promise<unknown>): Promise<jest.Mock> {
   const spy = jest.fn(() => Promise.resolve([]))
-  Object.defineProperty(Object.prototype, name, { value: spy, configurable: true, writable: true, enumerable: false })
+  Object.defineProperty(Object.prototype, name, {
+    value: spy,
+    configurable: true,
+    writable: true,
+    enumerable: false
+  })
   try {
     await run()
   } finally {
@@ -49,7 +63,12 @@ describe('the seedPrice method of a pricing store', () => {
   it('is not found on Object.prototype, so the seed goes through upsertPrice', async () => {
     const store = new InMemoryPricingStore()
     const upsert = jest.spyOn(store, 'upsertPrice')
-    const service = new PricingService({ pricing: { strict: false, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} } } as ResolvedAiTokensOptions, without(store, 'seedPrice'))
+    const service = new PricingService(
+      {
+        pricing: { strict: false, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} }
+      } as ResolvedAiTokensOptions,
+      without(store, 'seedPrice')
+    )
     const spy = await planted('seedPrice', () => service.seedFromSnapshot())
     expect(spy).not.toHaveBeenCalled()
     expect(upsert).toHaveBeenCalled()
@@ -58,10 +77,19 @@ describe('the seedPrice method of a pricing store', () => {
 
 describe('the summarize method of a ledger store', () => {
   it('is not found on Object.prototype, so a summary is aggregated from the rows', async () => {
-    const report = new UsageReportService(without(new InMemoryLedgerStore(), 'summarize'), new InMemoryPricingStore(), { currency: 'USD', reporting: { maxExportRows: 100 } })
+    const report = new UsageReportService(
+      without(new InMemoryLedgerStore(), 'summarize'),
+      new InMemoryPricingStore(),
+      { currency: 'USD', reporting: { maxExportRows: 100 } }
+    )
     let summary: unknown
     const spy = await planted('summarize', async () => {
-      summary = await report.summarize({ tenantId: 't1', from: new Date(0), to: new Date(), groupBy: ['feature'] })
+      summary = await report.summarize({
+        tenantId: 't1',
+        from: new Date(0),
+        to: new Date(),
+        groupBy: ['feature']
+      })
     })
     expect(spy).not.toHaveBeenCalled()
     expect(summary).toEqual([])
@@ -71,18 +99,33 @@ describe('the summarize method of a ledger store', () => {
 describe('the optional methods of a budget store and a wallet store, as the sweeps see them', () => {
   const OPTIONS = { graceSeconds: 60, holdTtlSeconds: 60, retentionSeconds: 3_600 }
 
-  it.each(['findStaleReferences', 'pruneApplication', 'pruneGivenBack', 'pruneGivenBackExcept'])('does not call %s when the budget store has none', async (name) => {
-    const list = jest.fn((_query: { selection: string }) => Promise.resolve([]))
-    const store = (name === 'findStaleReferences' ? {} : { findStaleReferences: list }) as unknown as IBudgetStore
-    const sweeper = new BudgetReferenceSweeper(store, new LedgerService(new InMemoryLedgerStore()), OPTIONS)
-    const spy = await planted(name, () => sweeper.sweep())
-    expect(spy).not.toHaveBeenCalled()
-    // Without pruneApplication the sweep never walks the retained applications, whatever is planted under that name.
-    expect(list.mock.calls.map(([query]) => query.selection)).not.toContain('retained')
-  })
+  it.each(['findStaleReferences', 'pruneApplication', 'pruneGivenBack', 'pruneGivenBackExcept'])(
+    'does not call %s when the budget store has none',
+    async (name) => {
+      const list = jest.fn((_query: { selection: string }) => Promise.resolve([]))
+      const store = (name === 'findStaleReferences'
+        ? {}
+        : { findStaleReferences: list }) as unknown as IBudgetStore
+      const sweeper = new BudgetReferenceSweeper(
+        store,
+        new LedgerService(new InMemoryLedgerStore()),
+        OPTIONS
+      )
+      const spy = await planted(name, () => sweeper.sweep())
+      expect(spy).not.toHaveBeenCalled()
+      // Without pruneApplication the sweep never walks the retained applications, whatever is planted under that name.
+      expect(list.mock.calls.map(([query]) => query.selection)).not.toContain('retained')
+    }
+  )
 
   it('does not call findDebitsBefore when the wallet store has none, and is not supported', async () => {
-    const sweeper = new OrphanDebitSweeper({}, new LedgerService(new InMemoryLedgerStore()), { graceSeconds: 60, retentionSeconds: 3_600 }, () => new Date(), () => Promise.resolve())
+    const sweeper = new OrphanDebitSweeper(
+      {},
+      new LedgerService(new InMemoryLedgerStore()),
+      { graceSeconds: 60, retentionSeconds: 3_600 },
+      () => new Date(),
+      () => Promise.resolve()
+    )
     let supported = true
     const spy = await planted('findDebitsBefore', async () => {
       supported = sweeper.supported
@@ -94,7 +137,11 @@ describe('the optional methods of a budget store and a wallet store, as the swee
 
   it('still calls a method the store defines', async () => {
     const list = jest.fn(() => Promise.resolve([]))
-    const sweeper = new BudgetReferenceSweeper({ findStaleReferences: list } as unknown as IBudgetStore, new LedgerService(new InMemoryLedgerStore()), OPTIONS)
+    const sweeper = new BudgetReferenceSweeper(
+      { findStaleReferences: list } as unknown as IBudgetStore,
+      new LedgerService(new InMemoryLedgerStore()),
+      OPTIONS
+    )
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     await sweeper.sweep()
     expect(list).toHaveBeenCalled()

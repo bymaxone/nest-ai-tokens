@@ -41,9 +41,11 @@ describe('EventDispatcher with a sink that does not settle', () => {
     const next = jest.fn(() => Promise.resolve())
     const dispatcher = dispatcherOver(hung, [{ deliver: next }])
     let done = false
-    const emitting = dispatcher.emit('ai_tokens.settle.failed', 't1', undefined, { secret: 'payload-text' }).then(() => {
-      done = true
-    })
+    const emitting = dispatcher
+      .emit('ai_tokens.settle.failed', 't1', undefined, { secret: 'payload-text' })
+      .then(() => {
+        done = true
+      })
     await jest.advanceTimersByTimeAsync(SINK_DELIVERY_BOUND_MS - 1)
     expect(done).toBe(false)
     expect(next).not.toHaveBeenCalled()
@@ -55,7 +57,7 @@ describe('EventDispatcher with a sink that does not settle', () => {
       event: LOG_EVENTS.sinkDeliveryTimedOut.event,
       eventId: expect.any(String) as unknown,
       eventType: 'ai_tokens.settle.failed',
-      message: 'an event sink did not settle in time and was left running',
+      message: 'an event sink did not settle in time and was left running'
     })
     expect(JSON.stringify(warn.mock.calls)).not.toContain('payload-text')
   })
@@ -66,13 +68,20 @@ describe('EventDispatcher with a sink that does not settle', () => {
     process.on('unhandledRejection', unhandled)
     const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
     let reject: (reason: Error) => void = () => undefined
-    const late: IEventSink = { deliver: () => new Promise<void>((_resolve, rejectLate) => { reject = rejectLate }) }
+    const late: IEventSink = {
+      deliver: () =>
+        new Promise<void>((_resolve, rejectLate) => {
+          reject = rejectLate
+        })
+    }
     const emitting = dispatcherOver(late).emit('ai_tokens.settle.failed', 't1', undefined, {})
     await jest.advanceTimersByTimeAsync(SINK_DELIVERY_BOUND_MS)
     await emitting
     reject(new Error('late'))
     await jest.advanceTimersByTimeAsync(10)
-    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve)
+    })
     process.off('unhandledRejection', unhandled)
     expect(unhandled).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
@@ -89,11 +98,21 @@ describe('EventDispatcher with a sink that does not settle', () => {
   /** Invariant: a sink that fails in time is still a failed delivery, and clears its timer. */
   it('keeps a failure inside the bound a failed delivery', async () => {
     const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
-    await dispatcherOver({ deliver: () => Promise.reject(new Error('down')) }).emit('ai_tokens.usage.recorded', 't1', undefined, {})
+    await dispatcherOver({ deliver: () => Promise.reject(new Error('down')) }).emit(
+      'ai_tokens.usage.recorded',
+      't1',
+      undefined,
+      {}
+    )
     expect(error).toHaveBeenCalledTimes(1)
     expect(jest.getTimerCount()).toBe(0)
     // A sink that rejects with something that is no Error is the same failed delivery.
-    await dispatcherOver({ deliver: () => new Promise<void>((_resolve, rejectLater) => { setImmediate(rejectLater, NOT_AN_ERROR) }) }).emit('ai_tokens.usage.recorded', 't1', undefined, {})
+    await dispatcherOver({
+      deliver: () =>
+        new Promise<void>((_resolve, rejectLater) => {
+          setImmediate(rejectLater, NOT_AN_ERROR)
+        })
+    }).emit('ai_tokens.usage.recorded', 't1', undefined, {})
     expect(error).toHaveBeenCalledTimes(2)
   })
 })

@@ -46,7 +46,7 @@ function record(over: Partial<UsageRecord> = {}): UsageRecord {
     occurredAt: now,
     createdAt: now,
     updatedAt: now,
-    ...over,
+    ...over
   }
 }
 
@@ -61,7 +61,7 @@ describe('buildGenAiAttributes', () => {
       'gen_ai.operation.name': 'chat',
       'gen_ai.request.service_tier': 'standard',
       'gen_ai.usage.input_tokens': 1000,
-      'gen_ai.usage.output_tokens': 500,
+      'gen_ai.usage.output_tokens': 500
     })
   })
 
@@ -102,12 +102,18 @@ describe('TelemetryEmitter', () => {
   /** A sink without recordDuration ignores the duration call. */
   it('ignores duration when the sink omits recordDuration', () => {
     const sink: ITelemetrySink = { recordUsage: jest.fn() }
-    expect(() => { new TelemetryEmitter(sink).recordDuration(record(), 10); }).not.toThrow()
+    expect(() => {
+      new TelemetryEmitter(sink).recordDuration(record(), 10)
+    }).not.toThrow()
   })
 
   /** A null sink is a no-op for both signals. */
   it('is a no-op without a sink', () => {
-    expect(() => { NO_OP_TELEMETRY.recordUsage(record()); }).not.toThrow()
-    expect(() => { NO_OP_TELEMETRY.recordDuration(record(), 10); }).not.toThrow()
+    expect(() => {
+      NO_OP_TELEMETRY.recordUsage(record())
+    }).not.toThrow()
+    expect(() => {
+      NO_OP_TELEMETRY.recordDuration(record(), 10)
+    }).not.toThrow()
   })
 })

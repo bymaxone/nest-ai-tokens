@@ -24,7 +24,9 @@ beforeAll(async () => {
   pg = await startPostgres()
   const name = 'date_range'
   await pg.prisma.$executeRawUnsafe(`CREATE DATABASE "${name}"`)
-  client = new PrismaClient({ adapter: new PrismaPg({ connectionString: pg.url.replace(/\/[^/?]+(\?|$)/, `/${name}$1`) }) })
+  client = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: pg.url.replace(/\/[^/?]+(\?|$)/, `/${name}$1`) })
+  })
   const statements = shippedMigrationSql()
     .split('\n')
     .filter((line) => !line.trim().startsWith('--'))
@@ -42,7 +44,14 @@ afterAll(async () => {
 })
 
 const price = (model: string, effectiveFrom: Date) =>
-  ({ provider: 'openai', model, operation: 'chat', inputNanoUsdPerMillion: 1n, outputNanoUsdPerMillion: 1n, effectiveFrom }) as const
+  ({
+    provider: 'openai',
+    model,
+    operation: 'chat',
+    inputNanoUsdPerMillion: 1n,
+    outputNanoUsdPerMillion: 1n,
+    effectiveFrom
+  }) as const
 
 describe('the dates a store holds', () => {
   it.each([FIRST_MS, 0, LAST_MS])('keeps the instant %p as it was given', async (ms) => {
@@ -51,7 +60,12 @@ describe('the dates a store holds', () => {
   })
 
   /** One millisecond outside either end, and at the ends of a JS Date, the store itself fails: this is the range the service guards. */
-  it.each([FIRST_MS - 1, LAST_MS + 1, -8.64e15, 8.64e15])('fails on the instant %p, which is why the service refuses it first', async (ms) => {
-    await expect(store.upsertPrice(price(`o${String(ms)}`, new Date(ms)))).rejects.toBeInstanceOf(AiTokensException)
-  })
+  it.each([FIRST_MS - 1, LAST_MS + 1, -8.64e15, 8.64e15])(
+    'fails on the instant %p, which is why the service refuses it first',
+    async (ms) => {
+      await expect(store.upsertPrice(price(`o${String(ms)}`, new Date(ms)))).rejects.toBeInstanceOf(
+        AiTokensException
+      )
+    }
+  )
 })

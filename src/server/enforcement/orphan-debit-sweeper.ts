@@ -24,7 +24,7 @@ import {
   DEBIT_PREFIXES,
   ORPHAN_CLAIM,
   ORPHAN_DEBIT_REASON,
-  ledgerKeyOfDebit,
+  ledgerKeyOfDebit
 } from '../utils/orphan-claim'
 
 /** The debits read per page. */
@@ -71,7 +71,7 @@ export class OrphanDebitSweeper {
     private readonly options: OrphanDebitSweeperOptions,
     private readonly now: () => Date,
     private readonly finish: (owed: OwedEffects) => Promise<void>,
-    tuning: OrphanDebitSweepTuning = {},
+    tuning: OrphanDebitSweepTuning = {}
   ) {
     this.wallets = guardedStore(wallets)
     const pageSize = fieldOf(tuning, 'pageSize')
@@ -103,11 +103,16 @@ export class OrphanDebitSweeper {
             olderThan,
             newerThan,
             limit: this.pageSize,
-            ...(this.cursor === undefined ? {} : { after: this.cursor }),
-          }),
+            ...(this.cursor === undefined ? {} : { after: this.cursor })
+          })
         )
       } catch (error) {
-        logEvent(this.logger, LOG_EVENTS.orphanSweepScanFailed, 'the listing of wallet debits failed', { error: describeError(error) })
+        logEvent(
+          this.logger,
+          LOG_EVENTS.orphanSweepScanFailed,
+          'the listing of wallet debits failed',
+          { error: describeError(error) }
+        )
         return
       }
       const last = found[found.length - 1]
@@ -124,7 +129,10 @@ export class OrphanDebitSweeper {
         }
       }
     }
-    if (failed > 0) logEvent(this.logger, LOG_EVENTS.orphanSweepSettleFailed, 'debits a tick could not settle', { count: failed })
+    if (failed > 0)
+      logEvent(this.logger, LOG_EVENTS.orphanSweepSettleFailed, 'debits a tick could not settle', {
+        count: failed
+      })
   }
 
   /** Give one debit its verdict: leave it when a row stands under its key, claim it otherwise and finish the refund. */
@@ -141,7 +149,7 @@ export class OrphanDebitSweeper {
   private async claim(
     ref: WalletDebit['ref'],
     key: string,
-    entry: WalletDebit['entry'],
+    entry: WalletDebit['entry']
   ): Promise<UsageRecord | null> {
     const input: LedgerAppendInput = {
       tenantId: ref.tenantId,
@@ -173,7 +181,7 @@ export class OrphanDebitSweeper {
       requestId: entry.idempotencyKey,
       isSystemCost: false,
       enforced: true,
-      occurredAt: this.now(),
+      occurredAt: this.now()
     }
     try {
       return await this.ledger.append(input, key, { reason: ORPHAN_DEBIT_REASON })

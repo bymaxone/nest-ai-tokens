@@ -14,9 +14,12 @@ describe('resolveMultiplier4dp', () => {
   })
 
   /** Non-finite or non-positive multipliers are rejected. */
-  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])('throws on the invalid multiplier %p', (value) => {
-    expect(() => resolveMultiplier4dp(value)).toThrow(RangeError)
-  })
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    'throws on the invalid multiplier %p',
+    (value) => {
+      expect(() => resolveMultiplier4dp(value)).toThrow(RangeError)
+    }
+  )
 })
 
 describe('applyMarkup', () => {
@@ -30,7 +33,7 @@ describe('applyMarkup', () => {
     fc.assert(
       fc.property(fc.bigInt({ min: 0n, max: 10n ** 18n }), (raw) => {
         expect(applyMarkup(raw, 1.0)).toBe(raw)
-      }),
+      })
     )
   })
 
@@ -39,7 +42,7 @@ describe('applyMarkup', () => {
     fc.assert(
       fc.property(fc.bigInt({ min: 0n, max: 10n ** 15n }), (raw) => {
         expect(applyMarkup(raw, 1.23456)).toBe(applyMarkup(raw, 1.2346))
-      }),
+      })
     )
   })
 
@@ -53,8 +56,8 @@ describe('applyMarkup', () => {
         (raw, a, b) => {
           const [lo, hi] = a <= b ? [a, b] : [b, a]
           expect(applyMarkup(raw, lo) <= applyMarkup(raw, hi)).toBe(true)
-        },
-      ),
+        }
+      )
     )
   })
 
@@ -67,8 +70,13 @@ describe('applyMarkup', () => {
   })
 
   /** Invalid multipliers fail the call rather than defaulting to 1.0. */
-  it.each([0, -2, Number.NaN, Number.NEGATIVE_INFINITY])('throws on the invalid multiplier %p', (value) => {
-    expect(() => applyMarkup(1_000n, value)).toThrow(RangeError)
-    expect(() => applyMarkup(1_000n, value)).toThrow('applyMarkup: multiplier must be finite and > 0')
-  })
+  it.each([0, -2, Number.NaN, Number.NEGATIVE_INFINITY])(
+    'throws on the invalid multiplier %p',
+    (value) => {
+      expect(() => applyMarkup(1_000n, value)).toThrow(RangeError)
+      expect(() => applyMarkup(1_000n, value)).toThrow(
+        'applyMarkup: multiplier must be finite and > 0'
+      )
+    }
+  )
 })

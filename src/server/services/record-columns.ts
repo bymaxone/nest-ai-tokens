@@ -24,7 +24,8 @@ export function buildAppendInput(args: {
   ratedUnits: Record<string, number>
   enforced: boolean
 }): LedgerAppendInput {
-  const { normalized, context, serviceTier, occurredAt, rating, markup, ratedUnits, enforced } = args
+  const { normalized, context, serviceTier, occurredAt, rating, markup, ratedUnits, enforced } =
+    args
   return {
     ...baseColumns(normalized, context, serviceTier),
     inputTokens: normalized.inputTokens,
@@ -49,7 +50,7 @@ export function buildAppendInput(args: {
     isSystemCost: context.isSystemCost ?? false,
     ...defined({ systemCostCategory: context.systemCostCategory }),
     enforced,
-    occurredAt,
+    occurredAt
   }
 }
 
@@ -58,7 +59,10 @@ export function buildAppendInput(args: {
  * response has no model id), so a record stores the same model a hold + capture does.
  * A model the response did carry is never replaced.
  */
-export function withBaseModel(usage: NormalizedUsage, baseModel: string | undefined): NormalizedUsage {
+export function withBaseModel(
+  usage: NormalizedUsage,
+  baseModel: string | undefined
+): NormalizedUsage {
   return usage.model === '' && baseModel !== undefined ? { ...usage, model: baseModel } : usage
 }
 
@@ -66,8 +70,22 @@ export function withBaseModel(usage: NormalizedUsage, baseModel: string | undefi
 export function baseColumns(
   usage: Pick<NormalizedUsage, 'provider' | 'model' | 'operation'>,
   context: MeteringContext,
-  serviceTier: ServiceTier,
-): Pick<LedgerAppendInput, 'tenantId' | 'scope' | 'beneficiary' | 'requestedBy' | 'provider' | 'model' | 'requestedModel' | 'operation' | 'serviceTier' | 'feature' | 'tags' | 'correlationId'> {
+  serviceTier: ServiceTier
+): Pick<
+  LedgerAppendInput,
+  | 'tenantId'
+  | 'scope'
+  | 'beneficiary'
+  | 'requestedBy'
+  | 'provider'
+  | 'model'
+  | 'requestedModel'
+  | 'operation'
+  | 'serviceTier'
+  | 'feature'
+  | 'tags'
+  | 'correlationId'
+> {
   return {
     tenantId: context.tenantId,
     scope: context.scope,
@@ -80,7 +98,7 @@ export function baseColumns(
     serviceTier,
     feature: context.feature,
     tags: context.tags ?? [],
-    ...defined({ correlationId: context.correlationId }),
+    ...defined({ correlationId: context.correlationId })
   }
 }
 
@@ -88,7 +106,12 @@ export function baseColumns(
  * The settlement patch of a `pending → posted` transition: the actual token counts, the rated cost and the pricing metadata, and the
  * tool units the call was billed for (none when it had none).
  */
-export function settlementPatch(counts: TokenCounts, rating: RatingResult, markup: ResolvedMarkup, ratedUnits: Record<string, number>): Partial<UsageRecord> {
+export function settlementPatch(
+  counts: TokenCounts,
+  rating: RatingResult,
+  markup: ResolvedMarkup,
+  ratedUnits: Record<string, number>
+): Partial<UsageRecord> {
   return {
     ...counts,
     totalTokens: sumTokenCounts(counts),
@@ -98,6 +121,6 @@ export function settlementPatch(counts: TokenCounts, rating: RatingResult, marku
     markupMultiplier: markup.multiplier,
     priceVersionId: rating.priceVersionId,
     priceMissing: rating.priceMissing,
-    ...(Object.keys(ratedUnits).length > 0 ? { extraUnits: ratedUnits } : {}),
+    ...(Object.keys(ratedUnits).length > 0 ? { extraUnits: ratedUnits } : {})
   }
 }

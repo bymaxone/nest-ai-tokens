@@ -52,13 +52,24 @@ function addMonthsClamped(anchor: Date, months: number): Date {
   const month = ((targetIndex % 12) + 12) % 12
   const day = Math.min(anchor.getUTCDate(), daysInUtcMonth(year, month))
   return new Date(
-    Date.UTC(year, month, day, anchor.getUTCHours(), anchor.getUTCMinutes(), anchor.getUTCSeconds(), anchor.getUTCMilliseconds()),
+    Date.UTC(
+      year,
+      month,
+      day,
+      anchor.getUTCHours(),
+      anchor.getUTCMinutes(),
+      anchor.getUTCSeconds(),
+      anchor.getUTCMilliseconds()
+    )
   )
 }
 
 /** Whole-month count from `anchor` to a same-anchored `windowStart`. */
 function monthsBetween(anchor: Date, windowStart: Date): number {
-  return (windowStart.getUTCFullYear() - anchor.getUTCFullYear()) * 12 + (windowStart.getUTCMonth() - anchor.getUTCMonth())
+  return (
+    (windowStart.getUTCFullYear() - anchor.getUTCFullYear()) * 12 +
+    (windowStart.getUTCMonth() - anchor.getUTCMonth())
+  )
 }
 
 /** The month index `k` such that `addMonthsClamped(anchor, k)` is the window containing `at`. */
@@ -93,7 +104,8 @@ export function windowStartFor(budget: WindowAnchorBudget, at: Date): Date {
     if (budget.anchorAt === undefined) return startOfUtcMonth(at)
     return addMonthsClamped(budget.anchorAt, anchoredMonthIndex(budget.anchorAt, at))
   }
-  if (budget.anchorAt !== undefined) return fixedWindowStart(budget.anchorAt, periodMsOf(budget.window), at)
+  if (budget.anchorAt !== undefined)
+    return fixedWindowStart(budget.anchorAt, periodMsOf(budget.window), at)
   if (budget.window === 'day') return startOfUtcDay(at)
   if (budget.window === 'week') return startOfUtcWeek(at)
   return fixedWindowStart(budget.createdAt, periodMsOf(budget.window), at)

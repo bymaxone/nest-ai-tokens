@@ -25,7 +25,8 @@ class FakeRedis {
       const amt = BigInt(amount)
       const lim = BigInt(limit)
       const next = (this.values.get(key) ?? 0n) + amt
-      if (outOfSafeRange(amt) || outOfSafeRange(lim) || outOfSafeRange(next)) return Promise.resolve(-1)
+      if (outOfSafeRange(amt) || outOfSafeRange(lim) || outOfSafeRange(next))
+        return Promise.resolve(-1)
       if (next > lim) return Promise.resolve(0)
       this.values.set(key, next)
       this.ttls.set(key, Number(ttl))
@@ -106,9 +107,9 @@ describe('RedisBudgetCounterStore', () => {
   it('throws when an operand exceeds the safe-integer range', async () => {
     const redis = new FakeRedis()
     const store = new RedisBudgetCounterStore(asRedis(redis))
-    await expect(store.incrIfBelow('k', 9_007_199_254_740_993n, 9_007_199_254_740_999n, 60)).rejects.toBeInstanceOf(
-      CounterValueOutOfRangeError,
-    )
+    await expect(
+      store.incrIfBelow('k', 9_007_199_254_740_993n, 9_007_199_254_740_999n, 60)
+    ).rejects.toBeInstanceOf(CounterValueOutOfRangeError)
     expect(redis.values.get('k') ?? 0n).toBe(0n) // nothing persisted
   })
 
@@ -116,10 +117,12 @@ describe('RedisBudgetCounterStore', () => {
   it('throws when the accumulated counter exceeds the safe-integer range', async () => {
     const redis = new FakeRedis()
     const store = new RedisBudgetCounterStore(asRedis(redis))
-    expect(await store.incrIfBelow('k', 5_000_000_000_000_000n, 9_000_000_000_000_000n, 60)).toBe(true) // 5e15 ≤ limit
-    await expect(store.incrIfBelow('k', 5_000_000_000_000_000n, 9_000_000_000_000_000n, 60)).rejects.toBeInstanceOf(
-      CounterValueOutOfRangeError,
-    )
+    expect(await store.incrIfBelow('k', 5_000_000_000_000_000n, 9_000_000_000_000_000n, 60)).toBe(
+      true
+    ) // 5e15 ≤ limit
+    await expect(
+      store.incrIfBelow('k', 5_000_000_000_000_000n, 9_000_000_000_000_000n, 60)
+    ).rejects.toBeInstanceOf(CounterValueOutOfRangeError)
     expect(redis.values.get('k')).toBe(5_000_000_000_000_000n) // second increment undone
   })
 
@@ -139,14 +142,16 @@ describe('RedisBudgetCounterStore', () => {
 jest.mock('ioredis', () => ({
   __esModule: true,
   default: class MockRedis {
-    on(): void { /* The mock emits no event. */ }
+    on(): void {
+      /* The mock emits no event. */
+    }
     eval(): Promise<number> {
       return Promise.resolve(1)
     }
     del(): Promise<number> {
       return Promise.resolve(1)
     }
-  },
+  }
 }))
 
 describe('RedisBudgetCounterStore serialization', () => {
@@ -194,8 +199,8 @@ describe('RedisBudgetCounterStore scripts and errors', () => {
         'end',
         "redis.call('PEXPIRE', KEYS[1], ARGV[3])",
         'return 1',
-        '',
-      ].join('\n'),
+        ''
+      ].join('\n')
     ])
   })
 
@@ -221,8 +226,8 @@ describe('RedisBudgetCounterStore scripts and errors', () => {
         "  redis.call('SET', KEYS[1], '0', 'KEEPTTL')",
         'end',
         'return 1',
-        '',
-      ].join('\n'),
+        ''
+      ].join('\n')
     ])
   })
 

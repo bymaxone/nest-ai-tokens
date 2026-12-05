@@ -42,7 +42,7 @@ function makeInput(over: Partial<LedgerAppendInput> = {}): LedgerAppendInput {
     isSystemCost: false,
     enforced: false,
     occurredAt: new Date('2026-06-01T00:00:00.000Z'),
-    ...over,
+    ...over
   }
 }
 
@@ -57,7 +57,10 @@ async function expectConflict(promise: Promise<unknown>, reason?: string): Promi
   expect(error).toBeInstanceOf(AiTokensException)
   expect(codeOf(error as AiTokensException)).toBe('AI_TOKENS_IDEMPOTENCY_CONFLICT')
   expect((error as AiTokensException).getStatus()).toBe(409)
-  if (reason !== undefined) expect((error as AiTokensException).getResponse()).toMatchObject({ error: { details: { reason } } })
+  if (reason !== undefined)
+    expect((error as AiTokensException).getResponse()).toMatchObject({
+      error: { details: { reason } }
+    })
 }
 
 describe('LedgerService.append', () => {
@@ -87,9 +90,9 @@ describe('LedgerService.append', () => {
         audioInTokens: 50,
         audioOutTokens: 60,
         imageInTokens: 70,
-        imageOutTokens: 80,
+        imageOutTokens: 80
       }),
-      'sum-key',
+      'sum-key'
     )
     // 100+200+10+20+30+40+50+60+70+80 = 660
     expect(record.totalTokens).toBe(660)
@@ -110,11 +113,15 @@ describe('LedgerService.append', () => {
     const store = new InMemoryLedgerStore()
     const service = new LedgerService(store)
     await service.append(makeInput(), 'key-1')
-    const error = await service.append(makeInput({ inputTokens: 999 }), 'key-1').catch((e: unknown) => e)
+    const error = await service
+      .append(makeInput({ inputTokens: 999 }), 'key-1')
+      .catch((e: unknown) => e)
     expect(error).toBeInstanceOf(AiTokensException)
     expect(codeOf(error as AiTokensException)).toBe('AI_TOKENS_IDEMPOTENCY_CONFLICT')
     expect((error as AiTokensException).getStatus()).toBe(409)
-    expect((error as AiTokensException).getResponse()).toMatchObject({ error: { details: { tenantId: 'tenant-1', idempotencyKey: 'key-1' } } })
+    expect((error as AiTokensException).getResponse()).toMatchObject({
+      error: { details: { tenantId: 'tenant-1', idempotencyKey: 'key-1' } }
+    })
   })
 
   /** Without a key, each call writes a distinct record (no dedupe). */
@@ -188,9 +195,9 @@ describe('LedgerService.query', () => {
         serviceTier: 'standard',
         tags: ['team:research'],
         enforced: true,
-        occurredAt: new Date('2026-06-01T00:00:00.000Z'),
+        occurredAt: new Date('2026-06-01T00:00:00.000Z')
       }),
-      'k1',
+      'k1'
     )
     await service.append(
       makeInput({
@@ -203,13 +210,17 @@ describe('LedgerService.query', () => {
         tags: ['team:ops'],
         isSystemCost: true,
         systemCostCategory: 'retry',
-        occurredAt: new Date('2026-06-05T00:00:00.000Z'),
+        occurredAt: new Date('2026-06-05T00:00:00.000Z')
       }),
-      'k2',
+      'k2'
     )
     await service.append(
-      makeInput({ feature: 'chat.reply', status: 'released', occurredAt: new Date('2026-06-10T00:00:00.000Z') }),
-      'k3',
+      makeInput({
+        feature: 'chat.reply',
+        status: 'released',
+        occurredAt: new Date('2026-06-10T00:00:00.000Z')
+      }),
+      'k3'
     )
     return { store, service }
   }
@@ -218,20 +229,32 @@ describe('LedgerService.query', () => {
   it('honors every filter field', async () => {
     const { service } = await seedFixture()
     expect(await service.query({ tenantId: 'other' })).toHaveLength(0)
-    expect(await service.query({ tenantId: 'tenant-1', scope: { type: 'user', id: 'u2' } })).toHaveLength(1)
-    expect(await service.query({ tenantId: 'tenant-1', beneficiary: { type: 'user', id: 'client-1' } })).toHaveLength(1)
+    expect(
+      await service.query({ tenantId: 'tenant-1', scope: { type: 'user', id: 'u2' } })
+    ).toHaveLength(1)
+    expect(
+      await service.query({ tenantId: 'tenant-1', beneficiary: { type: 'user', id: 'client-1' } })
+    ).toHaveLength(1)
     expect(await service.query({ tenantId: 'tenant-1', feature: 'chat.summarize' })).toHaveLength(1)
-    expect(await service.query({ tenantId: 'tenant-1', features: ['chat.reply', 'chat.summarize'] })).toHaveLength(2)
+    expect(
+      await service.query({ tenantId: 'tenant-1', features: ['chat.reply', 'chat.summarize'] })
+    ).toHaveLength(2)
     expect(await service.query({ tenantId: 'tenant-1', provider: 'anthropic' })).toHaveLength(1)
     expect(await service.query({ tenantId: 'tenant-1', model: 'gpt-5' })).toHaveLength(1)
     expect(await service.query({ tenantId: 'tenant-1', operation: 'chat' })).toHaveLength(2)
     expect(await service.query({ tenantId: 'tenant-1', serviceTier: 'batch' })).toHaveLength(1)
     expect(await service.query({ tenantId: 'tenant-1', tags: ['team:research'] })).toHaveLength(1)
     expect(await service.query({ tenantId: 'tenant-1', isSystemCost: true })).toHaveLength(1)
-    expect(await service.query({ tenantId: 'tenant-1', systemCostCategory: 'retry' })).toHaveLength(1)
+    expect(await service.query({ tenantId: 'tenant-1', systemCostCategory: 'retry' })).toHaveLength(
+      1
+    )
     expect(await service.query({ tenantId: 'tenant-1', enforcedOnly: true })).toHaveLength(1)
-    expect(await service.query({ tenantId: 'tenant-1', from: new Date('2026-06-04T00:00:00.000Z') })).toHaveLength(1)
-    expect(await service.query({ tenantId: 'tenant-1', to: new Date('2026-06-02T00:00:00.000Z') })).toHaveLength(1)
+    expect(
+      await service.query({ tenantId: 'tenant-1', from: new Date('2026-06-04T00:00:00.000Z') })
+    ).toHaveLength(1)
+    expect(
+      await service.query({ tenantId: 'tenant-1', to: new Date('2026-06-02T00:00:00.000Z') })
+    ).toHaveLength(1)
   })
 
   /** With no status filter, only posted/reversed records are returned (§8.3). */
@@ -249,8 +272,12 @@ describe('LedgerService.query', () => {
   /** Offset and limit paginate the matched set. */
   it('paginates with offset and limit', async () => {
     const { service } = await seedFixture()
-    expect(await service.query({ tenantId: 'tenant-1', status: ['posted'], limit: 1 })).toHaveLength(1)
-    expect(await service.query({ tenantId: 'tenant-1', status: ['posted'], offset: 2 })).toHaveLength(0)
+    expect(
+      await service.query({ tenantId: 'tenant-1', status: ['posted'], limit: 1 })
+    ).toHaveLength(1)
+    expect(
+      await service.query({ tenantId: 'tenant-1', status: ['posted'], offset: 2 })
+    ).toHaveLength(0)
   })
 })
 
@@ -259,14 +286,27 @@ describe('LedgerService.sumCost', () => {
   it('aggregates posted and reversed records by default', async () => {
     const store = new InMemoryLedgerStore()
     const service = new LedgerService(store)
-    await service.append(makeInput({ rawCostNanoUsd: 100n, billedCostNanoUsd: 400n, surchargeNanoUsd: 10n }), 'k1')
     await service.append(
-      makeInput({ status: 'reversed', rawCostNanoUsd: 30n, billedCostNanoUsd: 120n, surchargeNanoUsd: 3n }),
-      'k2',
+      makeInput({ rawCostNanoUsd: 100n, billedCostNanoUsd: 400n, surchargeNanoUsd: 10n }),
+      'k1'
     )
     await service.append(
-      makeInput({ status: 'released', rawCostNanoUsd: 999n, billedCostNanoUsd: 999n, surchargeNanoUsd: 999n }),
-      'k3',
+      makeInput({
+        status: 'reversed',
+        rawCostNanoUsd: 30n,
+        billedCostNanoUsd: 120n,
+        surchargeNanoUsd: 3n
+      }),
+      'k2'
+    )
+    await service.append(
+      makeInput({
+        status: 'released',
+        rawCostNanoUsd: 999n,
+        billedCostNanoUsd: 999n,
+        surchargeNanoUsd: 999n
+      }),
+      'k3'
     )
     const summary = await service.sumCost({ tenantId: 'tenant-1' })
     expect(summary.rawCostNanoUsd).toBe(130n)
@@ -281,8 +321,12 @@ describe('LedgerService.transition', () => {
   /** Append a record in `status` and return the service + stored record. */
   async function appendWith(
     status: UsageStatus,
-    over: Partial<LedgerAppendInput> = {},
-  ): Promise<{ store: InMemoryLedgerStore; service: LedgerService; record: Awaited<ReturnType<LedgerService['append']>> }> {
+    over: Partial<LedgerAppendInput> = {}
+  ): Promise<{
+    store: InMemoryLedgerStore
+    service: LedgerService
+    record: Awaited<ReturnType<LedgerService['append']>>
+  }> {
     const store = new InMemoryLedgerStore()
     const service = new LedgerService(store)
     const record = await service.append(makeInput({ status, ...over }), 'k')
@@ -292,7 +336,9 @@ describe('LedgerService.transition', () => {
   /** pending → posted settles the hold with actual amounts. */
   it('settles a hold with actual amounts', async () => {
     const { service, record } = await appendWith('pending')
-    const settled = await service.transition(record.id, 'pending', 'posted', { billedCostNanoUsd: 42n })
+    const settled = await service.transition(record.id, 'pending', 'posted', {
+      billedCostNanoUsd: 42n
+    })
     expect(settled?.status).toBe('posted')
     expect(settled?.billedCostNanoUsd).toBe(42n)
   })
@@ -306,7 +352,7 @@ describe('LedgerService.transition', () => {
       priceVersionId: 'pv-settled',
       priceMissing: false,
       markupMultiplier: 2,
-      reversedByRecordId: 'rec-link',
+      reversedByRecordId: 'rec-link'
     })
     expect(settled?.status).toBe('posted')
     expect(settled?.inputTokens).toBe(42)
@@ -325,13 +371,17 @@ describe('LedgerService.transition', () => {
   /** A settlement patch that mutates an immutable identity field is rejected at the service layer. */
   it('rejects a settlement patch that mutates the immutable tenantId', async () => {
     const { service, record } = await appendWith('pending')
-    await expectConflict(service.transition(record.id, 'pending', 'posted', { tenantId: 'hijacked-tenant' }))
+    await expectConflict(
+      service.transition(record.id, 'pending', 'posted', { tenantId: 'hijacked-tenant' })
+    )
   })
 
   /** The immutable idempotencyKey is likewise off-limits to a settlement patch. */
   it('rejects a settlement patch that mutates the immutable idempotencyKey', async () => {
     const { service, record } = await appendWith('pending')
-    await expectConflict(service.transition(record.id, 'pending', 'posted', { idempotencyKey: 'hijacked-key' }))
+    await expectConflict(
+      service.transition(record.id, 'pending', 'posted', { idempotencyKey: 'hijacked-key' })
+    )
   })
 
   /** The immutable record id is off-limits to a settlement patch. */
@@ -360,20 +410,27 @@ describe('LedgerService.transition', () => {
   /** pending → released persists a legal audit annotation (correlation linkage). */
   it('allows a non-amount patch on release', async () => {
     const { service, record } = await appendWith('pending')
-    const released = await service.transition(record.id, 'pending', 'released', { correlationId: 'corr-9' })
+    const released = await service.transition(record.id, 'pending', 'released', {
+      correlationId: 'corr-9'
+    })
     expect(released?.correlationId).toBe('corr-9')
   })
 
   /** A release voids a hold, so a non-annotation column (settlement pricing metadata) is rejected. */
   it('rejects a non-annotation patch on release', async () => {
     const { service, record } = await appendWith('pending')
-    await expectConflict(service.transition(record.id, 'pending', 'released', { priceVersionId: 'price-2' }), 'pending → released may not patch "priceVersionId"')
+    await expectConflict(
+      service.transition(record.id, 'pending', 'released', { priceVersionId: 'price-2' }),
+      'pending → released may not patch "priceVersionId"'
+    )
   })
 
   /** posted → reversed annotates with reversedByRecordId. */
   it('annotates a posted record as reversed', async () => {
     const { service, record } = await appendWith('posted')
-    const reversed = await service.transition(record.id, 'posted', 'reversed', { reversedByRecordId: 'rec-2' })
+    const reversed = await service.transition(record.id, 'posted', 'reversed', {
+      reversedByRecordId: 'rec-2'
+    })
     expect(reversed?.status).toBe('reversed')
     expect(reversed?.reversedByRecordId).toBe('rec-2')
   })
@@ -387,25 +444,34 @@ describe('LedgerService.transition', () => {
   /** An amount patch on release is rejected. */
   it('rejects an amount patch on release', async () => {
     const { service, record } = await appendWith('pending')
-    await expectConflict(service.transition(record.id, 'pending', 'released', { billedCostNanoUsd: 1n }))
+    await expectConflict(
+      service.transition(record.id, 'pending', 'released', { billedCostNanoUsd: 1n })
+    )
   })
 
   /** A non-annotation patch on posted → reversed is rejected. */
   it('rejects an amount patch on reversal', async () => {
     const { service, record } = await appendWith('posted')
-    await expectConflict(service.transition(record.id, 'posted', 'reversed', { billedCostNanoUsd: 1n }))
+    await expectConflict(
+      service.transition(record.id, 'posted', 'reversed', { billedCostNanoUsd: 1n })
+    )
   })
 
   /** An illegal (from, to) pair is a caller bug → conflict. */
   it('rejects an illegal posted → pending transition', async () => {
     const { service, record } = await appendWith('posted')
-    await expectConflict(service.transition(record.id, 'posted', 'pending'), 'illegal transition posted → pending')
+    await expectConflict(
+      service.transition(record.id, 'posted', 'pending'),
+      'illegal transition posted → pending'
+    )
   })
 
   /** A legal pair whose record is in another state returns null (atomic claim). */
   it('returns null on a from-state mismatch', async () => {
     const { service, record } = await appendWith('posted')
-    expect(await service.transition(record.id, 'pending', 'posted', { billedCostNanoUsd: 1n })).toBeNull()
+    expect(
+      await service.transition(record.id, 'pending', 'posted', { billedCostNanoUsd: 1n })
+    ).toBeNull()
   })
 
   /** Two concurrent claims: exactly one wins, the other gets null. */
@@ -413,7 +479,7 @@ describe('LedgerService.transition', () => {
     const { service, record } = await appendWith('pending')
     const results = await Promise.all([
       service.transition(record.id, 'pending', 'posted', { billedCostNanoUsd: 1n }),
-      service.transition(record.id, 'pending', 'posted', { billedCostNanoUsd: 2n }),
+      service.transition(record.id, 'pending', 'posted', { billedCostNanoUsd: 2n })
     ])
     expect(results.filter((r) => r === null)).toHaveLength(1)
     expect(results.filter((r) => r !== null)).toHaveLength(1)
@@ -438,9 +504,9 @@ describe('LedgerService.reverse', () => {
         enforced: true,
         rawCostNanoUsd: 6_025_000n,
         surchargeNanoUsd: 20_000_000n,
-        billedCostNanoUsd: 24_100_000n,
+        billedCostNanoUsd: 24_100_000n
       }),
-      'orig-key',
+      'orig-key'
     )
 
     const compensating = await service.reverse(original.id, 'provider outage')
@@ -481,9 +547,9 @@ describe('LedgerService.reverse', () => {
         audioInTokens: 50,
         audioOutTokens: 60,
         imageInTokens: 70,
-        imageOutTokens: 80,
+        imageOutTokens: 80
       }),
-      'tok-neg-key',
+      'tok-neg-key'
     )
     const compensating = await service.reverse(original.id, 'negate-test')
     expect(compensating.cacheReadTokens).toBe(-10)
@@ -502,7 +568,7 @@ describe('LedgerService.reverse', () => {
     const service = new LedgerService(store)
     const original = await service.append(
       makeInput({ rawCostNanoUsd: 100n, billedCostNanoUsd: 400n, surchargeNanoUsd: 10n }),
-      'k',
+      'k'
     )
     await service.reverse(original.id, 'refund')
     const summary = await service.sumCost({ tenantId: 'tenant-1' })
@@ -543,10 +609,14 @@ describe('LedgerService.reverse', () => {
     const original = await service.append(makeInput(), 'k')
     const compensating = await service.reverse(original.id, 'first')
 
-    const error = await service.reverse(compensating.id, 'second').catch((caught: unknown) => caught)
+    const error = await service
+      .reverse(compensating.id, 'second')
+      .catch((caught: unknown) => caught)
 
     expect(codeOf(error as AiTokensException)).toBe('AI_TOKENS_IDEMPOTENCY_CONFLICT')
-    expect(((error as AiTokensException).getResponse() as AiTokensErrorResponse).error.details).toEqual({ reason: 'cannot reverse a compensating record', recordId: compensating.id })
+    expect(
+      ((error as AiTokensException).getResponse() as AiTokensErrorResponse).error.details
+    ).toEqual({ reason: 'cannot reverse a compensating record', recordId: compensating.id })
     expect(await store.query({ tenantId: 'tenant-1' })).toHaveLength(2)
     const stored = await service.findById(compensating.id)
     expect(stored?.status).toBe('posted')
@@ -560,10 +630,14 @@ describe('LedgerService.reverse', () => {
     const original = await service.append(makeInput(), 'k')
     const compensating = await service.reverse(original.id, 'first')
 
-    const error = await service.append(makeInput({ reversesRecordId: compensating.id }), 'k2').catch((caught: unknown) => caught)
+    const error = await service
+      .append(makeInput({ reversesRecordId: compensating.id }), 'k2')
+      .catch((caught: unknown) => caught)
 
     expect(codeOf(error as AiTokensException)).toBe('AI_TOKENS_IDEMPOTENCY_CONFLICT')
-    expect(((error as AiTokensException).getResponse() as AiTokensErrorResponse).error.details).toEqual({ reason: 'cannot reverse a compensating record', recordId: compensating.id })
+    expect(
+      ((error as AiTokensException).getResponse() as AiTokensErrorResponse).error.details
+    ).toEqual({ reason: 'cannot reverse a compensating record', recordId: compensating.id })
     expect(await store.query({ tenantId: 'tenant-1' })).toHaveLength(2)
   })
 
@@ -572,8 +646,12 @@ describe('LedgerService.reverse', () => {
     const service = new LedgerService(new InMemoryLedgerStore())
     const original = await service.append(makeInput(), 'k')
 
-    await expect(service.append(makeInput({ reversesRecordId: original.id }), 'k2')).resolves.toMatchObject({ reversesRecordId: original.id })
-    await expect(service.append(makeInput({ reversesRecordId: 'elsewhere' }), 'k3')).resolves.toMatchObject({ reversesRecordId: 'elsewhere' })
+    await expect(
+      service.append(makeInput({ reversesRecordId: original.id }), 'k2')
+    ).resolves.toMatchObject({ reversesRecordId: original.id })
+    await expect(
+      service.append(makeInput({ reversesRecordId: 'elsewhere' }), 'k3')
+    ).resolves.toMatchObject({ reversesRecordId: 'elsewhere' })
   })
 
   /** A retry of a reversal that stopped between the compensating append and the annotation finishes it with the same record. */
@@ -599,7 +677,7 @@ describe('LedgerService.reverse', () => {
           outputTokens: fc.nat({ max: 1_000_000 }),
           rawCostNanoUsd: fc.bigInt({ min: 0n, max: 10n ** 18n }),
           billedCostNanoUsd: fc.bigInt({ min: 0n, max: 10n ** 18n }),
-          surchargeNanoUsd: fc.bigInt({ min: 0n, max: 10n ** 15n }),
+          surchargeNanoUsd: fc.bigInt({ min: 0n, max: 10n ** 15n })
         }),
         async (amounts) => {
           const store = new InMemoryLedgerStore()
@@ -615,8 +693,8 @@ describe('LedgerService.reverse', () => {
           expect(summary.rawCostNanoUsd).toBe(0n)
           expect(summary.billedCostNanoUsd).toBe(0n)
           expect(summary.surchargeNanoUsd).toBe(0n)
-        },
-      ),
+        }
+      )
     )
   })
 })
@@ -643,7 +721,10 @@ describe('LedgerService effects-owed marker', () => {
   it('finds the marker of one row', async () => {
     const { withMarker } = services()
     const hold = await withMarker.append(makeInput({ status: 'pending' }), 'k3')
-    await withMarker.transition(hold.id, 'pending', 'posted', undefined, { reservedBilledNanoUsd: 5n, reservedTokens: 3 })
+    await withMarker.transition(hold.id, 'pending', 'posted', undefined, {
+      reservedBilledNanoUsd: 5n,
+      reservedTokens: 3
+    })
     expect((await withMarker.findEffectsOwedFor(hold.id))?.reservedTokens).toBe(3)
     expect(await withMarker.findEffectsOwedFor('missing')).toBeNull()
     await withMarker.clearEffectsOwed(hold.id)
@@ -654,13 +735,19 @@ describe('LedgerService effects-owed marker', () => {
   it('carries the marker on a transition and on a reversal', async () => {
     const { withMarker } = services()
     const hold = await withMarker.append(makeInput({ status: 'pending' }), 'k2')
-    await withMarker.transition(hold.id, 'pending', 'posted', undefined, { reservedBilledNanoUsd: 5n, reservedTokens: 3 })
+    await withMarker.transition(hold.id, 'pending', 'posted', undefined, {
+      reservedBilledNanoUsd: 5n,
+      reservedTokens: 3
+    })
     const [owed] = await withMarker.findEffectsOwed(new Date(Date.now() + 1_000), 10)
     expect(owed?.reservedBilledNanoUsd).toBe(5n)
     expect(owed?.reservedTokens).toBe(3)
     await withMarker.clearEffectsOwed(hold.id)
     const compensating = await withMarker.reverse(hold.id, 'oops', {})
-    expect((await withMarker.findEffectsOwed(new Date(Date.now() + 1_000), 10)).map((row) => row.record.id)).toEqual([compensating.id])
+    expect(
+      (await withMarker.findEffectsOwed(new Date(Date.now() + 1_000), 10)).map(
+        (row) => row.record.id
+      )
+    ).toEqual([compensating.id])
   })
 })
-

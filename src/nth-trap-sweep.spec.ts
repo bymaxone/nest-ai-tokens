@@ -46,7 +46,7 @@ function hostile<T>(value: T, run: Run): T {
     getPrototypeOf(target) {
       trap()
       return Reflect.getPrototypeOf(target)
-    },
+    }
   })
 }
 
@@ -65,21 +65,23 @@ async function objectArgs(name: string): Promise<number[]> {
   const def = (await rig()).calls[name]
   if (def === undefined) throw new Error(`no call named ${name}`)
   const args = await def.base()
-  return args.flatMap((arg, index) => (typeof arg === 'object' && arg !== null && !(arg instanceof Date) ? [index] : []))
+  return args.flatMap((arg, index) =>
+    typeof arg === 'object' && arg !== null && !(arg instanceof Date) ? [index] : []
+  )
 }
 
 /**
  * The arguments whose live reads the guards do not make once yet, by call and position. Each entry is a gap with a name: the sweep fails
  * when an argument that is not listed leaks, and when a listed one no longer leaks, so the list only ever shrinks.
  */
-const KNOWN_GAPS: readonly string[] = [
-]
+const KNOWN_GAPS: readonly string[] = []
 
 /** The call and the position of every object argument of every call. */
 async function allObjectArgs(): Promise<string[]> {
   const names = Object.keys((await rig()).calls)
   const keys: string[] = []
-  for (const name of names) for (const index of await objectArgs(name)) keys.push(`${name} arg ${String(index)}`)
+  for (const name of names)
+    for (const index of await objectArgs(name)) keys.push(`${name} arg ${String(index)}`)
   return keys
 }
 

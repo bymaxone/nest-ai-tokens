@@ -19,8 +19,13 @@ export function usageQuerySql(filter: LedgerFilter): Sql {
 }
 
 /** The pending holds created before a cutoff, oldest first, without the ids a sweep already failed to release. */
-export function expiredHoldsSql(olderThan: Date, limit: number, excludeIds: readonly string[] = []): Sql {
-  const exclusion = excludeIds.length === 0 ? empty : sql`AND NOT ("id" = ANY(${excludeIds}::text[]))`
+export function expiredHoldsSql(
+  olderThan: Date,
+  limit: number,
+  excludeIds: readonly string[] = []
+): Sql {
+  const exclusion =
+    excludeIds.length === 0 ? empty : sql`AND NOT ("id" = ANY(${excludeIds}::text[]))`
   return sql`
       SELECT * FROM "ai_usage_records"
       WHERE "status" = 'pending' AND "createdAt" < ${olderThan} ${exclusion}
@@ -42,7 +47,13 @@ export function costSummarySql(filter: LedgerFilter): Sql {
 }
 
 /** The price row in force at an instant. */
-export function resolveRateSql(provider: ProviderId, model: string, operation: AiOperation, serviceTier: ServiceTier, at: Date): Sql {
+export function resolveRateSql(
+  provider: ProviderId,
+  model: string,
+  operation: AiOperation,
+  serviceTier: ServiceTier,
+  at: Date
+): Sql {
   return sql`
       SELECT * FROM "ai_model_prices"
       WHERE "provider" = ${provider} AND "model" = ${model} AND "operation" = ${operation}
@@ -53,7 +64,11 @@ export function resolveRateSql(provider: ProviderId, model: string, operation: A
 }
 
 /** Ends the open price row of a tuple at the instant its successor takes effect. */
-export function closeOpenPriceSql(input: NewPriceVersion, serviceTier: ServiceTier, effectiveFrom: Date): Sql {
+export function closeOpenPriceSql(
+  input: NewPriceVersion,
+  serviceTier: ServiceTier,
+  effectiveFrom: Date
+): Sql {
   return sql`
         UPDATE "ai_model_prices" SET "effectiveTo" = ${effectiveFrom}
         WHERE "provider" = ${input.provider} AND "model" = ${input.model} AND "operation" = ${input.operation}
@@ -72,7 +87,12 @@ export function existingPriceSql(input: NewPriceVersion, serviceTier: ServiceTie
 }
 
 /** Every price row of a model, newest first, optionally of one tier. */
-export function priceHistorySql(provider: ProviderId, model: string, operation: AiOperation, serviceTier?: ServiceTier): Sql {
+export function priceHistorySql(
+  provider: ProviderId,
+  model: string,
+  operation: AiOperation,
+  serviceTier?: ServiceTier
+): Sql {
   const tier = serviceTier === undefined ? empty : sql`AND "serviceTier" = ${serviceTier}`
   return sql`
       SELECT * FROM "ai_model_prices"

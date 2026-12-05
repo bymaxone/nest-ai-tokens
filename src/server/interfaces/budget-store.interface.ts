@@ -125,7 +125,9 @@ export interface IBudgetStore {
    * when the budget already exists. An `id` that belongs to another tenant MUST NOT be overwritten: the store throws
    * instead, without naming the other tenant.
    */
-  upsert(budget: Omit<Budget, 'id' | 'createdAt'> & { id?: string; createdAt?: Date }): Promise<Budget>
+  upsert(
+    budget: Omit<Budget, 'id' | 'createdAt'> & { id?: string; createdAt?: Date }
+  ): Promise<Budget>
   /** Delete a budget of the tenant; a no-op when the tenant owns no such id. */
   remove(key: BudgetKey): Promise<void>
   /** Load one budget of the tenant by id — the rotateWindow/reconcileWindow paths read it (§10.5); `null` when the tenant owns no such id. */
@@ -145,7 +147,7 @@ export interface IBudgetStore {
     budgetId: string,
     windowStart: Date,
     delta: BudgetDelta,
-    limits: BudgetLimits,
+    limits: BudgetLimits
   ): Promise<boolean>
   /** Signed release/adjust of a window's counters (capture delta, release, reverse). */
   adjustWindow(budgetId: string, windowStart: Date, delta: BudgetDelta): Promise<void>
@@ -157,9 +159,18 @@ export interface IBudgetStore {
    * with one application move the window once; the uniqueness of the application, never a read followed by a write,
    * decides which attempt does, and a drop and a take of one application never interleave.
    */
-  consumeWindowOnce(reference: BudgetReference, windowStart: Date, delta: BudgetDelta, limits: BudgetLimits): Promise<ApplicationOutcome>
+  consumeWindowOnce(
+    reference: BudgetReference,
+    windowStart: Date,
+    delta: BudgetDelta,
+    limits: BudgetLimits
+  ): Promise<ApplicationOutcome>
   /** {@link adjustWindow} once per application, taking a reference; `'replayed'` and `'mismatch'` as for {@link consumeWindowOnce}. */
-  adjustWindowOnce(reference: BudgetReference, windowStart: Date, delta: BudgetDelta): Promise<'applied' | 'replayed' | 'mismatch'>
+  adjustWindowOnce(
+    reference: BudgetReference,
+    windowStart: Date,
+    delta: BudgetDelta
+  ): Promise<'applied' | 'replayed' | 'mismatch'>
   /**
    * Make the attempt's reference the committed one: rename it to `row`. When `row` is already held by another attempt of
    * the call, drop the attempt's own instead (`'already'`). `'gone'` when the application exists but the attempt holds no

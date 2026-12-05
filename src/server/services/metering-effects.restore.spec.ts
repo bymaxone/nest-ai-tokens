@@ -14,7 +14,15 @@
  */
 
 import { Logger } from '@nestjs/common'
-import { buildBudgetService, buildWalletService, ctx, delta, grantToUser, now, record } from '../../../test/fakes/metering-effects-fixtures'
+import {
+  buildBudgetService,
+  buildWalletService,
+  ctx,
+  delta,
+  grantToUser,
+  now,
+  record
+} from '../../../test/fakes/metering-effects-fixtures'
 import { LOG_EVENTS } from '../utils/log-events'
 import type { UsageRecord } from '../../shared'
 import { MeteringEffects } from './metering-effects'
@@ -34,7 +42,7 @@ describe('MeteringEffects.restoreHold', () => {
     // Pre-debit so the refund has a positive source
     await wallets.debit(
       { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
-      { amountNanoUsd: 10_000_000n, idempotencyKey: 'pre-debit-1', reason: 'pre-debit' },
+      { amountNanoUsd: 10_000_000n, idempotencyKey: 'pre-debit-1', reason: 'pre-debit' }
     )
     const refund = jest.spyOn(wallets, 'refund')
 
@@ -43,7 +51,7 @@ describe('MeteringEffects.restoreHold', () => {
 
     expect(refund).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ idempotencyKey: 'release:rec-1' }),
+      expect.objectContaining({ idempotencyKey: 'release:rec-1' })
     )
   })
 
@@ -55,7 +63,7 @@ describe('MeteringEffects.restoreHold', () => {
     await grantToUser(wallets, 100_000_000_000n)
     await wallets.debit(
       { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
-      { amountNanoUsd: 10_000_000n, idempotencyKey: 'pre-debit-2', reason: 'pre-debit' },
+      { amountNanoUsd: 10_000_000n, idempotencyKey: 'pre-debit-2', reason: 'pre-debit' }
     )
     const refund = jest.spyOn(wallets, 'refund')
 
@@ -64,7 +72,7 @@ describe('MeteringEffects.restoreHold', () => {
 
     expect(refund).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ reason: 'hold released' }),
+      expect.objectContaining({ reason: 'hold released' })
     )
   })
 
@@ -93,21 +101,32 @@ describe('MeteringEffects.restoreHold', () => {
     await grantToUser(wallets, 100_000_000_000n)
     await wallets.debit(
       { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
-      { amountNanoUsd: 10_000_000n, idempotencyKey: 'pre-debit-3', reason: 'pre-debit' },
+      { amountNanoUsd: 10_000_000n, idempotencyKey: 'pre-debit-3', reason: 'pre-debit' }
     )
     const { service: budgets } = buildBudgetService()
     await budgets.upsertBudget({
-      tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, window: 'month', limitNanoUsd: 100_000_000_000n,
+      tenantId: 'tenant-1',
+      scope: { type: 'user', id: 'u1' },
+      window: 'month',
+      limitNanoUsd: 100_000_000_000n
     })
     const release = jest.spyOn(budgets, 'release')
     const refund = jest.spyOn(wallets, 'refund')
 
     const effects = new MeteringEffects(wallets, budgets)
-    const held = record({ billedCostNanoUsd: 10_000_000n, occurredAt: new Date('2026-06-10T23:59:00.000Z') })
+    const held = record({
+      billedCostNanoUsd: 10_000_000n,
+      occurredAt: new Date('2026-06-10T23:59:00.000Z')
+    })
     await effects.restoreHold(held)
 
     // The third argument locates the window the hold consumed, whenever it is released; the key gives back what the hold's key recorded.
-    expect(release).toHaveBeenCalledWith(expect.anything(), expect.anything(), held.occurredAt, `reserve:${held.idempotencyKey}`)
+    expect(release).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      held.occurredAt,
+      `reserve:${held.idempotencyKey}`
+    )
     expect(release).toHaveBeenCalledTimes(1)
     expect(refund).toHaveBeenCalledTimes(1)
   })
@@ -127,7 +146,7 @@ describe('MeteringEffects.restoreOrphanDebit', () => {
       feature: 'orphan-claim',
       requestId: 'record:call-1',
       idempotencyKey: 'call-1',
-      ...over,
+      ...over
     })
 
   /**
@@ -137,14 +156,14 @@ describe('MeteringEffects.restoreOrphanDebit', () => {
    */
   it.each([
     ['record:call-1', 'record-rollback:call-1'],
-    ['hold:hold-1', 'hold-rollback:hold-1'],
+    ['hold:hold-1', 'hold-rollback:hold-1']
   ])('refunds the debit %s under %s and releases no budget', async (debitKey, refundKey) => {
     const { service: wallets, store } = buildWalletService()
     await grantToUser(wallets, 100_000_000_000n)
     await wallets.debit(WALLET, {
       amountNanoUsd: 10_000_000n,
       idempotencyKey: debitKey,
-      reason: 'pre-debit',
+      reason: 'pre-debit'
     })
     const { service: budgets } = buildBudgetService()
     const release = jest.spyOn(budgets, 'release')
@@ -164,7 +183,7 @@ describe('MeteringEffects.restoreOrphanDebit', () => {
     await wallets.debit(WALLET, {
       amountNanoUsd: 10_000_000n,
       idempotencyKey: 'hold:k',
-      reason: 'pre-debit',
+      reason: 'pre-debit'
     })
     const effects = new MeteringEffects(wallets, undefined)
     await effects.compensateHold(ctx(), delta(), 'k', 'attempt-1', now())
@@ -202,7 +221,7 @@ describe('MeteringEffects.reverseEffects', () => {
     await grantToUser(wallets, 100_000_000_000n)
     await wallets.debit(
       { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
-      { amountNanoUsd: 10_000_000n, idempotencyKey: 'pre-debit-4', reason: 'pre-debit' },
+      { amountNanoUsd: 10_000_000n, idempotencyKey: 'pre-debit-4', reason: 'pre-debit' }
     )
     const refund = jest.spyOn(wallets, 'refund')
 
@@ -211,7 +230,7 @@ describe('MeteringEffects.reverseEffects', () => {
 
     expect(refund).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ idempotencyKey: 'reverse:rec-1' }),
+      expect.objectContaining({ idempotencyKey: 'reverse:rec-1' })
     )
   })
 
@@ -224,7 +243,7 @@ describe('MeteringEffects.reverseEffects', () => {
     await grantToUser(wallets, 100_000_000_000n)
     await wallets.debit(
       { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
-      { amountNanoUsd: 10_000_000n, idempotencyKey: 'pre-debit-5', reason: 'pre-debit' },
+      { amountNanoUsd: 10_000_000n, idempotencyKey: 'pre-debit-5', reason: 'pre-debit' }
     )
     const refund = jest.spyOn(wallets, 'refund')
 
@@ -233,7 +252,7 @@ describe('MeteringEffects.reverseEffects', () => {
 
     expect(refund).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ reason: 'customer-dispute' }),
+      expect.objectContaining({ reason: 'customer-dispute' })
     )
   })
 
@@ -253,7 +272,10 @@ describe('MeteringEffects.reverseEffects', () => {
     await expect(effects.reverseEffects(record(), 'reason')).rejects.toThrow('refund down')
     // The budget release still runs despite the wallet failure
     expect(adjust).toHaveBeenCalled()
-    expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.reversalRefundFailed.event, message: 'failed to refund a wallet debit during reversal' })
+    expect(warn).toHaveBeenCalledWith({
+      event: LOG_EVENTS.reversalRefundFailed.event,
+      message: 'failed to refund a wallet debit during reversal'
+    })
     warn.mockRestore()
   })
 
@@ -265,12 +287,20 @@ describe('MeteringEffects.reverseEffects', () => {
   it('releases the budget in the window of the reversed record', async () => {
     const { service: budgets } = buildBudgetService()
     const adjust = jest.spyOn(budgets, 'adjust')
-    const reversed = record({ billedCostNanoUsd: 10_000_000n, occurredAt: new Date('2026-06-10T23:59:00.000Z') })
+    const reversed = record({
+      billedCostNanoUsd: 10_000_000n,
+      occurredAt: new Date('2026-06-10T23:59:00.000Z')
+    })
 
     await new MeteringEffects(undefined, budgets).reverseEffects(reversed, 'reason')
 
     // The release is a negative adjustment once per reversed record, in the window the record consumed.
-    expect(adjust).toHaveBeenCalledWith(expect.anything(), { nanoUsd: -10_000_000n, tokens: -reversed.totalTokens, count: -1 }, reversed.occurredAt, `reverse:${reversed.id}`)
+    expect(adjust).toHaveBeenCalledWith(
+      expect.anything(),
+      { nanoUsd: -10_000_000n, tokens: -reversed.totalTokens, count: -1 },
+      reversed.occurredAt,
+      `reverse:${reversed.id}`
+    )
   })
 
   /**
@@ -285,7 +315,10 @@ describe('MeteringEffects.reverseEffects', () => {
 
     const effects = new MeteringEffects(undefined, budgets)
     await expect(effects.reverseEffects(record(), 'reason')).rejects.toThrow('release down')
-    expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.reversalBudgetReleaseFailed.event, message: 'failed to release a budget consumption during reversal' })
+    expect(warn).toHaveBeenCalledWith({
+      event: LOG_EVENTS.reversalBudgetReleaseFailed.event,
+      message: 'failed to release a budget consumption during reversal'
+    })
     warn.mockRestore()
   })
 
@@ -295,7 +328,9 @@ describe('MeteringEffects.reverseEffects', () => {
     jest.spyOn(wallets, 'refund').mockRejectedValueOnce('refund down')
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const effects = new MeteringEffects(wallets, undefined)
-    const error = await effects.reverseEffects(record(), 'reason').catch((caught: unknown) => caught)
+    const error = await effects
+      .reverseEffects(record(), 'reason')
+      .catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(Error)
     expect((error as Error).message).toBe('a leg of the reversal failed')
     expect((error as Error).cause).toBe('refund down')

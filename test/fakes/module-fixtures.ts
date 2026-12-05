@@ -43,7 +43,7 @@ export function makeStore(): IAiTokensStore {
     commitReference: noop,
     dropReference: noop,
     getWindow: noop,
-    setWindowStart: noop,
+    setWindowStart: noop
   })
 }
 
@@ -85,7 +85,7 @@ export function makeLiveStore(): IAiTokensStore {
     commitReference: reject,
     dropReference: reject,
     getWindow: reject,
-    setWindowStart: reject,
+    setWindowStart: reject
   }
 }
 
@@ -99,7 +99,7 @@ export class ExportConsumer {
   constructor(
     @Inject(MeteringService) readonly metering: MeteringService,
     @Inject(WalletService) readonly wallet: WalletService,
-    @Inject(BudgetGuard) readonly budgetGuard: BudgetGuard,
+    @Inject(BudgetGuard) readonly budgetGuard: BudgetGuard
   ) {}
 }
 

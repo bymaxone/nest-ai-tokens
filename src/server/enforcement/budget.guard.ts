@@ -33,7 +33,13 @@ import { absorbHostCallAndWait } from '../utils/absorb-host-call'
 import { suppliedDetails } from '../utils/detail-text'
 import { fieldOf, fieldsOf } from '../utils/field-names'
 import { LOG_EVENTS } from '../utils/log-events'
-import { AI_FEATURE_METADATA, METER_METADATA, REQUIRE_BUDGET_METADATA, meterConfigOf, requireBudgetOf } from './decorators'
+import {
+  AI_FEATURE_METADATA,
+  METER_METADATA,
+  REQUIRE_BUDGET_METADATA,
+  meterConfigOf,
+  requireBudgetOf
+} from './decorators'
 import type { MeterConfig, RequireBudgetConfig } from './decorators'
 import { assertSettlePriceable } from './settle-priceable'
 
@@ -53,7 +59,9 @@ export interface RequestAiTokens {
 @Injectable()
 export class BudgetGuard implements CanActivate {
   private readonly logger = new Logger(BudgetGuard.name)
-  private readonly scopeResolver: (ctx: ExecutionContext) => MeteringContext | Promise<MeteringContext>
+  private readonly scopeResolver: (
+    ctx: ExecutionContext
+  ) => MeteringContext | Promise<MeteringContext>
 
   /**
    * @param budgets The budget service (status check).
@@ -68,13 +76,15 @@ export class BudgetGuard implements CanActivate {
     @Inject(BudgetService) private readonly budgets: BudgetService,
     @Inject(MeteringService) private readonly metering: MeteringService,
     @Inject(Reflector) private readonly reflector: Reflector,
-    @Inject(BYMAX_AI_TOKENS_OPTIONS) private readonly options: Pick<ResolvedAiTokensOptions, 'scopeResolver'> & Partial<Pick<ResolvedAiTokensOptions, 'ratingMode' | 'pricing'>>,
+    @Inject(BYMAX_AI_TOKENS_OPTIONS)
+    private readonly options: Pick<ResolvedAiTokensOptions, 'scopeResolver'> &
+      Partial<Pick<ResolvedAiTokensOptions, 'ratingMode' | 'pricing'>>,
     @Inject(PricingService) private readonly pricing?: PricingService,
-    @Optional() @Inject(EVENT_DISPATCHER) private readonly dispatcher?: EventDispatcher,
+    @Optional() @Inject(EVENT_DISPATCHER) private readonly dispatcher?: EventDispatcher
   ) {
     if (options.scopeResolver === undefined) {
       throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
-        reason: 'BudgetGuard requires options.scopeResolver to resolve the caller scope',
+        reason: 'BudgetGuard requires options.scopeResolver to resolve the caller scope'
       })
     }
     this.scopeResolver = options.scopeResolver
@@ -91,9 +101,19 @@ export class BudgetGuard implements CanActivate {
   async canActivate(executionContext: ExecutionContext): Promise<boolean> {
     const context = await settled(this.scopeResolver(executionContext))
     const targets = [executionContext.getHandler(), executionContext.getClass()]
-    const meter = meterConfigOf(this.reflector.getAllAndOverride<MeterConfig | undefined>(METER_METADATA, targets))
-    const requireBudget = requireBudgetOf(this.reflector.getAllAndOverride<RequireBudgetConfig | undefined>(REQUIRE_BUDGET_METADATA, targets))
-    const aiFeature = this.reflector.getAllAndOverride<string | undefined>(AI_FEATURE_METADATA, targets)
+    const meter = meterConfigOf(
+      this.reflector.getAllAndOverride<MeterConfig | undefined>(METER_METADATA, targets)
+    )
+    const requireBudget = requireBudgetOf(
+      this.reflector.getAllAndOverride<RequireBudgetConfig | undefined>(
+        REQUIRE_BUDGET_METADATA,
+        targets
+      )
+    )
+    const aiFeature = this.reflector.getAllAndOverride<string | undefined>(
+      AI_FEATURE_METADATA,
+      targets
+    )
     const feature = requireBudget?.feature ?? meter?.feature ?? aiFeature ?? context.feature
     const statuses = await this.budgets.status(context.tenantId, context.scope)
     for (const status of statuses) {
@@ -103,16 +123,38 @@ export class BudgetGuard implements CanActivate {
         throw refusal.error
       }
     }
-    const meterContext: MeteringContext = { ...context, feature, ...(meter?.preset !== undefined ? { preset: meter.preset } : {}) }
-    if (requireBudget?.estimate !== undefined) await assertSettlePriceable(requireBudget.estimate, meterContext, meter?.preset, this.pricing, this.options)
-    const hold = requireBudget?.estimate !== undefined ? await this.metering.hold(meterContext, requireBudget.estimate) : undefined
+    const meterContext: MeteringContext = {
+      ...context,
+      feature,
+      ...(meter?.preset !== undefined ? { preset: meter.preset } : {})
+    }
+    if (requireBudget?.estimate !== undefined)
+      await assertSettlePriceable(
+        requireBudget.estimate,
+        meterContext,
+        meter?.preset,
+        this.pricing,
+        this.options
+      )
+    const hold =
+      requireBudget?.estimate !== undefined
+        ? await this.metering.hold(meterContext, requireBudget.estimate)
+        : undefined
     const request = executionContext.switchToHttp().getRequest<{ aiTokens?: RequestAiTokens }>()
-    request.aiTokens = { status: statuses, context: meterContext, ...(hold !== undefined ? { hold } : {}) }
+    request.aiTokens = {
+      status: statuses,
+      context: meterContext,
+      ...(hold !== undefined ? { hold } : {})
+    }
     return true
   }
 
   /** Announce the refusal as `budget.exceeded` with policy `block`; a dispatcher that fails never replaces the refusal. */
-  private async announceRefusal(context: MeteringContext, status: BudgetStatus, dimension: BudgetExceededEventData['dimension']): Promise<void> {
+  private async announceRefusal(
+    context: MeteringContext,
+    status: BudgetStatus,
+    dimension: BudgetExceededEventData['dimension']
+  ): Promise<void> {
     const dispatcher = this.dispatcher
     if (dispatcher === undefined) return
     await absorbHostCallAndWait(this.logger, LOG_EVENTS.telemetrySinkFailed, () =>
@@ -122,7 +164,7 @@ export class BudgetGuard implements CanActivate {
         dimension,
         limit: status.limit,
         spent: status.spent,
-        resetsAt: status.resetsAt,
+        resetsAt: status.resetsAt
       })
     )
   }
@@ -135,7 +177,11 @@ interface Refusal {
 }
 
 /** Every dimension a budget limits, mapped to `true` so that the compiler keeps the list complete. */
-const LIMIT_FIELDS: { readonly [K in keyof Required<BudgetStatus['limit']>]: true } = { nanoUsd: true, tokens: true, count: true }
+const LIMIT_FIELDS: { readonly [K in keyof Required<BudgetStatus['limit']>]: true } = {
+  nanoUsd: true,
+  tokens: true,
+  count: true
+}
 
 /** Whether a budget's feature filter matches the request feature (empty/absent = all). */
 function featureMatches(features: string[] | undefined, feature: string): boolean {
@@ -149,17 +195,42 @@ function featureMatches(features: string[] | undefined, feature: string): boolea
  */
 function exhaustedError(status: BudgetStatus, feature: string): Refusal | null {
   const features = fieldOf(status, 'features')
-  if (effectivePolicy(status.policy) !== 'block' || !featureMatches(features as string[] | undefined, feature)) return null
+  if (
+    effectivePolicy(status.policy) !== 'block' ||
+    !featureMatches(features as string[] | undefined, feature)
+  )
+    return null
   // A dimension the budget does not limit is absent from its limit, so the limit is read as fields: a key planted on Object.prototype is no limit.
   const limit = fieldsOf(status.limit, LIMIT_FIELDS)
   if (limit.nanoUsd !== undefined && status.spent.nanoUsd >= limit.nanoUsd) {
-    return { error: new AiTokensException('AI_TOKENS_BUDGET_EXCEEDED', undefined, suppliedDetails({ budgetId: status.budgetId, dimension: 'cost' })), dimension: 'cost' }
+    return {
+      error: new AiTokensException(
+        'AI_TOKENS_BUDGET_EXCEEDED',
+        undefined,
+        suppliedDetails({ budgetId: status.budgetId, dimension: 'cost' })
+      ),
+      dimension: 'cost'
+    }
   }
   if (status.spent.tokens >= (limit.tokens ?? Number.POSITIVE_INFINITY)) {
-    return { error: new AiTokensException('AI_TOKENS_QUOTA_EXCEEDED', undefined, suppliedDetails({ budgetId: status.budgetId, dimension: 'tokens' })), dimension: 'tokens' }
+    return {
+      error: new AiTokensException(
+        'AI_TOKENS_QUOTA_EXCEEDED',
+        undefined,
+        suppliedDetails({ budgetId: status.budgetId, dimension: 'tokens' })
+      ),
+      dimension: 'tokens'
+    }
   }
   if (status.spent.count >= (limit.count ?? Number.POSITIVE_INFINITY)) {
-    return { error: new AiTokensException('AI_TOKENS_QUOTA_EXCEEDED', undefined, suppliedDetails({ budgetId: status.budgetId, dimension: 'count' })), dimension: 'count' }
+    return {
+      error: new AiTokensException(
+        'AI_TOKENS_QUOTA_EXCEEDED',
+        undefined,
+        suppliedDetails({ budgetId: status.budgetId, dimension: 'count' })
+      ),
+      dimension: 'count'
+    }
   }
   return null
 }

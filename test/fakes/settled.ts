@@ -20,7 +20,11 @@ export function rejected(reason: Error): Promise<never> {
   })
 }
 
-const nativeThen = Reflect.get(NativePromise.prototype, 'then') as (this: Promise<unknown>, onFulfilled: undefined, onRejected: () => undefined) => Promise<unknown>
+const nativeThen = Reflect.get(NativePromise.prototype, 'then') as (
+  this: Promise<unknown>,
+  onFulfilled: undefined,
+  onRejected: () => undefined
+) => Promise<unknown>
 
 /**
  * `promise` itself, with a rejection handler attached now through the engine's own `then`. A test that fails an `expect` before it

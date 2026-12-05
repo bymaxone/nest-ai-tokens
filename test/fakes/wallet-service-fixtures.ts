@@ -7,7 +7,11 @@
 import type { AiTokensErrorResponse, Wallet, WalletEntry, WalletRef } from '../../src/shared'
 import type { IWalletStore } from '../../src/server/interfaces'
 import { AiTokensException } from '../../src/server/errors'
-import { WalletService, type WalletEventHooks, type WalletServiceOptions } from '../../src/server/services/wallet.service'
+import {
+  WalletService,
+  type WalletEventHooks,
+  type WalletServiceOptions
+} from '../../src/server/services/wallet.service'
 import { InMemoryWalletStore, type BurnOrder } from './in-memory-wallet-store'
 
 /** The wallet owner used across the suite (`'user'` — never `'key'`). */
@@ -18,7 +22,7 @@ export const OPTIONS: WalletServiceOptions = {
   enabled: true,
   creditRateNanoUsd: 1_000_000_000n,
   overdraftNanoUsd: 0n,
-  burnOrder: 'expiry',
+  burnOrder: 'expiry'
 }
 
 /** Read the typed error code from a thrown `AiTokensException`. */
@@ -56,14 +60,14 @@ export function recordingHooks(): {
       granted: (_ref, data): void => void granted.push(data),
       depleted: (_ref, data): void => void depleted.push(data),
       insufficient: (): void => undefined,
-      audit: (action, details): void => void audits.push({ action, details }),
-    },
+      audit: (action, details): void => void audits.push({ action, details })
+    }
   }
 }
 
 /** A fresh service over an in-memory fake with recording hooks. */
 export function makeService(
-  over: { options?: Partial<WalletServiceOptions>; burnOrder?: BurnOrder; now?: () => Date } = {},
+  over: { options?: Partial<WalletServiceOptions>; burnOrder?: BurnOrder; now?: () => Date } = {}
 ): {
   service: WalletService
   store: InMemoryWalletStore
@@ -73,7 +77,7 @@ export function makeService(
 } {
   const store = new InMemoryWalletStore({
     burnOrder: over.burnOrder ?? 'expiry',
-    ...(over.now !== undefined ? { now: over.now } : {}),
+    ...(over.now !== undefined ? { now: over.now } : {})
   })
   const rec = recordingHooks()
   const service = new WalletService(store, { ...OPTIONS, ...over.options }, rec.hooks, over.now)
@@ -89,8 +93,9 @@ export function throwingStore(method: keyof IWalletStore, thrown: unknown): IWal
     appendEntry: (): Promise<never> => Promise.reject(new Error('unused')),
     conditionalDebit: (): Promise<never> => Promise.reject(new Error('unused')),
     openGrants: (): Promise<never[]> => Promise.resolve([]),
-    listEntries: (): Promise<{ entries: WalletEntry[]; total: number }> => Promise.resolve({ entries: [], total: 0 }),
-    reconcile: (): Promise<never> => Promise.reject(new Error('unused')),
+    listEntries: (): Promise<{ entries: WalletEntry[]; total: number }> =>
+      Promise.resolve({ entries: [], total: 0 }),
+    reconcile: (): Promise<never> => Promise.reject(new Error('unused'))
   }
   return { ...base, [method]: reject }
 }

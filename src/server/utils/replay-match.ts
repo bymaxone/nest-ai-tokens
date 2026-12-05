@@ -23,7 +23,10 @@ export interface ReplayBasis {
 }
 
 /** The digest of the fields that describe the request. */
-export function requestFingerprint(record: NewUsageRecord, basis: Pick<ReplayBasis, 'providerReported' | 'occurredAtSupplied'>): string {
+export function requestFingerprint(
+  record: NewUsageRecord,
+  basis: Pick<ReplayBasis, 'providerReported' | 'occurredAtSupplied'>
+): string {
   const roles = new Set<FieldRole>(['request'])
   if (basis.providerReported) roles.add('rated-cost')
   if (basis.occurredAtSupplied) roles.add('occurred-at')
@@ -40,7 +43,11 @@ export function requestFingerprint(record: NewUsageRecord, basis: Pick<ReplayBas
  * @param basis Which conditional fields the new request controls.
  * @returns `true` when every request field is equal.
  */
-export function sameRequest(stored: NewUsageRecord, candidate: NewUsageRecord, basis: ReplayBasis): boolean {
+export function sameRequest(
+  stored: NewUsageRecord,
+  candidate: NewUsageRecord,
+  basis: ReplayBasis
+): boolean {
   const stand = requestFingerprint(stored, basis)
   if (requestFingerprint(candidate, basis) === stand) return true
   return requestFingerprint({ ...candidate, model: basis.responseModel }, basis) === stand

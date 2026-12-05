@@ -13,7 +13,14 @@ import { Logger } from '@nestjs/common'
 import type { IBudgetCounterStore } from '../interfaces'
 import { LOG_EVENTS } from '../utils/log-events'
 import { delta } from '../../../test/contracts/budget-store.contract'
-import { TENANT, USER_SCOPE, budgetInput, context, expectRejectCode, makeService } from '../../../test/fakes/budget-fixtures'
+import {
+  TENANT,
+  USER_SCOPE,
+  budgetInput,
+  context,
+  expectRejectCode,
+  makeService
+} from '../../../test/fakes/budget-fixtures'
 
 /** An in-memory budget counter with configurable outage modes. */
 class FakeCounter implements IBudgetCounterStore {
@@ -28,7 +35,10 @@ class FakeCounter implements IBudgetCounterStore {
   incrIfBelow(key: string, amount: bigint, limit: bigint, _ttlSeconds: number): Promise<boolean> {
     if (this.failIncr) return Promise.reject(new Error('counter down'))
     const next = (this.values.get(key) ?? 0n) + amount
-    if (this.safeMax !== undefined && (amount > this.safeMax || limit > this.safeMax || next > this.safeMax)) {
+    if (
+      this.safeMax !== undefined &&
+      (amount > this.safeMax || limit > this.safeMax || next > this.safeMax)
+    ) {
       return Promise.reject(new Error('counter value exceeds the safe-integer range'))
     }
     if (next > limit) return Promise.resolve(false)
@@ -70,7 +80,9 @@ describe('BudgetService.adjust (capture ±delta, §11.2)', () => {
     await service.consume(context(), delta(40n))
     await service.adjust(context(), delta(30n))
     expect(counter.values.get(costKey(budget.id))).toBe(70n)
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(70n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(70n)
   })
 
   /** A negative adjust releases window spend and decrements the counter. */
@@ -81,7 +93,9 @@ describe('BudgetService.adjust (capture ±delta, §11.2)', () => {
     await service.consume(context(), delta(40n))
     await service.adjust(context(), delta(-15n))
     expect(counter.values.get(costKey(budget.id))).toBe(25n)
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(25n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(25n)
   })
 
   /**
@@ -129,8 +143,15 @@ describe('BudgetService.adjust (capture ±delta, §11.2)', () => {
     counter.failDecr = true
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     await service.adjust(context(), delta(10n))
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(50n)
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: LOG_EVENTS.budgetCounterAdjustFailed.event, counterKey: expect.stringContaining(':cost') as unknown }))
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(50n)
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: LOG_EVENTS.budgetCounterAdjustFailed.event,
+        counterKey: expect.stringContaining(':cost') as unknown
+      })
+    )
     warn.mockRestore()
   })
 
@@ -141,7 +162,9 @@ describe('BudgetService.adjust (capture ±delta, §11.2)', () => {
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.adjust(context(), delta(30n)) // no prior consume → the window read is null → ZERO_SPEND
     expect(counter.values.get(costKey(budget.id))).toBe(30n)
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(30n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(30n)
   })
 
   /**
@@ -157,7 +180,9 @@ describe('BudgetService.adjust (capture ±delta, §11.2)', () => {
     await service.consume(context(), delta(40n)) // window = counter = 40
     counter.values.set(costKey(budget.id), 9_007_199_254_740_991n) // counter driven to the ceiling
     await service.adjust(context(), delta(10n)) // DB window → 50; the increment cannot land
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(50n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(50n)
     expect(counter.values.get(costKey(budget.id))).toBe(50n) // resynced to the window, not left at the ceiling
     expect(counter.resetKeys).toContain(costKey(budget.id)) // the diverged value was invalidated first
   })
@@ -188,9 +213,14 @@ describe('BudgetService.adjust (capture ±delta, §11.2)', () => {
     const { service } = makeService({ options: { counter } })
     await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.consume(context(), delta(40n))
-    jest.spyOn(counter, 'incrIfBelow').mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('counter value exceeds the safe-integer range'))
+    jest
+      .spyOn(counter, 'incrIfBelow')
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(new Error('counter value exceeds the safe-integer range'))
     await service.adjust(context(), delta(10n))
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: LOG_EVENTS.budgetCounterAdjustFailed.event }))
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ event: LOG_EVENTS.budgetCounterAdjustFailed.event })
+    )
     warn.mockRestore()
     jest.restoreAllMocks()
     await expectRejectCode(service.consume(context(), delta(60n)), 'AI_TOKENS_BUDGET_EXCEEDED')
@@ -202,7 +232,9 @@ describe('BudgetService.adjust (capture ±delta, §11.2)', () => {
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.consume(context(), delta(40n))
     await service.adjust(context(), delta(-10n))
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(30n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(30n)
   })
 })
 
@@ -214,7 +246,9 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.consume(context(), delta(40n))
     expect(counter.values.get(costKey(budget.id))).toBe(40n)
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(40n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(40n)
   })
 
   /** An over-limit counter reject blocks without touching the database. */
@@ -235,7 +269,9 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
   it('reports the quota code for a count block on the counter fast path (429)', async () => {
     const counter = new FakeCounter()
     const { service, store } = makeService({ options: { counter } })
-    const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: undefined, limitCount: 1 }))
+    const budget = await service.upsertBudget(
+      budgetInput({ limitNanoUsd: undefined, limitCount: 1 })
+    )
     counter.values.set(countKey(budget.id), 1n) // count counter already at the limit
     await expectRejectCode(service.consume(context(), delta(0n, 0, 1)), 'AI_TOKENS_QUOTA_EXCEEDED')
     expect(await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z'))).toBeNull() // DB untouched
@@ -255,7 +291,11 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
     const counter = new FakeCounter()
     const { service, store } = makeService({ options: { counter } })
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
-    store.forceWindow(budget.id, new Date('2026-06-01T00:00:00.000Z'), { spentNanoUsd: 100n, spentTokens: 0, spentCount: 0 })
+    store.forceWindow(budget.id, new Date('2026-06-01T00:00:00.000Z'), {
+      spentNanoUsd: 100n,
+      spentTokens: 0,
+      spentCount: 0
+    })
     await expectRejectCode(service.consume(context(), delta(1n)), 'AI_TOKENS_BUDGET_EXCEEDED')
     expect(counter.values.get(costKey(budget.id)) ?? 0n).toBe(0n)
   })
@@ -267,7 +307,9 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
     const { service, store } = makeService({ options: { counter } })
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.consume(context(), delta(40n))
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(40n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(40n)
   })
 
   /**
@@ -283,7 +325,9 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
     const { service, store } = makeService({ options: { counter } })
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: limit }))
     await service.consume(context(), delta(amount))
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(amount)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(amount)
   })
 
   /** Counter down AND database down with failClosed blocks with a store error. */
@@ -302,7 +346,9 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
     counter.failIncr = true
     const { service, store } = makeService({ options: { counter, failClosed: true } })
     await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
-    jest.spyOn(store, 'conditionalConsume').mockRejectedValue(Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }))
+    jest
+      .spyOn(store, 'conditionalConsume')
+      .mockRejectedValue(Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }))
     await expectRejectCode(service.consume(context(), delta(40n)), 'AI_TOKENS_STORE_UNAVAILABLE')
   })
 
@@ -347,12 +393,19 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
   it('rolls back a sibling counter on a partial multi-budget failure', async () => {
     const counter = new FakeCounter()
     const { service } = makeService({ options: { counter } })
-    await service.upsertBudget(budgetInput({ scope: { type: 'tenant', id: TENANT }, limitNanoUsd: 1_000n }))
+    await service.upsertBudget(
+      budgetInput({ scope: { type: 'tenant', id: TENANT }, limitNanoUsd: 1_000n })
+    )
     await service.upsertBudget(budgetInput({ scope: USER_SCOPE, limitNanoUsd: 10n }))
     counter.failDecr = true // rollback decr fails → logged, never thrown
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     await expectRejectCode(service.consume(context(), delta(50n)), 'AI_TOKENS_BUDGET_EXCEEDED')
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: LOG_EVENTS.budgetCounterRollbackFailed.event, message: 'failed to roll back a budget counter' }))
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: LOG_EVENTS.budgetCounterRollbackFailed.event,
+        message: 'failed to roll back a budget counter'
+      })
+    )
     warn.mockRestore()
   })
 
@@ -380,8 +433,15 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
     expect(counter.resetKeys.some((key) => key.includes(':cost'))).toBe(true)
     counter.failReset = true
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
-    await expect(service.rotateWindow(budget.id, TENANT, new Date('2026-06-21T00:00:00.000Z'))).resolves.toBeUndefined()
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: LOG_EVENTS.budgetCounterResetFailed.event, budgetId: budget.id }))
+    await expect(
+      service.rotateWindow(budget.id, TENANT, new Date('2026-06-21T00:00:00.000Z'))
+    ).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: LOG_EVENTS.budgetCounterResetFailed.event,
+        budgetId: budget.id
+      })
+    )
     warn.mockRestore()
   })
 
@@ -404,7 +464,9 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
   it('consumes the count dimension through the counter', async () => {
     const counter = new FakeCounter()
     const { service } = makeService({ options: { counter } })
-    const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n, limitTokens: 100, limitCount: 5 }))
+    const budget = await service.upsertBudget(
+      budgetInput({ limitNanoUsd: 100n, limitTokens: 100, limitCount: 5 })
+    )
     await service.consume(context(), delta(0n, 0, 1)) // count only; cost and token deltas are 0 → skipped
     const countKey = `ai_tokens:budget:${budget.id}:2026-06-01T00:00:00.000Z:count`
     expect(counter.values.get(countKey)).toBe(1n)
@@ -416,7 +478,11 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
     counter.failIncr = true
     const { service, store } = makeService({ options: { counter, failClosed: true } })
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
-    store.forceWindow(budget.id, new Date('2026-06-01T00:00:00.000Z'), { spentNanoUsd: 100n, spentTokens: 0, spentCount: 0 })
+    store.forceWindow(budget.id, new Date('2026-06-01T00:00:00.000Z'), {
+      spentNanoUsd: 100n,
+      spentTokens: 0,
+      spentCount: 0
+    })
     await expectRejectCode(service.consume(context(), delta(1n)), 'AI_TOKENS_BUDGET_EXCEEDED')
   })
 
@@ -430,7 +496,11 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
     const { service, store } = makeService({ options: { counter, failClosed: true } })
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     // Pre-fill DB window to the limit so the next consume is rejected by the DB
-    store.forceWindow(budget.id, new Date('2026-06-01T00:00:00.000Z'), { spentNanoUsd: 100n, spentTokens: 0, spentCount: 0 })
+    store.forceWindow(budget.id, new Date('2026-06-01T00:00:00.000Z'), {
+      spentNanoUsd: 100n,
+      spentTokens: 0,
+      spentCount: 0
+    })
     // Counter is still at 0 (counter and DB are now out of sync — the fast path will succeed then DB rejects)
     await expectRejectCode(service.consume(context(), delta(1n)), 'AI_TOKENS_BUDGET_EXCEEDED')
     // The counter fast-path incremented by 1, then the DB rejection triggered a rollback decrement

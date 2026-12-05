@@ -75,13 +75,21 @@ const BUDGETS = [
   { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 68_530 },
   // 5_852 (shared) and 20_352 (prisma) are the measured sizes plus 30: 5_822 and 20_322.
   // 3_671 (redis) is the measured size plus 30: the bundle measures 3_641, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
-  { name: 'shared (types + normalizers + cost math)', path: 'dist/shared/index.mjs', brotli: 5_852 },
+  {
+    name: 'shared (types + normalizers + cost math)',
+    path: 'dist/shared/index.mjs',
+    brotli: 5_852
+  },
   { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 20_352 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_671 },
   // 3_590 is the measured size of the observability subpath (3_560) plus 30.
-  { name: 'observability (metrics, health, spans)', path: 'dist/observability/index.mjs', brotli: 3_590 },
+  {
+    name: 'observability (metrics, health, spans)',
+    path: 'dist/observability/index.mjs',
+    brotli: 3_590
+  },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
-  { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 },
+  { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 }
 ]
 
 let failed = false
@@ -97,7 +105,10 @@ const TARBALL = process.env['PACKAGE_TARBALL']
  */
 function readArtifact(path) {
   if (TARBALL === undefined || TARBALL === '') return readFileSync(path)
-  return execFileSync('tar', ['-xzOf', TARBALL, `package/${path}`], { maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] })
+  return execFileSync('tar', ['-xzOf', TARBALL, `package/${path}`], {
+    maxBuffer: 16 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'ignore']
+  })
 }
 
 /**
@@ -113,7 +124,7 @@ function brotliSize(path) {
     return null
   }
   return brotliCompressSync(raw, {
-    params: { [zlibConstants.BROTLI_PARAM_QUALITY]: zlibConstants.BROTLI_MAX_QUALITY },
+    params: { [zlibConstants.BROTLI_PARAM_QUALITY]: zlibConstants.BROTLI_MAX_QUALITY }
   }).length
 }
 
@@ -126,7 +137,7 @@ for (const { name, path, brotli: budget } of BUDGETS) {
   }
   const ok = size <= budget
   console.log(
-    `${ok ? '✔' : '✖'} ${name} — ${size} B brotli / ${budget} B budget (${ok ? 'within budget' : 'OVER BUDGET'})`,
+    `${ok ? '✔' : '✖'} ${name} — ${size} B brotli / ${budget} B budget (${ok ? 'within budget' : 'OVER BUDGET'})`
   )
   if (!ok) failed = true
 }

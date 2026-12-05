@@ -11,7 +11,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 const ROOT = join(__dirname, '../../src')
-const CHAIN = /\.(?:then|catch|finally)\(|Promise\.(?:resolve|reject|all|race|any|allSettled)\(|\bfor await\b/
+const CHAIN =
+  /\.(?:then|catch|finally)\(|Promise\.(?:resolve|reject|all|race|any|allSettled)\(|\bfor await\b/
 
 /** A chain that is allowed, by the file and the exact text of its line (trimmed), with why its result decides nothing. The list is empty: no use stays. */
 const EXEMPT: readonly { file: string; text: string; reason: string }[] = []
@@ -20,14 +21,19 @@ const EXEMPT: readonly { file: string; text: string; reason: string }[] = []
  * What a host supplies as a function, a port or a sink: an `await` of a call on one of these is a wait for host code, and decides through its
  * value. Each must go through `settled` (or `reply` and `waited` for Redis and the driver), which check the promise before the wait and the value after it.
  */
-const HOST_CALL = /\bawait\s+(?!settled\(|reply\(|waited\()[^;]*?(?:scopeResolver|policy\.resolve|countTokens|options\.fx|\bfn\(|\blist\(|\bcall\(|sink\.deliver|factory|createAiTokensOptions|\.eval\(|\.quit\(|\.del\()/
+const HOST_CALL =
+  /\bawait\s+(?!settled\(|reply\(|waited\()[^;]*?(?:scopeResolver|policy\.resolve|countTokens|options\.fx|\bfn\(|\blist\(|\bcall\(|sink\.deliver|factory|createAiTokensOptions|\.eval\(|\.quit\(|\.del\()/
 
 /** A bare wait for host code that is allowed, by file and exact trimmed line, with why a forged answer decides nothing. The list is empty: every wait goes through the checking helpers. */
 const HOST_EXEMPT: readonly { file: string; text: string; reason: string }[] = []
 
 /** Every wait for host code in `text` not routed through the checking helpers, with its line number and trimmed text. */
 export function scanHostAwaits(text: string): { line: number; text: string }[] {
-  return text.split('\n').flatMap((line, index) => (!isComment(line) && HOST_CALL.test(line) ? [{ line: index + 1, text: line.trim() }] : []))
+  return text
+    .split('\n')
+    .flatMap((line, index) =>
+      !isComment(line) && HOST_CALL.test(line) ? [{ line: index + 1, text: line.trim() }] : []
+    )
 }
 
 /** Every shipped source file under `dir`. */
@@ -35,7 +41,9 @@ function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) return sources(path)
-    return name.endsWith('.ts') && !name.endsWith('.spec.ts') && !name.endsWith('.d.ts') ? [path] : []
+    return name.endsWith('.ts') && !name.endsWith('.spec.ts') && !name.endsWith('.d.ts')
+      ? [path]
+      : []
   })
 }
 
@@ -47,29 +55,51 @@ export function isComment(line: string): boolean {
 
 /** Every use of a chain, combinator or for-await in `text`, with its line number and its trimmed text. */
 export function scan(text: string): { line: number; text: string }[] {
-  return text.split('\n').flatMap((line, index) => (!isComment(line) && CHAIN.test(line) ? [{ line: index + 1, text: line.trim() }] : []))
+  return text
+    .split('\n')
+    .flatMap((line, index) =>
+      !isComment(line) && CHAIN.test(line) ? [{ line: index + 1, text: line.trim() }] : []
+    )
 }
 
 describe('the scan itself', () => {
   it('flags a bare wait for a host callback and not one routed through settled', () => {
-    expect(scanHostAwaits('const context = await this.scopeResolver(executionContext)')).toHaveLength(1)
+    expect(
+      scanHostAwaits('const context = await this.scopeResolver(executionContext)')
+    ).toHaveLength(1)
     expect(scanHostAwaits('return await policy.resolve(context)')).toHaveLength(1)
-    expect(scanHostAwaits('const context = await settled(this.scopeResolver(executionContext))')).toEqual([])
+    expect(
+      scanHostAwaits('const context = await settled(this.scopeResolver(executionContext))')
+    ).toEqual([])
     expect(scanHostAwaits('// await this.scopeResolver(x)')).toEqual([])
   })
 
   it('reads a chain that follows a block comment on the same line', () => {
-    expect(scan('/* note */ pending.then(read)')).toEqual([{ line: 1, text: '/* note */ pending.then(read)' }])
+    expect(scan('/* note */ pending.then(read)')).toEqual([
+      { line: 1, text: '/* note */ pending.then(read)' }
+    ])
   })
 
   it('skips a line that is only a comment, however it is written', () => {
-    expect(scan(['// pending.then(read)', ' * pending.then(read)', '/* pending.then(read) */', '  /** a.catch( */'].join('\n'))).toEqual([])
+    expect(
+      scan(
+        [
+          '// pending.then(read)',
+          ' * pending.then(read)',
+          '/* pending.then(read) */',
+          '  /** a.catch( */'
+        ].join('\n')
+      )
+    ).toEqual([])
   })
 })
 
 describe('no decision path chains a promise', () => {
-  const found = sources(ROOT).flatMap((path) => scan(readFileSync(path, 'utf8')).map((hit) => ({ ...hit, file: relative(ROOT, path) })))
-  const named = (entry: (typeof EXEMPT)[number], hit: (typeof found)[number]): boolean => entry.file === hit.file && entry.text === hit.text
+  const found = sources(ROOT).flatMap((path) =>
+    scan(readFileSync(path, 'utf8')).map((hit) => ({ ...hit, file: relative(ROOT, path) }))
+  )
+  const named = (entry: (typeof EXEMPT)[number], hit: (typeof found)[number]): boolean =>
+    entry.file === hit.file && entry.text === hit.text
 
   it('names every chain, combinator and for-await in the shipped source with the reason it decides nothing', () => {
     const unnamed = found.filter((hit) => !EXEMPT.some((entry) => named(entry, hit)))
@@ -83,8 +113,14 @@ describe('no decision path chains a promise', () => {
 })
 
 describe('no decision path waits for host code unchecked', () => {
-  const found = sources(ROOT).flatMap((path) => scanHostAwaits(readFileSync(path, 'utf8')).map((hit) => ({ ...hit, file: relative(ROOT, path) })))
-  const named = (entry: (typeof HOST_EXEMPT)[number], hit: (typeof found)[number]): boolean => entry.file === hit.file && hit.text.includes(entry.text)
+  const found = sources(ROOT).flatMap((path) =>
+    scanHostAwaits(readFileSync(path, 'utf8')).map((hit) => ({
+      ...hit,
+      file: relative(ROOT, path)
+    }))
+  )
+  const named = (entry: (typeof HOST_EXEMPT)[number], hit: (typeof found)[number]): boolean =>
+    entry.file === hit.file && hit.text.includes(entry.text)
 
   it('routes every wait for a host function, port or sink through settled, reply or waited, or names it with its reason', () => {
     const unnamed = found.filter((hit) => !HOST_EXEMPT.some((entry) => named(entry, hit)))

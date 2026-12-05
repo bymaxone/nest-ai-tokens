@@ -56,7 +56,8 @@ interface TimedSweep {
 }
 
 /** The resolved-options subset the reaper consumes. */
-export type HoldReaperOptions = Pick<ResolvedAiTokensOptions, 'holds'> & Partial<Pick<ResolvedAiTokensOptions, 'settlement'>>
+export type HoldReaperOptions = Pick<ResolvedAiTokensOptions, 'holds'> &
+  Partial<Pick<ResolvedAiTokensOptions, 'settlement'>>
 
 /**
  * Periodic sweep that reclaims expired spend-holds, restoring wallet balance
@@ -90,12 +91,17 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
     private readonly options: HoldReaperOptions,
     private readonly now: () => Date = (): Date => new Date(),
     private readonly references?: BudgetReferenceSweeper,
-    private readonly orphans?: OrphanDebitSweeper,
+    private readonly orphans?: OrphanDebitSweeper
   ) {}
 
   /** Start the periodic sweep on module boot (interval `unref()`'d so it never blocks exit). */
   onApplicationBootstrap(): void {
-    if (this.settlementEnabled() && this.orphans !== undefined && !this.orphans.supported) logEvent(this.logger, LOG_EVENTS.reaperOrphanInactive, 'the wallet store lists no debits across wallets')
+    if (this.settlementEnabled() && this.orphans !== undefined && !this.orphans.supported)
+      logEvent(
+        this.logger,
+        LOG_EVENTS.reaperOrphanInactive,
+        'the wallet store lists no debits across wallets'
+      )
     const intervalMs = this.options.holds.reaperIntervalSeconds * MS_PER_SECOND
     this.stallAfterMs = Math.max(STALL_AFTER_INTERVALS * intervalMs, STALL_AFTER_MIN_MS)
     this.timer = setInterval(() => {
@@ -116,16 +122,27 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
     if (current !== undefined) {
       const ranMs = nowMs - current.startedAt
       if (ranMs <= this.stallAfterMs) {
-        if (!current.skipLogged) logEvent(this.logger, LOG_EVENTS.reaperTickSkipped, 'the previous sweep is still running')
+        if (!current.skipLogged)
+          logEvent(this.logger, LOG_EVENTS.reaperTickSkipped, 'the previous sweep is still running')
         current.skipLogged = true
         return
       }
       if (this.abandoned !== undefined) {
-        if (!current.blockedLogged) logEvent(this.logger, LOG_EVENTS.reaperSweepBlocked, 'two sweeps are still running, so no sweep starts until one settles')
+        if (!current.blockedLogged)
+          logEvent(
+            this.logger,
+            LOG_EVENTS.reaperSweepBlocked,
+            'two sweeps are still running, so no sweep starts until one settles'
+          )
         current.blockedLogged = true
         return
       }
-      logEvent(this.logger, LOG_EVENTS.reaperTickStalled, 'the previous sweep was abandoned after running too long', { seconds: Math.round(ranMs / MS_PER_SECOND) })
+      logEvent(
+        this.logger,
+        LOG_EVENTS.reaperTickStalled,
+        'the previous sweep was abandoned after running too long',
+        { seconds: Math.round(ranMs / MS_PER_SECOND) }
+      )
       this.abandoned = current
     }
     const sweep: TimedSweep = { startedAt: nowMs, skipLogged: false, blockedLogged: false }
@@ -138,7 +155,9 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
     try {
       await this.sweep()
     } catch (error) {
-      logEvent(this.logger, LOG_EVENTS.reaperSweepFailed, 'a timer-driven sweep failed', { error: describeError(error) })
+      logEvent(this.logger, LOG_EVENTS.reaperSweepFailed, 'a timer-driven sweep failed', {
+        error: describeError(error)
+      })
     } finally {
       if (this.current === sweep) this.current = undefined
       else this.abandoned = undefined
@@ -172,9 +191,15 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
     for (let batch = 0; batch < REAP_BATCHES_PER_SWEEP; batch += 1) {
       let expired: UsageRecord[]
       try {
-        expired = await this.ledger.findExpiredHolds(cutoff, REAP_BATCH_SIZE, failed.size === 0 ? undefined : [...failed])
+        expired = await this.ledger.findExpiredHolds(
+          cutoff,
+          REAP_BATCH_SIZE,
+          failed.size === 0 ? undefined : [...failed]
+        )
       } catch (error) {
-        logEvent(this.logger, LOG_EVENTS.reaperScanFailed, 'the scan of expired holds failed', { error: describeError(error) })
+        logEvent(this.logger, LOG_EVENTS.reaperScanFailed, 'the scan of expired holds failed', {
+          error: describeError(error)
+        })
         return
       }
       const fresh = expired.filter((record) => !failed.has(record.id))
@@ -183,7 +208,8 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
       reachedEnd = expired.length < REAP_BATCH_SIZE || fresh.length === 0
       if (reachedEnd || idle >= IDLE_BATCHES_BEFORE_STOP) break
     }
-    this.carriedFailed = reachedEnd === true || failed.size > MAX_CARRIED_FAILED ? new Set() : failed
+    this.carriedFailed =
+      reachedEnd === true || failed.size > MAX_CARRIED_FAILED ? new Set() : failed
     await this.settleOwed()
     await this.sweepReferences()
     await this.sweepOrphans()
@@ -194,13 +220,21 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
     let moved = false
     for (const record of expired) {
       try {
-        const claimed = await this.ledger.transition(record.id, 'pending', 'released', undefined, {})
+        const claimed = await this.ledger.transition(
+          record.id,
+          'pending',
+          'released',
+          undefined,
+          {}
+        )
         moved = true
         if (claimed === null) continue
         await this.metering.restoreReleasedHold(claimed, 'expired', true)
       } catch {
         failed.add(record.id)
-        logEvent(this.logger, LOG_EVENTS.reaperHoldFailed, 'failed to reap an expired hold', { holdId: record.id })
+        logEvent(this.logger, LOG_EVENTS.reaperHoldFailed, 'failed to reap an expired hold', {
+          holdId: record.id
+        })
       }
     }
     return moved
@@ -231,9 +265,14 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
     const graceSeconds = this.options.settlement?.graceSeconds ?? DEFAULT_GRACE_SECONDS
     let owed: OwedEffects[]
     try {
-      owed = await this.ledger.findEffectsOwed(new Date(this.now().getTime() - graceSeconds * MS_PER_SECOND), OWED_BATCH_SIZE)
+      owed = await this.ledger.findEffectsOwed(
+        new Date(this.now().getTime() - graceSeconds * MS_PER_SECOND),
+        OWED_BATCH_SIZE
+      )
     } catch (error) {
-      logEvent(this.logger, LOG_EVENTS.reaperScanFailed, 'the scan of rows owing effects failed', { error: describeError(error) })
+      logEvent(this.logger, LOG_EVENTS.reaperScanFailed, 'the scan of rows owing effects failed', {
+        error: describeError(error)
+      })
       return
     }
     const failed: string[] = []
@@ -244,6 +283,12 @@ export class HoldReaper implements OnApplicationBootstrap, OnApplicationShutdown
         failed.push(item.record.id)
       }
     }
-    if (failed.length > 0) logEvent(this.logger, LOG_EVENTS.reaperSettlementFailed, 'rows the settlement sweep could not finish', { count: failed.length, first: String(failed.slice(0, 1)) })
+    if (failed.length > 0)
+      logEvent(
+        this.logger,
+        LOG_EVENTS.reaperSettlementFailed,
+        'rows the settlement sweep could not finish',
+        { count: failed.length, first: String(failed.slice(0, 1)) }
+      )
   }
 }

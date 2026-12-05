@@ -13,7 +13,11 @@ import { storeError } from './adapter-sql'
 
 /** Whether a value is a promise or a thenable, which a method returns when it is asynchronous. */
 function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return typeof value === 'object' && value !== null && typeof (value as { then?: unknown }).then === 'function'
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { then?: unknown }).then === 'function'
+  )
 }
 
 /**
@@ -24,9 +28,13 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
  * @param cross Throws the typed error for a failure.
  * @returns What the method resolved with.
  */
-async function crossing(result: PromiseLike<unknown>, cross: (error: unknown) => never): Promise<unknown> {
+async function crossing(
+  result: PromiseLike<unknown>,
+  cross: (error: unknown) => never
+): Promise<unknown> {
   try {
-    if (refusesPromise(result, true, types.isProxy)) throw new Error('a promise a store method returned reads a constructor or then of its own')
+    if (refusesPromise(result, true, types.isProxy))
+      throw new Error('a promise a store method returned reads a constructor or then of its own')
     return await result
   } catch (error) {
     return cross(error)
@@ -44,23 +52,34 @@ async function crossing(result: PromiseLike<unknown>, cross: (error: unknown) =>
  * @param isSignal Whether a thrown value is one the store raises on purpose and the caller must receive unchanged.
  * @returns The guarded store, which is the store with every method wrapped.
  */
-export function guardStoreErrors<T extends object>(store: T, isSignal: (error: unknown) => boolean): T {
+export function guardStoreErrors<T extends object>(
+  store: T,
+  isSignal: (error: unknown) => boolean
+): T {
   const cross = (error: unknown): never => {
     throw isSignal(error) ? error : storeError(error)
   }
   return new Proxy(store, {
     get(target, property, receiver) {
       const value: unknown = Reflect.get(target, property, receiver)
-      if (typeof value !== 'function' || property === 'constructor' || Object.hasOwn(target, property)) return value
+      if (
+        typeof value !== 'function' ||
+        property === 'constructor' ||
+        Object.hasOwn(target, property)
+      )
+        return value
       return (...args: unknown[]): unknown => {
         try {
           // A method reads the optional names of its inputs by name, so each input reaches it as a copy that holds only what the caller put in it.
-          const result: unknown = (value as (...parameters: unknown[]) => unknown).apply(target, args.map((argument) => ownCopy(argument)))
+          const result: unknown = (value as (...parameters: unknown[]) => unknown).apply(
+            target,
+            args.map((argument) => ownCopy(argument))
+          )
           return isThenable(result) ? crossing(result, cross) : result
         } catch (error) {
           return cross(error)
         }
       }
-    },
+    }
   })
 }

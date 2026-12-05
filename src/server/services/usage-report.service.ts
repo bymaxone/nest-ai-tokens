@@ -14,7 +14,13 @@
 
 import { Injectable } from '@nestjs/common'
 import { Readable } from 'node:stream'
-import type { LedgerFilter, ReportFilter, TokenCategory, UsageRecord, UsageSummary } from '../../shared'
+import type {
+  LedgerFilter,
+  ReportFilter,
+  TokenCategory,
+  UsageRecord,
+  UsageSummary
+} from '../../shared'
 import { TOKEN_CATEGORIES } from '../../shared'
 import { AiTokensException } from '../errors'
 import type { ILedgerStore, IPricingStore, ReportGroupBy } from '../interfaces'
@@ -63,14 +69,21 @@ const REPORT_GROUPS: Readonly<Record<ReportGroupBy, true>> = {
   scope: true,
   beneficiary: true,
   tag: true,
-  systemCostCategory: true,
+  systemCostCategory: true
 }
 
 /** Throw unless the group-by of a summary is an array of the documented dimensions; a store reads it as one, and a value that is not iterable fails there with a raw error. */
 function assertGroupBy(groupBy: unknown): void {
-  const refused = (reason: string): AiTokensException => new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason })
+  const refused = (reason: string): AiTokensException =>
+    new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason })
   if (!Array.isArray(groupBy)) throw refused('groupBy must be an array')
-  if (!groupBy.every((dimension): boolean => typeof dimension === 'string' && Object.hasOwn(REPORT_GROUPS, dimension))) throw refused('groupBy must name only the documented dimensions')
+  if (
+    !groupBy.every(
+      (dimension): boolean =>
+        typeof dimension === 'string' && Object.hasOwn(REPORT_GROUPS, dimension)
+    )
+  )
+    throw refused('groupBy must name only the documented dimensions')
 }
 
 /**
@@ -93,7 +106,7 @@ export class UsageReportService {
     store: ILedgerStore,
     pricing: IPricingStore,
     private readonly options: UsageReportOptions,
-    private readonly audit: ReportAuditHook = (): void => undefined,
+    private readonly audit: ReportAuditHook = (): void => undefined
   ) {
     this.store = guardedStore(store)
     this.pricing = guardedStore(pricing)
@@ -119,7 +132,8 @@ export class UsageReportService {
     const max = this.options.reporting.maxExportRows
     const summarizeMethod = methodOf(this.store, 'summarize')
     const summarizeInStore = summarizeMethod as ILedgerStore['summarize']
-    if (summarizeInStore !== undefined) return summarizeInStore(toLedgerFilter(filter, max), groupBy)
+    if (summarizeInStore !== undefined)
+      return summarizeInStore(toLedgerFilter(filter, max), groupBy)
     const records = await this.store.query(toLedgerFilter(filter, max + 1))
     this.assertWithinMaxRows(records.length, 'summarize')
     const groups = new Map<string, UsageSummary>()
@@ -150,7 +164,12 @@ export class UsageReportService {
     const max = this.options.reporting.maxExportRows
     const records = await this.store.query(toLedgerFilter(filter, max + 1))
     this.assertWithinMaxRows(records.length, 'export')
-    this.audit('ai_tokens.audit', { action: 'export', tenantId: filter.tenantId, format, rows: records.length })
+    this.audit('ai_tokens.audit', {
+      action: 'export',
+      tenantId: filter.tenantId,
+      format,
+      rows: records.length
+    })
     return Readable.from(this.serialize(records, format))
   }
 
@@ -166,24 +185,39 @@ export class UsageReportService {
   private assertWithinMaxRows(rowCount: number, operation: string): void {
     const max = this.options.reporting.maxExportRows
     if (rowCount > max) {
-      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: `${operation} exceeds reporting.maxExportRows (${String(max)}); paginate the filter` })
+      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+        reason: `${operation} exceeds reporting.maxExportRows (${String(max)}); paginate the filter`
+      })
     }
   }
 
   /** Yield the serialized rows (CSV header + rows, or ndjson lines). */
-  private async *serialize(records: UsageRecord[], format: ReportExportFormat): AsyncGenerator<string> {
+  private async *serialize(
+    records: UsageRecord[],
+    format: ReportExportFormat
+  ): AsyncGenerator<string> {
     const converting = this.options.currency !== 'USD' && this.options.fx !== undefined
     if (format === 'csv') yield `${csvLine(this.headers(converting))}\n`
     for (const record of records) {
       const row = await this.rowOf(record, converting)
-      yield format === 'csv' ? `${csvLine(row.map((cell) => cell[1]))}\n` : `${jsonText(Object.fromEntries(row))}\n`
+      yield format === 'csv'
+        ? `${csvLine(row.map((cell) => cell[1]))}\n`
+        : `${jsonText(Object.fromEntries(row))}\n`
     }
   }
 
   /** The ordered header names for the export (with fx columns when converting). */
   private headers(converting: boolean): string[] {
     const base = exportColumns().map((column) => column[0])
-    return converting ? [...base, 'presentationCurrency', 'rawCostConverted', 'surchargeConverted', 'billedCostConverted'] : base
+    return converting
+      ? [
+          ...base,
+          'presentationCurrency',
+          'rawCostConverted',
+          'surchargeConverted',
+          'billedCostConverted'
+        ]
+      : base
   }
 
   /** Build one export row as ordered `[header, cell]` pairs (all cells strings). */
@@ -196,16 +230,26 @@ export class UsageReportService {
       ['presentationCurrency', this.options.currency],
       ['rawCostConverted', convert(record.rawCostNanoUsd, rate).toString()],
       ['surchargeConverted', convert(record.surchargeNanoUsd, rate).toString()],
-      ['billedCostConverted', convert(record.billedCostNanoUsd, rate).toString()],
+      ['billedCostConverted', convert(record.billedCostNanoUsd, rate).toString()]
     ]
   }
 
   /** The nano-USD cache savings for a record: `cacheReadTokens × (inputRate − cacheReadRate)`. */
   private async cacheSavings(record: UsageRecord): Promise<bigint> {
     if (record.priceVersionId === null) return 0n
-    const rate = await this.pricing.resolveRate(record.provider, record.model, record.operation, record.serviceTier, record.occurredAt)
+    const rate = await this.pricing.resolveRate(
+      record.provider,
+      record.model,
+      record.operation,
+      record.serviceTier,
+      record.occurredAt
+    )
     if (rate === null) return 0n
-    return (BigInt(record.cacheReadTokens) * (rate.inputNanoUsdPerMillion - rate.cacheReadNanoUsdPerMillion)) / PER_MILLION
+    return (
+      (BigInt(record.cacheReadTokens) *
+        (rate.inputNanoUsdPerMillion - rate.cacheReadNanoUsdPerMillion)) /
+      PER_MILLION
+    )
   }
 }
 
@@ -225,12 +269,14 @@ function toLedgerFilter(given: ReportFilter, limit: number): LedgerFilter {
     ...(filter.serviceTier !== undefined ? { serviceTier: filter.serviceTier } : {}),
     ...(filter.tags !== undefined ? { tags: filter.tags } : {}),
     ...(filter.isSystemCost !== undefined ? { isSystemCost: filter.isSystemCost } : {}),
-    ...(filter.systemCostCategory !== undefined ? { systemCostCategory: filter.systemCostCategory } : {}),
+    ...(filter.systemCostCategory !== undefined
+      ? { systemCostCategory: filter.systemCostCategory }
+      : {}),
     ...(filter.enforcedOnly !== undefined ? { enforcedOnly: filter.enforcedOnly } : {}),
     status: filter.status ?? [...BALANCE_STATUSES],
     from: filter.from,
     to: filter.to,
-    limit,
+    limit
   }
 }
 
@@ -266,7 +312,9 @@ function dimensionValue(record: UsageRecord, dim: Exclude<ReportGroupBy, 'tag'>)
     case 'scope':
       return `${record.scope.type}:${record.scope.id}`
     case 'beneficiary':
-      return record.beneficiary === undefined ? '' : `${record.beneficiary.type}:${record.beneficiary.id}`
+      return record.beneficiary === undefined
+        ? ''
+        : `${record.beneficiary.type}:${record.beneficiary.id}`
     default:
       return record.systemCostCategory ?? ''
   }
@@ -284,7 +332,16 @@ function weekStartUtc(date: Date): string {
 function emptySummary(group: Record<string, string>): UsageSummary {
   const entries = Object.fromEntries(TOKEN_CATEGORIES.map((category) => [category, 0]))
   const tokens = entries as Record<TokenCategory, number>
-  return { group, records: 0, totalTokens: 0, tokens, rawCostNanoUsd: 0n, surchargeNanoUsd: 0n, billedCostNanoUsd: 0n, cacheSavingsNanoUsd: 0n }
+  return {
+    group,
+    records: 0,
+    totalTokens: 0,
+    tokens,
+    rawCostNanoUsd: 0n,
+    surchargeNanoUsd: 0n,
+    billedCostNanoUsd: 0n,
+    cacheSavingsNanoUsd: 0n
+  }
 }
 
 /** Add one record's amounts into a group summary. */
@@ -305,7 +362,9 @@ function convert(nanoUsd: bigint, fxRate: bigint): bigint {
 
 /** Render a CSV line, quoting cells that contain a comma, quote, or newline. */
 function csvLine(cells: string[]): string {
-  return cells.map((cell) => (/[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell)).join(',')
+  return cells
+    .map((cell) => (/[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell))
+    .join(',')
 }
 
 /** One export column: its header, and the cell a record puts under it. */
@@ -327,9 +386,15 @@ function exportColumns(): ExportColumn[] {
     ['requestedModel', (record) => record.requestedModel ?? ''],
     ['operation', (record) => record.operation],
     ['serviceTier', (record) => record.serviceTier],
-    ...TOKEN_CATEGORIES.map((category): ExportColumn => [`${category}Tokens`, (record) => String(record[`${category}Tokens`])]),
+    ...TOKEN_CATEGORIES.map((category): ExportColumn => [
+      `${category}Tokens`,
+      (record) => String(record[`${category}Tokens`])
+    ]),
     ['totalTokens', (record) => String(record.totalTokens)],
-    ['extraUnits', (record) => (record.extraUnits === undefined ? '' : jsonText(record.extraUnits))],
+    [
+      'extraUnits',
+      (record) => (record.extraUnits === undefined ? '' : jsonText(record.extraUnits))
+    ],
     ['rawCostNanoUsd', (record) => record.rawCostNanoUsd.toString()],
     ['surchargeNanoUsd', (record) => record.surchargeNanoUsd.toString()],
     ['billedCostNanoUsd', (record) => record.billedCostNanoUsd.toString()],
@@ -343,7 +408,7 @@ function exportColumns(): ExportColumn[] {
     ['isSystemCost', (record) => String(record.isSystemCost)],
     ['systemCostCategory', (record) => record.systemCostCategory ?? ''],
     ['enforced', (record) => String(record.enforced)],
-    ['status', (record) => record.status],
+    ['status', (record) => record.status]
   ]
 }
 

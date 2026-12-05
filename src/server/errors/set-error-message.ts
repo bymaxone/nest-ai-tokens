@@ -14,7 +14,10 @@
  * @param message The message for this case: fixed text, never an identifier or request data.
  * @returns `exception`, for use in a `throw` expression.
  */
-export function setErrorMessage<T extends { getResponse(): unknown; message: string }>(exception: T, message: string): T {
+export function setErrorMessage<T extends { getResponse(): unknown; message: string }>(
+  exception: T,
+  message: string
+): T {
   const body = exception.getResponse() as { error: { message: string } }
   body.error.message = message
   exception.message = message

@@ -17,7 +17,7 @@ import {
   startPostgres,
   upsertBudget,
   type Booted,
-  type PostgresFixture,
+  type PostgresFixture
 } from './harness'
 
 const PAYER: MeteringScope = { type: 'user', id: 'u1' }
@@ -33,7 +33,7 @@ beforeAll(async () => {
   await upsertBudget(app.budgets, {
     scope: PAYER,
     window: 'total',
-    limitNanoUsd: 1_000_000_000_000n,
+    limitNanoUsd: 1_000_000_000_000n
   })
 }, 180_000)
 
@@ -48,12 +48,12 @@ async function spend(): Promise<{ count: number; nanoUsd: bigint; balance: bigin
   const balance = await app.wallets.getBalance({
     tenantId: 'e2e',
     ownerType: 'user',
-    ownerId: 'u1',
+    ownerId: 'u1'
   })
   return {
     count: status?.spent.count ?? -1,
     nanoUsd: status?.spent.nanoUsd ?? -1n,
-    balance: balance.nanoUsd,
+    balance: balance.nanoUsd
   }
 }
 
@@ -75,7 +75,7 @@ describe('E2E — a retry returns the stored row and moves nothing again', () =>
     const first = await app.metering.record({
       usage: e2eUsage(),
       context,
-      occurredAt: new Date('2026-06-15T12:00:00.000Z'),
+      occurredAt: new Date('2026-06-15T12:00:00.000Z')
     })
     const afterFirst = await spend()
 
@@ -105,7 +105,7 @@ describe('E2E — a retry returns the stored row and moves nothing again', () =>
     const first = await app.metering.record({ usage: e2eUsage(), context })
     await seedPrice(app.pricing, {
       inputNanoUsdPerMillion: 9_000_000_000n,
-      outputNanoUsdPerMillion: 90_000_000_000n,
+      outputNanoUsdPerMillion: 90_000_000_000n
     })
 
     const second = await app.metering.record({ usage: e2eUsage(), context })
@@ -135,7 +135,7 @@ describe('E2E — a retry returns the stored row and moves nothing again', () =>
       correlationId: 'corr-1',
       isSystemCost: false,
       systemCostCategory: 'retry',
-      baseModel: 'gpt-5',
+      baseModel: 'gpt-5'
     })
     const first = await app.metering.record({ usage: e2eUsage(), context })
     const afterFirst = await spend()
@@ -154,7 +154,7 @@ describe('E2E — a retry returns the stored row and moves nothing again', () =>
 
     const [a, b] = await Promise.all([
       app.metering.record({ usage: e2eUsage(), context }),
-      app.metering.record({ usage: e2eUsage(), context }),
+      app.metering.record({ usage: e2eUsage(), context })
     ])
 
     const after = await spend()

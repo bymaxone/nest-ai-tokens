@@ -17,15 +17,28 @@ interface Row {
 }
 
 /** A ledger over `count` expired holds, oldest first, of which the ids in `failing` throw when claimed; `honorsExclusion` says whether the store reads `excludeIds`. */
-function ledgerOver(count: number, failing: (index: number) => boolean, honorsExclusion: boolean): { ledger: LedgerService; scans: (readonly string[] | undefined)[]; rows: Row[] } {
-  const rows: Row[] = Array.from({ length: count }, (_, index) => ({ id: `h${index.toString()}`, status: 'pending' }))
+function ledgerOver(
+  count: number,
+  failing: (index: number) => boolean,
+  honorsExclusion: boolean
+): { ledger: LedgerService; scans: (readonly string[] | undefined)[]; rows: Row[] } {
+  const rows: Row[] = Array.from({ length: count }, (_, index) => ({
+    id: `h${index.toString()}`,
+    status: 'pending'
+  }))
   const bad = new Set(rows.filter((_, index) => failing(index)).map((row) => row.id))
   const scans: (readonly string[] | undefined)[] = []
   const ledger = {
-    findExpiredHolds: (_cutoff: Date, limit: number, excludeIds?: readonly string[]): Promise<Row[]> => {
+    findExpiredHolds: (
+      _cutoff: Date,
+      limit: number,
+      excludeIds?: readonly string[]
+    ): Promise<Row[]> => {
       scans.push(excludeIds)
       const skip = honorsExclusion ? new Set(excludeIds ?? []) : new Set<string>()
-      return Promise.resolve(rows.filter((row) => row.status === 'pending' && !skip.has(row.id)).slice(0, limit))
+      return Promise.resolve(
+        rows.filter((row) => row.status === 'pending' && !skip.has(row.id)).slice(0, limit)
+      )
     },
     transition: (id: string): Promise<Row | null> => {
       if (bad.has(id)) return Promise.reject(new Error('store error'))
@@ -34,19 +47,23 @@ function ledgerOver(count: number, failing: (index: number) => boolean, honorsEx
       row.status = 'released'
       return Promise.resolve(row)
     },
-    findEffectsOwed: (): Promise<never[]> => Promise.resolve([]),
+    findEffectsOwed: (): Promise<never[]> => Promise.resolve([])
   } as unknown as LedgerService
   return { ledger, scans, rows }
 }
 
-const metering = { restoreReleasedHold: (): Promise<void> => Promise.resolve() } as unknown as MeteringService
+const metering = {
+  restoreReleasedHold: (): Promise<void> => Promise.resolve()
+} as unknown as MeteringService
 
 function reaperOver(ledger: LedgerService): HoldReaper {
   return new HoldReaper(ledger, metering, { holds: { ttlSeconds: 60, reaperIntervalSeconds: 1 } })
 }
 
 const failedLines = (spy: jest.SpyInstance): unknown[] =>
-  spy.mock.calls.map(([entry]) => entry as { event: string }).filter((entry) => entry.event === LOG_EVENTS.reaperHoldFailed.event)
+  spy.mock.calls
+    .map(([entry]) => entry as { event: string })
+    .filter((entry) => entry.event === LOG_EVENTS.reaperHoldFailed.event)
 
 describe('HoldReaper with holds that keep failing', () => {
   let warn: jest.SpyInstance
@@ -86,21 +103,24 @@ describe('HoldReaper with holds that keep failing', () => {
   })
 
   /** Invariant: failing holds that fill three batches cannot hide the healthy holds behind them for good; the next sweep leaves them out and releases the healthy ones, and the sweep after that retries the failing ones. */
-  it.each([300, 301])('reaches a healthy hold behind %d failing ones on the next sweep, then retries the failing ones', async (failing) => {
-    const { ledger, rows, scans } = ledgerOver(failing + 1, (index) => index < failing, true)
-    const reaper = reaperOver(ledger)
-    await reaper.sweep()
-    expect(rows[failing]?.status).toBe('pending')
-    expect(failedLines(warn)).toHaveLength(300)
-    await reaper.sweep()
-    expect(rows[failing]?.status).toBe('released')
-    expect(scans.at(-1)).toHaveLength(300)
-    const warned = failedLines(warn).length
-    const before = scans.length
-    await reaper.sweep()
-    expect(scans[before]).toBeUndefined()
-    expect(failedLines(warn).length).toBe(warned + 300)
-  })
+  it.each([300, 301])(
+    'reaches a healthy hold behind %d failing ones on the next sweep, then retries the failing ones',
+    async (failing) => {
+      const { ledger, rows, scans } = ledgerOver(failing + 1, (index) => index < failing, true)
+      const reaper = reaperOver(ledger)
+      await reaper.sweep()
+      expect(rows[failing]?.status).toBe('pending')
+      expect(failedLines(warn)).toHaveLength(300)
+      await reaper.sweep()
+      expect(rows[failing]?.status).toBe('released')
+      expect(scans.at(-1)).toHaveLength(300)
+      const warned = failedLines(warn).length
+      const before = scans.length
+      await reaper.sweep()
+      expect(scans[before]).toBeUndefined()
+      expect(failedLines(warn).length).toBe(warned + 300)
+    }
+  )
 
   /** Invariant: the failed ids a stopped sweep hands on are bounded; past the bound the next sweep starts afresh. */
   it('does not hand on more failed ids than the bound', async () => {

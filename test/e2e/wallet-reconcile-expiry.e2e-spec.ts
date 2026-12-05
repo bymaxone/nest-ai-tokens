@@ -25,10 +25,20 @@ describe('wallet reconcile after a grant expired', () => {
   /** Grant, expiry, reconcile, debit attempt: the balance stays 0 with exactly one expiry entry, and a second reconcile adds none. */
   it('leaves the balance at zero through a later debit, with one expiry entry', async () => {
     const lapsed = new Date(Date.now() + 120_000)
-    await pg.store.appendEntry(ref, grantEntry({ idempotencyKey: 'g', amountNanoUsd: 100n, effectiveAt: new Date(Date.now() - 1_000), expiresAt: new Date(Date.now() + 60_000) }))
+    await pg.store.appendEntry(
+      ref,
+      grantEntry({
+        idempotencyKey: 'g',
+        amountNanoUsd: 100n,
+        effectiveAt: new Date(Date.now() - 1_000),
+        expiresAt: new Date(Date.now() + 60_000)
+      })
+    )
     expect((await pg.store.reconcile(ref, lapsed)).balanceNanoUsd).toBe(0n)
     expect((await pg.store.reconcile(ref, lapsed)).balanceNanoUsd).toBe(0n)
-    expect(await pg.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'd' }), 0n, lapsed)).toBeNull()
+    expect(
+      await pg.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'd' }), 0n, lapsed)
+    ).toBeNull()
     expect((await pg.store.getWallet(ref))?.balanceNanoUsd).toBe(0n)
     expect((await pg.store.listEntries(ref, { type: 'expiry' })).total).toBe(1)
   })

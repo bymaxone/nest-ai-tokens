@@ -38,7 +38,7 @@ function rateFields(entry, tierSuffix) {
     outputNanoUsdPerMillion: toNanoPerMillion(entry[`output_cost_per_token${tierSuffix}`]),
     cacheReadNanoUsdPerMillion: toNanoPerMillion(entry['cache_read_input_token_cost']),
     cacheWrite5mNanoUsdPerMillion: toNanoPerMillion(entry['cache_creation_input_token_cost']),
-    reasoningNanoUsdPerMillion: toNanoPerMillion(entry[`output_cost_per_token${tierSuffix}`]),
+    reasoningNanoUsdPerMillion: toNanoPerMillion(entry[`output_cost_per_token${tierSuffix}`])
   }
 }
 
@@ -54,7 +54,7 @@ const tiers = [
   { suffix: '', serviceTier: 'standard' },
   { suffix: '_batches', serviceTier: 'batch' },
   { suffix: '_flex', serviceTier: 'flex' },
-  { suffix: '_priority', serviceTier: 'priority' },
+  { suffix: '_priority', serviceTier: 'priority' }
 ]
 
 const rows = []
@@ -68,7 +68,7 @@ for (const [model, entry] of Object.entries(catalog)) {
       operation: entry['mode'] === 'embedding' ? 'embeddings' : 'chat',
       serviceTier,
       ...rateFields(entry, suffix),
-      searchUnitRate: toNanoPerMillion(entry['search_context_cost_per_query']),
+      searchUnitRate: toNanoPerMillion(entry['search_context_cost_per_query'])
     })
   }
 }

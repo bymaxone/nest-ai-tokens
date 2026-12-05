@@ -17,7 +17,7 @@ import {
   makeMetering,
   normalized,
   seed,
-  status,
+  status
 } from '../../../test/fakes/metering-interceptor-fixtures'
 import type { RequestAiTokens } from './budget.guard'
 import { providerPresets } from '../config/provider-presets'
@@ -27,15 +27,26 @@ import { LOG_EVENTS } from '../utils/log-events'
 import { defined } from '../../../test/fakes/defined'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => { setRealmGuard(false); })
-afterAll(() => { setRealmGuard(true); })
+beforeAll(() => {
+  setRealmGuard(false)
+})
+afterAll(() => {
+  setRealmGuard(true)
+})
 
 describe('MeteringInterceptor', () => {
   /** A non-object handler result carries no default-extractable usage. */
   it('rejects a non-object result', async () => {
     const built = makeMetering(() => CONTEXT)
-    const interceptor = new MeteringInterceptor(new Reflector(), built.metering, { scopeResolver: () => CONTEXT })
-    const error = await lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered')), handlerOf('a string'))).catch((e: unknown) => e)
+    const interceptor = new MeteringInterceptor(new Reflector(), built.metering, {
+      scopeResolver: () => CONTEXT
+    })
+    const error = await lastValueFrom(
+      interceptor.intercept(
+        executionContext(Reflect.get(fixture, 'metered')),
+        handlerOf('a string')
+      )
+    ).catch((e: unknown) => e)
     expect(codeOf(error)).toBe('AI_TOKENS_USAGE_MALFORMED')
   })
 
@@ -46,8 +57,12 @@ describe('MeteringInterceptor', () => {
    */
   it('rejects a null result with USAGE_MALFORMED (not a TypeError)', async () => {
     const built = makeMetering(() => CONTEXT)
-    const interceptor = new MeteringInterceptor(new Reflector(), built.metering, { scopeResolver: () => CONTEXT })
-    const error = await lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered')), handlerOf(null))).catch((e: unknown) => e)
+    const interceptor = new MeteringInterceptor(new Reflector(), built.metering, {
+      scopeResolver: () => CONTEXT
+    })
+    const error = await lastValueFrom(
+      interceptor.intercept(executionContext(Reflect.get(fixture, 'metered')), handlerOf(null))
+    ).catch((e: unknown) => e)
     // Must be an AiTokensException with code USAGE_MALFORMED, not a raw TypeError
     expect(codeOf(error)).toBe('AI_TOKENS_USAGE_MALFORMED')
   })
@@ -62,9 +77,16 @@ describe('MeteringInterceptor', () => {
    */
   it('rejects an explicitly null extracted usage with USAGE_MALFORMED', async () => {
     const built = makeMetering(() => CONTEXT)
-    const interceptor = new MeteringInterceptor(new Reflector(), built.metering, { scopeResolver: () => CONTEXT })
+    const interceptor = new MeteringInterceptor(new Reflector(), built.metering, {
+      scopeResolver: () => CONTEXT
+    })
     // The default extractor returns `.usage` (= null) for this object, so `usage` is null at the guard.
-    const error = await lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered')), handlerOf({ usage: null }))).catch((e: unknown) => e)
+    const error = await lastValueFrom(
+      interceptor.intercept(
+        executionContext(Reflect.get(fixture, 'metered')),
+        handlerOf({ usage: null })
+      )
+    ).catch((e: unknown) => e)
     expect(codeOf(error)).toBe('AI_TOKENS_USAGE_MALFORMED')
   })
 
@@ -73,14 +95,32 @@ describe('MeteringInterceptor', () => {
     // statuses ordered DESCENDING so CE→false (only-update-when-min-undefined) gives 100 instead of 42.
     const built = makeMetering()
     await seed(built.pricingStore)
-    await built.wallets.grant({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' })
-    const hold = await built.metering.hold(CONTEXT, { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 })
+    await built.wallets.grant(
+      { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
+      { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' }
+    )
+    const hold = await built.metering.hold(CONTEXT, {
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      inputTokens: 1000,
+      maxOutputTokens: 500
+    })
     // Largest first, smallest second — kills CE→false on `remaining < min`
-    const request: { aiTokens?: RequestAiTokens } = { aiTokens: { status: [status(100n), status(42n), status()], context: CONTEXT, hold } }
+    const request: { aiTokens?: RequestAiTokens } = {
+      aiTokens: { status: [status(100n), status(42n), status()], context: CONTEXT, hold }
+    }
     const headers = new Map<string, string>()
-    const response = { setHeader: (name: string, value: string): void => void headers.set(name, value) }
+    const response = {
+      setHeader: (name: string, value: string): void => void headers.set(name, value)
+    }
     const interceptor = new MeteringInterceptor(new Reflector(), built.metering, {})
-    await lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'withHeaders'), request, response), handlerOf({ usage: normalized() })))
+    await lastValueFrom(
+      interceptor.intercept(
+        executionContext(Reflect.get(fixture, 'withHeaders'), request, response),
+        handlerOf({ usage: normalized() })
+      )
+    )
     expect(headers.get('x-ai-tokens-budget-remaining')).toBe('42')
   })
 
@@ -88,14 +128,32 @@ describe('MeteringInterceptor', () => {
   it('omits the budget-remaining header when no status has a nanoUsd remaining', async () => {
     const built = makeMetering()
     await seed(built.pricingStore)
-    await built.wallets.grant({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' })
-    const hold = await built.metering.hold(CONTEXT, { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 })
+    await built.wallets.grant(
+      { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
+      { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' }
+    )
+    const hold = await built.metering.hold(CONTEXT, {
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      inputTokens: 1000,
+      maxOutputTokens: 500
+    })
     // All statuses have token-only remaining (no nanoUsd) — kills CE→true on remaining !== undefined
-    const request: { aiTokens?: RequestAiTokens } = { aiTokens: { status: [status(), status()], context: CONTEXT, hold } }
+    const request: { aiTokens?: RequestAiTokens } = {
+      aiTokens: { status: [status(), status()], context: CONTEXT, hold }
+    }
     const headers = new Map<string, string>()
-    const response = { setHeader: (name: string, value: string): void => void headers.set(name, value) }
+    const response = {
+      setHeader: (name: string, value: string): void => void headers.set(name, value)
+    }
     const interceptor = new MeteringInterceptor(new Reflector(), built.metering, {})
-    await lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'withHeaders'), request, response), handlerOf({ usage: normalized() })))
+    await lastValueFrom(
+      interceptor.intercept(
+        executionContext(Reflect.get(fixture, 'withHeaders'), request, response),
+        handlerOf({ usage: normalized() })
+      )
+    )
     expect(headers.has('x-ai-tokens-budget-remaining')).toBe(false)
   })
 
@@ -103,9 +161,21 @@ describe('MeteringInterceptor', () => {
   it('tolerates a response with no header method', async () => {
     const built = makeMetering(() => CONTEXT)
     await seed(built.pricingStore)
-    await built.wallets.grant({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' })
-    const interceptor = new MeteringInterceptor(new Reflector(), built.metering, { scopeResolver: () => CONTEXT })
-    await expect(lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'withHeaders'), {}, {}), handlerOf({ usage: normalized() })))).resolves.toBeDefined()
+    await built.wallets.grant(
+      { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
+      { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' }
+    )
+    const interceptor = new MeteringInterceptor(new Reflector(), built.metering, {
+      scopeResolver: () => CONTEXT
+    })
+    await expect(
+      lastValueFrom(
+        interceptor.intercept(
+          executionContext(Reflect.get(fixture, 'withHeaders'), {}, {}),
+          handlerOf({ usage: normalized() })
+        )
+      )
+    ).resolves.toBeDefined()
   })
 
   /**
@@ -115,12 +185,24 @@ describe('MeteringInterceptor', () => {
   it('does not write cost headers when exposeHeaders is not set', async () => {
     const built = makeMetering(() => CONTEXT)
     await seed(built.pricingStore)
-    await built.wallets.grant({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' })
-    const interceptor = new MeteringInterceptor(new Reflector(), built.metering, { scopeResolver: () => CONTEXT })
+    await built.wallets.grant(
+      { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
+      { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' }
+    )
+    const interceptor = new MeteringInterceptor(new Reflector(), built.metering, {
+      scopeResolver: () => CONTEXT
+    })
     const headers = new Map<string, string>()
-    const response = { setHeader: (name: string, value: string): void => void headers.set(name, value) }
+    const response = {
+      setHeader: (name: string, value: string): void => void headers.set(name, value)
+    }
     // fixture.metered has no exposeHeaders — cost headers must be absent
-    await lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered'), {}, response), handlerOf({ usage: normalized() })))
+    await lastValueFrom(
+      interceptor.intercept(
+        executionContext(Reflect.get(fixture, 'metered'), {}, response),
+        handlerOf({ usage: normalized() })
+      )
+    )
     expect(headers.has('x-ai-tokens-cost')).toBe(false)
     expect(headers.has('x-ai-tokens-billed-cost')).toBe(false)
   })
@@ -134,11 +216,21 @@ describe('MeteringInterceptor', () => {
   it('carries @Meter tags into the recorded context', async () => {
     const built = makeMetering(() => CONTEXT)
     await seed(built.pricingStore)
-    await built.wallets.grant({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' })
+    await built.wallets.grant(
+      { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
+      { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' }
+    )
     const recordSpy = jest.spyOn(built.metering, 'record')
-    const interceptor = new MeteringInterceptor(new Reflector(), built.metering, { scopeResolver: () => CONTEXT })
+    const interceptor = new MeteringInterceptor(new Reflector(), built.metering, {
+      scopeResolver: () => CONTEXT
+    })
     // fixture.systemCost carries tags: ['audit']
-    await lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'systemCost')), handlerOf({ usage: normalized() })))
+    await lastValueFrom(
+      interceptor.intercept(
+        executionContext(Reflect.get(fixture, 'systemCost')),
+        handlerOf({ usage: normalized() })
+      )
+    )
     expect(recordSpy).toHaveBeenCalledTimes(1)
     const [firstCall] = recordSpy.mock.calls
     expect(firstCall?.[0].context.tags).toEqual(['audit'])
@@ -153,23 +245,44 @@ describe('MeteringInterceptor', () => {
    */
   it('logs a warning when the hold release fails after a handler error', async () => {
     const built = makeMetering()
-    const hold = { id: 'h', tenantId: 'tenant-1', scope: { type: 'user' as const, id: 'u1' }, estimatedTokens: 1, estimatedCostNanoUsd: 1n, expiresAt: new Date() }
+    const hold = {
+      id: 'h',
+      tenantId: 'tenant-1',
+      scope: { type: 'user' as const, id: 'u1' },
+      estimatedTokens: 1,
+      estimatedCostNanoUsd: 1n,
+      expiresAt: new Date()
+    }
     jest.spyOn(built.metering, 'release').mockRejectedValue(new Error('release down'))
     const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
-    const request: { aiTokens?: RequestAiTokens } = { aiTokens: { status: [], context: CONTEXT, hold } }
+    const request: { aiTokens?: RequestAiTokens } = {
+      aiTokens: { status: [], context: CONTEXT, hold }
+    }
     const boom = new Error('handler exploded')
     const interceptor = new MeteringInterceptor(new Reflector(), built.metering, {})
     const handler: CallHandler = { handle: () => throwError(() => boom) }
-    const error = await lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered'), request), handler)).catch((e: unknown) => e)
+    const error = await lastValueFrom(
+      interceptor.intercept(executionContext(Reflect.get(fixture, 'metered'), request), handler)
+    ).catch((e: unknown) => e)
     expect(error).toBe(boom)
-    expect(warnSpy).toHaveBeenCalledWith({ event: LOG_EVENTS.holdReleaseFailed.event, holdId: 'h', message: 'ai_tokens.hold.release_failed failed to release a hold after a handler error; the reaper will reclaim it' })
+    expect(warnSpy).toHaveBeenCalledWith({
+      event: LOG_EVENTS.holdReleaseFailed.event,
+      holdId: 'h',
+      message:
+        'ai_tokens.hold.release_failed failed to release a hold after a handler error; the reaper will reclaim it'
+    })
     warnSpy.mockRestore()
   })
 })
 
 /** Plant `value` as `key` on `Object.prototype`, run `run`, and remove it, whatever `run` does. */
 async function planted<T>(key: string, value: unknown, run: () => Promise<T>): Promise<T> {
-  Object.defineProperty(Object.prototype, key, { value, configurable: true, writable: true, enumerable: false })
+  Object.defineProperty(Object.prototype, key, {
+    value,
+    configurable: true,
+    writable: true,
+    enumerable: false
+  })
   try {
     return await run()
   } finally {
@@ -177,56 +290,111 @@ async function planted<T>(key: string, value: unknown, run: () => Promise<T>): P
   }
 }
 
-describe('MeteringInterceptor reads the config of @Meter as the handler\'s own', () => {
+describe("MeteringInterceptor reads the config of @Meter as the handler's own", () => {
   const WALLET = { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' } as const
 
   /** A world with a funded wallet, the interceptor and a record spy. */
-  async function world(): Promise<{ built: ReturnType<typeof makeMetering>; interceptor: MeteringInterceptor }> {
+  async function world(): Promise<{
+    built: ReturnType<typeof makeMetering>
+    interceptor: MeteringInterceptor
+  }> {
     const built = makeMetering(() => CONTEXT)
     await seed(built.pricingStore)
-    await built.wallets.grant(WALLET, { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' })
-    return { built, interceptor: new MeteringInterceptor(new Reflector(), built.metering, { scopeResolver: () => CONTEXT }) }
+    await built.wallets.grant(WALLET, {
+      amountNanoUsd: 100_000_000n,
+      idempotencyKey: 'g1',
+      reason: 'seed'
+    })
+    return {
+      built,
+      interceptor: new MeteringInterceptor(new Reflector(), built.metering, {
+        scopeResolver: () => CONTEXT
+      })
+    }
   }
 
   /** A key on Object.prototype named like an option is not an option of the handler: it must not make every metered call free. */
   it('bills a handler that omits isSystemCost although isSystemCost is planted on Object.prototype', async () => {
     const { built, interceptor } = await world()
-    await planted('isSystemCost', true, () => lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered')), handlerOf({ usage: normalized() }))))
+    await planted('isSystemCost', true, () =>
+      lastValueFrom(
+        interceptor.intercept(
+          executionContext(Reflect.get(fixture, 'metered')),
+          handlerOf({ usage: normalized() })
+        )
+      )
+    )
     expect((await built.wallets.getBalance(WALLET)).nanoUsd).toBe(93_750_000n)
   })
 
   /** What the handler declared still wins over a planted key. */
   it('still records a handler that declares isSystemCost without a debit when false is planted', async () => {
     const { built, interceptor } = await world()
-    await planted('isSystemCost', false, () => lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'systemCost')), handlerOf({ usage: normalized() }))))
+    await planted('isSystemCost', false, () =>
+      lastValueFrom(
+        interceptor.intercept(
+          executionContext(Reflect.get(fixture, 'systemCost')),
+          handlerOf({ usage: normalized() })
+        )
+      )
+    )
     expect((await built.wallets.getBalance(WALLET)).nanoUsd).toBe(100_000_000n)
   })
 
   /** A planted tags, preset or extract is not read as the handler's. */
   it.each([
     ['tags', ['planted']],
-    ['preset', providerPresets.openaiChat],
-  ])('passes no %s to record() when one is planted and the handler declares none', async (key, value) => {
-    const { built, interceptor } = await world()
-    const record = jest.spyOn(built.metering, 'record')
-    await planted(key, value, () => lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered')), handlerOf({ usage: normalized() }))))
-    const input = defined(record.mock.calls[0])[0]
-    expect(Object.keys(input.context)).not.toContain('tags')
-    expect(input.preset).toBeUndefined()
-    expect((await built.wallets.getBalance(WALLET)).nanoUsd).toBe(93_750_000n)
-  })
+    ['preset', providerPresets.openaiChat]
+  ])(
+    'passes no %s to record() when one is planted and the handler declares none',
+    async (key, value) => {
+      const { built, interceptor } = await world()
+      const record = jest.spyOn(built.metering, 'record')
+      await planted(key, value, () =>
+        lastValueFrom(
+          interceptor.intercept(
+            executionContext(Reflect.get(fixture, 'metered')),
+            handlerOf({ usage: normalized() })
+          )
+        )
+      )
+      const input = defined(record.mock.calls[0])[0]
+      expect(Object.keys(input.context)).not.toContain('tags')
+      expect(input.preset).toBeUndefined()
+      expect((await built.wallets.getBalance(WALLET)).nanoUsd).toBe(93_750_000n)
+    }
+  )
 
   it('extracts the usage of a handler by the default when extract is planted', async () => {
     const { built, interceptor } = await world()
-    await planted('extract', () => undefined, () => lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered')), handlerOf({ usage: normalized() }))))
+    await planted(
+      'extract',
+      () => undefined,
+      () =>
+        lastValueFrom(
+          interceptor.intercept(
+            executionContext(Reflect.get(fixture, 'metered')),
+            handlerOf({ usage: normalized() })
+          )
+        )
+    )
     expect((await built.wallets.getBalance(WALLET)).nanoUsd).toBe(93_750_000n)
   })
 
   it('sets no cost header on a handler that does not ask for them when exposeHeaders is planted', async () => {
     const { interceptor } = await world()
     const headers = new Map<string, string>()
-    const response = { setHeader: (name: string, value: string): void => void headers.set(name, value) }
-    await planted('exposeHeaders', true, () => lastValueFrom(interceptor.intercept(executionContext(Reflect.get(fixture, 'metered'), {}, response), handlerOf({ usage: normalized() }))))
+    const response = {
+      setHeader: (name: string, value: string): void => void headers.set(name, value)
+    }
+    await planted('exposeHeaders', true, () =>
+      lastValueFrom(
+        interceptor.intercept(
+          executionContext(Reflect.get(fixture, 'metered'), {}, response),
+          handlerOf({ usage: normalized() })
+        )
+      )
+    )
     expect([...headers.keys()]).toEqual([])
   })
 })

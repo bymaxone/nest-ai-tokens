@@ -15,7 +15,8 @@ import type { NewUsageRecord } from '../../shared'
 import { fieldOf } from './field-names'
 
 /** What a ledger record field describes. */
-export type FieldRole = 'identity' | 'request' | 'derived' | 'rated-cost' | 'occurred-at' | 'lifecycle'
+export type FieldRole =
+  'identity' | 'request' | 'derived' | 'rated-cost' | 'occurred-at' | 'lifecycle'
 
 /** The fields of every role. */
 export const ROLE_FIELDS = {
@@ -48,22 +49,35 @@ export const ROLE_FIELDS = {
     'isSystemCost',
     'systemCostCategory',
     'enforced',
-    'reversesRecordId',
+    'reversesRecordId'
   ],
-  derived: ['priceVersionId', 'surchargeNanoUsd', 'billedCostNanoUsd', 'markupMultiplier', 'currency', 'priceMissing'],
+  derived: [
+    'priceVersionId',
+    'surchargeNanoUsd',
+    'billedCostNanoUsd',
+    'markupMultiplier',
+    'currency',
+    'priceMissing'
+  ],
   'rated-cost': ['rawCostNanoUsd'],
   'occurred-at': ['occurredAt'],
-  lifecycle: ['status', 'reversedByRecordId'],
+  lifecycle: ['status', 'reversedByRecordId']
 } as const satisfies Record<FieldRole, readonly (keyof NewUsageRecord)[]>
 
 /** The record fields no role lists; the assertion below fails to compile while this is not empty. */
-export type UnclassifiedField = Exclude<keyof NewUsageRecord, (typeof ROLE_FIELDS)[FieldRole][number]>
+export type UnclassifiedField = Exclude<
+  keyof NewUsageRecord,
+  (typeof ROLE_FIELDS)[FieldRole][number]
+>
 
 /** Compile-time proof that no record field is left without a role. */
 export const EVERY_FIELD_HAS_A_ROLE: [UnclassifiedField] extends [never] ? true : false = true
 
 /** The fields of a record whose roles are in `roles`, each read as the record's own (or its class's), never from a key planted on `Object.prototype`. */
-export function pickByRole(record: NewUsageRecord, roles: ReadonlySet<FieldRole>): Partial<NewUsageRecord> {
+export function pickByRole(
+  record: NewUsageRecord,
+  roles: ReadonlySet<FieldRole>
+): Partial<NewUsageRecord> {
   const picked: Record<string, unknown> = {}
   for (const role of roles) {
     for (const key of ROLE_FIELDS[role]) picked[key] = fieldOf(record, key)

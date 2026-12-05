@@ -23,17 +23,25 @@ describe('the price snapshot loaded with a key planted on Object.prototype', () 
     ['tierInputNanoUsdPerMillion', 9_999n],
     ['tierOutputNanoUsdPerMillion', 9_999n],
     ['unitRates', { planted_unit: 9_999n }],
-    ['cacheReadNanoUsdPerMillion', 9_999n],
-  ])('keeps the table rate of every row when %s is planted before the first load', async (key, value) => {
-    const clean = await loadSeed()
-    Object.defineProperty(Object.prototype, key, { value, configurable: true, writable: true, enumerable: false })
-    let planted: typeof Seed
-    try {
-      planted = await loadSeed()
-    } finally {
-      Reflect.deleteProperty(Object.prototype, key)
+    ['cacheReadNanoUsdPerMillion', 9_999n]
+  ])(
+    'keeps the table rate of every row when %s is planted before the first load',
+    async (key, value) => {
+      const clean = await loadSeed()
+      Object.defineProperty(Object.prototype, key, {
+        value,
+        configurable: true,
+        writable: true,
+        enumerable: false
+      })
+      let planted: typeof Seed
+      try {
+        planted = await loadSeed()
+      } finally {
+        Reflect.deleteProperty(Object.prototype, key)
+      }
+      expect(planted.length).toBe(clean.length)
+      expect(planted).toEqual(clean)
     }
-    expect(planted.length).toBe(clean.length)
-    expect(planted).toEqual(clean)
-  })
+  )
 })

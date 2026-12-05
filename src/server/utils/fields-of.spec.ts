@@ -14,7 +14,13 @@ interface Shape {
   e?: unknown
 }
 
-const NAMES: { readonly [K in keyof Required<Shape>]: true } = { a: true, b: true, c: true, d: true, e: true }
+const NAMES: { readonly [K in keyof Required<Shape>]: true } = {
+  a: true,
+  b: true,
+  c: true,
+  d: true,
+  e: true
+}
 
 describe('fieldsOf', () => {
   /** No object, no copy: a handler without metadata stays without. */
@@ -40,7 +46,12 @@ describe('fieldsOf', () => {
 
   /** The copy has no prototype, so a later read of it cannot find a key planted on `Object.prototype`. */
   it('holds the fields in an object with no prototype, and reads nothing planted', () => {
-    Object.defineProperty(Object.prototype, 'e', { value: 'planted', configurable: true, writable: true, enumerable: false })
+    Object.defineProperty(Object.prototype, 'e', {
+      value: 'planted',
+      configurable: true,
+      writable: true,
+      enumerable: false
+    })
     try {
       const copy = fieldsOf<Shape>({ a: 1 }, NAMES) as Record<string, unknown>
       expect(Object.getPrototypeOf(copy)).toBeNull()

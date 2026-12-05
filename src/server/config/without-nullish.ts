@@ -18,7 +18,17 @@ type Options = BymaxAiTokensModuleOptions
 type Keys<T> = { readonly [K in keyof Required<T>]: true }
 
 /** The groups of options, whose own keys are cleaned too. */
-type GroupName = 'pricing' | 'wallets' | 'budgets' | 'holds' | 'settlement' | 'ledger' | 'events' | 'telemetry' | 'reporting' | 'content'
+type GroupName =
+  | 'pricing'
+  | 'wallets'
+  | 'budgets'
+  | 'holds'
+  | 'settlement'
+  | 'ledger'
+  | 'events'
+  | 'telemetry'
+  | 'reporting'
+  | 'content'
 
 /** Every option the module takes at the top level. */
 export const OPTION_KEYS: Keys<Options> = {
@@ -38,21 +48,27 @@ export const OPTION_KEYS: Keys<Options> = {
   events: true,
   telemetry: true,
   reporting: true,
-  content: true,
+  content: true
 }
 
 /** Every option inside each group. */
 export const GROUP_KEYS: { readonly [G in GroupName]: Keys<NonNullable<Options[G]>> } = {
   pricing: { seedFromSnapshot: true, strict: true, cacheTtlMs: true, modelAliases: true },
   wallets: { creditRateNanoUsd: true, overdraftNanoUsd: true, burnOrder: true },
-  budgets: { defaultPolicy: true, alertThresholds: true, counter: true, failClosed: true, onThrottle: true },
+  budgets: {
+    defaultPolicy: true,
+    alertThresholds: true,
+    counter: true,
+    failClosed: true,
+    onThrottle: true
+  },
   holds: { ttlSeconds: true, reaperIntervalSeconds: true },
   settlement: { enabled: true, graceSeconds: true, retentionSeconds: true },
   ledger: { hashChain: true },
   events: { emitter: true, sink: true },
   telemetry: { sink: true, metrics: true },
   reporting: { maxExportRows: true },
-  content: { store: true, mask: true, ttlSeconds: true },
+  content: { store: true, mask: true, ttlSeconds: true }
 }
 
 /** A copy of `source` with the entries of `names` that it holds a value for, read as fields (see `fieldOf`): a getter of the host's class counts, a key of `Object.prototype` does not. */
@@ -77,7 +93,8 @@ export function withoutNullish(options: Options): Options {
   const groups: Record<string, object> = {}
   for (const group of Object.keys(GROUP_KEYS) as GroupName[]) {
     const value = top[group]
-    if (typeof value === 'object' && !Array.isArray(value)) groups[group] = valuesOf<object>(value, GROUP_KEYS[group])
+    if (typeof value === 'object' && !Array.isArray(value))
+      groups[group] = valuesOf<object>(value, GROUP_KEYS[group])
   }
   return Object.assign(top, groups)
 }

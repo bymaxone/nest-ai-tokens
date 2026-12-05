@@ -12,7 +12,7 @@ import {
   isOrphanClaim,
   lateAppend,
   ledgerKeyOfDebit,
-  rollbackOfDebit,
+  rollbackOfDebit
 } from './orphan-claim'
 import { LOG_EVENTS } from './log-events'
 
@@ -28,7 +28,7 @@ describe('the claim helpers', () => {
   it.each([
     ['hold:k', 'k', 'hold-rollback:k', 'hold rollback'],
     ['hold:hold:u', 'hold:u', 'hold-rollback:hold:u', 'hold rollback'],
-    ['record:c', 'c', 'record-rollback:c', 'enforcement rollback'],
+    ['record:c', 'c', 'record-rollback:c', 'enforcement rollback']
   ])('maps the debit key %s', (debitKey, ledgerKey, refundKey, reason) => {
     expect(ledgerKeyOfDebit(debitKey)).toBe(ledgerKey)
     expect(rollbackOfDebit(debitKey)).toEqual({ key: refundKey, reason })
@@ -45,12 +45,25 @@ describe('the claim helpers', () => {
   it('refuses a late append as a conflict naming the tenant and the key', () => {
     const warn = jest.fn()
     const logger = { error: jest.fn(), warn } as unknown as Parameters<typeof lateAppend>[0]
-    const refusal = lateAppend(logger, { id: 'claim-1', tenantId: 't1', idempotencyKey: 'k1' } as Parameters<typeof lateAppend>[1])
+    const refusal = lateAppend(logger, {
+      id: 'claim-1',
+      tenantId: 't1',
+      idempotencyKey: 'k1'
+    } as Parameters<typeof lateAppend>[1])
     expect(refusal).toHaveProperty('response.error.code', 'AI_TOKENS_IDEMPOTENCY_CONFLICT')
-    expect(refusal).toHaveProperty('response.error.details', { tenantId: 't1', idempotencyKey: 'k1' })
+    expect(refusal).toHaveProperty('response.error.details', {
+      tenantId: 't1',
+      idempotencyKey: 'k1'
+    })
     // The line is one object that names the claim row and nothing else:
     expect(warn.mock.calls).toEqual([
-      [{ event: LOG_EVENTS.orphanClaimLateAppend.event, message: 'ai_tokens.orphan_claim.late_append an append found a claim row under its key', claimId: 'claim-1' }],
+      [
+        {
+          event: LOG_EVENTS.orphanClaimLateAppend.event,
+          message: 'ai_tokens.orphan_claim.late_append an append found a claim row under its key',
+          claimId: 'claim-1'
+        }
+      ]
     ])
   })
 
@@ -66,7 +79,7 @@ describe('the claim helpers', () => {
     const claim = (requestId?: string): Parameters<typeof claimShares>[0] => ({
       provider: 'orphan-claim',
       feature: 'orphan-claim',
-      ...(requestId === undefined ? {} : { requestId }),
+      ...(requestId === undefined ? {} : { requestId })
     })
     expect(claimShares(claim('hold:k'), 'hold:')).toBe(true)
     expect(claimShares(claim('hold:k'), 'record:')).toBe(false)
@@ -74,7 +87,7 @@ describe('the claim helpers', () => {
     expect(claimShares(claim('record:k'), 'hold:')).toBe(false)
     expect(claimShares(claim(), 'hold:')).toBe(false)
     expect(claimShares({ provider: 'openai', feature: 'chat', requestId: 'hold:k' }, 'hold:')).toBe(
-      false,
+      false
     )
   })
 })

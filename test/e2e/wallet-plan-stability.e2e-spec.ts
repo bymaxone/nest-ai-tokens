@@ -53,7 +53,7 @@ async function openGrantsStatement(ref: WalletRef): Promise<{ text: string; valu
     },
     $executeRawUnsafe: (text: string, ...values: unknown[]) =>
       pg.prisma.$executeRawUnsafe(text, ...values),
-    $transaction: (fn) => pg.prisma.$transaction(fn),
+    $transaction: (fn) => pg.prisma.$transaction(fn)
   }
   await new PrismaAiTokensStore(spy).openGrants(ref, 'expiry')
   if (captured === undefined) throw new Error('the open-grants statement was not captured')
@@ -66,7 +66,7 @@ async function explain(text: string, values: unknown[]): Promise<Explained> {
   for (let run = 0; run < 3; run++) {
     const result = await pg.prisma.$queryRawUnsafe<{ 'QUERY PLAN': Explained[] }[]>(
       `EXPLAIN (ANALYZE, FORMAT JSON) ${text}`,
-      ...values,
+      ...values
     )
     const explained = defined(defined(result[0])['QUERY PLAN'][0])
     if (best === undefined || explained['Execution Time'] < best['Execution Time']) best = explained
@@ -77,18 +77,18 @@ async function explain(text: string, values: unknown[]): Promise<Explained> {
 /** Small wallets analysed, then one wallet grown past the last ANALYZE; returns the grown wallet's id. */
 async function seedStaleStatistics(): Promise<string> {
   await pg.prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "ai_wallet_debit_allocations", "ai_wallet_entries", "ai_wallets" CASCADE',
+    'TRUNCATE TABLE "ai_wallet_debit_allocations", "ai_wallet_entries", "ai_wallets" CASCADE'
   )
   await pg.prisma.$executeRawUnsafe(
-    'ALTER TABLE "ai_wallet_entries" SET (autovacuum_enabled = false)',
+    'ALTER TABLE "ai_wallet_entries" SET (autovacuum_enabled = false)'
   )
   await pg.prisma.$executeRawUnsafe(
-    'ALTER TABLE "ai_wallet_debit_allocations" SET (autovacuum_enabled = false)',
+    'ALTER TABLE "ai_wallet_debit_allocations" SET (autovacuum_enabled = false)'
   )
   for (let i = 0; i < 30; i++) {
     await pg.store.appendEntry(
       { tenantId: 'plan', ownerType: 'user', ownerId: `small-${String(i)}` },
-      grantEntry({ idempotencyKey: `s-${String(i)}`, amountNanoUsd: 100n }),
+      grantEntry({ idempotencyKey: `s-${String(i)}`, amountNanoUsd: 100n })
     )
   }
   await pg.store.appendEntry(BIG, grantEntry({ idempotencyKey: 'seed', amountNanoUsd: 100n }))
@@ -99,15 +99,15 @@ async function seedStaleStatistics(): Promise<string> {
   await pg.prisma.$executeRawUnsafe(
     `INSERT INTO "ai_wallet_entries" ("id","walletId","type","amountNanoUsd","priority","effectiveAt","expiresAt","idempotencyKey","reason","createdAt")
        SELECT 'g-' || n, '${walletId}', 'grant', 100, 0, TIMESTAMP '2020-01-01', TIMESTAMP '2040-01-01' + n * interval '1 second', 'g-' || n, 'seed', (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 day'
-       FROM generate_series(1, ${String(GRANTS)}) AS n`,
+       FROM generate_series(1, ${String(GRANTS)}) AS n`
   )
   await pg.prisma.$executeRawUnsafe(
     `INSERT INTO "ai_wallet_entries" ("id","walletId","type","amountNanoUsd","priority","effectiveAt","idempotencyKey","reason","createdAt")
-       VALUES ('dx','${walletId}','debit',-1,0,TIMESTAMP '2020-01-01','dx','seed',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 day')`,
+       VALUES ('dx','${walletId}','debit',-1,0,TIMESTAMP '2020-01-01','dx','seed',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 day')`
   )
   await pg.prisma.$executeRawUnsafe(
     `INSERT INTO "ai_wallet_debit_allocations" ("id","debitEntryId","grantEntryId","amountNanoUsd")
-       SELECT 'a-' || n, 'dx', 'g-' || n, 100 FROM generate_series(${String(OPEN + 1)}, ${String(GRANTS)}) AS n`,
+       SELECT 'a-' || n, 'dx', 'g-' || n, 100 FROM generate_series(${String(OPEN + 1)}, ${String(GRANTS)}) AS n`
   )
   return walletId
 }
@@ -130,7 +130,7 @@ describe('open-grants plan under stale statistics', () => {
 
     // No grouped aggregate over the allocations: its row estimate would come from the stale statistics.
     const grouped = nodes(plan.Plan).filter(
-      (node) => node['Node Type'] === 'Aggregate' && node.Strategy !== 'Plain',
+      (node) => node['Node Type'] === 'Aggregate' && node.Strategy !== 'Plain'
     )
     expect(grouped).toEqual([])
 

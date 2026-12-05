@@ -13,7 +13,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
 
 // A git hook exports GIT_DIR and others. Left set, the fixtures' git commands would write to that repository.
-for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) Reflect.deleteProperty(process.env, name)
+for (const name of Object.keys(process.env))
+  if (name.startsWith('GIT_')) Reflect.deleteProperty(process.env, name)
 
 // Long enough for a slow runner to start a fixture; only the rows that hang wait for it.
 const LIMIT_MS = 5000

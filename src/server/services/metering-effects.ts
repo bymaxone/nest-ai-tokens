@@ -58,7 +58,11 @@ export interface Enforcement {
 
 /** The budget delta of an enforcement: its cost, its tokens and one call. */
 function enforcementDelta(enforcement: Enforcement): BudgetDelta {
-  return budgetDelta({ billedNanoUsd: enforcement.billedNanoUsd, tokens: enforcement.tokens, count: 1 })
+  return budgetDelta({
+    billedNanoUsd: enforcement.billedNanoUsd,
+    tokens: enforcement.tokens,
+    count: 1
+  })
 }
 
 /** The scope-context the budget service reads an enforcement through. */
@@ -81,7 +85,7 @@ export class MeteringEffects {
    */
   constructor(
     private readonly wallets: WalletService | undefined,
-    private readonly budgets: BudgetService | undefined,
+    private readonly budgets: BudgetService | undefined
   ) {}
 
   /**
@@ -89,7 +93,12 @@ export class MeteringEffects {
    * wallets disabled, a `'key'` scope (spends its owner's wallet), or a
    * non-billable amount (`≤ 0` for a debit/refund, `= 0` for a signed settlement).
    */
-  private legFor(tenantId: string, scope: MeteringScope, amount: bigint, signed: boolean): WalletLeg | null {
+  private legFor(
+    tenantId: string,
+    scope: MeteringScope,
+    amount: bigint,
+    signed: boolean
+  ): WalletLeg | null {
     if (this.wallets === undefined || !scopeOwnsWallet(scope)) return null
     if (signed ? amount === 0n : amount <= 0n) return null
     return { wallets: this.wallets, ref: scopeToWalletRef(tenantId, scope) }
@@ -107,14 +116,38 @@ export class MeteringEffects {
    * @param occurredAt The instant stamped on the hold's row. It locates the windows the reservation charges, so that the commit, the release and the reaper act on the windows it moved even when a boundary falls between the stamp and this call.
    * @throws {AiTokensException} The dimension's budget/quota/credits error on a shortfall (prior steps compensated).
    */
-  async reserveHold(context: MeteringContext, delta: EffectDelta, ledgerKey: string, attempt: string, occurredAt: Date): Promise<void> {
-    if (this.budgets !== undefined) await this.budgets.consume(context, budgetDelta(delta), occurredAt, reserveKey(ledgerKey), attempt)
+  async reserveHold(
+    context: MeteringContext,
+    delta: EffectDelta,
+    ledgerKey: string,
+    attempt: string,
+    occurredAt: Date
+  ): Promise<void> {
+    if (this.budgets !== undefined)
+      await this.budgets.consume(
+        context,
+        budgetDelta(delta),
+        occurredAt,
+        reserveKey(ledgerKey),
+        attempt
+      )
     const leg = this.legFor(context.tenantId, context.scope, delta.billedNanoUsd, false)
     if (leg === null) return
     try {
-      await leg.wallets.debit(leg.ref, { amountNanoUsd: delta.billedNanoUsd, idempotencyKey: `hold:${ledgerKey}`, reason: 'auth-hold reservation' })
+      await leg.wallets.debit(leg.ref, {
+        amountNanoUsd: delta.billedNanoUsd,
+        idempotencyKey: `hold:${ledgerKey}`,
+        reason: 'auth-hold reservation'
+      })
     } catch (error) {
-      if (this.budgets !== undefined) await this.budgets.release(context, budgetDelta(delta), occurredAt, reserveKey(ledgerKey), attempt)
+      if (this.budgets !== undefined)
+        await this.budgets.release(
+          context,
+          budgetDelta(delta),
+          occurredAt,
+          reserveKey(ledgerKey),
+          attempt
+        )
       throw error
     }
   }
@@ -132,20 +165,48 @@ export class MeteringEffects {
    * @param refundWallet Whether the wallet debit is this attempt's own to refund.
    * @param releaseBudget Whether the budget movement recorded under the hold's key is this attempt's own to give back.
    */
-  async compensateHold(context: MeteringContext, delta: EffectDelta, ledgerKey: string, attempt: string, occurredAt: Date, refundWallet = true, releaseBudget = true): Promise<void> {
-    const leg = refundWallet ? this.legFor(context.tenantId, context.scope, delta.billedNanoUsd, false) : null
+  async compensateHold(
+    context: MeteringContext,
+    delta: EffectDelta,
+    ledgerKey: string,
+    attempt: string,
+    occurredAt: Date,
+    refundWallet = true,
+    releaseBudget = true
+  ): Promise<void> {
+    const leg = refundWallet
+      ? this.legFor(context.tenantId, context.scope, delta.billedNanoUsd, false)
+      : null
     if (leg !== null) {
       try {
-        await leg.wallets.refund(leg.ref, { amountNanoUsd: delta.billedNanoUsd, idempotencyKey: `hold-rollback:${ledgerKey}`, reason: 'hold rollback' })
+        await leg.wallets.refund(leg.ref, {
+          amountNanoUsd: delta.billedNanoUsd,
+          idempotencyKey: `hold-rollback:${ledgerKey}`,
+          reason: 'hold rollback'
+        })
       } catch {
-        logEvent(this.logger, LOG_EVENTS.rollbackHoldRefundFailed, 'failed to refund a hold debit during rollback')
+        logEvent(
+          this.logger,
+          LOG_EVENTS.rollbackHoldRefundFailed,
+          'failed to refund a hold debit during rollback'
+        )
       }
     }
     if (this.budgets === undefined || !releaseBudget) return
     try {
-      await this.budgets.release(context, budgetDelta(delta), occurredAt, reserveKey(ledgerKey), attempt)
+      await this.budgets.release(
+        context,
+        budgetDelta(delta),
+        occurredAt,
+        reserveKey(ledgerKey),
+        attempt
+      )
     } catch {
-      logEvent(this.logger, LOG_EVENTS.rollbackBudgetReleaseFailed, 'failed to release a budget reservation during rollback')
+      logEvent(
+        this.logger,
+        LOG_EVENTS.rollbackBudgetReleaseFailed,
+        'failed to release a budget reservation during rollback'
+      )
     }
   }
 
@@ -160,7 +221,11 @@ export class MeteringEffects {
    * @param scope The payer of the attempt that is asking.
    */
   sharesHoldDebit(row: UsageRecord, scope: MeteringScope): boolean {
-    const shared = row.enforced && !row.isSystemCost && sameScope(row.scope, scope) && this.legFor(row.tenantId, row.scope, row.billedCostNanoUsd, false) !== null
+    const shared =
+      row.enforced &&
+      !row.isSystemCost &&
+      sameScope(row.scope, scope) &&
+      this.legFor(row.tenantId, row.scope, row.billedCostNanoUsd, false) !== null
     return shared && (!isOrphanClaim(row) || claimShares(row, 'hold:'))
   }
 
@@ -176,10 +241,31 @@ export class MeteringEffects {
    * @param row The record stored under the key.
    * @param call The attempt's kind, payer, feature and billed amount, and its instant when the caller supplied it.
    */
-  sameCall(row: UsageRecord, call: { kind: 'hold' | 'record'; scope: MeteringScope; feature: string; billedCostNanoUsd: bigint; occurredAt?: Date }): boolean {
-    const status = call.kind === 'hold' ? row.status === 'pending' : row.status === 'posted' || row.status === 'reversed'
-    const instant = call.occurredAt === undefined || row.occurredAt.getTime() === call.occurredAt.getTime()
-    return status && instant && row.enforced && !row.isSystemCost && sameScope(row.scope, call.scope) && row.feature === call.feature && row.billedCostNanoUsd === call.billedCostNanoUsd
+  sameCall(
+    row: UsageRecord,
+    call: {
+      kind: 'hold' | 'record'
+      scope: MeteringScope
+      feature: string
+      billedCostNanoUsd: bigint
+      occurredAt?: Date
+    }
+  ): boolean {
+    const status =
+      call.kind === 'hold'
+        ? row.status === 'pending'
+        : row.status === 'posted' || row.status === 'reversed'
+    const instant =
+      call.occurredAt === undefined || row.occurredAt.getTime() === call.occurredAt.getTime()
+    return (
+      status &&
+      instant &&
+      row.enforced &&
+      !row.isSystemCost &&
+      sameScope(row.scope, call.scope) &&
+      row.feature === call.feature &&
+      row.billedCostNanoUsd === call.billedCostNanoUsd
+    )
   }
 
   /**
@@ -191,8 +277,21 @@ export class MeteringEffects {
    * @param attempt The attempt that reserved.
    * @param occurredAt The instant that located the budget windows.
    */
-  async commitHoldBudget(context: MeteringContext, delta: EffectDelta, ledgerKey: string, attempt: string, occurredAt: Date): Promise<void> {
-    if (this.budgets !== undefined) await this.budgets.commit(context, budgetDelta(delta), occurredAt, reserveKey(ledgerKey), attempt)
+  async commitHoldBudget(
+    context: MeteringContext,
+    delta: EffectDelta,
+    ledgerKey: string,
+    attempt: string,
+    occurredAt: Date
+  ): Promise<void> {
+    if (this.budgets !== undefined)
+      await this.budgets.commit(
+        context,
+        budgetDelta(delta),
+        occurredAt,
+        reserveKey(ledgerKey),
+        attempt
+      )
   }
 
   /**
@@ -201,7 +300,14 @@ export class MeteringEffects {
    * @param enforcement The movement {@link enforce} made.
    */
   async commitBudget(enforcement: Enforcement): Promise<void> {
-    if (this.budgets !== undefined) await this.budgets.commit(enforcementContext(enforcement), enforcementDelta(enforcement), enforcement.occurredAt, recordKey(enforcement.key), enforcement.attempt)
+    if (this.budgets !== undefined)
+      await this.budgets.commit(
+        enforcementContext(enforcement),
+        enforcementDelta(enforcement),
+        enforcement.occurredAt,
+        recordKey(enforcement.key),
+        enforcement.attempt
+      )
   }
 
   /**
@@ -214,20 +320,35 @@ export class MeteringEffects {
    * @param actualBilledNanoUsd The settled billed cost.
    * @param actualTokens The settled token total.
    */
-  async settleCapture(record: UsageRecord, reservedBilledNanoUsd: bigint, reservedTokens: number, actualBilledNanoUsd: bigint, actualTokens: number): Promise<void> {
+  async settleCapture(
+    record: UsageRecord,
+    reservedBilledNanoUsd: bigint,
+    reservedTokens: number,
+    actualBilledNanoUsd: bigint,
+    actualTokens: number
+  ): Promise<void> {
     if (record.isSystemCost) return
     if (this.budgets !== undefined) {
       await this.budgets.adjust(
         contextOf(record),
-        { nanoUsd: actualBilledNanoUsd - reservedBilledNanoUsd, tokens: actualTokens - reservedTokens, count: 0 },
+        {
+          nanoUsd: actualBilledNanoUsd - reservedBilledNanoUsd,
+          tokens: actualTokens - reservedTokens,
+          count: 0
+        },
         record.occurredAt,
-        `capture:${record.id}`,
+        `capture:${record.id}`
       )
     }
     const walletDelta = reservedBilledNanoUsd - actualBilledNanoUsd
     const leg = this.legFor(record.tenantId, record.scope, walletDelta, true)
     if (leg === null) return
-    await leg.wallets.settleAdjustment(leg.ref, { amountNanoUsd: walletDelta, usageRecordId: record.id, idempotencyKey: `capture:${record.id}`, reason: 'hold capture settlement' })
+    await leg.wallets.settleAdjustment(leg.ref, {
+      amountNanoUsd: walletDelta,
+      usageRecordId: record.id,
+      idempotencyKey: `capture:${record.id}`,
+      reason: 'hold capture settlement'
+    })
   }
 
   /**
@@ -239,11 +360,21 @@ export class MeteringEffects {
   async restoreHold(record: UsageRecord): Promise<void> {
     if (record.isSystemCost) return
     if (this.budgets !== undefined) {
-      await this.budgets.release(contextOf(record), { nanoUsd: record.billedCostNanoUsd, tokens: record.totalTokens, count: 1 }, record.occurredAt, reserveKey(record.idempotencyKey))
+      await this.budgets.release(
+        contextOf(record),
+        { nanoUsd: record.billedCostNanoUsd, tokens: record.totalTokens, count: 1 },
+        record.occurredAt,
+        reserveKey(record.idempotencyKey)
+      )
     }
     const leg = this.legFor(record.tenantId, record.scope, record.billedCostNanoUsd, false)
     if (leg === null) return
-    await leg.wallets.refund(leg.ref, { amountNanoUsd: record.billedCostNanoUsd, usageRecordId: record.id, idempotencyKey: `release:${record.id}`, reason: 'hold released' })
+    await leg.wallets.refund(leg.ref, {
+      amountNanoUsd: record.billedCostNanoUsd,
+      usageRecordId: record.id,
+      idempotencyKey: `release:${record.id}`,
+      reason: 'hold released'
+    })
   }
 
   /**
@@ -258,7 +389,11 @@ export class MeteringEffects {
     if (refund === null) return
     const leg = this.legFor(record.tenantId, record.scope, record.billedCostNanoUsd, false)
     if (leg === null) return
-    await leg.wallets.refund(leg.ref, { amountNanoUsd: record.billedCostNanoUsd, idempotencyKey: refund.key, reason: refund.reason })
+    await leg.wallets.refund(leg.ref, {
+      amountNanoUsd: record.billedCostNanoUsd,
+      idempotencyKey: refund.key,
+      reason: refund.reason
+    })
   }
 
   /**
@@ -273,21 +408,42 @@ export class MeteringEffects {
     const leg = this.legFor(record.tenantId, record.scope, record.billedCostNanoUsd, false)
     if (leg !== null) {
       try {
-        await leg.wallets.refund(leg.ref, { amountNanoUsd: record.billedCostNanoUsd, usageRecordId: record.id, idempotencyKey: `reverse:${record.id}`, reason })
+        await leg.wallets.refund(leg.ref, {
+          amountNanoUsd: record.billedCostNanoUsd,
+          usageRecordId: record.id,
+          idempotencyKey: `reverse:${record.id}`,
+          reason
+        })
       } catch (error) {
         failure = error
-        logEvent(this.logger, LOG_EVENTS.reversalRefundFailed, 'failed to refund a wallet debit during reversal')
+        logEvent(
+          this.logger,
+          LOG_EVENTS.reversalRefundFailed,
+          'failed to refund a wallet debit during reversal'
+        )
       }
     }
     if (this.budgets !== undefined) {
       try {
-        await this.budgets.adjust(contextOf(record), { nanoUsd: -record.billedCostNanoUsd, tokens: -record.totalTokens, count: -1 }, record.occurredAt, `reverse:${record.id}`)
+        await this.budgets.adjust(
+          contextOf(record),
+          { nanoUsd: -record.billedCostNanoUsd, tokens: -record.totalTokens, count: -1 },
+          record.occurredAt,
+          `reverse:${record.id}`
+        )
       } catch (error) {
         failure ??= error
-        logEvent(this.logger, LOG_EVENTS.reversalBudgetReleaseFailed, 'failed to release a budget consumption during reversal')
+        logEvent(
+          this.logger,
+          LOG_EVENTS.reversalBudgetReleaseFailed,
+          'failed to release a budget consumption during reversal'
+        )
       }
     }
-    if (failure !== undefined) throw failure instanceof Error ? failure : new Error('a leg of the reversal failed', { cause: failure })
+    if (failure !== undefined)
+      throw failure instanceof Error
+        ? failure
+        : new Error('a leg of the reversal failed', { cause: failure })
   }
 
   /**
@@ -300,7 +456,16 @@ export class MeteringEffects {
    */
   enforcementOf(input: LedgerAppendInput, key: string): Enforcement | null {
     if (input.isSystemCost) return null
-    return { tenantId: input.tenantId, scope: input.scope, feature: input.feature, occurredAt: input.occurredAt, billedNanoUsd: input.billedCostNanoUsd, tokens: sumTokens(input), key, attempt: randomUUID() }
+    return {
+      tenantId: input.tenantId,
+      scope: input.scope,
+      feature: input.feature,
+      occurredAt: input.occurredAt,
+      billedNanoUsd: input.billedCostNanoUsd,
+      tokens: sumTokens(input),
+      key,
+      attempt: randomUUID()
+    }
   }
 
   /**
@@ -315,8 +480,15 @@ export class MeteringEffects {
    * @param scope The payer of the attempt that is asking.
    */
   sharesDebit(row: UsageRecord, scope: MeteringScope): boolean {
-    const record = row.status === 'posted' || row.status === 'reversed' || claimShares(row, 'record:')
-    return record && row.enforced && !row.isSystemCost && sameScope(row.scope, scope) && this.legFor(row.tenantId, row.scope, row.billedCostNanoUsd, false) !== null
+    const record =
+      row.status === 'posted' || row.status === 'reversed' || claimShares(row, 'record:')
+    return (
+      record &&
+      row.enforced &&
+      !row.isSystemCost &&
+      sameScope(row.scope, scope) &&
+      this.legFor(row.tenantId, row.scope, row.billedCostNanoUsd, false) !== null
+    )
   }
 
   /**
@@ -331,13 +503,36 @@ export class MeteringEffects {
   async enforce(enforcement: Enforcement): Promise<void> {
     const delta = enforcementDelta(enforcement)
     const context = enforcementContext(enforcement)
-    if (this.budgets !== undefined) await this.budgets.consume(context, delta, enforcement.occurredAt, recordKey(enforcement.key), enforcement.attempt)
-    const leg = this.legFor(enforcement.tenantId, enforcement.scope, enforcement.billedNanoUsd, false)
+    if (this.budgets !== undefined)
+      await this.budgets.consume(
+        context,
+        delta,
+        enforcement.occurredAt,
+        recordKey(enforcement.key),
+        enforcement.attempt
+      )
+    const leg = this.legFor(
+      enforcement.tenantId,
+      enforcement.scope,
+      enforcement.billedNanoUsd,
+      false
+    )
     if (leg === null) return
     try {
-      await leg.wallets.debit(leg.ref, { amountNanoUsd: enforcement.billedNanoUsd, idempotencyKey: `record:${enforcement.key}`, reason: 'post-hoc enforcement' })
+      await leg.wallets.debit(leg.ref, {
+        amountNanoUsd: enforcement.billedNanoUsd,
+        idempotencyKey: `record:${enforcement.key}`,
+        reason: 'post-hoc enforcement'
+      })
     } catch (error) {
-      if (this.budgets !== undefined) await this.budgets.release(context, delta, enforcement.occurredAt, recordKey(enforcement.key), enforcement.attempt)
+      if (this.budgets !== undefined)
+        await this.budgets.release(
+          context,
+          delta,
+          enforcement.occurredAt,
+          recordKey(enforcement.key),
+          enforcement.attempt
+        )
       throw error
     }
   }
@@ -352,20 +547,44 @@ export class MeteringEffects {
    * @param refundWallet Whether to refund the wallet debit as well.
    * @param releaseBudget Whether the budget movement recorded under the call's key is this attempt's own to give back.
    */
-  async withdraw(enforcement: Enforcement, refundWallet: boolean, releaseBudget = true): Promise<void> {
-    const leg = refundWallet ? this.legFor(enforcement.tenantId, enforcement.scope, enforcement.billedNanoUsd, false) : null
+  async withdraw(
+    enforcement: Enforcement,
+    refundWallet: boolean,
+    releaseBudget = true
+  ): Promise<void> {
+    const leg = refundWallet
+      ? this.legFor(enforcement.tenantId, enforcement.scope, enforcement.billedNanoUsd, false)
+      : null
     if (leg !== null) {
       try {
-        await leg.wallets.refund(leg.ref, { amountNanoUsd: enforcement.billedNanoUsd, idempotencyKey: `record-rollback:${enforcement.key}`, reason: 'enforcement rollback' })
+        await leg.wallets.refund(leg.ref, {
+          amountNanoUsd: enforcement.billedNanoUsd,
+          idempotencyKey: `record-rollback:${enforcement.key}`,
+          reason: 'enforcement rollback'
+        })
       } catch {
-        logEvent(this.logger, LOG_EVENTS.withdrawRefundFailed, 'failed to refund a wallet debit while withdrawing')
+        logEvent(
+          this.logger,
+          LOG_EVENTS.withdrawRefundFailed,
+          'failed to refund a wallet debit while withdrawing'
+        )
       }
     }
     if (this.budgets === undefined || !releaseBudget) return
     try {
-      await this.budgets.release(enforcementContext(enforcement), enforcementDelta(enforcement), enforcement.occurredAt, recordKey(enforcement.key), enforcement.attempt)
+      await this.budgets.release(
+        enforcementContext(enforcement),
+        enforcementDelta(enforcement),
+        enforcement.occurredAt,
+        recordKey(enforcement.key),
+        enforcement.attempt
+      )
     } catch {
-      logEvent(this.logger, LOG_EVENTS.withdrawBudgetReleaseFailed, 'failed to release a budget consumption while withdrawing')
+      logEvent(
+        this.logger,
+        LOG_EVENTS.withdrawBudgetReleaseFailed,
+        'failed to release a budget consumption while withdrawing'
+      )
     }
   }
 }

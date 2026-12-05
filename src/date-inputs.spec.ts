@@ -22,7 +22,16 @@ import { InMemoryWalletStore } from '../test/fakes/in-memory-wallet-store'
 
 /** A string no valid date contains, to show a refusal never repeats what it was given. */
 const MARKER = 'not-a-date-9876543'
-const BAD_DATES: readonly unknown[] = [new Date(Number.NaN), new Date(MARKER), new Date(Number.POSITIVE_INFINITY), MARKER, 5, null, {}, true]
+const BAD_DATES: readonly unknown[] = [
+  new Date(Number.NaN),
+  new Date(MARKER),
+  new Date(Number.POSITIVE_INFINITY),
+  MARKER,
+  5,
+  null,
+  {},
+  true
+]
 
 /** The exception `run` rejects with; fails when it neither throws nor rejects. */
 async function refusal(run: () => unknown): Promise<AiTokensException> {
@@ -44,71 +53,152 @@ async function expectRefused(run: () => unknown, field: string): Promise<void> {
 }
 
 describe('the dates of a budget', () => {
-  it.each(['anchorAt', 'expiresAt'] as const)('refuses a bad %s at upsert and stores nothing', async (field) => {
-    for (const value of BAD_DATES) {
-      const { service } = makeService()
-      await expectRefused(() => service.upsertBudget(budgetInput({ [field]: value })), field)
-      expect(await service.status(TENANT, USER_SCOPE)).toEqual([])
+  it.each(['anchorAt', 'expiresAt'] as const)(
+    'refuses a bad %s at upsert and stores nothing',
+    async (field) => {
+      for (const value of BAD_DATES) {
+        const { service } = makeService()
+        await expectRefused(() => service.upsertBudget(budgetInput({ [field]: value })), field)
+        expect(await service.status(TENANT, USER_SCOPE)).toEqual([])
+      }
     }
-  })
+  )
 
   it('accepts a valid date, or none, for each', async () => {
     const { service } = makeService()
-    await expect(service.upsertBudget(budgetInput({ anchorAt: new Date(0), expiresAt: new Date('2100-01-01T00:00:00Z') }))).resolves.toBeDefined()
+    await expect(
+      service.upsertBudget(
+        budgetInput({ anchorAt: new Date(0), expiresAt: new Date('2100-01-01T00:00:00Z') })
+      )
+    ).resolves.toBeDefined()
     await expect(service.upsertBudget(budgetInput({}))).resolves.toBeDefined()
   })
 
-  it.each(BAD_DATES)('refuses the new window start %p of a rotation and leaves the window as it was', async (value) => {
-    const { service } = makeService()
-    const budget = await service.upsertBudget(budgetInput({ anchorAt: new Date('2026-01-01T00:00:00Z') }))
-    const before = await service.status(TENANT, USER_SCOPE)
-    await expectRefused(() => service.rotateWindow(budget.id, TENANT, value as never), 'newWindowStart')
-    expect(await service.status(TENANT, USER_SCOPE)).toEqual(before)
-  })
+  it.each(BAD_DATES)(
+    'refuses the new window start %p of a rotation and leaves the window as it was',
+    async (value) => {
+      const { service } = makeService()
+      const budget = await service.upsertBudget(
+        budgetInput({ anchorAt: new Date('2026-01-01T00:00:00Z') })
+      )
+      const before = await service.status(TENANT, USER_SCOPE)
+      await expectRefused(
+        () => service.rotateWindow(budget.id, TENANT, value as never),
+        'newWindowStart'
+      )
+      expect(await service.status(TENANT, USER_SCOPE)).toEqual(before)
+    }
+  )
 
   it('accepts a valid new window start, and none, for a rotation', async () => {
     const { service } = makeService()
     const budget = await service.upsertBudget(budgetInput({}))
-    await expect(service.rotateWindow(budget.id, TENANT, new Date('2026-02-01T00:00:00Z'))).resolves.toBeUndefined()
+    await expect(
+      service.rotateWindow(budget.id, TENANT, new Date('2026-02-01T00:00:00Z'))
+    ).resolves.toBeUndefined()
     await expect(service.rotateWindow(budget.id, TENANT)).resolves.toBeUndefined()
   })
 })
 
 describe('the instant of a record', () => {
   async function metering(): Promise<{ metering: MeteringService; ledger: InMemoryLedgerStore }> {
-    const options = applyDefaults({ store: makeFullStore(), markup: 1, pricing: { seedFromSnapshot: false, strict: true } })
+    const options = applyDefaults({
+      store: makeFullStore(),
+      markup: 1,
+      pricing: { seedFromSnapshot: false, strict: true }
+    })
     const pricing = new InMemoryPricingStore()
-    await pricing.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+    await pricing.upsertPrice({
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      serviceTier: 'standard',
+      inputNanoUsdPerMillion: 1_250_000_000n,
+      outputNanoUsdPerMillion: 10_000_000_000n,
+      effectiveFrom: new Date(0)
+    })
     const ledger = new InMemoryLedgerStore()
-    return { ledger, metering: new MeteringService(new LedgerService(ledger, options), new PricingService(options, pricing), new MarkupResolver(options), options) }
+    return {
+      ledger,
+      metering: new MeteringService(
+        new LedgerService(ledger, options),
+        new PricingService(options, pricing),
+        new MarkupResolver(options),
+        options
+      )
+    }
   }
-  const usage = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, reasoningTokens: 0, audioInTokens: 0, audioOutTokens: 0, imageInTokens: 0, imageOutTokens: 0 }
+  const usage = {
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    inputTokens: 1000,
+    outputTokens: 500,
+    cacheReadTokens: 0,
+    cacheWrite5mTokens: 0,
+    cacheWrite1hTokens: 0,
+    reasoningTokens: 0,
+    audioInTokens: 0,
+    audioOutTokens: 0,
+    imageInTokens: 0,
+    imageOutTokens: 0
+  }
   const context = { tenantId: TENANT, scope: USER_SCOPE, feature: 'f' }
 
   it.each(BAD_DATES)('refuses an occurredAt of %p and appends nothing', async (value) => {
     const { metering: service, ledger } = await metering()
-    await expectRefused(() => service.record({ usage, context, occurredAt: value } as never), 'occurredAt')
+    await expectRefused(
+      () => service.record({ usage, context, occurredAt: value } as never),
+      'occurredAt'
+    )
     expect(await ledger.query({ tenantId: TENANT })).toEqual([])
   })
 
   it('accepts a valid occurredAt, and none, for a record', async () => {
     const { metering: service } = await metering()
-    await expect(service.record({ usage, context, occurredAt: new Date('2026-03-01T00:00:00Z') })).resolves.toBeDefined()
+    await expect(
+      service.record({ usage, context, occurredAt: new Date('2026-03-01T00:00:00Z') })
+    ).resolves.toBeDefined()
     await expect(service.record({ usage, context })).resolves.toBeDefined()
   })
 })
 
 describe('the dates of a filter, an estimate, a reconciliation and a price', () => {
   const REF = { tenantId: TENANT, ownerType: 'user', ownerId: 'u' } as const
-  function services(): Promise<{ ledger: LedgerService; pricing: PricingService; metering: MeteringService; wallets: WalletService }> {
-    const options = applyDefaults({ store: makeFullStore(), markup: 1, pricing: { seedFromSnapshot: false, strict: false } })
+  function services(): Promise<{
+    ledger: LedgerService
+    pricing: PricingService
+    metering: MeteringService
+    wallets: WalletService
+  }> {
+    const options = applyDefaults({
+      store: makeFullStore(),
+      markup: 1,
+      pricing: { seedFromSnapshot: false, strict: false }
+    })
     const store = new InMemoryPricingStore()
     const ledger = new LedgerService(new InMemoryLedgerStore(), options)
     const pricing = new PricingService(options, store)
-    const wallets = new WalletService(new InMemoryWalletStore(), { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' })
-    return Promise.resolve({ ledger, pricing, wallets, metering: new MeteringService(ledger, pricing, new MarkupResolver(options), options) })
+    const wallets = new WalletService(new InMemoryWalletStore(), {
+      enabled: true,
+      creditRateNanoUsd: 1_000_000_000n,
+      overdraftNanoUsd: 0n,
+      burnOrder: 'expiry'
+    })
+    return Promise.resolve({
+      ledger,
+      pricing,
+      wallets,
+      metering: new MeteringService(ledger, pricing, new MarkupResolver(options), options)
+    })
   }
-  const ESTIMATE = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1, maxOutputTokens: 1 } as const
+  const ESTIMATE = {
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    inputTokens: 1,
+    maxOutputTokens: 1
+  } as const
 
   it.each(BAD_DATES)('refuses a ledger filter whose from or to is %p', async (value) => {
     const { ledger } = await services()
@@ -133,35 +223,69 @@ describe('the dates of a filter, an estimate, a reconciliation and a price', () 
     await expectRefused(() => metering.estimateCost({ ...ESTIMATE, at: value } as never), 'at')
   })
 
-  it.each([...BAD_DATES, undefined])('refuses the window start %p of a reconciliation', async (value) => {
-    const { service } = makeService()
-    const budget = await service.upsertBudget(budgetInput({}))
-    await expectRefused(() => service.reconcileWindow(budget.id, TENANT, value as never), 'windowStart')
-  })
+  it.each([...BAD_DATES, undefined])(
+    'refuses the window start %p of a reconciliation',
+    async (value) => {
+      const { service } = makeService()
+      const budget = await service.upsertBudget(budgetInput({}))
+      await expectRefused(
+        () => service.reconcileWindow(budget.id, TENANT, value as never),
+        'windowStart'
+      )
+    }
+  )
 
-  it.each(BAD_DATES)('refuses the effectiveFrom %p of a price version and stores nothing', async (value) => {
-    const { pricing } = await services()
-    const input = { provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1n, outputNanoUsdPerMillion: 1n, effectiveFrom: value }
-    await expectRefused(() => pricing.upsertPrice(input as never), 'effectiveFrom')
-    expect(await pricing.getPriceHistory('openai', 'gpt-5', 'chat')).toEqual([])
-  })
+  it.each(BAD_DATES)(
+    'refuses the effectiveFrom %p of a price version and stores nothing',
+    async (value) => {
+      const { pricing } = await services()
+      const input = {
+        provider: 'openai',
+        model: 'gpt-5',
+        operation: 'chat',
+        serviceTier: 'standard',
+        inputNanoUsdPerMillion: 1n,
+        outputNanoUsdPerMillion: 1n,
+        effectiveFrom: value
+      }
+      await expectRefused(() => pricing.upsertPrice(input as never), 'effectiveFrom')
+      expect(await pricing.getPriceHistory('openai', 'gpt-5', 'chat')).toEqual([])
+    }
+  )
 
   /** The start of a price version is optional and defaults to now, as documented, so leaving it out is not refused. */
   it('takes a price version without an effectiveFrom, and stores it', async () => {
     const { pricing } = await services()
-    await expect(pricing.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', inputNanoUsdPerMillion: 1n, outputNanoUsdPerMillion: 1n })).resolves.toBeDefined()
+    await expect(
+      pricing.upsertPrice({
+        provider: 'openai',
+        model: 'gpt-5',
+        operation: 'chat',
+        inputNanoUsdPerMillion: 1n,
+        outputNanoUsdPerMillion: 1n
+      })
+    ).resolves.toBeDefined()
     expect(await pricing.getPriceHistory('openai', 'gpt-5', 'chat')).toHaveLength(1)
   })
 
   it('takes the optional date inputs of the ledger, the wallet, the reports and the estimate left out', async () => {
     const { ledger, wallets, metering } = await services()
     await expect(ledger.query({ tenantId: TENANT })).resolves.toEqual([])
-    await expect(ledger.sumCost({ tenantId: TENANT })).resolves.toMatchObject({ records: 0, rawCostNanoUsd: 0n })
+    await expect(ledger.sumCost({ tenantId: TENANT })).resolves.toMatchObject({
+      records: 0,
+      rawCostNanoUsd: 0n
+    })
     await expect(ledger.verifyChain(TENANT)).resolves.toMatchObject({ valid: true })
     await expect(wallets.getEntries(REF)).resolves.toMatchObject({ entries: [] })
     await expect(wallets.getEntries(REF, {})).resolves.toMatchObject({ entries: [] })
-    await expect(metering.estimateCost(ESTIMATE)).resolves.toMatchObject({ rawCostNanoUsd: 0n, billedCostNanoUsd: 0n })
-    const reports = new UsageReportService(new InMemoryLedgerStore(), new InMemoryPricingStore(), { currency: 'USD', reporting: { maxExportRows: 1000 } })
+    await expect(metering.estimateCost(ESTIMATE)).resolves.toMatchObject({
+      rawCostNanoUsd: 0n,
+      billedCostNanoUsd: 0n
+    })
+    const reports = new UsageReportService(new InMemoryLedgerStore(), new InMemoryPricingStore(), {
+      currency: 'USD',
+      reporting: { maxExportRows: 1000 }
+    })
     await expect(reports.summarize({ tenantId: TENANT, groupBy: [] } as never)).resolves.toEqual([])
     await expect(reports.export({ tenantId: TENANT } as never, 'csv')).resolves.toBeDefined()
   })
@@ -169,44 +293,87 @@ describe('the dates of a filter, an estimate, a reconciliation and a price', () 
   it('accepts a valid date for each input', async () => {
     const { ledger, wallets, metering, pricing } = await services()
     const from = new Date('2026-01-01T00:00:00Z')
-    await expect(ledger.query({ tenantId: TENANT, from, to: new Date('2026-02-01T00:00:00Z') })).resolves.toBeDefined()
+    await expect(
+      ledger.query({ tenantId: TENANT, from, to: new Date('2026-02-01T00:00:00Z') })
+    ).resolves.toBeDefined()
     await expect(ledger.verifyChain(TENANT, from)).resolves.toBeDefined()
     await expect(wallets.getEntries(REF, { from })).resolves.toBeDefined()
     await expect(metering.estimateCost({ ...ESTIMATE, at: from })).resolves.toBeDefined()
     const { service } = makeService()
     const budget = await service.upsertBudget(budgetInput({}))
     await expect(service.reconcileWindow(budget.id, TENANT, from)).resolves.toBeUndefined()
-    await expect(pricing.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1n, outputNanoUsdPerMillion: 1n, effectiveFrom: from })).resolves.toBeDefined()
+    await expect(
+      pricing.upsertPrice({
+        provider: 'openai',
+        model: 'gpt-5',
+        operation: 'chat',
+        serviceTier: 'standard',
+        inputNanoUsdPerMillion: 1n,
+        outputNanoUsdPerMillion: 1n,
+        effectiveFrom: from
+      })
+    ).resolves.toBeDefined()
   })
 })
 
 describe('the dates of a report, a rate lookup and a budget movement', () => {
-  const report = (): UsageReportService => new UsageReportService(new InMemoryLedgerStore(), new InMemoryPricingStore(), { currency: 'USD', reporting: { maxExportRows: 1000 } })
+  const report = (): UsageReportService =>
+    new UsageReportService(new InMemoryLedgerStore(), new InMemoryPricingStore(), {
+      currency: 'USD',
+      reporting: { maxExportRows: 1000 }
+    })
 
   it.each(BAD_DATES)('refuses a report filtered from or to %p', async (value) => {
-    await expectRefused(() => report().summarize({ tenantId: TENANT, groupBy: [], from: value } as never), 'from')
-    await expectRefused(() => report().summarize({ tenantId: TENANT, groupBy: [], to: value } as never), 'to')
-    await expectRefused(() => report().export({ tenantId: TENANT, from: value } as never, 'csv'), 'from')
-    await expectRefused(() => report().export({ tenantId: TENANT, to: value } as never, 'csv'), 'to')
+    await expectRefused(
+      () => report().summarize({ tenantId: TENANT, groupBy: [], from: value } as never),
+      'from'
+    )
+    await expectRefused(
+      () => report().summarize({ tenantId: TENANT, groupBy: [], to: value } as never),
+      'to'
+    )
+    await expectRefused(
+      () => report().export({ tenantId: TENANT, from: value } as never, 'csv'),
+      'from'
+    )
+    await expectRefused(
+      () => report().export({ tenantId: TENANT, to: value } as never, 'csv'),
+      'to'
+    )
   })
 
   it.each([...BAD_DATES, undefined])('refuses a rate lookup at %p', async (value) => {
-    const options = applyDefaults({ store: makeFullStore(), markup: 1, pricing: { seedFromSnapshot: false, strict: false } })
+    const options = applyDefaults({
+      store: makeFullStore(),
+      markup: 1,
+      pricing: { seedFromSnapshot: false, strict: false }
+    })
     const pricing = new PricingService(options, new InMemoryPricingStore())
-    await expectRefused(() => pricing.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'chat', at: value } as never), 'at')
+    await expectRefused(
+      () =>
+        pricing.resolveRate({
+          provider: 'openai',
+          model: 'gpt-5',
+          operation: 'chat',
+          at: value
+        } as never),
+      'at'
+    )
   })
 
-  it.each(BAD_DATES)('refuses the instant %p of a budget movement and moves nothing', async (value) => {
-    const { service } = makeService()
-    await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
-    const call = { tenantId: TENANT, scope: USER_SCOPE, feature: 'f' }
-    const delta = { nanoUsd: 10n, tokens: 0, count: 0 }
-    await expectRefused(() => service.consume(call, delta, value as never), 'at')
-    await expectRefused(() => service.release(call, delta, value as never), 'at')
-    await expectRefused(() => service.adjust(call, delta, value as never), 'at')
-    await expectRefused(() => service.commit(call, delta, value as never, 'k', 'a'), 'at')
-    const [status] = await service.status(TENANT, USER_SCOPE)
-    expect(status?.spent.nanoUsd).toBe(0n)
-  })
+  it.each(BAD_DATES)(
+    'refuses the instant %p of a budget movement and moves nothing',
+    async (value) => {
+      const { service } = makeService()
+      await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
+      const call = { tenantId: TENANT, scope: USER_SCOPE, feature: 'f' }
+      const delta = { nanoUsd: 10n, tokens: 0, count: 0 }
+      await expectRefused(() => service.consume(call, delta, value as never), 'at')
+      await expectRefused(() => service.release(call, delta, value as never), 'at')
+      await expectRefused(() => service.adjust(call, delta, value as never), 'at')
+      await expectRefused(() => service.commit(call, delta, value as never, 'k', 'a'), 'at')
+      const [status] = await service.status(TENANT, USER_SCOPE)
+      expect(status?.spent.nanoUsd).toBe(0n)
+    }
+  )
 })
-

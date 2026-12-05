@@ -46,7 +46,7 @@ export class EventDispatcher implements OnModuleInit {
   constructor(
     private readonly moduleRef: ModuleRef,
     private readonly options: Pick<ResolvedAiTokensOptions, 'events'>,
-    private readonly tap: ObservabilityTap = new ObservabilityTap(),
+    private readonly tap: ObservabilityTap = new ObservabilityTap()
   ) {}
 
   /** Resolve the optional emitter channel once, at module init. */
@@ -63,14 +63,19 @@ export class EventDispatcher implements OnModuleInit {
    * @param scope The optional payer scope.
    * @param data The event payload.
    */
-  async emit(type: AiTokensEventType, tenantId: string, scope: MeteringScope | undefined, data: unknown): Promise<void> {
+  async emit(
+    type: AiTokensEventType,
+    tenantId: string,
+    scope: MeteringScope | undefined,
+    data: unknown
+  ): Promise<void> {
     const envelope: AiTokensEvent = {
       id: randomUUID(),
       type,
       occurredAt: new Date(),
       tenantId,
       ...(scope !== undefined ? { scope } : {}),
-      data,
+      data
     }
     this.emitViaEmitter(envelope)
     await this.emitViaSink(envelope)
@@ -93,7 +98,10 @@ export class EventDispatcher implements OnModuleInit {
     try {
       this.emitterChannel?.emit(envelope.type, envelope)
     } catch {
-      logEvent(this.logger, LOG_EVENTS.emitterListenerFailed, 'an event emitter listener failed', { eventType: envelope.type, eventId: envelope.id })
+      logEvent(this.logger, LOG_EVENTS.emitterListenerFailed, 'an event emitter listener failed', {
+        eventType: envelope.type,
+        eventId: envelope.id
+      })
     }
   }
 
@@ -113,9 +121,18 @@ export class EventDispatcher implements OnModuleInit {
       // The delivery is checked by `settled`; the wait for it is the bounded one.
       const delivery = settled(sink.deliver(toJsonSafe(envelope)))
       const inTime = await boundedWait(delivery, SINK_DELIVERY_BOUND_MS)
-      if (!inTime) logEvent(this.logger, LOG_EVENTS.sinkDeliveryTimedOut, 'an event sink did not settle in time and was left running', { eventType: envelope.type, eventId: envelope.id })
+      if (!inTime)
+        logEvent(
+          this.logger,
+          LOG_EVENTS.sinkDeliveryTimedOut,
+          'an event sink did not settle in time and was left running',
+          { eventType: envelope.type, eventId: envelope.id }
+        )
     } catch {
-      logEvent(this.logger, LOG_EVENTS.sinkDeliveryFailed, 'an event sink delivery failed', { eventType: envelope.type, eventId: envelope.id })
+      logEvent(this.logger, LOG_EVENTS.sinkDeliveryFailed, 'an event sink delivery failed', {
+        eventType: envelope.type,
+        eventId: envelope.id
+      })
     }
   }
 }

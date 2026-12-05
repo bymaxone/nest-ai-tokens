@@ -25,9 +25,18 @@ export type LogFields = Readonly<Record<string, LogFieldValue>>
  * @param message The library's own text; the tag of the entry, when it has one, is put in front of it.
  * @param fields The closed or numeric fields of the event.
  */
-export function logEvent(logger: Logger, def: LogEventDef, message: string, fields: LogFields = {}): void {
+export function logEvent(
+  logger: Logger,
+  def: LogEventDef,
+  message: string,
+  fields: LogFields = {}
+): void {
   try {
-    logger[def.level]({ ...fields, event: def.event, message: def.tag === undefined ? message : `${def.tag} ${message}` })
+    logger[def.level]({
+      ...fields,
+      event: def.event,
+      message: def.tag === undefined ? message : `${def.tag} ${message}`
+    })
   } catch {
     // The line is dropped.
   }

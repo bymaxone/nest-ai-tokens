@@ -10,14 +10,30 @@ import { makeFullStore } from './full-store'
 import type { AiTokensErrorResponse, UsageRecord, WalletRef } from '../../src/shared'
 import { BymaxAiTokensModule } from '../../src/server/bymax-ai-tokens.module'
 import { AiTokensException } from '../../src/server/errors'
-import type { BymaxAiTokensModuleOptions, IAiTokensStore, MeteringContext } from '../../src/server/interfaces'
-import { BudgetService, LedgerService, MeteringService, PricingService, WalletService } from '../../src/server/services/index'
+import type {
+  BymaxAiTokensModuleOptions,
+  IAiTokensStore,
+  MeteringContext
+} from '../../src/server/interfaces'
+import {
+  BudgetService,
+  LedgerService,
+  MeteringService,
+  PricingService,
+  WalletService
+} from '../../src/server/services/index'
 import type { LedgerAppendInput } from '../../src/server/services/ledger.service'
 
 export const SCOPE = { type: 'user' as const, id: 'u' }
 export const WALLET: WalletRef = { tenantId: 't', ownerType: 'user', ownerId: 'u' }
 export const RAW = { model: 'gpt-5-mini', usage: { prompt_tokens: 1000, completion_tokens: 500 } }
-export const CONTEXT: MeteringContext = { tenantId: 't', scope: SCOPE, feature: 'f', idempotencyKey: 'k1', enforce: true }
+export const CONTEXT: MeteringContext = {
+  tenantId: 't',
+  scope: SCOPE,
+  feature: 'f',
+  idempotencyKey: 'k1',
+  enforce: true
+}
 export const OCCURRED_AT = new Date('2026-06-01T00:00:00.000Z')
 export const CONTENT = { prompt: 'p', completion: 'c' }
 
@@ -41,7 +57,9 @@ export interface Booted {
 }
 
 /** The event, telemetry and content sinks, each counting into `probe`. */
-export function countingSinks(probe: Probe): Pick<BymaxAiTokensModuleOptions, 'events' | 'telemetry' | 'content'> {
+export function countingSinks(
+  probe: Probe
+): Pick<BymaxAiTokensModuleOptions, 'events' | 'telemetry' | 'content'> {
   return {
     events: {
       emitter: false,
@@ -49,8 +67,8 @@ export function countingSinks(probe: Probe): Pick<BymaxAiTokensModuleOptions, 'e
         deliver: (event): Promise<void> => {
           probe.events.push(event.type)
           return Promise.resolve()
-        },
-      },
+        }
+      }
     },
     telemetry: {
       sink: {
@@ -59,8 +77,8 @@ export function countingSinks(probe: Probe): Pick<BymaxAiTokensModuleOptions, 'e
         },
         recordDuration: (): void => {
           probe.durations += 1
-        },
-      },
+        }
+      }
     },
     content: {
       store: {
@@ -68,14 +86,17 @@ export function countingSinks(probe: Probe): Pick<BymaxAiTokensModuleOptions, 'e
           probe.content += 1
           return Promise.resolve()
         },
-        purge: (): Promise<number> => Promise.resolve(0),
-      },
-    },
+        purge: (): Promise<number> => Promise.resolve(0)
+      }
+    }
   }
 }
 
 /** Boot a module with wallets, budgets and counting sinks, and give the payer a wallet and a budget. */
-export async function boot(strict = true, store: IAiTokensStore = makeFullStore()): Promise<Booted> {
+export async function boot(
+  strict = true,
+  store: IAiTokensStore = makeFullStore()
+): Promise<Booted> {
   const probe: Probe = { events: [], telemetry: 0, durations: 0, content: 0 }
   const options: BymaxAiTokensModuleOptions = {
     store,
@@ -83,9 +104,11 @@ export async function boot(strict = true, store: IAiTokensStore = makeFullStore(
     budgets: {},
     scopeResolver: () => ({ tenantId: 't', scope: SCOPE, feature: 'f' }),
     pricing: { strict },
-    ...countingSinks(probe),
+    ...countingSinks(probe)
   }
-  const moduleRef = await Test.createTestingModule({ imports: [BymaxAiTokensModule.forRoot(options)] }).compile()
+  const moduleRef = await Test.createTestingModule({
+    imports: [BymaxAiTokensModule.forRoot(options)]
+  }).compile()
   await moduleRef.init()
   const booted: Booted = {
     metering: moduleRef.get(MeteringService),
@@ -94,10 +117,19 @@ export async function boot(strict = true, store: IAiTokensStore = makeFullStore(
     wallets: moduleRef.get(WalletService),
     pricing: moduleRef.get(PricingService),
     probe,
-    store,
+    store
   }
-  await booted.wallets.grant(WALLET, { amountNanoUsd: 50_000_000n, idempotencyKey: 'grant', reason: 'seed' })
-  await booted.budgets.upsertBudget({ tenantId: 't', scope: SCOPE, limitNanoUsd: 100_000_000n, window: 'total' })
+  await booted.wallets.grant(WALLET, {
+    amountNanoUsd: 50_000_000n,
+    idempotencyKey: 'grant',
+    reason: 'seed'
+  })
+  await booted.budgets.upsertBudget({
+    tenantId: 't',
+    scope: SCOPE,
+    limitNanoUsd: 100_000_000n,
+    window: 'total'
+  })
   return booted
 }
 
@@ -111,20 +143,36 @@ export async function snapshot(booted: Booted): Promise<Record<string, unknown>>
     rows: (await booted.ledger.query({ tenantId: 't' })).length,
     events: [...booted.probe.events],
     telemetry: booted.probe.telemetry,
-    content: booted.probe.content,
+    content: booted.probe.content
   }
 }
 
 /** The idempotency-conflict code behind a rejected call. */
 export function conflictCode(error: unknown): string | undefined {
-  return error instanceof AiTokensException ? (error.getResponse() as AiTokensErrorResponse).error.code : undefined
+  return error instanceof AiTokensException
+    ? (error.getResponse() as AiTokensErrorResponse).error.code
+    : undefined
 }
 
 /** Fields a store assigns or a later transition changes; the rest is what a caller appends. */
-export const STORE_FIELDS = new Set(['id', 'hash', 'prevHash', 'createdAt', 'updatedAt', 'idempotencyKey', 'totalTokens', 'reversedByRecordId'])
+export const STORE_FIELDS = new Set([
+  'id',
+  'hash',
+  'prevHash',
+  'createdAt',
+  'updatedAt',
+  'idempotencyKey',
+  'totalTokens',
+  'reversedByRecordId'
+])
 
 /** The append input of a record, so a spec can store the row another version would have written. */
-export function appendInputOf(record: UsageRecord, over: Partial<LedgerAppendInput> = {}): LedgerAppendInput {
-  const fields = Object.fromEntries(Object.entries(record).filter(([key]) => !STORE_FIELDS.has(key)))
+export function appendInputOf(
+  record: UsageRecord,
+  over: Partial<LedgerAppendInput> = {}
+): LedgerAppendInput {
+  const fields = Object.fromEntries(
+    Object.entries(record).filter(([key]) => !STORE_FIELDS.has(key))
+  )
   return { ...fields, ...over } as LedgerAppendInput
 }

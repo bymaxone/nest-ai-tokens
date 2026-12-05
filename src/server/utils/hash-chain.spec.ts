@@ -44,7 +44,7 @@ function makeRecord(over: Partial<UsageRecord> = {}): UsageRecord {
     occurredAt: now,
     createdAt: now,
     updatedAt: now,
-    ...over,
+    ...over
   }
 }
 
@@ -74,12 +74,16 @@ describe('chainHash', () => {
 
   /** A change to a cost field changes the result (tamper evidence). */
   it('changes when a cost is tampered', () => {
-    expect(chainHash(null, makeRecord({ billedCostNanoUsd: 24_100_001n }))).not.toBe(chainHash(null, makeRecord()))
+    expect(chainHash(null, makeRecord({ billedCostNanoUsd: 24_100_001n }))).not.toBe(
+      chainHash(null, makeRecord())
+    )
   })
 
   /** Status and the reversal annotation are excluded, so the chain survives reversal. */
   it('is stable across the posted → reversed annotation', () => {
     const base = chainHash('prev', makeRecord())
-    expect(chainHash('prev', makeRecord({ status: 'reversed', reversedByRecordId: 'rec-9' }))).toBe(base)
+    expect(chainHash('prev', makeRecord({ status: 'reversed', reversedByRecordId: 'rec-9' }))).toBe(
+      base
+    )
   })
 })

@@ -23,7 +23,7 @@ import type {
   ResolvedPricingOptions,
   ResolvedReportingOptions,
   ResolvedTelemetryOptions,
-  ResolvedWalletsOptions,
+  ResolvedWalletsOptions
 } from './resolved-options'
 
 /** Resolve the markup: a validated 4-dp number, a policy as-is, or the default 1.0. */
@@ -39,7 +39,7 @@ function resolvePricing(pricing: BymaxAiTokensModuleOptions['pricing']): Resolve
     seedFromSnapshot: pricing?.seedFromSnapshot ?? D.pricing.seedFromSnapshot,
     strict: pricing?.strict ?? D.pricing.strict,
     cacheTtlMs: pricing?.cacheTtlMs ?? D.pricing.cacheTtlMs,
-    modelAliases: pricing?.modelAliases ?? {},
+    modelAliases: pricing?.modelAliases ?? {}
   }
 }
 
@@ -50,7 +50,7 @@ function resolveWallets(wallets: BymaxAiTokensModuleOptions['wallets']): Resolve
     enabled: true,
     creditRateNanoUsd: wallets.creditRateNanoUsd ?? D.wallets.creditRateNanoUsd,
     overdraftNanoUsd: wallets.overdraftNanoUsd ?? D.wallets.overdraftNanoUsd,
-    burnOrder: wallets.burnOrder ?? D.wallets.burnOrder,
+    burnOrder: wallets.burnOrder ?? D.wallets.burnOrder
   }
 }
 
@@ -63,13 +63,13 @@ function resolveBudgets(budgets: BymaxAiTokensModuleOptions['budgets']): Resolve
     alertThresholds: budgets.alertThresholds ?? D.budgets.alertThresholds,
     failClosed: budgets.failClosed ?? D.budgets.failClosed,
     counter: budgets.counter,
-    onThrottle: budgets.onThrottle,
+    onThrottle: budgets.onThrottle
   }
 }
 
 /** Resolve the telemetry feature — enabled only when a sink is present. */
 function resolveTelemetry(
-  telemetry: BymaxAiTokensModuleOptions['telemetry'],
+  telemetry: BymaxAiTokensModuleOptions['telemetry']
 ): ResolvedTelemetryOptions {
   if (telemetry?.sink === undefined) return { enabled: false }
   return { enabled: true, sink: telemetry.sink, metrics: telemetry.metrics ?? D.telemetry.metrics }
@@ -82,7 +82,7 @@ function resolveContent(content: BymaxAiTokensModuleOptions['content']): Resolve
     enabled: true,
     store: content.store,
     mask: content.mask,
-    ttlSeconds: content.ttlSeconds ?? D.content.ttlSeconds,
+    ttlSeconds: content.ttlSeconds ?? D.content.ttlSeconds
   }
 }
 
@@ -92,11 +92,13 @@ function resolveEvents(events: BymaxAiTokensModuleOptions['events']): ResolvedEv
 }
 
 /** Resolve the settlement sweep. */
-function resolveSettlement(settlement: BymaxAiTokensModuleOptions['settlement']): ResolvedSettlementOptions {
+function resolveSettlement(
+  settlement: BymaxAiTokensModuleOptions['settlement']
+): ResolvedSettlementOptions {
   return {
     enabled: settlement?.enabled ?? D.settlement.enabled,
     graceSeconds: settlement?.graceSeconds ?? D.settlement.graceSeconds,
-    retentionSeconds: settlement?.retentionSeconds ?? D.settlement.retentionSeconds,
+    retentionSeconds: settlement?.retentionSeconds ?? D.settlement.retentionSeconds
   }
 }
 
@@ -104,7 +106,7 @@ function resolveSettlement(settlement: BymaxAiTokensModuleOptions['settlement'])
 function resolveHolds(holds: BymaxAiTokensModuleOptions['holds']): ResolvedHoldsOptions {
   return {
     ttlSeconds: holds?.ttlSeconds ?? D.holds.ttlSeconds,
-    reaperIntervalSeconds: holds?.reaperIntervalSeconds ?? D.holds.reaperIntervalSeconds,
+    reaperIntervalSeconds: holds?.reaperIntervalSeconds ?? D.holds.reaperIntervalSeconds
   }
 }
 
@@ -115,7 +117,7 @@ function resolveLedger(ledger: BymaxAiTokensModuleOptions['ledger']): ResolvedLe
 
 /** Resolve reporting limits. */
 function resolveReporting(
-  reporting: BymaxAiTokensModuleOptions['reporting'],
+  reporting: BymaxAiTokensModuleOptions['reporting']
 ): ResolvedReportingOptions {
   return { maxExportRows: reporting?.maxExportRows ?? D.reporting.maxExportRows }
 }
@@ -133,7 +135,8 @@ export function applyDefaults(given: BymaxAiTokensModuleOptions): ResolvedAiToke
   return Object.freeze<ResolvedAiTokensOptions>({
     store: options.store,
     scopeResolver: options.scopeResolver,
-    ratingMode: (givenRatingMode as ResolvedAiTokensOptions['ratingMode'] | undefined) ?? D.ratingMode,
+    ratingMode:
+      (givenRatingMode as ResolvedAiTokensOptions['ratingMode'] | undefined) ?? D.ratingMode,
     currency: (givenCurrency as ResolvedAiTokensOptions['currency'] | undefined) ?? D.currency,
     fx: options.fx,
     markup: resolveMarkup(options.markup),
@@ -147,6 +150,6 @@ export function applyDefaults(given: BymaxAiTokensModuleOptions): ResolvedAiToke
     events: resolveEvents(options.events),
     telemetry: resolveTelemetry(options.telemetry),
     reporting: resolveReporting(options.reporting),
-    content: resolveContent(options.content),
+    content: resolveContent(options.content)
   })
 }

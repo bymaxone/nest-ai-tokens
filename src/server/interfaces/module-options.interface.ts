@@ -81,7 +81,11 @@ export interface BymaxAiTokensModuleOptions {
     /** Enforce budgets as a hard ceiling even if the counter store is unavailable. Default `true`. */
     failClosed?: boolean
     /** Host callback invoked when a matched budget has policy `'throttle'`. */
-    onThrottle?: (ctx: { context: MeteringContext; budget: Budget; status: BudgetStatus }) => void | Promise<void>
+    onThrottle?: (ctx: {
+      context: MeteringContext
+      budget: Budget
+      status: BudgetStatus
+    }) => void | Promise<void>
   }
 
   /** Hold lifecycle (applies whenever `hold()`/`meter()` is used). */

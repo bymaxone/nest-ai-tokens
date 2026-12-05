@@ -9,7 +9,7 @@ describe('reflector metadata keys', () => {
   it.each([
     ['meter', METER_METADATA, 'bymax:ai-tokens:meter'],
     ['require-budget', REQUIRE_BUDGET_METADATA, 'bymax:ai-tokens:require-budget'],
-    ['ai-feature', AI_FEATURE_METADATA, 'bymax:ai-tokens:ai-feature'],
+    ['ai-feature', AI_FEATURE_METADATA, 'bymax:ai-tokens:ai-feature']
   ])('keeps the %s metadata key', (_decorator, key, expected) => {
     expect(key).toBe(expected)
   })

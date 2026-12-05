@@ -26,7 +26,7 @@ export function limitsOf(budget: Budget): BudgetLimits {
   return Object.assign(Object.create(null) as BudgetLimits, {
     ...(budget.limitNanoUsd !== undefined ? { nanoUsd: budget.limitNanoUsd } : {}),
     ...(budget.limitTokens !== undefined ? { tokens: budget.limitTokens } : {}),
-    ...(budget.limitCount !== undefined ? { count: budget.limitCount } : {}),
+    ...(budget.limitCount !== undefined ? { count: budget.limitCount } : {})
   })
 }
 
@@ -40,13 +40,15 @@ export function addSpend(spend: BudgetWindowSpend, delta: BudgetDelta): BudgetWi
   return {
     spentNanoUsd: spend.spentNanoUsd + delta.nanoUsd,
     spentTokens: spend.spentTokens + delta.tokens,
-    spentCount: spend.spentCount + delta.count,
+    spentCount: spend.spentCount + delta.count
   }
 }
 
 /** Map a limited budget/counter dimension to its typed §16 block code: spend → 402, tokens/count → 429. */
 export function dimensionCode(name: CounterDimensionName): FailingDimension {
-  return name === 'cost' ? { dimension: 'cost', code: 'AI_TOKENS_BUDGET_EXCEEDED' } : { dimension: name, code: 'AI_TOKENS_QUOTA_EXCEEDED' }
+  return name === 'cost'
+    ? { dimension: 'cost', code: 'AI_TOKENS_BUDGET_EXCEEDED' }
+    : { dimension: name, code: 'AI_TOKENS_QUOTA_EXCEEDED' }
 }
 
 /** The first dimension whose spend exceeds its limit, with the typed error code (spend fallback). */
@@ -55,9 +57,14 @@ export function failingDimension(spend: BudgetWindowSpend, limits: BudgetLimits)
 }
 
 /** The first over-limit dimension, or `null` when every dimension is within its limit. */
-export function failingDimensionOrNull(spend: BudgetWindowSpend, limits: BudgetLimits): FailingDimension | null {
-  if (limits.nanoUsd !== undefined && spend.spentNanoUsd > limits.nanoUsd) return dimensionCode('cost')
-  if (limits.tokens !== undefined && spend.spentTokens > limits.tokens) return dimensionCode('tokens')
+export function failingDimensionOrNull(
+  spend: BudgetWindowSpend,
+  limits: BudgetLimits
+): FailingDimension | null {
+  if (limits.nanoUsd !== undefined && spend.spentNanoUsd > limits.nanoUsd)
+    return dimensionCode('cost')
+  if (limits.tokens !== undefined && spend.spentTokens > limits.tokens)
+    return dimensionCode('tokens')
   if (limits.count !== undefined && spend.spentCount > limits.count) return dimensionCode('count')
   return null
 }
@@ -69,8 +76,10 @@ const USED_FRACTION_SCALE = 1_000_000n
 export function usedFraction(spend: BudgetWindowSpend, limits: BudgetLimits): number {
   const fractions: number[] = []
   if (limits.nanoUsd !== undefined) fractions.push(ratio(spend.spentNanoUsd, limits.nanoUsd))
-  if (limits.tokens !== undefined) fractions.push(ratio(BigInt(spend.spentTokens), BigInt(limits.tokens)))
-  if (limits.count !== undefined) fractions.push(ratio(BigInt(spend.spentCount), BigInt(limits.count)))
+  if (limits.tokens !== undefined)
+    fractions.push(ratio(BigInt(spend.spentTokens), BigInt(limits.tokens)))
+  if (limits.count !== undefined)
+    fractions.push(ratio(BigInt(spend.spentCount), BigInt(limits.count)))
   return fractions.length === 0 ? 0 : Math.max(...fractions)
 }
 
@@ -88,25 +97,38 @@ export function ratio(spent: bigint, limit: bigint): number {
 }
 
 /** The limit snapshot (present dimensions only) for an event payload. */
-export function limitSnapshot(limits: BudgetLimits): { nanoUsd?: bigint; tokens?: number; count?: number } {
+export function limitSnapshot(limits: BudgetLimits): {
+  nanoUsd?: bigint
+  tokens?: number
+  count?: number
+} {
   return {
     ...(limits.nanoUsd !== undefined ? { nanoUsd: limits.nanoUsd } : {}),
     ...(limits.tokens !== undefined ? { tokens: limits.tokens } : {}),
-    ...(limits.count !== undefined ? { count: limits.count } : {}),
+    ...(limits.count !== undefined ? { count: limits.count } : {})
   }
 }
 
 /** The spend snapshot (all three dimensions) for an event payload. */
-export function spendSnapshot(spend: BudgetWindowSpend): { nanoUsd: bigint; tokens: number; count: number } {
+export function spendSnapshot(spend: BudgetWindowSpend): {
+  nanoUsd: bigint
+  tokens: number
+  count: number
+} {
   return { nanoUsd: spend.spentNanoUsd, tokens: spend.spentTokens, count: spend.spentCount }
 }
 
 /** The remaining snapshot (limited dimensions only, floored at zero) for an event payload. */
-export function remainingSnapshot(limits: BudgetLimits, spend: BudgetWindowSpend): { nanoUsd?: bigint; tokens?: number; count?: number } {
+export function remainingSnapshot(
+  limits: BudgetLimits,
+  spend: BudgetWindowSpend
+): { nanoUsd?: bigint; tokens?: number; count?: number } {
   return {
     ...(limits.nanoUsd !== undefined ? { nanoUsd: max0(limits.nanoUsd - spend.spentNanoUsd) } : {}),
-    ...(limits.tokens !== undefined ? { tokens: Math.max(0, limits.tokens - spend.spentTokens) } : {}),
-    ...(limits.count !== undefined ? { count: Math.max(0, limits.count - spend.spentCount) } : {}),
+    ...(limits.tokens !== undefined
+      ? { tokens: Math.max(0, limits.tokens - spend.spentTokens) }
+      : {}),
+    ...(limits.count !== undefined ? { count: Math.max(0, limits.count - spend.spentCount) } : {})
   }
 }
 
@@ -124,7 +146,7 @@ export const BUDGET_FIELDS: { readonly [K in keyof Required<Budget>]: true } = {
   expiresAt: true,
   softThresholds: true,
   policy: true,
-  createdAt: true,
+  createdAt: true
 }
 
 /**
@@ -154,7 +176,12 @@ export function budgetRow(row: Budget | null): Budget | null {
 }
 
 /** Assemble a {@link BudgetStatus} from a budget and its located window (§10.6). */
-export function buildStatus(budget: Budget, windowStart: Date, resetsAt: Date | null, spend: BudgetWindowSpend): BudgetStatus {
+export function buildStatus(
+  budget: Budget,
+  windowStart: Date,
+  resetsAt: Date | null,
+  spend: BudgetWindowSpend
+): BudgetStatus {
   const limits = limitsOf(budget)
   return {
     budgetId: budget.id,
@@ -166,7 +193,7 @@ export function buildStatus(budget: Budget, windowStart: Date, resetsAt: Date | 
     limit: limitSnapshot(limits),
     spent: spendSnapshot(spend),
     remaining: remainingSnapshot(limits, spend),
-    usedFraction: usedFraction(spend, limits),
+    usedFraction: usedFraction(spend, limits)
   }
 }
 

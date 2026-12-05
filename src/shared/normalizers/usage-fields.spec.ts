@@ -17,7 +17,7 @@ import {
   requireNum,
   str,
   sumCounts,
-  toolUseCounts,
+  toolUseCounts
 } from './usage-fields'
 
 describe('usage-fields helpers', () => {
@@ -47,7 +47,8 @@ describe('usage-fields helpers', () => {
       expect(num(Number.MAX_SAFE_INTEGER)).toBe(Number.MAX_SAFE_INTEGER)
       expect(num(undefined)).toBe(0)
       expect(num(null)).toBe(0)
-      for (const bad of [Number.NaN, '7', -1, 1.5, 2 ** 53, Number.POSITIVE_INFINITY, true, [], {}]) expect(() => num(bad)).toThrow(Error)
+      for (const bad of [Number.NaN, '7', -1, 1.5, 2 ** 53, Number.POSITIVE_INFINITY, true, [], {}])
+        expect(() => num(bad)).toThrow(Error)
     })
   })
 
@@ -60,9 +61,12 @@ describe('usage-fields helpers', () => {
 
     /** A missing value, or one that is not a count, throws a plain Error naming the field. */
     it('throws with the provider and field on invalid input', () => {
-      expect(() => requireNum(undefined, 'openai', 'usage.x')).toThrow('openai: missing or invalid count "usage.x"')
+      expect(() => requireNum(undefined, 'openai', 'usage.x')).toThrow(
+        'openai: missing or invalid count "usage.x"'
+      )
       expect(() => requireNum(null, 'openai', 'usage.x')).toThrow(Error)
-      for (const bad of [Number.NaN, '3', -1, 1.5, 2 ** 53]) expect(() => requireNum(bad, 'openai', 'usage.x')).toThrow(Error)
+      for (const bad of [Number.NaN, '3', -1, 1.5, 2 ** 53])
+        expect(() => requireNum(bad, 'openai', 'usage.x')).toThrow(Error)
     })
   })
 
@@ -95,7 +99,9 @@ describe('usage-fields helpers', () => {
   describe('toolUseCounts', () => {
     /** Counts survive; an unset entry is skipped; an entry that is not a count, or a map that is no object, is refused. */
     it('extracts counts and refuses what is not one', () => {
-      expect(toolUseCounts({ web_search_requests: 2, unset: null, absent: undefined }, 'p')).toEqual({ web_search_requests: 2 })
+      expect(
+        toolUseCounts({ web_search_requests: 2, unset: null, absent: undefined }, 'p')
+      ).toEqual({ web_search_requests: 2 })
       expect(toolUseCounts({ unset: null }, 'p')).toBeUndefined()
       expect(toolUseCounts(null, 'p')).toBeUndefined()
       expect(toolUseCounts(undefined, 'p')).toBeUndefined()
@@ -110,11 +116,13 @@ describe('usage-fields helpers', () => {
       expect(detailsObject({ a: 1 }, 'p', 'f')).toEqual({ a: 1 })
       expect(detailsObject(undefined, 'p', 'f')).toBeUndefined()
       expect(detailsObject(null, 'p', 'f')).toBeUndefined()
-      for (const bad of [[], 'x', 5, true]) expect(() => detailsObject(bad, 'p', 'f')).toThrow('p: "f" must be an object')
+      for (const bad of [[], 'x', 5, true])
+        expect(() => detailsObject(bad, 'p', 'f')).toThrow('p: "f" must be an object')
       expect(detailsArray([1], 'p', 'f')).toEqual([1])
       expect(detailsArray(undefined, 'p', 'f')).toBeUndefined()
       expect(detailsArray(null, 'p', 'f')).toBeUndefined()
-      for (const bad of [{}, 'x', 5]) expect(() => detailsArray(bad, 'p', 'f')).toThrow('p: "f" must be a list')
+      for (const bad of [{}, 'x', 5])
+        expect(() => detailsArray(bad, 'p', 'f')).toThrow('p: "f" must be a list')
     })
 
     /** Counts add up to a count; parts are taken out of their total, and parts past the total are refused. */
@@ -124,7 +132,9 @@ describe('usage-fields helpers', () => {
       expect(() => sumCounts(Number.MAX_SAFE_INTEGER, 1)).toThrow(Error)
       expect(remainder(100, [20, 5], 'p', 'f')).toBe(75)
       expect(remainder(100, [100], 'p', 'f')).toBe(0)
-      expect(() => remainder(100, [60, 41], 'p', 'f')).toThrow('p: the parts of "f" are more than the whole')
+      expect(() => remainder(100, [60, 41], 'p', 'f')).toThrow(
+        'p: the parts of "f" are more than the whole'
+      )
     })
   })
 
@@ -148,20 +158,26 @@ describe('usage-fields helpers', () => {
         serviceTier: 'flex',
         serverToolUse: { web_search_requests: 1 },
         providerReportedCostNanoUsd: 11n,
-        raw: { k: 'v' },
+        raw: { k: 'v' }
       })
       expect(usage).toMatchObject({
         cacheWrite1hTokens: 5,
         serviceTier: 'flex',
         serverToolUse: { web_search_requests: 1 },
         providerReportedCostNanoUsd: 11n,
-        raw: { k: 'v' },
+        raw: { k: 'v' }
       })
     })
 
     /** Absent numeric categories default to 0 and absent optionals are omitted. */
     it('defaults numeric categories to 0 and omits absent optionals', () => {
-      const usage = buildUsage({ provider: 'openai', model: 'm', operation: 'chat', inputTokens: 1, outputTokens: 2 })
+      const usage = buildUsage({
+        provider: 'openai',
+        model: 'm',
+        operation: 'chat',
+        inputTokens: 1,
+        outputTokens: 2
+      })
       expect(usage.cacheReadTokens).toBe(0)
       expect(usage.imageOutTokens).toBe(0)
       expect('serviceTier' in usage).toBe(false)
@@ -187,7 +203,11 @@ describe('usage-fields helpers', () => {
 
     /** A custom usage key is honored (Gemini uses usageMetadata). */
     it('honors a custom usage key', () => {
-      const { usage } = readResponse({ usageMetadata: { promptTokenCount: 1 } }, 'gemini', 'usageMetadata')
+      const { usage } = readResponse(
+        { usageMetadata: { promptTokenCount: 1 } },
+        'gemini',
+        'usageMetadata'
+      )
       expect(usage.promptTokenCount).toBe(1)
     })
   })

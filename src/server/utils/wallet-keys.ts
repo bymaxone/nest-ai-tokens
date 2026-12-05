@@ -10,7 +10,6 @@
  * @layer server
  */
 
-
 /** The prefix of the key of the entry that credits a grant that was not due as it was appended. */
 export const ACTIVATION_KEY_PREFIX = 'activate:'
 
@@ -28,7 +27,8 @@ export const RESERVED_KEY_HELD_MESSAGE =
 export const ACTIVATION_REASON = 'grant activated'
 
 /** Why a debit is refused when an entry the store did not write holds a key the store needs. */
-export const RESERVED_KEY_HELD_REASON = 'a reserved wallet entry key is held by an entry the store did not write'
+export const RESERVED_KEY_HELD_REASON =
+  'a reserved wallet entry key is held by an entry the store did not write'
 
 /**
  * The key of the entry that credits a grant.
@@ -57,5 +57,7 @@ export function expiryKey(grantId: string): string {
  * @returns `true` when the key starts with the activation or the expiry prefix.
  */
 export function isReservedWalletKey(idempotencyKey: string): boolean {
-  return idempotencyKey.startsWith(ACTIVATION_KEY_PREFIX) || idempotencyKey.startsWith(EXPIRY_KEY_PREFIX)
+  return (
+    idempotencyKey.startsWith(ACTIVATION_KEY_PREFIX) || idempotencyKey.startsWith(EXPIRY_KEY_PREFIX)
+  )
 }

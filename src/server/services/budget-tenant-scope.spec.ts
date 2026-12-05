@@ -16,19 +16,28 @@ const OTHER = 'tenant-b'
 const WINDOW = new Date('2026-06-01T00:00:00.000Z')
 
 /** The code, message and reason of the rejection of a promise (the body a client receives), or `undefined` when it resolved. */
-async function rejection(promise: Promise<unknown>): Promise<{ code: string; message: string; reason: string } | undefined> {
+async function rejection(
+  promise: Promise<unknown>
+): Promise<{ code: string; message: string; reason: string } | undefined> {
   try {
     await promise
     return undefined
   } catch (error) {
     const body = (error as AiTokensException).getResponse() as AiTokensErrorResponse
-    return { code: body.error.code, message: body.error.message, reason: String((body.error.details as { reason?: string } | undefined)?.reason) }
+    return {
+      code: body.error.code,
+      message: body.error.message,
+      reason: String((body.error.details as { reason?: string } | undefined)?.reason)
+    }
   }
 }
 
 /** A store that ignores the tenant of every key it is given. */
 function tenantBlindStore(inner: InMemoryBudgetStore): IBudgetStore {
-  const anyTenant = (key: BudgetKey): BudgetKey => ({ ...key, tenantId: [...inner.tenantsOf(key.id)][0] ?? key.tenantId })
+  const anyTenant = (key: BudgetKey): BudgetKey => ({
+    ...key,
+    tenantId: [...inner.tenantsOf(key.id)][0] ?? key.tenantId
+  })
   return {
     upsert: (budget) => inner.upsertAnyTenant(budget),
     remove: (key) => inner.remove(anyTenant(key)),
@@ -41,7 +50,7 @@ function tenantBlindStore(inner: InMemoryBudgetStore): IBudgetStore {
     commitReference: (...args) => inner.commitReference(...args),
     dropReference: (...args) => inner.dropReference(...args),
     getWindow: (...args) => inner.getWindow(...args),
-    setWindowStart: (key, windowStart) => inner.setWindowStart(anyTenant(key), windowStart),
+    setWindowStart: (key, windowStart) => inner.setWindowStart(anyTenant(key), windowStart)
   }
 }
 
@@ -65,12 +74,18 @@ describe('BudgetService admin paths are tenant-scoped', () => {
     const a = await service.upsertBudget(budgetInput())
     const before = await store.findBudgetById({ tenantId: TENANT, id: a.id })
 
-    const foreign = await rejection(service.rotateWindow(a.id, OTHER, new Date('2026-06-20T00:00:00.000Z')))
-    const unknown = await rejection(service.rotateWindow('does-not-exist', OTHER, new Date('2026-06-20T00:00:00.000Z')))
+    const foreign = await rejection(
+      service.rotateWindow(a.id, OTHER, new Date('2026-06-20T00:00:00.000Z'))
+    )
+    const unknown = await rejection(
+      service.rotateWindow('does-not-exist', OTHER, new Date('2026-06-20T00:00:00.000Z'))
+    )
 
     expect(foreign?.code).toBe('AI_TOKENS_INVALID_CONFIG')
     expect(foreign?.message).toBe(unknown?.message)
-    expect(foreign?.reason.replace(a.id, 'ID')).toBe(unknown?.reason.replace('does-not-exist', 'ID'))
+    expect(foreign?.reason.replace(a.id, 'ID')).toBe(
+      unknown?.reason.replace('does-not-exist', 'ID')
+    )
     expect(await store.findBudgetById({ tenantId: TENANT, id: a.id })).toEqual(before)
   })
 
@@ -84,8 +99,14 @@ describe('BudgetService admin paths are tenant-scoped', () => {
 
     expect(foreign?.code).toBe('AI_TOKENS_INVALID_CONFIG')
     expect(foreign?.message).toBe(unknown?.message)
-    expect(foreign?.reason.replace(a.id, 'ID')).toBe(unknown?.reason.replace('does-not-exist', 'ID'))
-    expect(await store.getWindow(a.id, WINDOW)).toEqual({ spentNanoUsd: 7n, spentTokens: 7, spentCount: 7 })
+    expect(foreign?.reason.replace(a.id, 'ID')).toBe(
+      unknown?.reason.replace('does-not-exist', 'ID')
+    )
+    expect(await store.getWindow(a.id, WINDOW)).toEqual({
+      spentNanoUsd: 7n,
+      spentTokens: 7,
+      spentCount: 7
+    })
   })
 
   it('refuses to overwrite the budget of another tenant by id, without naming it', async () => {
@@ -93,7 +114,9 @@ describe('BudgetService admin paths are tenant-scoped', () => {
     const a = await service.upsertBudget(budgetInput())
     const before = await store.findBudgetById({ tenantId: TENANT, id: a.id })
 
-    const refused = await rejection(service.upsertBudget({ ...budgetInput(), tenantId: OTHER, id: a.id, limitNanoUsd: 1n }))
+    const refused = await rejection(
+      service.upsertBudget({ ...budgetInput(), tenantId: OTHER, id: a.id, limitNanoUsd: 1n })
+    )
 
     expect(refused?.code).toBe('AI_TOKENS_INVALID_CONFIG')
     expect(JSON.stringify(refused)).not.toContain(TENANT)
@@ -105,7 +128,7 @@ describe('BudgetService admin paths are tenant-scoped', () => {
     { name: 'undefined', tenant: undefined },
     { name: 'an empty string', tenant: '' },
     { name: 'a Date', tenant: new Date() },
-    { name: 'a number', tenant: 7 },
+    { name: 'a number', tenant: 7 }
   ])('refuses $name as the tenant before it touches the store', async ({ tenant }) => {
     const { service, store } = makeService()
     const a = await service.upsertBudget(budgetInput())
@@ -116,7 +139,7 @@ describe('BudgetService admin paths are tenant-scoped', () => {
       rejection(service.removeBudget(a.id, tenant as never)),
       rejection(service.rotateWindow(a.id, tenant as never, NOW)),
       rejection(service.reconcileWindow(a.id, tenant as never, WINDOW)),
-      rejection(service.upsertBudget({ ...budgetInput(), tenantId: tenant as never })),
+      rejection(service.upsertBudget({ ...budgetInput(), tenantId: tenant as never }))
     ])
 
     for (const result of results) expect(result?.code).toBe('AI_TOKENS_INVALID_CONFIG')
@@ -128,18 +151,33 @@ describe('BudgetService admin paths are tenant-scoped', () => {
   it('upserts a new explicit id and updates the tenant own budget by id', async () => {
     const { service, store } = makeService()
     const created = await service.upsertBudget({ ...budgetInput(), id: 'explicit-id' })
-    const updated = await service.upsertBudget({ ...budgetInput(), id: created.id, limitNanoUsd: 5n })
+    const updated = await service.upsertBudget({
+      ...budgetInput(),
+      id: created.id,
+      limitNanoUsd: 5n
+    })
 
     expect(created.id).toBe('explicit-id')
     expect(updated.limitNanoUsd).toBe(5n)
-    expect((await store.findBudgetById({ tenantId: TENANT, id: 'explicit-id' }))?.limitNanoUsd).toBe(5n)
+    expect(
+      (await store.findBudgetById({ tenantId: TENANT, id: 'explicit-id' }))?.limitNanoUsd
+    ).toBe(5n)
   })
 })
 
 describe('BudgetService does not trust a store that ignores the tenant', () => {
-  function blind(): { service: BudgetService; inner: InMemoryBudgetStore; a: () => Promise<Budget> } {
+  function blind(): {
+    service: BudgetService
+    inner: InMemoryBudgetStore
+    a: () => Promise<Budget>
+  } {
     const inner = new InMemoryBudgetStore({ now: () => NOW })
-    const service = new BudgetService(tenantBlindStore(inner), new LedgerService(new InMemoryLedgerStore()), { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true }, () => NOW)
+    const service = new BudgetService(
+      tenantBlindStore(inner),
+      new LedgerService(new InMemoryLedgerStore()),
+      { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true },
+      () => NOW
+    )
     return { service, inner, a: () => service.upsertBudget(budgetInput()) }
   }
 
@@ -171,7 +209,9 @@ describe('BudgetService does not trust a store that ignores the tenant', () => {
     const budget = await a()
     const before = await inner.findBudgetById({ tenantId: TENANT, id: budget.id })
 
-    const refused = await rejection(service.upsertBudget({ ...budgetInput(), tenantId: OTHER, id: budget.id, limitNanoUsd: 1n }))
+    const refused = await rejection(
+      service.upsertBudget({ ...budgetInput(), tenantId: OTHER, id: budget.id, limitNanoUsd: 1n })
+    )
 
     expect(refused?.code).toBe('AI_TOKENS_INVALID_CONFIG')
     expect(JSON.stringify(refused)).not.toContain(TENANT)
@@ -180,8 +220,16 @@ describe('BudgetService does not trust a store that ignores the tenant', () => {
 
   it('does not return a budget the store stored under another tenant', async () => {
     const inner = new InMemoryBudgetStore({ now: () => NOW })
-    const wrong: IBudgetStore = { ...tenantBlindStore(inner), upsert: (budget) => inner.upsertAnyTenant({ ...budget, tenantId: TENANT }) }
-    const service = new BudgetService(wrong, new LedgerService(new InMemoryLedgerStore()), { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true }, () => NOW)
+    const wrong: IBudgetStore = {
+      ...tenantBlindStore(inner),
+      upsert: (budget) => inner.upsertAnyTenant({ ...budget, tenantId: TENANT })
+    }
+    const service = new BudgetService(
+      wrong,
+      new LedgerService(new InMemoryLedgerStore()),
+      { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true },
+      () => NOW
+    )
 
     const refused = await rejection(service.upsertBudget({ ...budgetInput(), tenantId: OTHER }))
 

@@ -60,11 +60,14 @@ export type ChainVerification =
  * @param record The settled record being hashed (content fields + `id`).
  * @returns The 64-character lowercase hex chain hash.
  */
-export function chainHash(prevHash: string | null, record: NewUsageRecord & { id: string }): string {
+export function chainHash(
+  prevHash: string | null,
+  record: NewUsageRecord & { id: string }
+): string {
   return deriveIdempotencyKey({
     prevHash: prevHash ?? '',
     id: record.id,
-    content: computePayloadHash(record),
+    content: computePayloadHash(record)
   })
 }
 
@@ -90,7 +93,9 @@ export function chainHash(prevHash: string | null, record: NewUsageRecord & { id
 export function verifyChainRecords(records: UsageRecord[], structural: boolean): ChainVerification {
   const hashed = records.filter((record) => record.hash !== undefined)
   const unchainedCount = records.length - hashed.length
-  const stripped = records.find((record) => record.hash === undefined && record.prevHash !== undefined)
+  const stripped = records.find(
+    (record) => record.hash === undefined && record.prevHash !== undefined
+  )
   if (stripped !== undefined) return { valid: false, brokenAtRecordId: stripped.id, unchainedCount }
   const forged = hashed.find((record) => record.hash !== chainHash(record.prevHash ?? null, record))
   if (forged !== undefined) return { valid: false, brokenAtRecordId: forged.id, unchainedCount }
@@ -105,14 +110,15 @@ export function verifyChainRecords(records: UsageRecord[], structural: boolean):
   if (structural) {
     // Any head other than the genesis lost its predecessor: a gap, or a front that was cut off.
     const offending = heads.find((record) => record !== genesis)
-    if (offending !== undefined) return { valid: false, brokenAtRecordId: offending.id, unchainedCount }
+    if (offending !== undefined)
+      return { valid: false, brokenAtRecordId: offending.id, unchainedCount }
   }
   const forks = forksOf(hashed)
   return {
     valid: true,
     unchainedCount,
     ...(genesis === undefined ? {} : { chainStartsAtRecordId: genesis.id }),
-    ...(forks.length === 0 ? {} : { forks }),
+    ...(forks.length === 0 ? {} : { forks })
   }
 }
 
@@ -129,14 +135,15 @@ export function forksOf(hashed: UsageRecord[]): ChainFork[] {
     .filter(([, siblings]) => siblings.length > 1)
     .map(([parentHash, siblings]) => ({
       parentHash,
-      records: siblings
-        .map(({ id, createdAt }) => ({ id, createdAt }))
-        .sort(byCreatedAtThenId),
+      records: siblings.map(({ id, createdAt }) => ({ id, createdAt })).sort(byCreatedAtThenId)
     }))
 }
 
 /** Orders siblings oldest first, ties broken by id. */
-function byCreatedAtThenId(a: ChainFork['records'][number], b: ChainFork['records'][number]): number {
+function byCreatedAtThenId(
+  a: ChainFork['records'][number],
+  b: ChainFork['records'][number]
+): number {
   const byTime = a.createdAt.getTime() - b.createdAt.getTime()
   if (byTime !== 0) return byTime
   return [a.id, b.id].sort()[0] === a.id ? -1 : 1

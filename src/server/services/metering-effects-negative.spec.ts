@@ -59,18 +59,29 @@ function record(over: Partial<UsageRecord> = {}): UsageRecord {
     occurredAt: now(),
     createdAt: now(),
     updatedAt: now(),
-    ...over,
+    ...over
   }
 }
 
 /** Build a WalletService backed by an in-memory store. */
 function buildWalletService(): { service: WalletService } {
-  return { service: new WalletService(new InMemoryWalletStore({ now }), { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' }) }
+  return {
+    service: new WalletService(new InMemoryWalletStore({ now }), {
+      enabled: true,
+      creditRateNanoUsd: 1_000_000_000n,
+      overdraftNanoUsd: 0n,
+      burnOrder: 'expiry'
+    })
+  }
 }
 
 describe('MeteringEffects with a negative amount', () => {
   /** A wallet whose debit and refund are watched and do nothing. */
-  function watched(): { effects: MeteringEffects; debit: jest.SpyInstance; refund: jest.SpyInstance } {
+  function watched(): {
+    effects: MeteringEffects
+    debit: jest.SpyInstance
+    refund: jest.SpyInstance
+  } {
     const { service } = buildWalletService()
     const debit = jest.spyOn(service, 'debit').mockResolvedValue(undefined as never)
     const refund = jest.spyOn(service, 'refund').mockResolvedValue(undefined as never)
@@ -78,17 +89,40 @@ describe('MeteringEffects with a negative amount', () => {
   }
 
   const NEGATIVE = -10_000_000n
-  const enforcement = { tenantId: 'tenant-1', scope: { type: 'user' as const, id: 'u1' }, feature: 'chat.reply', occurredAt: now(), billedNanoUsd: NEGATIVE, tokens: -1500, key: 'k', attempt: 'a' }
+  const enforcement = {
+    tenantId: 'tenant-1',
+    scope: { type: 'user' as const, id: 'u1' },
+    feature: 'chat.reply',
+    occurredAt: now(),
+    billedNanoUsd: NEGATIVE,
+    tokens: -1500,
+    key: 'k',
+    attempt: 'a'
+  }
 
   /** Only a positive amount is owed to a wallet: no path debits or refunds a negative one. */
   it.each<[string, (effects: MeteringEffects) => Promise<unknown>]>([
-    ['reserveHold', (effects) => effects.reserveHold(ctx(), delta({ billedNanoUsd: NEGATIVE }), 'k', 'a', now())],
-    ['compensateHold', (effects) => effects.compensateHold(ctx(), delta({ billedNanoUsd: NEGATIVE }), 'k', 'a', now())],
+    [
+      'reserveHold',
+      (effects) => effects.reserveHold(ctx(), delta({ billedNanoUsd: NEGATIVE }), 'k', 'a', now())
+    ],
+    [
+      'compensateHold',
+      (effects) =>
+        effects.compensateHold(ctx(), delta({ billedNanoUsd: NEGATIVE }), 'k', 'a', now())
+    ],
     ['restoreHold', (effects) => effects.restoreHold(record({ billedCostNanoUsd: NEGATIVE }))],
-    ['restoreOrphanDebit', (effects) => effects.restoreOrphanDebit(record({ billedCostNanoUsd: NEGATIVE, requestId: 'record:k' }))],
-    ['reverseEffects', (effects) => effects.reverseEffects(record({ billedCostNanoUsd: NEGATIVE }), 'undo the undo')],
+    [
+      'restoreOrphanDebit',
+      (effects) =>
+        effects.restoreOrphanDebit(record({ billedCostNanoUsd: NEGATIVE, requestId: 'record:k' }))
+    ],
+    [
+      'reverseEffects',
+      (effects) => effects.reverseEffects(record({ billedCostNanoUsd: NEGATIVE }), 'undo the undo')
+    ],
     ['enforce', (effects) => effects.enforce(enforcement)],
-    ['withdraw', (effects) => effects.withdraw(enforcement, true)],
+    ['withdraw', (effects) => effects.withdraw(enforcement, true)]
   ])('moves nothing in the wallet from %s', async (_path, move) => {
     const { effects, debit, refund } = watched()
     await move(effects)

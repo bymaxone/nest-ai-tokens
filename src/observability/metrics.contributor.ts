@@ -5,12 +5,27 @@
  * @layer observability
  */
 
-import { BymaxMetricsContributor, type IMetricsContributor, type MetricsRegistry } from '@bymax-one/nest-core/metrics'
-import { BYMAX_AI_TOKENS_LEDGER_STORE, BYMAX_AI_TOKENS_OBSERVABILITY, type IObservabilityTap, type ILedgerStore, type AiTokensEvent } from '@bymax-one/nest-ai-tokens'
+import {
+  BymaxMetricsContributor,
+  type IMetricsContributor,
+  type MetricsRegistry
+} from '@bymax-one/nest-core/metrics'
+import {
+  BYMAX_AI_TOKENS_LEDGER_STORE,
+  BYMAX_AI_TOKENS_OBSERVABILITY,
+  type IObservabilityTap,
+  type ILedgerStore,
+  type AiTokensEvent
+} from '@bymax-one/nest-ai-tokens'
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import { Counter, Gauge } from 'prom-client'
 import { withDeadline } from './deadline'
-import { HOLDS_COUNT_FAILED, HOLDS_GAUGE_UNSUPPORTED, METRIC_RECORD_FAILED, warnEvent } from './log-events'
+import {
+  HOLDS_COUNT_FAILED,
+  HOLDS_GAUGE_UNSUPPORTED,
+  METRIC_RECORD_FAILED,
+  warnEvent
+} from './log-events'
 
 /** How long one count of the active holds may take before the scrape moves on without it. */
 export const HOLDS_COUNT_TIMEOUT_MS = 2_000
@@ -22,7 +37,13 @@ export const HOLDS_COUNT_CACHE_MS = 5_000
 export const RECORDED_IDS_REMEMBERED = 10_000
 
 /** The closed set of `outcome` label values. */
-export const CONSUMPTION_OUTCOMES = ['ok', 'blocked', 'throttled', 'insufficient_funds', 'error'] as const
+export const CONSUMPTION_OUTCOMES = [
+  'ok',
+  'blocked',
+  'throttled',
+  'insufficient_funds',
+  'error'
+] as const
 
 /** One value of the `outcome` label. */
 export type ConsumptionOutcome = (typeof CONSUMPTION_OUTCOMES)[number]
@@ -154,7 +175,11 @@ export class AiTokensMetrics implements IMetricsContributor {
   private registerHoldsGauge(registry: MetricsRegistry): void {
     const store = this.store
     if (typeof store.countActiveHolds !== 'function') {
-      warnEvent(this.logger, HOLDS_GAUGE_UNSUPPORTED, 'the store has no countActiveHolds, so the holds gauge is not registered')
+      warnEvent(
+        this.logger,
+        HOLDS_GAUGE_UNSUPPORTED,
+        'the store has no countActiveHolds, so the holds gauge is not registered'
+      )
       return
     }
     const gauge: Gauge = new Gauge({
@@ -175,7 +200,8 @@ export class AiTokensMetrics implements IMetricsContributor {
    */
   private async activeHolds(store: ILedgerStore): Promise<number | undefined> {
     const at = this.now()
-    if (this.cached !== undefined && at - this.cached.at < HOLDS_COUNT_CACHE_MS) return this.cached.value
+    if (this.cached !== undefined && at - this.cached.at < HOLDS_COUNT_CACHE_MS)
+      return this.cached.value
     if (this.pendingRead === undefined && this.storeCallRunning) return undefined
     this.pendingRead ??= this.readHolds(store, at)
     return this.pendingRead

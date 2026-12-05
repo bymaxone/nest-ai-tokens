@@ -9,7 +9,13 @@
 
 import { Injectable } from '@nestjs/common'
 import type { OnModuleInit } from '@nestjs/common'
-import type { AiOperation, NewPriceVersion, PriceVersion, ProviderId, ServiceTier } from '../../shared'
+import type {
+  AiOperation,
+  NewPriceVersion,
+  PriceVersion,
+  ProviderId,
+  ServiceTier
+} from '../../shared'
 import { methodOf, withEveryName } from '../utils/field-names'
 import { jsonText } from '../utils/json-text'
 import { assertCleanRealm } from '../utils/prototype-guard'
@@ -18,7 +24,13 @@ import { AiTokensException } from '../errors'
 import { suppliedDetails } from '../utils/detail-text'
 import type { IPricingStore } from '../interfaces'
 import type { ResolvedAiTokensOptions } from '../config'
-import { assertObject, assertOptionalAmount, assertOptionalCount, assertOptionalText, assertText } from '../utils/argument-guards'
+import {
+  assertObject,
+  assertOptionalAmount,
+  assertOptionalCount,
+  assertOptionalText,
+  assertText
+} from '../utils/argument-guards'
 import { readDate, snapshotOf, withReadDates } from '../utils/date-guards'
 import { PRICE_FIELDS, RESOLVE_RATE_FIELDS } from '../utils/input-fields'
 import { normalizeModelId } from '../utils/model-id'
@@ -51,7 +63,7 @@ const RATE_FIELDS = [
   'imageInNanoUsdPerMillion',
   'imageOutNanoUsdPerMillion',
   'tierInputNanoUsdPerMillion',
-  'tierOutputNanoUsdPerMillion',
+  'tierOutputNanoUsdPerMillion'
 ] as const
 
 /**
@@ -73,7 +85,7 @@ export class PricingService implements OnModuleInit {
   constructor(
     private readonly options: ResolvedAiTokensOptions,
     store: IPricingStore,
-    private readonly now: () => number = () => Date.now(),
+    private readonly now: () => number = () => Date.now()
   ) {
     this.store = guardedStore(store)
   }
@@ -103,14 +115,33 @@ export class PricingService implements OnModuleInit {
     if (cached !== undefined && this.now() < cached.expiresAt) {
       resolved = cached.value
     } else {
-      resolved = await this.resolveUncached(input.provider, input.model, operation, serviceTier, at, input.baseModel)
-      this.cache.set(cacheKey, { value: resolved, expiresAt: this.now() + this.options.pricing.cacheTtlMs })
+      resolved = await this.resolveUncached(
+        input.provider,
+        input.model,
+        operation,
+        serviceTier,
+        at,
+        input.baseModel
+      )
+      this.cache.set(cacheKey, {
+        value: resolved,
+        expiresAt: this.now() + this.options.pricing.cacheTtlMs
+      })
     }
 
     // The awaited read is over: the guard runs again before the caller computes an amount from the price it returns.
     assertCleanRealm()
     if (resolved === null && this.options.pricing.strict) {
-      throw new AiTokensException('AI_TOKENS_PRICE_NOT_FOUND', undefined, suppliedDetails({ provider: input.provider, model: input.model, operation: input.operation, serviceTier }))
+      throw new AiTokensException(
+        'AI_TOKENS_PRICE_NOT_FOUND',
+        undefined,
+        suppliedDetails({
+          provider: input.provider,
+          model: input.model,
+          operation: input.operation,
+          serviceTier
+        })
+      )
     }
     return resolved
   }
@@ -136,7 +167,14 @@ export class PricingService implements OnModuleInit {
     const operation = input.operation === 'responses' ? 'chat' : input.operation
     const bucket = Math.floor(at.getTime() / this.options.pricing.cacheTtlMs)
     // A JSON array escapes every string field, so no character inside provider, model or baseModel can move the boundary between fields.
-    const cacheKey = jsonText([input.provider, input.model, input.baseModel, operation, serviceTier, bucket])
+    const cacheKey = jsonText([
+      input.provider,
+      input.model,
+      input.baseModel,
+      operation,
+      serviceTier,
+      bucket
+    ])
     return { input, at, serviceTier, operation, cacheKey }
   }
 
@@ -165,7 +203,7 @@ export class PricingService implements OnModuleInit {
     provider: ProviderId,
     model: string,
     operation: AiOperation,
-    serviceTier?: ServiceTier,
+    serviceTier?: ServiceTier
   ): Promise<PriceVersion[]> {
     assertText('provider', provider)
     assertText('model', model)
@@ -190,7 +228,12 @@ export class PricingService implements OnModuleInit {
         await seed(input)
         continue
       }
-      const history = await this.store.getPriceHistory(row.provider, row.model, row.operation, row.serviceTier)
+      const history = await this.store.getPriceHistory(
+        row.provider,
+        row.model,
+        row.operation,
+        row.serviceTier
+      )
       if (history.length === 0) await this.store.upsertPrice(input)
     }
     this.cache.clear()
@@ -203,7 +246,7 @@ export class PricingService implements OnModuleInit {
     operation: AiOperation,
     serviceTier: ServiceTier,
     at: Date,
-    baseModel: string | undefined,
+    baseModel: string | undefined
   ): Promise<PriceVersion | null> {
     const exact = await this.store.resolveRate(provider, model, operation, serviceTier, at)
     if (exact !== null) return exact
@@ -222,7 +265,13 @@ export class PricingService implements OnModuleInit {
 
     const normalized = normalizeModelId(model)
     if (normalized !== model) {
-      const byNormalized = await this.store.resolveRate(provider, normalized, operation, serviceTier, at)
+      const byNormalized = await this.store.resolveRate(
+        provider,
+        normalized,
+        operation,
+        serviceTier,
+        at
+      )
       if (byNormalized !== null) return byNormalized
     }
 
@@ -235,7 +284,7 @@ export class PricingService implements OnModuleInit {
     normalizedModel: string,
     operation: AiOperation,
     serviceTier: ServiceTier,
-    at: Date,
+    at: Date
   ): Promise<PriceVersion | null> {
     const models = await this.store.listModels(provider)
     let best: string | undefined

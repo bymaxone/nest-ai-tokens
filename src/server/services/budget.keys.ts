@@ -70,7 +70,11 @@ export function windowKey(budgetId: string, windowStart: Date): string {
  * @param dimension The counter dimension.
  * @returns The counter key.
  */
-export function counterKey(budgetId: string, windowStart: Date, dimension: CounterDimensionName): string {
+export function counterKey(
+  budgetId: string,
+  windowStart: Date,
+  dimension: CounterDimensionName
+): string {
   return `ai_tokens:budget:${budgetId}:${windowStart.toISOString()}:${dimension}`
 }
 
@@ -93,7 +97,11 @@ export function counterTtlSeconds(windowStart: Date, windowEnd: Date | null): nu
  * @returns The spend keyed by dimension.
  */
 export function dimensionSpends(spend: BudgetWindowSpend): Record<CounterDimensionName, bigint> {
-  return { cost: spend.spentNanoUsd, tokens: BigInt(spend.spentTokens), count: BigInt(spend.spentCount) }
+  return {
+    cost: spend.spentNanoUsd,
+    tokens: BigInt(spend.spentTokens),
+    count: BigInt(spend.spentCount)
+  }
 }
 
 /**

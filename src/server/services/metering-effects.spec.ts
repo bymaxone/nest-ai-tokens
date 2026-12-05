@@ -14,7 +14,15 @@
  */
 
 import { Logger } from '@nestjs/common'
-import { buildBudgetService, buildWalletService, ctx, delta, grantToUser, now, record } from '../../../test/fakes/metering-effects-fixtures'
+import {
+  buildBudgetService,
+  buildWalletService,
+  ctx,
+  delta,
+  grantToUser,
+  now,
+  record
+} from '../../../test/fakes/metering-effects-fixtures'
 import type { MeteringContext } from '../interfaces'
 import { LOG_EVENTS } from '../utils/log-events'
 import { MeteringEffects } from './metering-effects'
@@ -39,7 +47,7 @@ describe('MeteringEffects.reserveHold', () => {
 
     expect(debit).toHaveBeenCalledWith(
       expect.objectContaining({ tenantId: 'tenant-1' }),
-      expect.objectContaining({ idempotencyKey: 'hold:ledger-key-abc' }),
+      expect.objectContaining({ idempotencyKey: 'hold:ledger-key-abc' })
     )
   })
 
@@ -57,7 +65,7 @@ describe('MeteringEffects.reserveHold', () => {
 
     expect(debit).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ reason: 'auth-hold reservation' }),
+      expect.objectContaining({ reason: 'auth-hold reservation' })
     )
   })
 
@@ -72,7 +80,7 @@ describe('MeteringEffects.reserveHold', () => {
       tenantId: 'tenant-1',
       scope: { type: 'user', id: 'u1' },
       window: 'month',
-      limitTokens: 0,
+      limitTokens: 0
     })
     const { service: wallets } = buildWalletService()
     await grantToUser(wallets)
@@ -94,7 +102,7 @@ describe('MeteringEffects.reserveHold', () => {
       tenantId: 'tenant-1',
       scope: { type: 'user', id: 'u1' },
       window: 'month',
-      limitNanoUsd: 100_000_000_000n,
+      limitNanoUsd: 100_000_000_000n
     })
     const { service: wallets } = buildWalletService()
     // No grant → debit will fail (insufficient credits)
@@ -115,7 +123,7 @@ describe('MeteringEffects.reserveHold', () => {
       tenantId: 'tenant-1',
       scope: { type: 'user', id: 'u1' },
       window: 'month',
-      limitNanoUsd: 100_000_000_000n,
+      limitNanoUsd: 100_000_000_000n
     })
     const consume = jest.spyOn(budgets, 'consume')
 
@@ -143,7 +151,11 @@ describe('MeteringEffects.reserveHold', () => {
   it('skips the wallet debit for a key-type scope', async () => {
     const { service: wallets } = buildWalletService()
     const debit = jest.spyOn(wallets, 'debit')
-    const keyCtx: MeteringContext = { tenantId: 'tenant-1', scope: { type: 'key', id: 'api-key-1' }, feature: 'chat.reply' }
+    const keyCtx: MeteringContext = {
+      tenantId: 'tenant-1',
+      scope: { type: 'key', id: 'api-key-1' },
+      feature: 'chat.reply'
+    }
 
     const effects = new MeteringEffects(wallets, undefined)
     await effects.reserveHold(keyCtx, delta(), 'key-6', 'attempt-1', now())
@@ -171,7 +183,7 @@ describe('MeteringEffects.compensateHold', () => {
     await effects.compensateHold(ctx(), delta(), 'lk-1', 'attempt-1', now())
     expect(refund).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ idempotencyKey: 'hold-rollback:lk-1' }),
+      expect.objectContaining({ idempotencyKey: 'hold-rollback:lk-1' })
     )
   })
 
@@ -190,7 +202,7 @@ describe('MeteringEffects.compensateHold', () => {
 
     expect(refund).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ reason: 'hold rollback' }),
+      expect.objectContaining({ reason: 'hold rollback' })
     )
   })
 
@@ -207,8 +219,13 @@ describe('MeteringEffects.compensateHold', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
 
     const effects = new MeteringEffects(wallets, undefined)
-    await expect(effects.compensateHold(ctx(), delta(), 'lk-2', 'attempt-1', now())).resolves.toBeUndefined()
-    expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.rollbackHoldRefundFailed.event, message: 'failed to refund a hold debit during rollback' })
+    await expect(
+      effects.compensateHold(ctx(), delta(), 'lk-2', 'attempt-1', now())
+    ).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalledWith({
+      event: LOG_EVENTS.rollbackHoldRefundFailed.event,
+      message: 'failed to refund a hold debit during rollback'
+    })
     warn.mockRestore()
   })
 
@@ -226,9 +243,14 @@ describe('MeteringEffects.compensateHold', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
 
     const effects = new MeteringEffects(undefined, budgets)
-    await expect(effects.compensateHold(ctx(), delta(), 'lk-3', 'attempt-1', now())).resolves.toBeUndefined()
+    await expect(
+      effects.compensateHold(ctx(), delta(), 'lk-3', 'attempt-1', now())
+    ).resolves.toBeUndefined()
     expect(release).toHaveBeenCalled()
-    expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.rollbackBudgetReleaseFailed.event, message: 'failed to release a budget reservation during rollback' })
+    expect(warn).toHaveBeenCalledWith({
+      event: LOG_EVENTS.rollbackBudgetReleaseFailed.event,
+      message: 'failed to release a budget reservation during rollback'
+    })
     warn.mockRestore()
   })
 
@@ -268,7 +290,7 @@ describe('MeteringEffects.settleCapture', () => {
 
     expect(settle).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ idempotencyKey: 'capture:rec-1' }),
+      expect.objectContaining({ idempotencyKey: 'capture:rec-1' })
     )
   })
 
@@ -283,11 +305,17 @@ describe('MeteringEffects.settleCapture', () => {
 
     const effects = new MeteringEffects(wallets, undefined)
     // reserve > actual → positive walletDelta triggers settleAdjustment
-    await effects.settleCapture(record({ billedCostNanoUsd: 10_000_000n }), 15_000_000n, 1500, 10_000_000n, 1000)
+    await effects.settleCapture(
+      record({ billedCostNanoUsd: 10_000_000n }),
+      15_000_000n,
+      1500,
+      10_000_000n,
+      1000
+    )
 
     expect(settle).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ reason: 'hold capture settlement' }),
+      expect.objectContaining({ reason: 'hold capture settlement' })
     )
   })
 
@@ -320,11 +348,17 @@ describe('MeteringEffects.settleCapture', () => {
 
     const effects = new MeteringEffects(wallets, undefined)
     // reserved=5_000_000n, actual=10_000_000n → walletDelta = -5_000_000n
-    await effects.settleCapture(record({ billedCostNanoUsd: 10_000_000n }), 5_000_000n, 500, 10_000_000n, 1000)
+    await effects.settleCapture(
+      record({ billedCostNanoUsd: 10_000_000n }),
+      5_000_000n,
+      500,
+      10_000_000n,
+      1000
+    )
 
     expect(settle).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ amountNanoUsd: -5_000_000n }),
+      expect.objectContaining({ amountNanoUsd: -5_000_000n })
     )
   })
 
@@ -337,7 +371,13 @@ describe('MeteringEffects.settleCapture', () => {
     const settle = jest.spyOn(wallets, 'settleAdjustment')
 
     const effects = new MeteringEffects(wallets, undefined)
-    await effects.settleCapture(record({ billedCostNanoUsd: 10_000_000n }), 10_000_000n, 1000, 10_000_000n, 1000)
+    await effects.settleCapture(
+      record({ billedCostNanoUsd: 10_000_000n }),
+      10_000_000n,
+      1000,
+      10_000_000n,
+      1000
+    )
 
     expect(settle).not.toHaveBeenCalled()
   })
@@ -356,10 +396,18 @@ describe('MeteringEffects.settleCapture', () => {
 
     // reserved 15M nano-USD / 1500 tokens vs actual 10M / 1000 → delta -5M / -500, count 0.
     const effects = new MeteringEffects(undefined, budgets)
-    const settled = record({ billedCostNanoUsd: 10_000_000n, occurredAt: new Date('2026-06-10T23:59:00.000Z') })
+    const settled = record({
+      billedCostNanoUsd: 10_000_000n,
+      occurredAt: new Date('2026-06-10T23:59:00.000Z')
+    })
     await effects.settleCapture(settled, 15_000_000n, 1500, 10_000_000n, 1000)
 
     // The third argument locates the window the hold consumed, whenever the capture lands.
-    expect(adjust).toHaveBeenCalledWith(expect.anything(), { nanoUsd: -5_000_000n, tokens: -500, count: 0 }, settled.occurredAt, 'capture:rec-1')
+    expect(adjust).toHaveBeenCalledWith(
+      expect.anything(),
+      { nanoUsd: -5_000_000n, tokens: -500, count: 0 },
+      settled.occurredAt,
+      'capture:rec-1'
+    )
   })
 })

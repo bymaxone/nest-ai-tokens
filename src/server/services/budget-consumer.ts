@@ -10,7 +10,12 @@ import { attachCause } from '../errors/attach-cause'
 import { storeFailureCode } from '../errors/store-availability'
 import { logEvent } from '../utils/log-event'
 import { LOG_EVENTS } from '../utils/log-events'
-import type { ApplicationOutcome, BudgetDelta, IBudgetCounterStore, IBudgetStore } from '../interfaces'
+import type {
+  ApplicationOutcome,
+  BudgetDelta,
+  IBudgetCounterStore,
+  IBudgetStore
+} from '../interfaces'
 import type { BudgetServiceOptions } from './budget.service'
 import { counterFastPath, decrCounters } from './budget-counters'
 import type { LocatedWindow } from './budget-counters'
@@ -22,13 +27,30 @@ export class BudgetConsumer {
   constructor(
     private readonly store: IBudgetStore,
     private readonly options: BudgetServiceOptions,
-    private readonly logger: Logger,
+    private readonly logger: Logger
   ) {}
 
   /** The authoritative consume of a window: once per application when keyed, every time when not. */
-  private async consumeInStore(located: LocatedWindow, delta: BudgetDelta, keyed?: Keyed): Promise<ApplicationOutcome> {
-    if (keyed !== undefined) return this.store.consumeWindowOnce(referenceOf(keyed, located.budget.id), located.windowStart, delta, located.limits)
-    return (await this.store.conditionalConsume(located.budget.id, located.windowStart, delta, located.limits)) ? 'applied' : 'refused'
+  private async consumeInStore(
+    located: LocatedWindow,
+    delta: BudgetDelta,
+    keyed?: Keyed
+  ): Promise<ApplicationOutcome> {
+    if (keyed !== undefined)
+      return this.store.consumeWindowOnce(
+        referenceOf(keyed, located.budget.id),
+        located.windowStart,
+        delta,
+        located.limits
+      )
+    return (await this.store.conditionalConsume(
+      located.budget.id,
+      located.windowStart,
+      delta,
+      located.limits
+    ))
+      ? 'applied'
+      : 'refused'
   }
 
   /**
@@ -40,7 +62,11 @@ export class BudgetConsumer {
    * is also down, `failClosed` blocks (else it allows with a warning). Without a
    * counter it is the plain DB conditional consume.
    */
-  async guardedConsume(located: LocatedWindow, delta: BudgetDelta, keyed?: Keyed): Promise<GuardResult> {
+  async guardedConsume(
+    located: LocatedWindow,
+    delta: BudgetDelta,
+    keyed?: Keyed
+  ): Promise<GuardResult> {
     const counter = this.options.counter
     if (counter === undefined) return guardOf(await this.consumeInStore(located, delta, keyed))
     const fast = await counterFastPath(this.logger, counter, located, delta)
@@ -58,7 +84,7 @@ export class BudgetConsumer {
     located: LocatedWindow,
     delta: BudgetDelta,
     increments: CounterIncrement[],
-    keyed?: Keyed,
+    keyed?: Keyed
   ): Promise<GuardResult> {
     try {
       const outcome = await this.consumeInStore(located, delta, keyed)
@@ -78,8 +104,14 @@ export class BudgetConsumer {
       return { ok: true, increments }
     } catch (error) {
       await decrCounters(this.logger, counter, increments)
-      if (this.options.failClosed) throw attachCause(new AiTokensException(storeFailureCode(error), undefined, {}), error)
-      logEvent(this.logger, LOG_EVENTS.budgetStoreUnavailable, 'the budget store is unavailable; allowing (failClosed disabled)', { budgetId: located.budget.id })
+      if (this.options.failClosed)
+        throw attachCause(new AiTokensException(storeFailureCode(error), undefined, {}), error)
+      logEvent(
+        this.logger,
+        LOG_EVENTS.budgetStoreUnavailable,
+        'the budget store is unavailable; allowing (failClosed disabled)',
+        { budgetId: located.budget.id }
+      )
       return { ok: true, increments: [] }
     }
   }

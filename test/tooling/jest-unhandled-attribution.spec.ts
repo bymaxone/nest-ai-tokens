@@ -54,7 +54,7 @@ test('only', () => { expect(1).toBe(1) })
   'at-load.spec.js': `
 void Promise.reject(new Error('LEAK-AT-LOAD'))
 test('only', async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-`,
+`
 }
 
 /** The parts of Jest's `--json` report these cases read. */
@@ -78,11 +78,25 @@ beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'jest-attribution-'))
   for (const [name, source] of Object.entries(FIXTURES)) writeFileSync(join(root, name), source)
   const output = join(root, 'report.json')
-  const config = { rootDir: root, testEnvironment: 'node', transform: {}, testMatch: ['**/*.spec.js'] }
+  const config = {
+    rootDir: root,
+    testEnvironment: 'node',
+    transform: {},
+    testMatch: ['**/*.spec.js']
+  }
   spawnSync(
     process.execPath,
-    [require.resolve('jest/bin/jest'), '--config', JSON.stringify(config), '--watchman=false', '--runInBand', '--ci', '--json', `--outputFile=${output}`],
-    { cwd: root, encoding: 'utf8' },
+    [
+      require.resolve('jest/bin/jest'),
+      '--config',
+      JSON.stringify(config),
+      '--watchman=false',
+      '--runInBand',
+      '--ci',
+      '--json',
+      `--outputFile=${output}`
+    ],
+    { cwd: root, encoding: 'utf8' }
   )
   report = JSON.parse(readFileSync(output, 'utf8')) as JestReport
 })
@@ -112,7 +126,10 @@ describe('Jest attributes what a spec leaves unhandled', () => {
    * Then that test failed with the rejection's message, and the same rejection handled passed
    */
   it('fails the test that left a rejection unhandled, and only that test', () => {
-    expect(outcome('in-test.spec.js', 'leaks')).toMatchObject({ status: 'failed', failure: expect.stringContaining('LEAK-IN-TEST') as unknown })
+    expect(outcome('in-test.spec.js', 'leaks')).toMatchObject({
+      status: 'failed',
+      failure: expect.stringContaining('LEAK-IN-TEST') as unknown
+    })
     expect(outcome('in-test.spec.js', 'handles').status).toBe('passed')
     expect(outcome('in-test.spec.js', 'runs after').status).toBe('passed')
   })
@@ -123,7 +140,10 @@ describe('Jest attributes what a spec leaves unhandled', () => {
    * Then that test failed with the exception's message
    */
   it('fails the test that threw on a later turn', () => {
-    expect(outcome('in-test.spec.js', 'throws later')).toMatchObject({ status: 'failed', failure: expect.stringContaining('THROWN-IN-TEST') as unknown })
+    expect(outcome('in-test.spec.js', 'throws later')).toMatchObject({
+      status: 'failed',
+      failure: expect.stringContaining('THROWN-IN-TEST') as unknown
+    })
   })
 
   /*
@@ -134,7 +154,7 @@ describe('Jest attributes what a spec leaves unhandled', () => {
   it('fails the test that created a rejection landing after it returned', () => {
     expect(outcome('after-return.spec.js', 'leaks after it returned')).toMatchObject({
       status: 'failed',
-      failure: expect.stringContaining('LEAK-AFTER-RETURN') as unknown,
+      failure: expect.stringContaining('LEAK-AFTER-RETURN') as unknown
     })
     expect(outcome('after-return.spec.js', 'waits').status).toBe('passed')
   })
@@ -145,7 +165,10 @@ describe('Jest attributes what a spec leaves unhandled', () => {
    * Then the test it ran for failed with the rejection's message, and the next test passed
    */
   it('fails the test whose beforeEach left a rejection unhandled', () => {
-    expect(outcome('in-hook.spec.js', 'hooked')).toMatchObject({ status: 'failed', failure: expect.stringContaining('LEAK-IN-HOOK') as unknown })
+    expect(outcome('in-hook.spec.js', 'hooked')).toMatchObject({
+      status: 'failed',
+      failure: expect.stringContaining('LEAK-IN-HOOK') as unknown
+    })
     expect(outcome('in-hook.spec.js', 'next').status).toBe('passed')
   })
 
@@ -156,7 +179,7 @@ describe('Jest attributes what a spec leaves unhandled', () => {
    */
   it.each([
     ['no-owner.spec.js', 'LEAK-IN-AFTERALL'],
-    ['at-load.spec.js', 'LEAK-AT-LOAD'],
+    ['at-load.spec.js', 'LEAK-AT-LOAD']
   ])('fails the file when no test owns the rejection (%s)', (name, message) => {
     const result = file(name)
     expect(result.status).toBe('failed')

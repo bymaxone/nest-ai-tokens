@@ -33,7 +33,7 @@ export async function seedBudget(store: IBudgetStore, id: string): Promise<void>
     scope: { type: 'tenant', id: 'budget-contract' },
     window: 'total',
     softThresholds: [],
-    policy: 'block',
+    policy: 'block'
   })
 }
 
@@ -41,7 +41,7 @@ export async function seedBudget(store: IBudgetStore, id: string): Promise<void>
 export async function seedTenantBudget(
   store: IBudgetStore,
   id: string,
-  tenantId: string,
+  tenantId: string
 ): Promise<void> {
   await store.upsert({
     id,
@@ -49,7 +49,7 @@ export async function seedTenantBudget(
     scope: { type: 'tenant', id: tenantId },
     window: 'total',
     softThresholds: [],
-    policy: 'block',
+    policy: 'block'
   })
 }
 

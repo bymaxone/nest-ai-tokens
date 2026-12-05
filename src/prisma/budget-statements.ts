@@ -6,7 +6,13 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import type { BudgetApplication, BudgetDelta, BudgetLimits, BudgetReference, StaleReferenceQuery } from '../server'
+import type {
+  BudgetApplication,
+  BudgetDelta,
+  BudgetLimits,
+  BudgetReference,
+  StaleReferenceQuery
+} from '../server'
 import type { MeteringScope } from '../shared'
 import { COMMITTED_REFERENCE, RESERVE_KEY_PREFIX } from '../server/utils/budget-references'
 import { DB_NOW_SQL } from './adapter-sql'
@@ -25,7 +31,12 @@ export function ensureWindowSql(budgetId: string, windowStart: Date): Sql {
  * The conditional consume of a window (spec §10.8): every limited dimension must stay within its limit or the row
  * does not move, and `RETURNING` is empty. An absent limit is unlimited.
  */
-export function consumeWindowSql(budgetId: string, windowStart: Date, delta: BudgetDelta, limits: BudgetLimits): Sql {
+export function consumeWindowSql(
+  budgetId: string,
+  windowStart: Date,
+  delta: BudgetDelta,
+  limits: BudgetLimits
+): Sql {
   const limitTokens = limits.tokens === undefined ? null : BigInt(limits.tokens)
   return sql`
     UPDATE "ai_budget_windows"
@@ -58,7 +69,11 @@ export function adjustWindowSql(budgetId: string, windowStart: Date, delta: Budg
  * attempts with one application are serialized: a second insert waits for the first, then finds an active row and
  * returns nothing. `RETURNING` is empty exactly when an active application already exists.
  */
-export function recordApplicationSql(application: BudgetApplication, windowStart: Date, delta: BudgetDelta): Sql {
+export function recordApplicationSql(
+  application: BudgetApplication,
+  windowStart: Date,
+  delta: BudgetDelta
+): Sql {
   return sql`
     INSERT INTO "ai_budget_applications" ("key", "budgetId", "windowStart", "spentNanoUsd", "spentTokens", "spentCount", "unappliedAt", "createdAt")
     VALUES (${application.key}, ${application.budgetId}, ${windowStart}, ${delta.nanoUsd}, ${BigInt(delta.tokens)}, ${delta.count}, NULL, ${DB_NOW_SQL})

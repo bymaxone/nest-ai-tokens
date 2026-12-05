@@ -21,7 +21,7 @@ class MockClient {
   readonly listeners = new Map<string, (failure: unknown) => void>()
   constructor(
     readonly url: string,
-    readonly options?: Record<string, unknown>,
+    readonly options?: Record<string, unknown>
   ) {
     mockCreated.push(this)
   }
@@ -50,7 +50,12 @@ class MockClient {
 /** The clients the mocked ioredis constructor created, in order. */
 const mockCreated: MockClient[] = []
 
-jest.mock('ioredis', () => ({ __esModule: true, default: function Owned(url: string, options?: Record<string, unknown>) { return new MockClient(url, options) } }))
+jest.mock('ioredis', () => ({
+  __esModule: true,
+  default: function Owned(url: string, options?: Record<string, unknown>) {
+    return new MockClient(url, options)
+  }
+}))
 
 beforeEach(() => {
   mockCreated.length = 0
@@ -199,7 +204,9 @@ describe('RedisBudgetCounterStore shutdown of the client it created', () => {
   /** A connection that failed to open leaves nothing to close. */
   it('ignores a connection that failed to open', async () => {
     const store = new RedisBudgetCounterStore('redis://localhost:6379')
-    const failing = jest.spyOn(store as unknown as { connect: () => Promise<Redis> }, 'connect').mockRejectedValue(new Error('import failed'))
+    const failing = jest
+      .spyOn(store as unknown as { connect: () => Promise<Redis> }, 'connect')
+      .mockRejectedValue(new Error('import failed'))
     await expect(store.reset('k')).rejects.toThrow('import failed')
     await expect(store.onModuleDestroy()).resolves.toBeUndefined()
     failing.mockRestore()
@@ -208,38 +215,53 @@ describe('RedisBudgetCounterStore shutdown of the client it created', () => {
 
 describe('RedisBudgetCounterStore closeTimeoutMs', () => {
   /** A bound a timer cannot honour (not a whole number, below 1, or above 2^31-1) is refused at construction, naming the option. */
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, 1.5, 0, -1, 2 ** 31, '2000' as unknown as number])('refuses %p', (value) => {
-    const build = (): RedisBudgetCounterStore => new RedisBudgetCounterStore('redis://localhost:6379', { closeTimeoutMs: value })
-    expect(build).toThrow(AiTokensException)
-    let thrown: unknown
-    try {
-      build()
-    } catch (error) {
-      thrown = error
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 1.5, 0, -1, 2 ** 31, '2000' as unknown as number])(
+    'refuses %p',
+    (value) => {
+      const build = (): RedisBudgetCounterStore =>
+        new RedisBudgetCounterStore('redis://localhost:6379', { closeTimeoutMs: value })
+      expect(build).toThrow(AiTokensException)
+      let thrown: unknown
+      try {
+        build()
+      } catch (error) {
+        thrown = error
+      }
+      const body = (thrown as AiTokensException).getResponse() as {
+        error: { code: string; details: { reason: string } }
+      }
+      expect(body.error.code).toBe('AI_TOKENS_INVALID_CONFIG')
+      expect(body.error.details.reason).toContain('closeTimeoutMs')
     }
-    const body = (thrown as AiTokensException).getResponse() as { error: { code: string; details: { reason: string } } }
-    expect(body.error.code).toBe('AI_TOKENS_INVALID_CONFIG')
-    expect(body.error.details.reason).toContain('closeTimeoutMs')
-  })
+  )
 
   /** The reason names the option and the bound, and never repeats the value the host gave. */
-  it.each(['closeTimeoutMs', 'commandTimeoutMs'] as const)('keeps the value of %s out of the reason', (option) => {
-    const marker = 'private-host-10.0.0.5-s3cr3t'
-    let thrown: unknown
-    try {
-      new RedisBudgetCounterStore('redis://localhost:6379', { [option]: marker })
-    } catch (error) {
-      thrown = error
+  it.each(['closeTimeoutMs', 'commandTimeoutMs'] as const)(
+    'keeps the value of %s out of the reason',
+    (option) => {
+      const marker = 'private-host-10.0.0.5-s3cr3t'
+      let thrown: unknown
+      try {
+        new RedisBudgetCounterStore('redis://localhost:6379', { [option]: marker })
+      } catch (error) {
+        thrown = error
+      }
+      const body = JSON.stringify((thrown as AiTokensException).getResponse())
+      expect(body).toContain(option)
+      expect(body).not.toContain(marker)
+      expect(body).not.toMatch(/received/i)
     }
-    const body = JSON.stringify((thrown as AiTokensException).getResponse())
-    expect(body).toContain(option)
-    expect(body).not.toContain(marker)
-    expect(body).not.toMatch(/received/i)
-  })
+  )
 
   /** The smallest, a usual and the largest bound a timer honours are accepted, and so is leaving it out. */
   it.each([1, 2_000, 2 ** 31 - 1, undefined])('accepts %p', (value) => {
-    expect(() => new RedisBudgetCounterStore('redis://localhost:6379', value === undefined ? {} : { closeTimeoutMs: value })).not.toThrow()
+    expect(
+      () =>
+        new RedisBudgetCounterStore(
+          'redis://localhost:6379',
+          value === undefined ? {} : { closeTimeoutMs: value }
+        )
+    ).not.toThrow()
   })
 })
 
@@ -247,12 +269,18 @@ describe('RedisBudgetCounterStore client it creates', () => {
   /** The client is built with one retry per command, the offline queue on, and the default command timeout, so a stopped Redis answers in about the timeout. */
   it('creates the client with one retry, the offline queue and the default command timeout', async () => {
     await new RedisBudgetCounterStore('redis://localhost:6379').incrIfBelow('k', 1n, 10n, 60)
-    expect(mockCreated[0]?.options).toEqual({ maxRetriesPerRequest: 1, enableOfflineQueue: true, commandTimeout: 500 })
+    expect(mockCreated[0]?.options).toEqual({
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: true,
+      commandTimeout: 500
+    })
   })
 
   /** The command timeout is the one the host chose. */
   it('creates the client with the command timeout of the options', async () => {
-    await new RedisBudgetCounterStore('redis://localhost:6379', { commandTimeoutMs: 1_234 }).incrIfBelow('k', 1n, 10n, 60)
+    await new RedisBudgetCounterStore('redis://localhost:6379', {
+      commandTimeoutMs: 1_234
+    }).incrIfBelow('k', 1n, 10n, 60)
     expect(mockCreated[0]?.options).toMatchObject({ commandTimeout: 1_234 })
   })
 })
@@ -266,7 +294,9 @@ describe('RedisBudgetCounterStore commandTimeoutMs', () => {
     } catch (error) {
       thrown = error
     }
-    const body = (thrown as AiTokensException).getResponse() as { error: { code: string; details: { reason: string } } }
+    const body = (thrown as AiTokensException).getResponse() as {
+      error: { code: string; details: { reason: string } }
+    }
     expect(body.error.code).toBe('AI_TOKENS_INVALID_CONFIG')
     expect(body.error.details.reason).toContain('commandTimeoutMs')
   })
@@ -286,13 +316,23 @@ describe('RedisBudgetCounterStore refusals while it connects and while it waits 
     const kept = defined(Object.getOwnPropertyDescriptor(Promise.prototype, 'constructor'))
     const store = new RedisBudgetCounterStore('redis://localhost:6379')
     let call: Promise<boolean>
-    Reflect.defineProperty(Promise.prototype, 'constructor', { configurable: true, get: () => Object })
+    Reflect.defineProperty(Promise.prototype, 'constructor', {
+      configurable: true,
+      get: () => Object
+    })
     try {
       call = store.incrIfBelow('k', 1n, 10n, 60)
     } finally {
       Reflect.defineProperty(Promise.prototype, 'constructor', kept)
     }
-    await expect(call).rejects.toMatchObject({ response: { error: { code: 'AI_TOKENS_INVALID_CONFIG', details: { reason: 'the connection reads a constructor or then of its own' } } } })
+    await expect(call).rejects.toMatchObject({
+      response: {
+        error: {
+          code: 'AI_TOKENS_INVALID_CONFIG',
+          details: { reason: 'the connection reads a constructor or then of its own' }
+        }
+      }
+    })
     await store.onModuleDestroy()
   })
 
@@ -331,7 +371,14 @@ describe('RedisBudgetCounterStore error events of the client it creates', () => 
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const listener = await errorListener()
     listener(new Error('dummy message'))
-    expect(warn.mock.calls).toEqual([[{ event: 'AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR', message: 'ai_tokens.redis_counter.client_error an error event of the owned client' }]])
+    expect(warn.mock.calls).toEqual([
+      [
+        {
+          event: 'AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR',
+          message: 'ai_tokens.redis_counter.client_error an error event of the owned client'
+        }
+      ]
+    ])
     expect(Object.keys(warn.mock.calls[0]?.[0] as object).sort()).toEqual(['event', 'message'])
     expect(warn.mock.contexts[0]).toMatchObject({ context: 'RedisBudgetCounterStore' })
   })
@@ -342,7 +389,17 @@ describe('RedisBudgetCounterStore error events of the client it creates', () => 
       throw new Error('logger down')
     })
     const listener = await errorListener()
-    expect(() => { listener(Object.assign(new Error('dummy message'), { code: 'ECONNREFUSED' })); }).not.toThrow()
-    expect(warn.mock.calls).toEqual([[{ code: 'ECONNREFUSED', event: 'AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR', message: 'ai_tokens.redis_counter.client_error an error event of the owned client' }]])
+    expect(() => {
+      listener(Object.assign(new Error('dummy message'), { code: 'ECONNREFUSED' }))
+    }).not.toThrow()
+    expect(warn.mock.calls).toEqual([
+      [
+        {
+          code: 'ECONNREFUSED',
+          event: 'AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR',
+          message: 'ai_tokens.redis_counter.client_error an error event of the owned client'
+        }
+      ]
+    ])
   })
 })

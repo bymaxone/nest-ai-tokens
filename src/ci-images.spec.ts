@@ -22,8 +22,8 @@ function stages(): Map<string, string> {
   return new Map(
     [...read(IMAGES_FILE).matchAll(/^FROM\s+(\S+)\s+AS\s+(\S+)\s*$/gim)].map((match) => [
       defined(match[2]),
-      defined(match[1]),
-    ]),
+      defined(match[1])
+    ])
   )
 }
 
@@ -48,13 +48,13 @@ describe('CI image pins', () => {
   it('has every fixture start an image from the images file', () => {
     const sources = e2eSources()
     const starts = sources.filter(({ text }) =>
-      /new (?:PostgreSqlContainer|GenericContainer)\(/.test(text),
+      /new (?:PostgreSqlContainer|GenericContainer)\(/.test(text)
     )
     expect(starts.length).toBeGreaterThan(0)
     for (const { file, text } of starts) {
       expect({
         file,
-        literal: /new (?:PostgreSqlContainer|GenericContainer)\(\s*['"`]/.test(text),
+        literal: /new (?:PostgreSqlContainer|GenericContainer)\(\s*['"`]/.test(text)
       }).toEqual({ file, literal: false })
     }
     const harness = defined(sources.find(({ file }) => file === 'harness.ts')).text
@@ -63,9 +63,9 @@ describe('CI image pins', () => {
     expect(
       e2eSources()
         .filter(({ text }) =>
-          /\b(?:postgres|redis):\d/.test(text.replace(/^\s*(?:\*|\/\/).*$/gm, '')),
+          /\b(?:postgres|redis):\d/.test(text.replace(/^\s*(?:\*|\/\/).*$/gm, ''))
         )
-        .map(({ file }) => file),
+        .map(({ file }) => file)
     ).toEqual([])
   })
 
@@ -86,7 +86,7 @@ describe('CI image pins', () => {
   /** The pin is only kept current if the bot is pointed at the file that holds it. */
   it('has Dependabot watch the images file', () => {
     expect(read('.github/dependabot.yml')).toMatch(
-      /package-ecosystem: docker\s+directory: \/test\/ci-images/,
+      /package-ecosystem: docker\s+directory: \/test\/ci-images/
     )
   })
 })

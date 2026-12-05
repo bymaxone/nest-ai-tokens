@@ -13,7 +13,7 @@ function recordingTracer(seen: string[]): IOperationTracer {
     trace: async <T>(operation: string, run: () => Promise<T>): Promise<T> => {
       seen.push(operation)
       return run()
-    },
+    }
   }
 }
 
@@ -52,7 +52,7 @@ describe('ObservabilityTap', () => {
       trace: async <T>(_operation: string, run: () => Promise<T>): Promise<T> => {
         await run().catch(() => undefined)
         throw new Error('tracer failed')
-      },
+      }
     })
     await expect(tap.trace('consume', () => Promise.reject(original))).rejects.toBe(original)
   })
@@ -73,24 +73,27 @@ describe('ObservabilityTap', () => {
       trace: async <T>(_operation: string, run: () => Promise<T>): Promise<T> => {
         await run()
         throw new Error('end failed')
-      },
+      }
     })
     await expect(tap.trace('settle', () => Promise.resolve(9))).resolves.toBe(9)
   })
 
   /** A tracer that fails while the operation it started is still pending must not start it a second time. */
   it('runs the operation once when the tracer fails while it is still pending', async () => {
-    const run = jest.fn(() => new Promise<number>((resolve) => {
-        setTimeout(() => {
-          resolve(5)
-        }, 5)
-      }))
+    const run = jest.fn(
+      () =>
+        new Promise<number>((resolve) => {
+          setTimeout(() => {
+            resolve(5)
+          }, 5)
+        })
+    )
     const tap = new ObservabilityTap()
     tap.useTracer({
       trace: <T>(_operation: string, start: () => Promise<T>): Promise<T> => {
         void start()
         return Promise.reject(new Error('tracer timed out'))
-      },
+      }
     })
     await expect(tap.trace('hold', run)).resolves.toBe(5)
     expect(run).toHaveBeenCalledTimes(1)
@@ -105,7 +108,7 @@ describe('ObservabilityTap', () => {
       trace: <T>(_operation: string, start: () => Promise<T>): Promise<T> => {
         kept = start
         return Promise.reject(new Error('no span'))
-      },
+      }
     })
     await expect(tap.trace('settle', run)).resolves.toBe(8)
     await kept?.()
@@ -139,7 +142,7 @@ describe('ObservabilityTap', () => {
         for (let turn = 0; turn < 5; turn += 1) await Promise.resolve()
         handledWhilePending = handlers > 0
         return Promise.reject(new Error('late'))
-      },
+      }
     })
     await expect(tap.trace('settle', operation)).rejects.toThrow('boom')
     expect(handledWhilePending).toBe(true)
@@ -151,7 +154,7 @@ describe('ObservabilityTap', () => {
     tap.useTracer({
       trace: (): Promise<never> => {
         throw new Error('sync')
-      },
+      }
     })
     await expect(tap.trace('hold', () => Promise.resolve(1))).resolves.toBe(1)
   })

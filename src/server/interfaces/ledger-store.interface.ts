@@ -5,7 +5,13 @@
  * @layer server
  */
 
-import type { LedgerFilter, NewUsageRecord, UsageRecord, UsageStatus, UsageSummary } from '../../shared'
+import type {
+  LedgerFilter,
+  NewUsageRecord,
+  UsageRecord,
+  UsageStatus,
+  UsageSummary
+} from '../../shared'
 
 /** Aggregate cost totals returned by {@link ILedgerStore.sumCost}. */
 export interface LedgerCostSummary {
@@ -71,7 +77,12 @@ export interface ILedgerStore {
    * `owed`, when given, MUST be persisted with the row in the same write: it is the marker the owed-effects sweep finds
    * through `findEffectsOwed`. A store that ignores it boots and never settles an interrupted row.
    */
-  append(record: NewUsageRecord, payloadHash: string, hashChain?: boolean, owed?: OwedEffectsMarker): Promise<UsageRecord>
+  append(
+    record: NewUsageRecord,
+    payloadHash: string,
+    hashChain?: boolean,
+    owed?: OwedEffectsMarker
+  ): Promise<UsageRecord>
   /**
    * State transitions only (§8.3): `pending→posted` (settle, amounts patched),
    * `pending→released`, `posted→reversed` (annotation only — amount fields
@@ -88,7 +99,7 @@ export interface ILedgerStore {
     to: UsageStatus,
     patch?: Partial<UsageRecord>,
     hashChain?: boolean,
-    owed?: OwedEffectsMarker,
+    owed?: OwedEffectsMarker
   ): Promise<UsageRecord | null>
   /** Look up a record by its per-tenant idempotency key. */
   findByIdempotencyKey(tenantId: string, key: string): Promise<UsageRecord | null>
@@ -117,7 +128,11 @@ export interface ILedgerStore {
    * batch and hide the healthy ones behind them. A store that ignores it is still correct: the reaper drops those rows itself,
    * and the sweep ends without reaching the holds that stay hidden.
    */
-  findExpiredHolds(olderThan: Date, limit: number, excludeIds?: readonly string[]): Promise<UsageRecord[]>
+  findExpiredHolds(
+    olderThan: Date,
+    limit: number,
+    excludeIds?: readonly string[]
+  ): Promise<UsageRecord[]>
   /**
    * Query records by filter. A store MUST apply every populated filter field, `correlationId` included (a record matches when its
    * `correlationId` equals it); a store that ignores a field returns unfiltered rows.

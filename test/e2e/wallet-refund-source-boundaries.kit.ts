@@ -35,12 +35,20 @@ export function freshRef(): WalletRef {
 
 /** A refund entry for the wallet the store resolves. */
 export function refundOf(amount: bigint, key: string, usageRecordId?: string): NewWalletEntry {
-  return { ...grantEntry({ idempotencyKey: key }), type: 'refund', amountNanoUsd: amount, ...(usageRecordId === undefined ? {} : { usageRecordId }) }
+  return {
+    ...grantEntry({ idempotencyKey: key }),
+    type: 'refund',
+    amountNanoUsd: amount,
+    ...(usageRecordId === undefined ? {} : { usageRecordId })
+  }
 }
 
 /** The body a rejection carries, as one string, or `resolved` when the call did not reject. */
 export async function bodyOf(call: Promise<unknown>): Promise<string> {
-  const error: unknown = await call.then(() => 'resolved', (failure: unknown) => failure)
+  const error: unknown = await call.then(
+    () => 'resolved',
+    (failure: unknown) => failure
+  )
   if (error === 'resolved') return 'resolved'
   const body = (error as { getResponse?: () => unknown }).getResponse?.()
   return body === undefined ? String(error) : JSON.stringify(body)
@@ -49,28 +57,56 @@ export async function bodyOf(call: Promise<unknown>): Promise<string> {
 /** The grants a debit or refund is allocated to, by grant id, as the table stores them. */
 export async function allocationsOf(entryId: string): Promise<Record<string, bigint>> {
   const rows = await pg.prisma.$queryRawUnsafe<{ grantEntryId: string; amountNanoUsd: bigint }[]>(
-    `SELECT "grantEntryId", "amountNanoUsd" FROM "ai_wallet_debit_allocations" WHERE "debitEntryId" = '${entryId}'`,
+    `SELECT "grantEntryId", "amountNanoUsd" FROM "ai_wallet_debit_allocations" WHERE "debitEntryId" = '${entryId}'`
   )
   return Object.fromEntries(rows.map((row) => [row.grantEntryId, row.amountNanoUsd]))
 }
 
 /** Insert a row the store's own writers would not produce (no sequence, a chosen id or time). */
-export async function rawEntry(walletId: string, fields: { id: string; type: string; amount: bigint; key: string; createdAt?: string; usage?: string; refundsEntryId?: string; priority?: number }): Promise<void> {
+export async function rawEntry(
+  walletId: string,
+  fields: {
+    id: string
+    type: string
+    amount: bigint
+    key: string
+    createdAt?: string
+    usage?: string
+    refundsEntryId?: string
+    priority?: number
+  }
+): Promise<void> {
   await pg.prisma.$executeRawUnsafe(
     `INSERT INTO "ai_wallet_entries" ("id","walletId","type","amountNanoUsd","priority","effectiveAt","usageRecordId","idempotencyKey","createdAt","refundsEntryId")
-     VALUES ('${fields.id}','${walletId}','${fields.type}',${String(fields.amount)},${String(fields.priority ?? 0)},'2020-01-01T00:00:00.000Z',${fields.usage === undefined ? 'NULL' : `'${fields.usage}'`},'${fields.key}','${fields.createdAt ?? '2020-01-01T00:00:00.000Z'}',${fields.refundsEntryId === undefined ? 'NULL' : `'${fields.refundsEntryId}'`})`,
+     VALUES ('${fields.id}','${walletId}','${fields.type}',${String(fields.amount)},${String(fields.priority ?? 0)},'2020-01-01T00:00:00.000Z',${fields.usage === undefined ? 'NULL' : `'${fields.usage}'`},'${fields.key}','${fields.createdAt ?? '2020-01-01T00:00:00.000Z'}',${fields.refundsEntryId === undefined ? 'NULL' : `'${fields.refundsEntryId}'`})`
   )
 }
 
 /** A wallet holding one grant of `amount`, and a debit of `spend` against it carrying `usage`; the wallet id, grant and debit are handed back. */
-export async function debited(ref: WalletRef, spend: bigint, usage: string, amount = spend): Promise<{ walletId: string; grant: WalletEntry; debit: WalletEntry }> {
-  const grant = await pg.store.appendEntry(ref, grantEntry({ idempotencyKey: 'g', amountNanoUsd: amount, expiresAt: FUTURE }))
-  const debit = defined(await pg.store.conditionalDebit(ref, debitEntry(spend, { idempotencyKey: `d-${usage}`, usageRecordId: usage }), 0n))
+export async function debited(
+  ref: WalletRef,
+  spend: bigint,
+  usage: string,
+  amount = spend
+): Promise<{ walletId: string; grant: WalletEntry; debit: WalletEntry }> {
+  const grant = await pg.store.appendEntry(
+    ref,
+    grantEntry({ idempotencyKey: 'g', amountNanoUsd: amount, expiresAt: FUTURE })
+  )
+  const debit = defined(
+    await pg.store.conditionalDebit(
+      ref,
+      debitEntry(spend, { idempotencyKey: `d-${usage}`, usageRecordId: usage }),
+      0n
+    )
+  )
   return { walletId: grant.walletId, grant, debit }
 }
 
 /** The wallet column as the table holds it, bypassing the store. */
 export async function balanceColumn(walletId: string): Promise<bigint> {
-  const rows = await pg.prisma.$queryRawUnsafe<{ balanceNanoUsd: bigint }[]>(`SELECT "balanceNanoUsd" FROM "ai_wallets" WHERE "id" = '${walletId}'`)
+  const rows = await pg.prisma.$queryRawUnsafe<{ balanceNanoUsd: bigint }[]>(
+    `SELECT "balanceNanoUsd" FROM "ai_wallets" WHERE "id" = '${walletId}'`
+  )
   return defined(rows[0]).balanceNanoUsd
 }

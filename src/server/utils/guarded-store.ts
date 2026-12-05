@@ -45,7 +45,11 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
  * host's; so is a row with a `then` on its chain. A promise (`pending`) may be a subclass of `Promise` or a thenable, whose `then` is the store's own.
  */
 function accepted(result: unknown, pending: boolean): void {
-  if (refusesPromise(result, pending, types.isProxy)) throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'what a store returned reads a constructor or then of its own, or the arrays the library reads were replaced' })
+  if (refusesPromise(result, pending, types.isProxy))
+    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+      reason:
+        'what a store returned reads a constructor or then of its own, or the arrays the library reads were replaced'
+    })
 }
 
 /** The copy of what a store resolved with, checked once more right before the value is resolved into the promise the caller awaits. */
@@ -63,9 +67,14 @@ function copied<T>(value: T): T {
   try {
     return ownCopy(value)
   } catch (error) {
-    if (error instanceof ProxyRefusedError) throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'a Proxy is not a record a store takes or returns' })
+    if (error instanceof ProxyRefusedError)
+      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+        reason: 'a Proxy is not a record a store takes or returns'
+      })
     if (!(error instanceof RangeError)) throw error
-    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'a record a store takes or returns is nested too deep, or its class chain is too long' })
+    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+      reason: 'a record a store takes or returns is nested too deep, or its class chain is too long'
+    })
   }
 }
 
@@ -90,7 +99,11 @@ export function guardedStore<T extends object>(store: T): T {
       return (...args: unknown[]): unknown => {
         // No call reaches a store beside a polluted realm, so nothing is written or reported there.
         assertCleanRealm()
-        const result: unknown = Reflect.apply(value as (...parameters: unknown[]) => unknown, store, args.map((argument) => copied(argument)))
+        const result: unknown = Reflect.apply(
+          value as (...parameters: unknown[]) => unknown,
+          store,
+          args.map((argument) => copied(argument))
+        )
         if (isThenable(result)) {
           // The check runs in the body of the async function, before its first await: a refusal is a rejection, as for any failed call.
           return (async (): Promise<unknown> => {
@@ -108,8 +121,12 @@ export function guardedStore<T extends object>(store: T): T {
     getOwnPropertyDescriptor(_target, property) {
       const descriptor = Reflect.getOwnPropertyDescriptor(store, property)
       // No prototype: the engine reads `get`, `set`, `value` and the flags of what a trap returns through its prototype chain.
-      return descriptor === undefined ? undefined : Object.assign(Object.create(null) as PropertyDescriptor, descriptor, { configurable: true })
-    },
+      return descriptor === undefined
+        ? undefined
+        : Object.assign(Object.create(null) as PropertyDescriptor, descriptor, {
+            configurable: true
+          })
+    }
   })
   GUARDED.add(guarded)
   return guarded

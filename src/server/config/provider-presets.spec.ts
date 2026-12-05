@@ -16,7 +16,7 @@ describe('providerPresets', () => {
     ['bedrock', 'bedrock', 'rate-table'],
     ['mistral', 'mistral', 'rate-table'],
     ['vercelAiSdk', 'openai', 'rate-table'],
-    ['openrouter', 'openrouter', 'provider-reported'],
+    ['openrouter', 'openrouter', 'provider-reported']
   ] as const)('%s is of provider %s, rated by %s', (name, provider, ratingMode) => {
     const preset = providerPresets[name]
     expect([preset.provider, preset.ratingMode]).toEqual([provider, ratingMode])
@@ -26,6 +26,8 @@ describe('providerPresets', () => {
   it('carries the id given to openaiCompatible', () => {
     const preset = providerPresets.openaiCompatible('deepseek')
     expect([preset.provider, preset.ratingMode]).toEqual(['deepseek', 'rate-table'])
-    expect(preset.normalizer({ model: 'm', usage: { prompt_tokens: 1, completion_tokens: 1 } }).provider).toBe('deepseek')
+    expect(
+      preset.normalizer({ model: 'm', usage: { prompt_tokens: 1, completion_tokens: 1 } }).provider
+    ).toBe('deepseek')
   })
 })

@@ -13,5 +13,5 @@ export interface OperationTrace {
 
 /** The default: no tracing. */
 export const UNTRACED: OperationTrace = {
-  trace: <T>(_operation: MeteringOperation, run: () => Promise<T>): Promise<T> => run(),
+  trace: <T>(_operation: MeteringOperation, run: () => Promise<T>): Promise<T> => run()
 }

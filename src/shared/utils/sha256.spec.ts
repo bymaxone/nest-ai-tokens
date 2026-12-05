@@ -13,14 +13,16 @@ describe('sha256Hex', () => {
 
   /** Known FIPS 180-4 test vector: "abc". Guards the single-block compression path. */
   it('hashes "abc" to the canonical digest', () => {
-    expect(sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+    expect(sha256Hex('abc')).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+    )
   })
 
   /** A 56+ byte input forces a second padded block, exercising the multi-block loop. */
   it('hashes a message that spans two blocks', () => {
     const input = 'abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq'
     expect(sha256Hex(input)).toBe(
-      '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1',
+      '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1'
     )
   })
 

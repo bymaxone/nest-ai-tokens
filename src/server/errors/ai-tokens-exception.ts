@@ -35,12 +35,18 @@ export class AiTokensException extends HttpException {
   constructor(
     code: AiTokensErrorCode,
     statusCode: HttpStatus = AI_TOKENS_ERROR_STATUS[code],
-    details?: Record<string, unknown>,
+    details?: Record<string, unknown>
   ) {
     // The body has no prototype: NestJS reads `message` off the body when it names the exception, and a literal would answer a `message` planted
     // on `Object.prototype`.
     const message = AI_TOKENS_ERROR_MESSAGES[code]
-    const body = Object.assign(Object.create(null) as AiTokensErrorBody, { error: Object.assign(Object.create(null) as AiTokensErrorBody['error'], { code, message, details }) })
+    const body = Object.assign(Object.create(null) as AiTokensErrorBody, {
+      error: Object.assign(Object.create(null) as AiTokensErrorBody['error'], {
+        code,
+        message,
+        details
+      })
+    })
     super(body, statusCode)
     // NestJS assigns these on the new instance, and an accessor planted on `Object.prototype` under their names would swallow the write: the
     // exception is defined with them as its own, so its code, status and text are the library's.

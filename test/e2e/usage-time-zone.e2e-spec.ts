@@ -44,7 +44,9 @@ function migrationStatements(): string[] {
 }
 
 /** A store and its client on a fresh database whose sessions use `zone`. */
-async function storeInZone(zone: string): Promise<{ store: PrismaAiTokensStore; client: PrismaClient }> {
+async function storeInZone(
+  zone: string
+): Promise<{ store: PrismaAiTokensStore; client: PrismaClient }> {
   databases += 1
   const name = `ut_${String(databases)}_${zone.replace(/[^a-z]/gi, '_').toLowerCase()}`
   await pg.prisma.$executeRawUnsafe(`CREATE DATABASE "${name}"`)
@@ -90,7 +92,7 @@ function makeRecord(over: Partial<NewUsageRecord> = {}): NewUsageRecord {
     isSystemCost: false,
     enforced: false,
     occurredAt: new Date('2026-06-01T00:00:00.000Z'),
-    ...over,
+    ...over
   }
 }
 
@@ -110,7 +112,9 @@ describe.each(ZONES)('usage record timestamps on a database whose session zone i
     const { store, client } = await storeInZone(zone)
     await store.append(makeRecord({ idempotencyKey: 'old', status: 'pending' }), 'hash-old')
     // Two hours earlier than the store stamped it: what it would have stamped two hours ago on the same clock.
-    await client.$executeRawUnsafe(`UPDATE "ai_usage_records" SET "createdAt" = "createdAt" - interval '2 hours'`)
+    await client.$executeRawUnsafe(
+      `UPDATE "ai_usage_records" SET "createdAt" = "createdAt" - interval '2 hours'`
+    )
 
     const expired = await store.findExpiredHolds(new Date(Date.now() - HOUR_MS), 10)
 
@@ -151,37 +155,46 @@ describe('usage record timestamps on a database whose session zone has daylight 
  * UTC. It is read from the file the release notes carry, and run in both directions: east of UTC (createdAt ahead) and
  * west (createdAt behind). A record stamped on the UTC clock is never listed, whatever the zone.
  */
-describe.each(['America/Sao_Paulo', 'Asia/Tokyo', 'UTC'] as const)('the query that finds shifted usage records on a database whose zone is %s', (zone) => {
-  const QUERY = readFileSync(join(__dirname, 'sql/detect-shifted-usage-timestamps.sql'), 'utf8')
-    .split('\n')
-    .filter((line) => !line.trim().startsWith('--'))
-    .join('\n')
+describe.each(['America/Sao_Paulo', 'Asia/Tokyo', 'UTC'] as const)(
+  'the query that finds shifted usage records on a database whose zone is %s',
+  (zone) => {
+    const QUERY = readFileSync(join(__dirname, 'sql/detect-shifted-usage-timestamps.sql'), 'utf8')
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n')
 
-  /** A record whose timestamps come from the column default, which uses the session zone. */
-  async function insertWithSessionZoneDefaults(client: PrismaClient, key: string): Promise<void> {
-    await client.$executeRawUnsafe(`
+    /** A record whose timestamps come from the column default, which uses the session zone. */
+    async function insertWithSessionZoneDefaults(client: PrismaClient, key: string): Promise<void> {
+      await client.$executeRawUnsafe(`
       INSERT INTO "ai_usage_records" ("id", "tenantId", "scopeType", "scopeId", "provider", "model", "operation", "serviceTier", "feature", "tags",
         "inputTokens", "outputTokens", "totalTokens", "rawCostNanoUsd", "surchargeNanoUsd", "billedCostNanoUsd", "markupMultiplier", "currency",
         "priceMissing", "status", "idempotencyKey", "payloadHash", "isSystemCost", "enforced", "occurredAt")
       VALUES ('${key}', 't1', 'user', 'u1', 'openai', 'gpt-5', 'chat', 'standard', 'f', '{}', 1, 1, 2, 1, 0, 1, 1, 'USD', false, 'posted', '${key}', 'h', false, false, now() AT TIME ZONE 'UTC')`)
-  }
-
-  it('lists a record stamped by the session-zone default, and not one stamped on the UTC clock', async () => {
-    const { store, client } = await storeInZone(zone)
-    await insertWithSessionZoneDefaults(client, 'default-stamped')
-    await store.append(makeRecord({ idempotencyKey: 'fixed', occurredAt: new Date() }), 'hash-fixed')
-
-    const rows = await client.$queryRawUnsafe<{ id: string; sessionZone: string; hoursApart: string }[]>(QUERY)
-
-    if (zone === 'UTC') {
-      expect(rows).toEqual([])
-      return
     }
-    expect(rows.map((row) => row.id)).toEqual(['default-stamped'])
-    expect(rows[0]?.sessionZone).toBe(zone)
-    expect(Number(rows[0]?.hoursApart)).toBe(zone === 'Asia/Tokyo' ? 9 : -3)
-  })
-})
+
+    it('lists a record stamped by the session-zone default, and not one stamped on the UTC clock', async () => {
+      const { store, client } = await storeInZone(zone)
+      await insertWithSessionZoneDefaults(client, 'default-stamped')
+      await store.append(
+        makeRecord({ idempotencyKey: 'fixed', occurredAt: new Date() }),
+        'hash-fixed'
+      )
+
+      const rows =
+        await client.$queryRawUnsafe<{ id: string; sessionZone: string; hoursApart: string }[]>(
+          QUERY
+        )
+
+      if (zone === 'UTC') {
+        expect(rows).toEqual([])
+        return
+      }
+      expect(rows.map((row) => row.id)).toEqual(['default-stamped'])
+      expect(rows[0]?.sessionZone).toBe(zone)
+      expect(Number(rows[0]?.hoursApart)).toBe(zone === 'Asia/Tokyo' ? 9 : -3)
+    })
+  }
+)
 
 /**
  * The chain tail comes from the chain's own links, not from creation times. Rows stamped in the session zone of a
@@ -195,7 +208,13 @@ describe('the hash chain on a database east of UTC holding rows stamped in its s
     .join('\n')
 
   /** A chained posted record written outside the store, with the given links and creation time. */
-  async function insertChained(client: PrismaClient, id: string, hash: string, prevHash: string, createdAtSql: string): Promise<void> {
+  async function insertChained(
+    client: PrismaClient,
+    id: string,
+    hash: string,
+    prevHash: string,
+    createdAtSql: string
+  ): Promise<void> {
     await client.$executeRawUnsafe(`
       INSERT INTO "ai_usage_records" ("id", "tenantId", "scopeType", "scopeId", "provider", "model", "operation", "serviceTier", "feature", "tags",
         "inputTokens", "outputTokens", "totalTokens", "rawCostNanoUsd", "surchargeNanoUsd", "billedCostNanoUsd", "markupMultiplier", "currency",
@@ -207,11 +226,25 @@ describe('the hash chain on a database east of UTC holding rows stamped in its s
   /** Each new record links to the newest, whatever the old rows' stamps say. */
   it('links each new record to the previous one although an older row is stamped hours later', async () => {
     const { store, client } = await storeInZone('Asia/Tokyo')
-    const first = await store.append(makeRecord({ idempotencyKey: 'A', status: 'posted' }), 'hash-a', true)
-    await client.$executeRawUnsafe(`UPDATE "ai_usage_records" SET "createdAt" = "createdAt" + interval '9 hours' WHERE "idempotencyKey" = 'A'`)
+    const first = await store.append(
+      makeRecord({ idempotencyKey: 'A', status: 'posted' }),
+      'hash-a',
+      true
+    )
+    await client.$executeRawUnsafe(
+      `UPDATE "ai_usage_records" SET "createdAt" = "createdAt" + interval '9 hours' WHERE "idempotencyKey" = 'A'`
+    )
 
-    const second = await store.append(makeRecord({ idempotencyKey: 'B', status: 'posted' }), 'hash-b', true)
-    const third = await store.append(makeRecord({ idempotencyKey: 'C', status: 'posted' }), 'hash-c', true)
+    const second = await store.append(
+      makeRecord({ idempotencyKey: 'B', status: 'posted' }),
+      'hash-b',
+      true
+    )
+    const third = await store.append(
+      makeRecord({ idempotencyKey: 'C', status: 'posted' }),
+      'hash-c',
+      true
+    )
 
     expect(first.prevHash).toBeUndefined()
     expect(second.prevHash).toBe(first.hash)
@@ -222,15 +255,38 @@ describe('the hash chain on a database east of UTC holding rows stamped in its s
   /** A chain that already forked still gets a deterministic tail, and the query finds the fork. */
   it('takes the newest of two tails when the chain has already forked, and the query lists the fork', async () => {
     const { store, client } = await storeInZone('Asia/Tokyo')
-    const first = await store.append(makeRecord({ idempotencyKey: 'A', status: 'posted' }), 'hash-a', true)
-    const second = await store.append(makeRecord({ idempotencyKey: 'B', status: 'posted' }), 'hash-b', true)
-    await insertChained(client, 'fork', 'hash-of-the-fork', defined(first.hash), `(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') + interval '1 minute'`)
+    const first = await store.append(
+      makeRecord({ idempotencyKey: 'A', status: 'posted' }),
+      'hash-a',
+      true
+    )
+    const second = await store.append(
+      makeRecord({ idempotencyKey: 'B', status: 'posted' }),
+      'hash-b',
+      true
+    )
+    await insertChained(
+      client,
+      'fork',
+      'hash-of-the-fork',
+      defined(first.hash),
+      `(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') + interval '1 minute'`
+    )
 
-    const forks = await client.$queryRawUnsafe<{ tenantId: string; prevHash: string; records: bigint; ids: string[] }[]>(FORK_QUERY)
-    expect(forks.map((row) => [row.tenantId, row.prevHash, Number(row.records), row.ids.length])).toEqual([['t1', first.hash, 2, 2]])
+    const forks =
+      await client.$queryRawUnsafe<
+        { tenantId: string; prevHash: string; records: bigint; ids: string[] }[]
+      >(FORK_QUERY)
+    expect(
+      forks.map((row) => [row.tenantId, row.prevHash, Number(row.records), row.ids.length])
+    ).toEqual([['t1', first.hash, 2, 2]])
     expect(forks[0]?.ids).toContain(second.id)
 
-    const next = await store.append(makeRecord({ idempotencyKey: 'D', status: 'posted' }), 'hash-d', true)
+    const next = await store.append(
+      makeRecord({ idempotencyKey: 'D', status: 'posted' }),
+      'hash-d',
+      true
+    )
     expect(next.prevHash).toBe('hash-of-the-fork')
   })
 })

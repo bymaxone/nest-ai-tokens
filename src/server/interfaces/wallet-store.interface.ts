@@ -110,16 +110,25 @@ export interface IWalletStore {
     ref: WalletRef,
     entry: NewWalletEntry,
     allocations?: { grantEntryId: string; amountNanoUsd: bigint }[],
-    options?: AppendEntryOptions,
+    options?: AppendEntryOptions
   ): Promise<WalletEntry>
   /**
    * Atomic conditional debit against the materialized balance. `null` = insufficient (§9.4). Judged at `now`, it first credits, once each, the
    * grants that have fallen due and were not credited as they were appended (an `adjustment` entry keyed `activate:<grantId>`), then expires
    * the credited grants that have lapsed, then reserves and allocates.
    */
-  conditionalDebit(ref: WalletRef, entry: NewWalletEntry, overdraftNanoUsd: bigint, now?: Date): Promise<WalletEntry | null>
+  conditionalDebit(
+    ref: WalletRef,
+    entry: NewWalletEntry,
+    overdraftNanoUsd: bigint,
+    now?: Date
+  ): Promise<WalletEntry | null>
   /** Credited grants that are effective and unexpired at `now`, with remaining value, ordered per `order` — feeds allocation. */
-  openGrants(ref: WalletRef, order: 'expiry' | 'priority' | 'fifo', now?: Date): Promise<OpenGrant[]>
+  openGrants(
+    ref: WalletRef,
+    order: 'expiry' | 'priority' | 'fifo',
+    now?: Date
+  ): Promise<OpenGrant[]>
   /** A page of entries for a ref. */
   listEntries(ref: WalletRef, filter?: WalletEntryFilter): Promise<WalletEntryPage>
   /**

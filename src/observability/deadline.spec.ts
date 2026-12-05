@@ -56,7 +56,9 @@ describe('withDeadline', () => {
   it('rejects at once for a parent that is already aborted', async () => {
     const parent = new AbortController()
     parent.abort()
-    await expect(withDeadline(() => new Promise<number>(() => undefined), 60_000, parent.signal)).rejects.toThrow(new Error('deadline'))
+    await expect(
+      withDeadline(() => new Promise<number>(() => undefined), 60_000, parent.signal)
+    ).rejects.toThrow(new Error('deadline'))
   })
 
   /** A parent that is not aborted does not end the wait. */
@@ -80,7 +82,9 @@ describe('withDeadline', () => {
     await withDeadline(() => Promise.resolve(1), 1000)
     expect(remove).toHaveBeenCalledWith('abort', expect.any(Function))
     remove.mockClear()
-    const late = expect(withDeadline(() => new Promise<number>(() => undefined), 1000)).rejects.toThrow(new Error('deadline'))
+    const late = expect(
+      withDeadline(() => new Promise<number>(() => undefined), 1000)
+    ).rejects.toThrow(new Error('deadline'))
     jest.advanceTimersByTime(1000)
     await late
     expect(remove).toHaveBeenCalledWith('abort', expect.any(Function))
@@ -92,7 +96,9 @@ describe('withDeadline', () => {
     const boom = new Error('boom')
     await expect(withDeadline(() => Promise.reject(boom), 1000)).rejects.toBe(boom)
     const notAnError = 'text' as unknown as Error
-    await expect(withDeadline(() => Promise.reject(notAnError), 1000)).rejects.toThrow(new Error('failed'))
+    await expect(withDeadline(() => Promise.reject(notAnError), 1000)).rejects.toThrow(
+      new Error('failed')
+    )
     expect(jest.getTimerCount()).toBe(0)
   })
 

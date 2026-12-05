@@ -33,18 +33,20 @@ export class OtelOperationTracer implements IOperationTracer {
   constructor(private readonly api: OtelApi) {}
 
   trace<T>(operation: MeteringOperation, run: () => Promise<T>): Promise<T> {
-    return this.api.trace.getTracer('@bymax-one/nest-ai-tokens').startActiveSpan(`ai_tokens.${operation}`, async (span) => {
-      span.setAttribute('bymax.ai_tokens.operation', operation)
-      try {
-        return await run()
-      } catch (error) {
-        const code = codeOf(error)
-        span.setAttribute('bymax.ai_tokens.error_code', code)
-        span.setStatus({ code: this.api.SpanStatusCode.ERROR, message: code })
-        throw error
-      } finally {
-        span.end()
-      }
-    })
+    return this.api.trace
+      .getTracer('@bymax-one/nest-ai-tokens')
+      .startActiveSpan(`ai_tokens.${operation}`, async (span) => {
+        span.setAttribute('bymax.ai_tokens.operation', operation)
+        try {
+          return await run()
+        } catch (error) {
+          const code = codeOf(error)
+          span.setAttribute('bymax.ai_tokens.error_code', code)
+          span.setStatus({ code: this.api.SpanStatusCode.ERROR, message: code })
+          throw error
+        } finally {
+          span.end()
+        }
+      })
   }
 }

@@ -26,7 +26,11 @@ function* walkTs(dir) {
     const full = join(dir, entry)
     if (statSync(full).isDirectory()) {
       yield* walkTs(full)
-    } else if (entry.endsWith('.ts') && !entry.endsWith('.spec.ts') && !entry.endsWith('.spec-d.ts')) {
+    } else if (
+      entry.endsWith('.ts') &&
+      !entry.endsWith('.spec.ts') &&
+      !entry.endsWith('.spec-d.ts')
+    ) {
       yield full
     }
   }
@@ -47,7 +51,8 @@ function* walkTs(dir) {
  *   export enum Foo
  *   export default class / export default function
  */
-const EXPORT_DECL = /^export\s+(abstract\s+)?(default\s+)?(class|function|const|interface|type|enum)\s+[\w$]/
+const EXPORT_DECL =
+  /^export\s+(abstract\s+)?(default\s+)?(class|function|const|interface|type|enum)\s+[\w$]/
 
 /** Determine whether the line at `idx` (0-based) is preceded by a JSDoc block. */
 function hasPrecedingJsdoc(lines, idx) {

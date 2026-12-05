@@ -4,7 +4,12 @@
  * @layer server
  */
 
-import type { IEventSink, IObservabilityTap, IOperationTracer, MeteringOperation } from '../interfaces'
+import type {
+  IEventSink,
+  IObservabilityTap,
+  IOperationTracer,
+  MeteringOperation
+} from '../interfaces'
 
 /** Wait for a promise only so that it counts as handled: its outcome reaches the caller through the promise itself, never from here. */
 async function observe(promise: Promise<unknown>): Promise<void> {

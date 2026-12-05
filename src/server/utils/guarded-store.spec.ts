@@ -10,8 +10,12 @@ import { setRealmGuard } from './prototype-guard'
 import { resolved } from '../../../test/fakes/settled'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => { setRealmGuard(false); })
-afterAll(() => { setRealmGuard(true); })
+beforeAll(() => {
+  setRealmGuard(false)
+})
+afterAll(() => {
+  setRealmGuard(true)
+})
 
 /** A store whose rows are class instances and plain objects, and that keeps what it was handed. */
 class Store {
@@ -53,11 +57,21 @@ describe('guardedStore', () => {
   })
 
   it('does not find a key planted on Object.prototype on a row, and does not take a planted function for a method', async () => {
-    Object.defineProperty(Object.prototype, 'extraUnits', { value: { planted: 1 }, configurable: true, writable: true, enumerable: false })
-    Object.defineProperty(Object.prototype, 'summarize', { value: () => 'planted', configurable: true, writable: true, enumerable: false })
+    Object.defineProperty(Object.prototype, 'extraUnits', {
+      value: { planted: 1 },
+      configurable: true,
+      writable: true,
+      enumerable: false
+    })
+    Object.defineProperty(Object.prototype, 'summarize', {
+      value: () => 'planted',
+      configurable: true,
+      writable: true,
+      enumerable: false
+    })
     try {
       const guarded = guardedStore(new Store())
-      expect((await guarded.find() as Record<string, unknown>).extraUnits).toBeUndefined()
+      expect(((await guarded.find()) as Record<string, unknown>).extraUnits).toBeUndefined()
       expect((guarded as unknown as Record<string, unknown>).summarize).toBeUndefined()
     } finally {
       Reflect.deleteProperty(Object.prototype, 'extraUnits')
@@ -97,13 +111,19 @@ describe('guardedStore', () => {
     const store = {
       entity: (): unknown => new Entity(),
       fieldThen: (): unknown => ({ id: 'r1', then: 1 }),
-      callableThen: (): unknown => ({ id: 'r2', then: (resolve: (value: string) => void): void => { resolve('output'); } }),
-      promise: (): Promise<{ id: string }> => Promise.resolve({ id: 'p1' }),
-      builder: (): unknown => new (class Query {
-        then(resolve: (value: { id: string }) => void): void {
-          resolve({ id: 'q1' })
+      callableThen: (): unknown => ({
+        id: 'r2',
+        then: (resolve: (value: string) => void): void => {
+          resolve('output')
         }
-      })(),
+      }),
+      promise: (): Promise<{ id: string }> => Promise.resolve({ id: 'p1' }),
+      builder: (): unknown =>
+        new (class Query {
+          then(resolve: (value: { id: string }) => void): void {
+            resolve({ id: 'q1' })
+          }
+        })()
     }
     const guarded = guardedStore(store)
     // An instance of a class with no then is a record: it comes back at once, as a copy, and is not wrapped in a promise.
@@ -117,14 +137,18 @@ describe('guardedStore', () => {
   })
 
   /** A row nested deeper than a store returns is refused with the library's error and never handed on uncopied, in either direction. */
-  it('refuses a row and an argument nested too deep with the typed error, and passes a getter\'s own error through', async () => {
+  it("refuses a row and an argument nested too deep with the typed error, and passes a getter's own error through", async () => {
     let deep: unknown = { id: 'leaf' }
     for (let level = 0; level < 10; level += 1) deep = { next: deep }
     const guarded = guardedStore({
       keep: (input: unknown): Promise<unknown> => Promise.resolve(input),
       returns: (): unknown => deep,
       scalar: (): number | null => null,
-      broken: (): unknown => ({ get id(): string { throw new TypeError('own getter failure') } }),
+      broken: (): unknown => ({
+        get id(): string {
+          throw new TypeError('own getter failure')
+        }
+      })
     })
     const nameOf = (run: () => unknown): string => {
       try {
@@ -138,8 +162,21 @@ describe('guardedStore', () => {
     expect(nameOf(() => guarded.keep(deep))).toBe('AiTokensException')
     expect(guarded.scalar()).toBeNull()
     expect(nameOf(() => guarded.broken())).toBe('TypeError')
-    const tooDeep = { response: { error: { code: 'AI_TOKENS_INVALID_CONFIG', details: { reason: 'a record a store takes or returns is nested too deep, or its class chain is too long' } } } }
-    await expect(async () => { await resolved(undefined); return guarded.returns() }).rejects.toMatchObject(tooDeep)
+    const tooDeep = {
+      response: {
+        error: {
+          code: 'AI_TOKENS_INVALID_CONFIG',
+          details: {
+            reason:
+              'a record a store takes or returns is nested too deep, or its class chain is too long'
+          }
+        }
+      }
+    }
+    await expect(async () => {
+      await resolved(undefined)
+      return guarded.returns()
+    }).rejects.toMatchObject(tooDeep)
   })
 
   /** A promise with a `constructor` of its own would answer the await in the store's place: it is refused, and the refusal says why. */
@@ -148,36 +185,59 @@ describe('guardedStore', () => {
     Reflect.defineProperty(planted, 'constructor', { value: Object })
     const guarded = guardedStore({ find: (): Promise<string> => planted })
     await expect(async () => guarded.find()).rejects.toMatchObject({
-      response: { error: { code: 'AI_TOKENS_INVALID_CONFIG', details: { reason: 'what a store returned reads a constructor or then of its own, or the arrays the library reads were replaced' } } },
+      response: {
+        error: {
+          code: 'AI_TOKENS_INVALID_CONFIG',
+          details: {
+            reason:
+              'what a store returned reads a constructor or then of its own, or the arrays the library reads were replaced'
+          }
+        }
+      }
     })
   })
 
   /** A store the host froze cannot have its properties changed, and the proxy must not have to: its methods are still wrapped. */
   it('guards a frozen plain-object store and a store with a method that is not configurable', async () => {
-    const frozen = Object.freeze({ findById: (id: string): Promise<{ id: string }> => Promise.resolve({ id }), label: 'frozen' })
+    const frozen = Object.freeze({
+      findById: (id: string): Promise<{ id: string }> => Promise.resolve({ id }),
+      label: 'frozen'
+    })
     const guarded = guardedStore(frozen)
     const row = await guarded.findById('r1')
     expect(Object.getPrototypeOf(row)).toBeNull()
     expect(row.id).toBe('r1')
     expect(guarded.label).toBe('frozen')
-    const sealed = Object.defineProperty({}, 'find', { value: (): { id: string } => ({ id: 's1' }), writable: false, configurable: false, enumerable: true }) as { find(): { id: string } }
+    const sealed = Object.defineProperty({}, 'find', {
+      value: (): { id: string } => ({ id: 's1' }),
+      writable: false,
+      configurable: false,
+      enumerable: true
+    }) as { find(): { id: string } }
     expect(Object.getPrototypeOf(guardedStore(sealed).find())).toBeNull()
   })
 
   /** The engine reads the fields of the descriptor a trap returns through its prototype chain: a planted `get` or `set` made `Object.hasOwn` throw. */
-  it.each(['get', 'set', 'value', 'writable'])('answers a question about a descriptor when %s is planted on Object.prototype, without throwing', (key) => {
-    const store = { find: (): number => 1, label: 'store' }
-    const guarded = guardedStore(store)
-    Object.defineProperty(Object.prototype, key, { value: key === 'get' || key === 'set' ? (): number => 1 : true, configurable: true, writable: true })
-    try {
-      expect(Object.hasOwn(guarded, 'find')).toBe(true)
-      expect(Object.hasOwn(guarded, 'absent')).toBe(false)
-      expect(Reflect.getOwnPropertyDescriptor(guarded, 'label')?.value).toBe('store')
-      expect(Object.keys(guarded)).toEqual(['find', 'label'])
-    } finally {
-      Reflect.deleteProperty(Object.prototype, key)
+  it.each(['get', 'set', 'value', 'writable'])(
+    'answers a question about a descriptor when %s is planted on Object.prototype, without throwing',
+    (key) => {
+      const store = { find: (): number => 1, label: 'store' }
+      const guarded = guardedStore(store)
+      Object.defineProperty(Object.prototype, key, {
+        value: key === 'get' || key === 'set' ? (): number => 1 : true,
+        configurable: true,
+        writable: true
+      })
+      try {
+        expect(Object.hasOwn(guarded, 'find')).toBe(true)
+        expect(Object.hasOwn(guarded, 'absent')).toBe(false)
+        expect(Reflect.getOwnPropertyDescriptor(guarded, 'label')?.value).toBe('store')
+        expect(Object.keys(guarded)).toEqual(['find', 'label'])
+      } finally {
+        Reflect.deleteProperty(Object.prototype, key)
+      }
     }
-  })
+  )
 
   it('answers the questions about its keys and its names as the store does', () => {
     class Store {
@@ -197,25 +257,40 @@ describe('guardedStore', () => {
   })
 
   it('lets what a method throws through, as the store raised it', () => {
-    const store = { fail: (): never => { throw new Error('boom') } }
+    const store = {
+      fail: (): never => {
+        throw new Error('boom')
+      }
+    }
     expect(() => guardedStore(store).fail()).toThrow('boom')
   })
 })
 
 /** The code and the reason a typed library error carries, which live in the body of its response. */
 function refusalOf(error: unknown): { code: string; reason: unknown } | undefined {
-  const body = (error as { getResponse?(): { error: { code: string; details?: { reason?: unknown } } } }).getResponse?.().error
+  const body = (
+    error as { getResponse?(): { error: { code: string; details?: { reason?: unknown } } } }
+  ).getResponse?.().error
   return body === undefined ? undefined : { code: body.code, reason: body.details?.reason }
 }
 
-const PROXY_REFUSAL = { code: 'AI_TOKENS_INVALID_CONFIG', reason: 'a Proxy is not a record a store takes or returns' }
+const PROXY_REFUSAL = {
+  code: 'AI_TOKENS_INVALID_CONFIG',
+  reason: 'a Proxy is not a record a store takes or returns'
+}
 
 describe('guardedStore and a Proxy', () => {
   /** A Proxy that counts every question put to it, and answers each as its target does. */
   function counted(target: object): { proxy: object; calls: string[] } {
     const calls: string[] = []
     const handler: ProxyHandler<object> = {}
-    for (const name of ['getPrototypeOf', 'get', 'has', 'ownKeys', 'getOwnPropertyDescriptor'] as const) {
+    for (const name of [
+      'getPrototypeOf',
+      'get',
+      'has',
+      'ownKeys',
+      'getOwnPropertyDescriptor'
+    ] as const) {
       handler[name] = (...args: unknown[]): never => {
         calls.push(name)
         return (Reflect[name] as (...a: unknown[]) => never)(...args)
@@ -226,19 +301,36 @@ describe('guardedStore and a Proxy', () => {
 
   /** A row a method returns, or resolves with, or an argument it is handed, that is a Proxy is refused with the library's error and no trap of it runs. */
   it.each([
-    ['returned at once', 'what a store returned reads a constructor or then of its own, or the arrays the library reads were replaced', (row: object, _reset: () => void) => ({ pick: (): object => row }), (guarded: { pick(): unknown }) => async (): Promise<unknown> => await guarded.pick()],
-    ['resolved by an async method', PROXY_REFUSAL.reason, (row: object, reset: () => void) => ({
-      // Resolving a promise with an object reads its `then`: that read is the store's own and is not counted.
-      pick: (): Promise<object> => {
-        const pending = Promise.resolve(row)
-        reset()
-        return pending
-      },
-    }), (guarded: { pick(): unknown }) => async (): Promise<unknown> => await guarded.pick()],
+    [
+      'returned at once',
+      'what a store returned reads a constructor or then of its own, or the arrays the library reads were replaced',
+      (row: object, _reset: () => void) => ({ pick: (): object => row }),
+      (guarded: { pick(): unknown }) => async (): Promise<unknown> => await guarded.pick()
+    ],
+    [
+      'resolved by an async method',
+      PROXY_REFUSAL.reason,
+      (row: object, reset: () => void) => ({
+        // Resolving a promise with an object reads its `then`: that read is the store's own and is not counted.
+        pick: (): Promise<object> => {
+          const pending = Promise.resolve(row)
+          reset()
+          return pending
+        }
+      }),
+      (guarded: { pick(): unknown }) => async (): Promise<unknown> => await guarded.pick()
+    ]
   ])('refuses a Proxy row %s without running a trap', async (_name, reason, makeStore, call) => {
     const { proxy, calls } = counted({ id: 'r1' })
-    const guarded = guardedStore(makeStore(proxy, () => { calls.length = 0 }) as { pick(): unknown })
-    const refusal = await call(guarded)().then(() => undefined, (error: unknown) => refusalOf(error))
+    const guarded = guardedStore(
+      makeStore(proxy, () => {
+        calls.length = 0
+      }) as { pick(): unknown }
+    )
+    const refusal = await call(guarded)().then(
+      () => undefined,
+      (error: unknown) => refusalOf(error)
+    )
     expect(refusal).toEqual({ code: 'AI_TOKENS_INVALID_CONFIG', reason })
     expect(calls).toEqual([])
   })
@@ -258,19 +350,36 @@ describe('guardedStore and a Proxy', () => {
 
   /** A row whose prototype is a Proxy, returned at once, resolved by an async method, or handed in as an argument, is refused and no trap runs. */
   it.each([
-    ['returned at once', 'what a store returned reads a constructor or then of its own, or the arrays the library reads were replaced', (row: object, _reset: () => void) => ({ pick: (): object => row }), (guarded: { pick(): unknown }) => async (): Promise<unknown> => await guarded.pick()],
-    ['resolved by an async method', PROXY_REFUSAL.reason, (row: object, reset: () => void) => ({
-      pick: (): Promise<object> => {
-        const pending = Promise.resolve(row)
-        reset()
-        return pending
-      },
-    }), (guarded: { pick(): unknown }) => async (): Promise<unknown> => await guarded.pick()],
+    [
+      'returned at once',
+      'what a store returned reads a constructor or then of its own, or the arrays the library reads were replaced',
+      (row: object, _reset: () => void) => ({ pick: (): object => row }),
+      (guarded: { pick(): unknown }) => async (): Promise<unknown> => await guarded.pick()
+    ],
+    [
+      'resolved by an async method',
+      PROXY_REFUSAL.reason,
+      (row: object, reset: () => void) => ({
+        pick: (): Promise<object> => {
+          const pending = Promise.resolve(row)
+          reset()
+          return pending
+        }
+      }),
+      (guarded: { pick(): unknown }) => async (): Promise<unknown> => await guarded.pick()
+    ]
   ])('refuses a row whose prototype is a Proxy, %s', async (_name, reason, makeStore, call) => {
     const { proxy, calls } = counted({ id: 'r1' })
     const row = Object.create(proxy) as object
-    const guarded = guardedStore(makeStore(row, () => { calls.length = 0 }) as { pick(): unknown })
-    const refusal = await call(guarded)().then(() => undefined, (error: unknown) => refusalOf(error))
+    const guarded = guardedStore(
+      makeStore(row, () => {
+        calls.length = 0
+      }) as { pick(): unknown }
+    )
+    const refusal = await call(guarded)().then(
+      () => undefined,
+      (error: unknown) => refusalOf(error)
+    )
     expect(refusal).toEqual({ code: 'AI_TOKENS_INVALID_CONFIG', reason })
     expect(calls).toEqual([])
   })
@@ -278,7 +387,7 @@ describe('guardedStore and a Proxy', () => {
   /** `isPlain` reads two links, so a Proxy three links up is met by the `then` read of the thenable test, which must refuse it before a trap runs. */
   it.each([
     ['returned at once', false],
-    ['resolved by an async method', true],
+    ['resolved by an async method', true]
   ])('refuses a row with a Proxy three links up its chain, %s', async (_name, resolves) => {
     const { proxy, calls } = counted({ id: 'r1' })
     const row = Object.create(Object.create(Object.create(proxy) as object) as object) as object
@@ -288,9 +397,14 @@ describe('guardedStore and a Proxy', () => {
         const pending = Promise.resolve(row)
         calls.length = 0
         return pending
-      },
+      }
     })
-    const refusal = await Promise.resolve().then(() => guarded.pick()).then(() => undefined, (error: unknown) => refusalOf(error))
+    const refusal = await Promise.resolve()
+      .then(() => guarded.pick())
+      .then(
+        () => undefined,
+        (error: unknown) => refusalOf(error)
+      )
     expect(refusal?.code).toBe('AI_TOKENS_INVALID_CONFIG')
     expect(calls).toEqual([])
   })
@@ -298,7 +412,7 @@ describe('guardedStore and a Proxy', () => {
   /** A Proxy row a synchronous method returns is no thenable: the refusal is thrown by the call itself, not delivered as a rejected promise. */
   it.each([
     ['a Proxy', (proxy: object): object => proxy],
-    ['a row whose prototype is a Proxy', (proxy: object): object => Object.create(proxy) as object],
+    ['a row whose prototype is a Proxy', (proxy: object): object => Object.create(proxy) as object]
   ])('throws at once for %s returned by a synchronous method', async (_name, build) => {
     const { proxy, calls } = counted({ id: 'r1' })
     const row = build(proxy)
@@ -311,7 +425,11 @@ describe('guardedStore and a Proxy', () => {
       thrown = error
     }
     // A rejected promise is settled here so that a failure of this case is an assertion and not an unhandled rejection.
-    if (returned instanceof Promise) await returned.then(() => undefined, () => undefined)
+    if (returned instanceof Promise)
+      await returned.then(
+        () => undefined,
+        () => undefined
+      )
     expect(returned).toBeUndefined()
     expect(refusalOf(thrown)?.code).toBe('AI_TOKENS_INVALID_CONFIG')
     expect(calls).toEqual([])
@@ -338,4 +456,3 @@ describe('guardedStore and a Proxy', () => {
     expect(() => guarded.pick()).toThrow(RangeError)
   })
 })
-

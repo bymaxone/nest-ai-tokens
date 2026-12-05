@@ -10,13 +10,47 @@
 import type { Sql } from './sql'
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import type { Budget, LedgerFilter, NewPriceVersion } from '../shared'
-import { ACTIVATED_SQL, CREDITED_SQL, DB_NOW_SQL, DB_STORED_NOW_SQL, clockSql, pendingGrantsSql, DUE_AT_APPEND_SQL, GRANT_REMAINING_JOINED_SQL, GRANT_REMAINING_JOIN_SQL, GRANT_REMAINING_SQL, PRICE_COLUMNS, PRICE_COLUMNS_SQL, SIGNED_BALANCE_SQL, USAGE_COLUMNS, USAGE_COLUMNS_SQL, buildWhere, effectiveAtSql, insertPriceSql, mapUsageRow, priceValues, spendableBalanceSql, entryDeltaSql, walletEntryOrderSql, statusAssignments, usageValues, walletEntryWhere } from './adapter-sql'
-import { BUDGET_COLUMNS, BUDGET_COLUMNS_SQL, budgetUpdateAssignments, budgetValues, tokenLimitSql } from './budget-rows'
+import {
+  ACTIVATED_SQL,
+  CREDITED_SQL,
+  DB_NOW_SQL,
+  DB_STORED_NOW_SQL,
+  clockSql,
+  pendingGrantsSql,
+  DUE_AT_APPEND_SQL,
+  GRANT_REMAINING_JOINED_SQL,
+  GRANT_REMAINING_JOIN_SQL,
+  GRANT_REMAINING_SQL,
+  PRICE_COLUMNS,
+  PRICE_COLUMNS_SQL,
+  SIGNED_BALANCE_SQL,
+  USAGE_COLUMNS,
+  USAGE_COLUMNS_SQL,
+  buildWhere,
+  effectiveAtSql,
+  insertPriceSql,
+  mapUsageRow,
+  priceValues,
+  spendableBalanceSql,
+  entryDeltaSql,
+  walletEntryOrderSql,
+  statusAssignments,
+  usageValues,
+  walletEntryWhere
+} from './adapter-sql'
+import {
+  BUDGET_COLUMNS,
+  BUDGET_COLUMNS_SQL,
+  budgetUpdateAssignments,
+  budgetValues,
+  tokenLimitSql
+} from './budget-rows'
 import { T0, T1, bareUsageRow, newRecord, rendered, usageRow } from '../../test/fakes/prisma-rows'
 import { defined } from '../../test/fakes/defined'
 
 /** The placeholder of the `number`-th parameter when its value is a date: read as a UTC wall-clock timestamp. */
-const UTC_PARAMETER = (number: number): string => `($${number.toString()}::timestamptz AT TIME ZONE 'UTC')`
+const UTC_PARAMETER = (number: number): string =>
+  `($${number.toString()}::timestamptz AT TIME ZONE 'UTC')`
 
 describe('column lists', () => {
   /** The identifier list quotes every column, in order, separated by a comma and a space. */
@@ -77,12 +111,13 @@ const EXPECTED_USAGE_VALUES: Partial<Record<(typeof USAGE_COLUMNS)[number], unkn
   enforced: true,
   prevHash: 'prev',
   hash: 'hash',
-  occurredAt: T0,
+  occurredAt: T0
 }
 
 describe('usageValues', () => {
   /** The fragment bound to a named column. */
-  const at = (fragments: Sql[], column: (typeof USAGE_COLUMNS)[number]): Sql => defined(fragments[USAGE_COLUMNS.indexOf(column)])
+  const at = (fragments: Sql[], column: (typeof USAGE_COLUMNS)[number]): Sql =>
+    defined(fragments[USAGE_COLUMNS.indexOf(column)])
 
   /** One fragment per column: the bound values follow the column order and the two timestamps use the database clock. */
   it('aligns the values with the columns and stamps both timestamps on the UTC clock', () => {
@@ -91,7 +126,10 @@ describe('usageValues', () => {
     expect(USAGE_COLUMNS.slice(-2)).toEqual(['createdAt', 'updatedAt'])
     expect(fragments.slice(-2).map((f) => f.text)).toEqual([DB_NOW_SQL.text, DB_NOW_SQL.text])
     for (const [column, value] of Object.entries(EXPECTED_USAGE_VALUES)) {
-      expect({ column, values: at(fragments, column as (typeof USAGE_COLUMNS)[number]).values }).toEqual({ column, values: [value] })
+      expect({
+        column,
+        values: at(fragments, column as (typeof USAGE_COLUMNS)[number]).values
+      }).toEqual({ column, values: [value] })
     }
     expect(at(fragments, 'tags').text).toBe('$1::text[]')
     expect(at(fragments, 'extraUnits').text).toBe('$1::jsonb')
@@ -99,9 +137,32 @@ describe('usageValues', () => {
 
   /** An absent optional field binds as null, and absent extra units as a SQL NULL. */
   it('binds an absent optional field as null and absent extra units as NULL', () => {
-    const { beneficiary: _b, requestedBy: _r, requestedModel: _m, extraUnits: _e, reversedByRecordId: _x, reversesRecordId: _y, correlationId: _c, requestId: _q, systemCostCategory: _s, ...rest } = newRecord()
+    const {
+      beneficiary: _b,
+      requestedBy: _r,
+      requestedModel: _m,
+      extraUnits: _e,
+      reversedByRecordId: _x,
+      reversesRecordId: _y,
+      correlationId: _c,
+      requestId: _q,
+      systemCostCategory: _s,
+      ...rest
+    } = newRecord()
     const fragments = usageValues('rec-1', rest, 'payload', null, null)
-    for (const column of ['beneficiaryType', 'beneficiaryId', 'requestedBy', 'requestedModel', 'reversedByRecordId', 'reversesRecordId', 'correlationId', 'requestId', 'systemCostCategory', 'prevHash', 'hash'] as const) {
+    for (const column of [
+      'beneficiaryType',
+      'beneficiaryId',
+      'requestedBy',
+      'requestedModel',
+      'reversedByRecordId',
+      'reversesRecordId',
+      'correlationId',
+      'requestId',
+      'systemCostCategory',
+      'prevHash',
+      'hash'
+    ] as const) {
       expect({ column, values: at(fragments, column).values }).toEqual({ column, values: [null] })
     }
     expect(at(fragments, 'extraUnits').text).toBe('NULL')
@@ -112,7 +173,11 @@ describe('usageValues', () => {
 describe('insertPriceSql', () => {
   /** The price row is inserted into the price table over its column list and returned whole. */
   it('inserts the price row and returns it', () => {
-    const query = insertPriceSql({ provider: 'openai', model: 'gpt-5', operation: 'chat' }, 'standard', T0)
+    const query = insertPriceSql(
+      { provider: 'openai', model: 'gpt-5', operation: 'chat' },
+      'standard',
+      T0
+    )
     expect(query.text).toContain('INSERT INTO "ai_model_prices"')
     expect(query.text).toContain('RETURNING *')
     expect(query.values).toContain('gpt-5')
@@ -138,7 +203,7 @@ describe('priceValues', () => {
     tierInputNanoUsdPerMillion: 11n,
     tierOutputNanoUsdPerMillion: 12n,
     unitRates: { image: 13n },
-    source: 'manual',
+    source: 'manual'
   }
 
   /** The values follow the column order; the id is a fresh UUID and the currency is always USD. */
@@ -147,7 +212,22 @@ describe('priceValues', () => {
     expect(fragments).toHaveLength(PRICE_COLUMNS.length)
     const bound = fragments.map((f) => f.values[0])
     expect(String(bound[0])).toMatch(/^[0-9a-f-]{36}$/)
-    expect(bound.slice(1, 15)).toEqual(['openai', 'gpt-5', 'chat', 'batch', 1n, 2n, 3n, 4n, 5n, 6n, 7n, 8n, 9n, 10n])
+    expect(bound.slice(1, 15)).toEqual([
+      'openai',
+      'gpt-5',
+      'chat',
+      'batch',
+      1n,
+      2n,
+      3n,
+      4n,
+      5n,
+      6n,
+      7n,
+      8n,
+      9n,
+      10n
+    ])
     expect(bound.slice(15, 18)).toEqual([200_000, 11n, 12n])
     expect(defined(fragments[18]).text).toBe('$1::jsonb')
     expect(bound[18]).toBe(JSON.stringify({ image: '13' }))
@@ -159,7 +239,11 @@ describe('priceValues', () => {
 
   /** Omitted rates default to zero, omitted tier columns to null, absent unit rates to SQL NULL, and the source to `snapshot`. */
   it('defaults what the caller omitted', () => {
-    const fragments = priceValues({ provider: 'openai', model: 'gpt-5', operation: 'chat' }, 'standard', T0)
+    const fragments = priceValues(
+      { provider: 'openai', model: 'gpt-5', operation: 'chat' },
+      'standard',
+      T0
+    )
     const bound = fragments.map((f) => f.values[0])
     expect(bound.slice(5, 15)).toEqual([0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n])
     expect(bound.slice(15, 18)).toEqual([null, null, null])
@@ -173,32 +257,54 @@ describe('statusAssignments', () => {
   it('sets the status and stamps updatedAt', () => {
     expect(rendered(statusAssignments('pending', 'released', undefined, null, null))).toEqual({
       text: `"status" = $1, "updatedAt" = ${DB_NOW_SQL.text}`,
-      values: ['released'],
+      values: ['released']
     })
   })
 
   /** A whitelisted patch column is assigned, with the column name as a quoted constant and the value bound. */
   it('assigns each whitelisted patch column', () => {
-    const sql = statusAssignments('pending', 'posted', { billedCostNanoUsd: 5n, totalTokens: 9 }, null, null)
+    const sql = statusAssignments(
+      'pending',
+      'posted',
+      { billedCostNanoUsd: 5n, totalTokens: 9 },
+      null,
+      null
+    )
     expect(rendered(sql)).toEqual({
       text: `"status" = $1, "updatedAt" = ${DB_NOW_SQL.text}, "billedCostNanoUsd" = $2, "totalTokens" = $3`,
-      values: ['posted', 5n, 9],
+      values: ['posted', 5n, 9]
     })
   })
 
   /** The tool units a settlement bills are written as JSON cast to jsonb, the column's type, and a release may not set them. */
   it('binds the extra units of a settlement as jsonb', () => {
-    const sql = statusAssignments('pending', 'posted', { extraUnits: { web_search_requests: 7 } }, null, null)
+    const sql = statusAssignments(
+      'pending',
+      'posted',
+      { extraUnits: { web_search_requests: 7 } },
+      null,
+      null
+    )
     expect(rendered(sql)).toEqual({
       text: `"status" = $1, "updatedAt" = ${DB_NOW_SQL.text}, "extraUnits" = $2::jsonb`,
-      values: ['posted', '{"web_search_requests":7}'],
+      values: ['posted', '{"web_search_requests":7}']
     })
-    expect(() => statusAssignments('pending', 'released', { extraUnits: { web_search_requests: 7 } }, null, null)).toThrow(AiTokensException)
+    expect(() =>
+      statusAssignments(
+        'pending',
+        'released',
+        { extraUnits: { web_search_requests: 7 } },
+        null,
+        null
+      )
+    ).toThrow(AiTokensException)
   })
 
   /** The column a settlement writes is the `extraUnits` JSONB column of the first migration, and a row read back carries the units it holds. */
   it('reads the extra units of a settled row back, and none from a null column', () => {
-    expect(mapUsageRow(usageRow({ extraUnits: { web_search_requests: 7 } })).extraUnits).toEqual({ web_search_requests: 7 })
+    expect(mapUsageRow(usageRow({ extraUnits: { web_search_requests: 7 } })).extraUnits).toEqual({
+      web_search_requests: 7
+    })
     expect(mapUsageRow(bareUsageRow()).extraUnits).toBeUndefined()
   })
 
@@ -206,10 +312,16 @@ describe('statusAssignments', () => {
   it('writes prevHash and hash when a hash is given, and neither otherwise', () => {
     expect(rendered(statusAssignments('pending', 'posted', undefined, 'p', 'h'))).toEqual({
       text: `"status" = $1, "updatedAt" = ${DB_NOW_SQL.text}, "prevHash" = $2, "hash" = $3`,
-      values: ['posted', 'p', 'h'],
+      values: ['posted', 'p', 'h']
     })
-    expect(rendered(statusAssignments('pending', 'posted', undefined, null, 'h')).values).toEqual(['posted', null, 'h'])
-    expect(statusAssignments('pending', 'posted', undefined, 'p', null).text).not.toContain('prevHash')
+    expect(rendered(statusAssignments('pending', 'posted', undefined, null, 'h')).values).toEqual([
+      'posted',
+      null,
+      'h'
+    ])
+    expect(statusAssignments('pending', 'posted', undefined, 'p', null).text).not.toContain(
+      'prevHash'
+    )
   })
 
   /** A column outside the whitelist is refused with the typed conflict, naming the transition and the column. */
@@ -222,59 +334,84 @@ describe('statusAssignments', () => {
     }
     expect(thrown).toBeInstanceOf(AiTokensException)
     expect((thrown as AiTokensException).getResponse()).toMatchObject({
-      error: { code: 'AI_TOKENS_IDEMPOTENCY_CONFLICT', details: { reason: 'pending → released may not patch "billedCostNanoUsd"' } },
+      error: {
+        code: 'AI_TOKENS_IDEMPOTENCY_CONFLICT',
+        details: { reason: 'pending → released may not patch "billedCostNanoUsd"' }
+      }
     })
   })
 })
 
 /** A filter that sets every field, and the condition and values it renders to, in order. */
-  const FULL_FILTER: LedgerFilter = {
-    tenantId: 't1',
-    scope: { type: 'user', id: 'u1' },
-    beneficiary: { type: 'team', id: 'team-1' },
-    feature: 'chat.reply',
-    features: ['a', 'b'],
-    provider: 'openai',
-    model: 'gpt-5',
-    operation: 'chat',
-    serviceTier: 'batch',
-    tags: ['x'],
-    isSystemCost: false,
-    systemCostCategory: 'embedding',
-    correlationId: 'req-7',
-    status: ['posted'],
-    enforcedOnly: true,
-    from: T0,
-    to: T1,
-  }
+const FULL_FILTER: LedgerFilter = {
+  tenantId: 't1',
+  scope: { type: 'user', id: 'u1' },
+  beneficiary: { type: 'team', id: 'team-1' },
+  feature: 'chat.reply',
+  features: ['a', 'b'],
+  provider: 'openai',
+  model: 'gpt-5',
+  operation: 'chat',
+  serviceTier: 'batch',
+  tags: ['x'],
+  isSystemCost: false,
+  systemCostCategory: 'embedding',
+  correlationId: 'req-7',
+  status: ['posted'],
+  enforcedOnly: true,
+  from: T0,
+  to: T1
+}
 
 const FULL_WHERE = {
-    text: [
-      '"tenantId" = $1',
-      '"scopeType" = $2 AND "scopeId" = $3',
-      '"beneficiaryType" = $4 AND "beneficiaryId" = $5',
-      '"feature" = $6',
-      '"feature" = ANY($7::text[])',
-      '"provider" = $8',
-      '"model" = $9',
-      '"operation" = $10',
-      '"serviceTier" = $11',
-      '"tags" @> $12::text[]',
-      '"isSystemCost" = $13',
-      '"systemCostCategory" = $14',
-      '"correlationId" = $15',
-      '"status" = ANY($16::text[])',
-      '"enforced" = true',
-      `"occurredAt" >= ${UTC_PARAMETER(17)}`,
-      `"occurredAt" <= ${UTC_PARAMETER(18)}`,
-    ].join(' AND '),
-    values: ['t1', 'user', 'u1', 'team', 'team-1', 'chat.reply', ['a', 'b'], 'openai', 'gpt-5', 'chat', 'batch', ['x'], false, 'embedding', 'req-7', ['posted'], T0, T1],
+  text: [
+    '"tenantId" = $1',
+    '"scopeType" = $2 AND "scopeId" = $3',
+    '"beneficiaryType" = $4 AND "beneficiaryId" = $5',
+    '"feature" = $6',
+    '"feature" = ANY($7::text[])',
+    '"provider" = $8',
+    '"model" = $9',
+    '"operation" = $10',
+    '"serviceTier" = $11',
+    '"tags" @> $12::text[]',
+    '"isSystemCost" = $13',
+    '"systemCostCategory" = $14',
+    '"correlationId" = $15',
+    '"status" = ANY($16::text[])',
+    '"enforced" = true',
+    `"occurredAt" >= ${UTC_PARAMETER(17)}`,
+    `"occurredAt" <= ${UTC_PARAMETER(18)}`
+  ].join(' AND '),
+  values: [
+    't1',
+    'user',
+    'u1',
+    'team',
+    'team-1',
+    'chat.reply',
+    ['a', 'b'],
+    'openai',
+    'gpt-5',
+    'chat',
+    'batch',
+    ['x'],
+    false,
+    'embedding',
+    'req-7',
+    ['posted'],
+    T0,
+    T1
+  ]
 }
 
 describe('buildWhere', () => {
   /** The tenant is always the first condition. */
   it('starts from the tenant', () => {
-    expect(rendered(buildWhere({ tenantId: 't1' }))).toEqual({ text: '"tenantId" = $1', values: ['t1'] })
+    expect(rendered(buildWhere({ tenantId: 't1' }))).toEqual({
+      text: '"tenantId" = $1',
+      values: ['t1']
+    })
   })
 
   /** Every filter field adds its own condition, in a fixed order, joined with AND, with bound values. */
@@ -289,20 +426,30 @@ describe('buildWhere', () => {
 
   /** A false boolean filter is still a filter: `isSystemCost: false` must reach the query. */
   it('keeps a false isSystemCost filter', () => {
-    expect(rendered(buildWhere({ tenantId: 't1', isSystemCost: false }))).toEqual({ text: '"tenantId" = $1 AND "isSystemCost" = $2', values: ['t1', false] })
+    expect(rendered(buildWhere({ tenantId: 't1', isSystemCost: false }))).toEqual({
+      text: '"tenantId" = $1 AND "isSystemCost" = $2',
+      values: ['t1', false]
+    })
   })
 })
 
 describe('walletEntryWhere', () => {
   /** The wallet is always the first condition, and each filter field adds its own. */
   it('filters by wallet, type and the creation window', () => {
-    expect(rendered(walletEntryWhere('w1', {}))).toEqual({ text: '"walletId" = $1', values: ['w1'] })
+    expect(rendered(walletEntryWhere('w1', {}))).toEqual({
+      text: '"walletId" = $1',
+      values: ['w1']
+    })
     expect(rendered(walletEntryWhere('w1', { type: 'grant', from: T0, to: T1 }))).toEqual({
       text: `"walletId" = $1 AND "type" = $2 AND "createdAt" >= ${UTC_PARAMETER(3)} AND "createdAt" <= ${UTC_PARAMETER(4)}`,
-      values: ['w1', 'grant', T0, T1],
+      values: ['w1', 'grant', T0, T1]
     })
-    expect(walletEntryWhere('w1', { from: T0 }).text).toBe(`"walletId" = $1 AND "createdAt" >= ${UTC_PARAMETER(2)}`)
-    expect(walletEntryWhere('w1', { to: T1 }).text).toBe(`"walletId" = $1 AND "createdAt" <= ${UTC_PARAMETER(2)}`)
+    expect(walletEntryWhere('w1', { from: T0 }).text).toBe(
+      `"walletId" = $1 AND "createdAt" >= ${UTC_PARAMETER(2)}`
+    )
+    expect(walletEntryWhere('w1', { to: T1 }).text).toBe(
+      `"walletId" = $1 AND "createdAt" <= ${UTC_PARAMETER(2)}`
+    )
   })
 })
 
@@ -321,13 +468,17 @@ describe('balance SQL', () => {
 
   /** A grant is due as appended when it was effective, and not yet expired, at its own createdAt. */
   it('defines due-at-append on the stored createdAt', () => {
-    expect(DUE_AT_APPEND_SQL.text).toBe('(g."effectiveAt" <= g."createdAt" AND (g."expiresAt" IS NULL OR g."expiresAt" > g."createdAt"))')
+    expect(DUE_AT_APPEND_SQL.text).toBe(
+      '(g."effectiveAt" <= g."createdAt" AND (g."expiresAt" IS NULL OR g."expiresAt" > g."createdAt"))'
+    )
   })
 
   /** An activation entry credits a grant by its reserved key and reason, with the same amount. */
   it('defines the activation credit by key, reason and amount', () => {
     expect(ACTIVATED_SQL.text).toContain('m."idempotencyKey" = $1 || g."id"')
-    expect(ACTIVATED_SQL.text).toContain(`m."type" = 'adjustment' AND m."reason" = $2 AND m."amountNanoUsd" = g."amountNanoUsd"`)
+    expect(ACTIVATED_SQL.text).toContain(
+      `m."type" = 'adjustment' AND m."reason" = $2 AND m."amountNanoUsd" = g."amountNanoUsd"`
+    )
     expect(ACTIVATED_SQL.values).toEqual(['activate:', 'grant activated'])
   })
 
@@ -339,7 +490,7 @@ describe('balance SQL', () => {
   /** The remainder of a grant is its amount less its debit allocations. */
   it('computes the remainder from the allocations', () => {
     expect(GRANT_REMAINING_SQL.text).toBe(
-      '(g."amountNanoUsd" - COALESCE((SELECT SUM(a."amountNanoUsd") FROM "ai_wallet_debit_allocations" a WHERE a."grantEntryId" = g."id"), 0))',
+      '(g."amountNanoUsd" - COALESCE((SELECT SUM(a."amountNanoUsd") FROM "ai_wallet_debit_allocations" a WHERE a."grantEntryId" = g."id"), 0))'
     )
   })
 
@@ -352,7 +503,9 @@ describe('balance SQL', () => {
   it('joins the remainder as a lateral aggregate keyed by the grant', () => {
     const text = GRANT_REMAINING_JOIN_SQL.text
     expect(text).toContain('LEFT JOIN LATERAL (')
-    expect(text).toContain('SELECT g."amountNanoUsd" - COALESCE(SUM(a."amountNanoUsd"), 0) AS "remaining"')
+    expect(text).toContain(
+      'SELECT g."amountNanoUsd" - COALESCE(SUM(a."amountNanoUsd"), 0) AS "remaining"'
+    )
     expect(text).toContain('FROM "ai_wallet_debit_allocations" a WHERE a."grantEntryId" = g."id"')
     expect(text).toContain(') r ON TRUE')
     expect(text).not.toContain('GROUP BY')
@@ -361,13 +514,17 @@ describe('balance SQL', () => {
 
   /** The signed balance counts every entry but a grant that was not due as appended. */
   it('sums the entries except a grant that was not due as appended', () => {
-    expect(SIGNED_BALANCE_SQL.text).toContain(`g."walletId" = w."id" AND (g."type" <> 'grant' OR ${DUE_AT_APPEND_SQL.text})`)
+    expect(SIGNED_BALANCE_SQL.text).toContain(
+      `g."walletId" = w."id" AND (g."type" <> 'grant' OR ${DUE_AT_APPEND_SQL.text})`
+    )
   })
 
   /** The expiry cut-off of the spendable balance is the given instant, not the database clock. */
   it('expires grants at the instant it is given', () => {
     const statement = spendableBalanceSql(T1)
-    expect(statement.text).toContain(`AND g."expiresAt" IS NOT NULL AND g."expiresAt" <= ${UTC_PARAMETER(3)}`)
+    expect(statement.text).toContain(
+      `AND g."expiresAt" IS NOT NULL AND g."expiresAt" <= ${UTC_PARAMETER(3)}`
+    )
     expect(statement.text).not.toContain('CURRENT_TIMESTAMP')
     expect(statement.values.at(-1)).toBe(T1)
   })
@@ -375,7 +532,9 @@ describe('balance SQL', () => {
   /** The not-yet-effective remainder is read at the given instant, for the credited grants of one wallet. */
   it('sums the credited grants that are not effective at the given instant', () => {
     const statement = pendingGrantsSql('w1', T1)
-    expect(statement.text).toContain(`g."effectiveAt" > ${UTC_PARAMETER(statement.values.length - 1)}`)
+    expect(statement.text).toContain(
+      `g."effectiveAt" > ${UTC_PARAMETER(statement.values.length - 1)}`
+    )
     expect(statement.text).toContain(`g."type" = 'grant'`)
     expect(statement.text).not.toContain('CURRENT_TIMESTAMP')
     expect(statement.values[0]).toBe('w1')
@@ -405,7 +564,7 @@ describe('budget values', () => {
     anchorAt: T0,
     expiresAt: T1,
     softThresholds: [0.8, 1],
-    policy: 'block',
+    policy: 'block'
   }
 
   /** A token limit is a nullable bigint at the boundary. */
@@ -420,7 +579,21 @@ describe('budget values', () => {
     const fragments = budgetValues('b1', input)
     expect(fragments).toHaveLength(BUDGET_COLUMNS.length)
     expect(fragments.slice(-2).map((f) => f.text)).toEqual([DB_NOW_SQL.text, DB_NOW_SQL.text])
-    expect(fragments.slice(0, -2).map((f) => f.values[0])).toEqual(['b1', 't1', 'user', 'u1', ['a'], 100n, 5000n, 7, 'custom:60', T0, T1, JSON.stringify([0.8, 1]), 'block'])
+    expect(fragments.slice(0, -2).map((f) => f.values[0])).toEqual([
+      'b1',
+      't1',
+      'user',
+      'u1',
+      ['a'],
+      100n,
+      5000n,
+      7,
+      'custom:60',
+      T0,
+      T1,
+      JSON.stringify([0.8, 1]),
+      'block'
+    ])
     expect(defined(fragments[4]).text).toBe('$1::text[]')
     expect(defined(fragments[11]).text).toBe('$1::jsonb')
   })
@@ -437,9 +610,25 @@ describe('budget values', () => {
 
   /** Absent optional fields bind as null, and absent features as an empty list. */
   it('binds absent optional fields as null and absent features as an empty list', () => {
-    const { features: _f, limitNanoUsd: _n, limitTokens: _t, limitCount: _c, anchorAt: _a, expiresAt: _e, ...rest } = input
+    const {
+      features: _f,
+      limitNanoUsd: _n,
+      limitTokens: _t,
+      limitCount: _c,
+      anchorAt: _a,
+      expiresAt: _e,
+      ...rest
+    } = input
     const fragments = budgetValues('b1', rest)
-    expect(fragments.slice(4, 11).map((f) => f.values[0])).toEqual([[], null, null, null, 'custom:60', null, null])
+    expect(fragments.slice(4, 11).map((f) => f.values[0])).toEqual([
+      [],
+      null,
+      null,
+      null,
+      'custom:60',
+      null,
+      null
+    ])
   })
 
   /** The conflict clause assigns every mutable column, stamps updatedAt, and never rewrites createdAt. */
@@ -457,22 +646,61 @@ describe('budget values', () => {
         `"expiresAt" = ${UTC_PARAMETER(9)}`,
         '"softThresholds" = $10::jsonb',
         '"policy" = $11',
-        `"updatedAt" = ${DB_NOW_SQL.text}`,
+        `"updatedAt" = ${DB_NOW_SQL.text}`
       ].join(', '),
-      values: ['user', 'u1', ['a'], 100n, 5000n, 7, 'custom:60', T0, T1, JSON.stringify([0.8, 1]), 'block'],
+      values: [
+        'user',
+        'u1',
+        ['a'],
+        100n,
+        5000n,
+        7,
+        'custom:60',
+        T0,
+        T1,
+        JSON.stringify([0.8, 1]),
+        'block'
+      ]
     })
     expect(budgetUpdateAssignments(input).text).not.toContain('createdAt')
   })
 
   /** Absent optional fields are assigned null, so an upsert clears what the caller left out. */
   it('clears the optional columns the caller left out', () => {
-    const { features: _f, limitNanoUsd: _n, limitTokens: _t, limitCount: _c, anchorAt: _a, expiresAt: _e, ...rest } = input
-    expect(budgetUpdateAssignments(rest).values).toEqual(['user', 'u1', [], null, null, null, 'custom:60', null, null, JSON.stringify([0.8, 1]), 'block'])
+    const {
+      features: _f,
+      limitNanoUsd: _n,
+      limitTokens: _t,
+      limitCount: _c,
+      anchorAt: _a,
+      expiresAt: _e,
+      ...rest
+    } = input
+    expect(budgetUpdateAssignments(rest).values).toEqual([
+      'user',
+      'u1',
+      [],
+      null,
+      null,
+      null,
+      'custom:60',
+      null,
+      null,
+      JSON.stringify([0.8, 1]),
+      'block'
+    ])
   })
 })
 
 describe('entryDeltaSql and walletEntryOrderSql', () => {
-  const entry = { walletId: '', type: 'grant' as const, amountNanoUsd: 7n, priority: 0, effectiveAt: T0, idempotencyKey: 'k' }
+  const entry = {
+    walletId: '',
+    type: 'grant' as const,
+    amountNanoUsd: 7n,
+    priority: 0,
+    effectiveAt: T0,
+    idempotencyKey: 'k'
+  }
 
   /** A grant is judged on the database clock: due and unexpired adds its amount, otherwise nothing; any other entry adds its amount. */
   it('judges a grant on the database clock and adds any other entry as it is', () => {
@@ -503,8 +731,12 @@ describe('entryDeltaSql and walletEntryOrderSql', () => {
 
   /** Descending is the exact reverse of ascending, so that one index serves both. */
   it('orders ascending by default and descending as the exact reverse', () => {
-    expect(walletEntryOrderSql(undefined).text).toBe('"seq" ASC NULLS FIRST, "createdAt" ASC, "id" ASC')
+    expect(walletEntryOrderSql(undefined).text).toBe(
+      '"seq" ASC NULLS FIRST, "createdAt" ASC, "id" ASC'
+    )
     expect(walletEntryOrderSql('asc').text).toBe('"seq" ASC NULLS FIRST, "createdAt" ASC, "id" ASC')
-    expect(walletEntryOrderSql('desc').text).toBe('"seq" DESC NULLS LAST, "createdAt" DESC, "id" DESC')
+    expect(walletEntryOrderSql('desc').text).toBe(
+      '"seq" DESC NULLS LAST, "createdAt" DESC, "id" DESC'
+    )
   })
 })

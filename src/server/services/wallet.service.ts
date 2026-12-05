@@ -20,15 +20,31 @@ import type {
   WalletInsufficientEventData,
   WalletEntry,
   WalletGrantedEventData,
-  WalletRef,
+  WalletRef
 } from '../../shared'
 import type { ResolvedWalletsOptions } from '../config'
 import { AiTokensException } from '../errors'
 import { suppliedDetails } from '../utils/detail-text'
 import { attachCause } from '../errors/attach-cause'
-import { assertObject, assertOptionalCount, assertOptionalText, assertOwnerType, assertText, assertWalletRef } from '../utils/argument-guards'
+import {
+  assertObject,
+  assertOptionalCount,
+  assertOptionalText,
+  assertOwnerType,
+  assertText,
+  assertWalletRef
+} from '../utils/argument-guards'
 import { readShape, snapshotOf, withReadDates } from '../utils/date-guards'
-import { ADJUST_FIELDS, BALANCE_OPTION_FIELDS, DEBIT_FIELDS, GRANT_FIELDS, REFUND_FIELDS, SETTLE_ADJUSTMENT_FIELDS, WALLET_ENTRY_FILTER_FIELDS, WALLET_REF_FIELDS } from '../utils/input-fields'
+import {
+  ADJUST_FIELDS,
+  BALANCE_OPTION_FIELDS,
+  DEBIT_FIELDS,
+  GRANT_FIELDS,
+  REFUND_FIELDS,
+  SETTLE_ADJUSTMENT_FIELDS,
+  WALLET_ENTRY_FILTER_FIELDS,
+  WALLET_REF_FIELDS
+} from '../utils/input-fields'
 import { isNonZeroBigint, isPositiveBigint } from '../utils/numeric-guards'
 import { storeFailureCode } from '../errors/store-availability'
 import type { IWalletStore, WalletEntryFilter, WalletEntryPage } from '../interfaces'
@@ -145,7 +161,7 @@ const NOOP_WALLET_HOOKS: WalletEventHooks = {
   granted: (): void => undefined,
   depleted: (): void => undefined,
   insufficient: (): void => undefined,
-  audit: (): void => undefined,
+  audit: (): void => undefined
 }
 
 /**
@@ -167,7 +183,7 @@ export class WalletService {
     store: IWalletStore,
     private readonly options: WalletServiceOptions,
     private readonly events: WalletEventHooks = NOOP_WALLET_HOOKS,
-    private readonly now: () => Date = (): Date => new Date(),
+    private readonly now: () => Date = (): Date => new Date()
   ) {
     this.store = guardedStore(store)
   }
@@ -189,7 +205,10 @@ export class WalletService {
       return { nanoUsd, credits: this.toCredits(nanoUsd) }
     }
     const asOf = this.resolveAsOf(options)
-    if (this.store.balanceAt === undefined) throw this.invalid('the store does not implement balanceAt, which getBalance with options needs')
+    if (this.store.balanceAt === undefined)
+      throw this.invalid(
+        'the store does not implement balanceAt, which getBalance with options needs'
+      )
     let nanoUsd: bigint
     try {
       nanoUsd = await this.store.balanceAt(ref, asOf)
@@ -208,10 +227,14 @@ export class WalletService {
    * @returns The total, the part held by no grant, and the grants in burn order, with the instant used.
    * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` for an `asOf` that is invalid or too far behind, or a store without `balanceBreakdown`.
    */
-  async getBalanceBreakdown(ref: WalletRef, options?: BalanceOptions): Promise<WalletBalanceBreakdownResult> {
+  async getBalanceBreakdown(
+    ref: WalletRef,
+    options?: BalanceOptions
+  ): Promise<WalletBalanceBreakdownResult> {
     ref = this.storedOwner(ref)
     const asOf = this.resolveAsOf(options ?? {})
-    if (this.store.balanceBreakdown === undefined) throw this.invalid('the store does not implement balanceBreakdown')
+    if (this.store.balanceBreakdown === undefined)
+      throw this.invalid('the store does not implement balanceBreakdown')
     let found: Awaited<ReturnType<NonNullable<IWalletStore['balanceBreakdown']>>>
     try {
       found = await this.store.balanceBreakdown(ref, asOf)
@@ -230,8 +253,8 @@ export class WalletService {
         remainingCredits: this.toCredits(bucket.remainingNanoUsd),
         priority: bucket.priority,
         ...(bucket.expiresAt === undefined ? {} : { expiresAt: bucket.expiresAt }),
-        ...(bucket.reason === undefined ? {} : { reason: bucket.reason }),
-      })),
+        ...(bucket.reason === undefined ? {} : { reason: bucket.reason })
+      }))
     }
   }
 
@@ -242,7 +265,10 @@ export class WalletService {
     const asOf = read.asOf as Date | undefined
     const now = this.now()
     if (asOf === undefined) return now
-    if (asOf.getTime() < now.getTime() - AS_OF_TOLERANCE_MS) throw this.invalid('asOf is in the past: a balance is answered for now or later, not for an instant that is gone')
+    if (asOf.getTime() < now.getTime() - AS_OF_TOLERANCE_MS)
+      throw this.invalid(
+        'asOf is in the past: a balance is answered for now or later, not for an instant that is gone'
+      )
     return new Date(Math.max(asOf.getTime(), now.getTime()))
   }
 
@@ -262,21 +288,35 @@ export class WalletService {
     const input = withReadDates(given, GRANT_FIELDS, ['effectiveAt', 'expiresAt'], 'grant ')
     assertEntryText(input, true)
     const now = this.now()
-    if (!isPositiveBigint(input.amountNanoUsd)) throw this.invalid('grant amount must be a bigint from 1 to 9223372036854775807')
+    if (!isPositiveBigint(input.amountNanoUsd))
+      throw this.invalid('grant amount must be a bigint from 1 to 9223372036854775807')
     this.assertGrantFields(input)
     // A grant that has lapsed on the application's clock is never credited, however far behind that clock the database's is: its instant is its expiry, which is not due on the database's clock while that is behind it and never due after.
-    const lapsedAt = input.expiresAt !== undefined && input.expiresAt.getTime() <= now.getTime() ? input.expiresAt : undefined
+    const lapsedAt =
+      input.expiresAt !== undefined && input.expiresAt.getTime() <= now.getTime()
+        ? input.expiresAt
+        : undefined
     const grant: Omit<NewWalletEntry, 'walletId'> = {
       type: 'grant',
       amountNanoUsd: input.amountNanoUsd,
       priority: input.priority ?? 0,
-      effectiveAt: lapsedAt !== undefined ? new Date(Math.max(input.effectiveAt?.getTime() ?? Number.NEGATIVE_INFINITY, lapsedAt.getTime())) : (input.effectiveAt ?? now),
+      effectiveAt:
+        lapsedAt !== undefined
+          ? new Date(
+              Math.max(input.effectiveAt?.getTime() ?? Number.NEGATIVE_INFINITY, lapsedAt.getTime())
+            )
+          : (input.effectiveAt ?? now),
       ...(input.expiresAt !== undefined ? { expiresAt: input.expiresAt } : {}),
       idempotencyKey: input.idempotencyKey,
-      reason: input.reason,
+      reason: input.reason
     }
     // An instant that is not after now is the caller's present or past: the store keeps the earlier of it and its own clock, so that the grant is due as it is appended.
-    const entry = await this.append(ref, grant, lapsedAt === undefined && (input.effectiveAt === undefined || input.effectiveAt.getTime() <= now.getTime()))
+    const entry = await this.append(
+      ref,
+      grant,
+      lapsedAt === undefined &&
+        (input.effectiveAt === undefined || input.effectiveAt.getTime() <= now.getTime())
+    )
     await this.announceGranted(ref, entry, input.reason)
     return entry
   }
@@ -287,7 +327,7 @@ export class WalletService {
       walletId: entry.walletId,
       entryId: entry.id,
       amountNanoUsd: entry.amountNanoUsd,
-      ...(entry.expiresAt !== undefined ? { expiresAt: entry.expiresAt } : {}),
+      ...(entry.expiresAt !== undefined ? { expiresAt: entry.expiresAt } : {})
     }
     await this.events.granted(ref, granted)
     await this.events.audit('ai_tokens.wallet.granted', {
@@ -295,7 +335,7 @@ export class WalletService {
       walletId: entry.walletId,
       entryId: entry.id,
       amountNanoUsd: entry.amountNanoUsd.toString(),
-      reason,
+      reason
     })
   }
 
@@ -316,7 +356,8 @@ export class WalletService {
     const input = snapshotOf(given, DEBIT_FIELDS)
     assertEntryText(input, false)
     const now = this.now()
-    if (!isPositiveBigint(input.amountNanoUsd)) throw this.invalid('debit amount must be a bigint from 1 to 9223372036854775807')
+    if (!isPositiveBigint(input.amountNanoUsd))
+      throw this.invalid('debit amount must be a bigint from 1 to 9223372036854775807')
     if (input.usageRecordId === undefined && input.reason === undefined) {
       throw this.invalid('a debit without a usageRecordId must carry a reason')
     }
@@ -328,12 +369,15 @@ export class WalletService {
       effectiveAt: now,
       ...(input.usageRecordId !== undefined ? { usageRecordId: input.usageRecordId } : {}),
       idempotencyKey: input.idempotencyKey,
-      ...(input.reason !== undefined ? { reason: input.reason } : {}),
+      ...(input.reason !== undefined ? { reason: input.reason } : {})
     }
     const debited = await this.conditionalDebit(ref, entry, input.amountNanoUsd, now)
     const balance = await this.store.getWallet(ref)
     if (balance !== null && balance.balanceNanoUsd <= 0n) {
-      await this.events.depleted(ref, { walletId: debited.walletId, balanceNanoUsd: balance.balanceNanoUsd })
+      await this.events.depleted(ref, {
+        walletId: debited.walletId,
+        balanceNanoUsd: balance.balanceNanoUsd
+      })
     }
     return debited
   }
@@ -353,10 +397,18 @@ export class WalletService {
     const input = snapshotOf(given, REFUND_FIELDS)
     assertEntryText(input, true)
     const now = this.now()
-    if (!isPositiveBigint(input.amountNanoUsd)) throw this.invalid('refund amount must be a bigint from 1 to 9223372036854775807')
-    if (input.restore !== undefined && !(RESTORE_MODES as readonly unknown[]).includes(input.restore)) throw this.invalid("refund restore must be 'source' or 'unallocated'")
+    if (!isPositiveBigint(input.amountNanoUsd))
+      throw this.invalid('refund amount must be a bigint from 1 to 9223372036854775807')
+    if (
+      input.restore !== undefined &&
+      !(RESTORE_MODES as readonly unknown[]).includes(input.restore)
+    )
+      throw this.invalid("refund restore must be 'source' or 'unallocated'")
     assertOptionalText('debitEntryId', input.debitEntryId)
-    if (input.debitEntryId !== undefined && input.restore !== 'source') throw this.invalid("a debitEntryId names the debit a refund restores: it needs restore: 'source'")
+    if (input.debitEntryId !== undefined && input.restore !== 'source')
+      throw this.invalid(
+        "a debitEntryId names the debit a refund restores: it needs restore: 'source'"
+      )
     if (input.restore === 'source') return this.refundToSource(ref, input, now)
     return this.append(ref, {
       type: 'refund',
@@ -365,13 +417,20 @@ export class WalletService {
       effectiveAt: now,
       ...(input.usageRecordId !== undefined ? { usageRecordId: input.usageRecordId } : {}),
       idempotencyKey: input.idempotencyKey,
-      reason: input.reason,
+      reason: input.reason
     })
   }
 
   /** Refund into the grants the debit burned: one store transaction, never an unallocated fallback when the store lacks it. */
-  private async refundToSource(ref: WalletRef, input: RefundInput, now: Date): Promise<WalletEntry> {
-    if (this.store.refundToSource === undefined) throw this.invalid("the store does not implement refundToSource, which restore: 'source' needs")
+  private async refundToSource(
+    ref: WalletRef,
+    input: RefundInput,
+    now: Date
+  ): Promise<WalletEntry> {
+    if (this.store.refundToSource === undefined)
+      throw this.invalid(
+        "the store does not implement refundToSource, which restore: 'source' needs"
+      )
     try {
       return await this.store.refundToSource(ref, {
         entry: {
@@ -382,10 +441,10 @@ export class WalletService {
           effectiveAt: now,
           ...(input.usageRecordId !== undefined ? { usageRecordId: input.usageRecordId } : {}),
           idempotencyKey: input.idempotencyKey,
-          reason: input.reason,
+          reason: input.reason
         },
         ...(input.debitEntryId !== undefined ? { debitEntryId: input.debitEntryId } : {}),
-        now,
+        now
       })
     } catch (error) {
       throw this.mapStoreError(error, ref, input.idempotencyKey)
@@ -408,21 +467,24 @@ export class WalletService {
     const input = snapshotOf(given, ADJUST_FIELDS)
     assertEntryText(input, true)
     const now = this.now()
-    if (!isNonZeroBigint(input.amountNanoUsd)) throw this.invalid('adjustment amount must be a non-zero bigint within -9223372036854775808 to 9223372036854775807')
+    if (!isNonZeroBigint(input.amountNanoUsd))
+      throw this.invalid(
+        'adjustment amount must be a non-zero bigint within -9223372036854775808 to 9223372036854775807'
+      )
     const entry = await this.append(ref, {
       type: 'adjustment',
       amountNanoUsd: input.amountNanoUsd,
       priority: 0,
       effectiveAt: now,
       idempotencyKey: input.idempotencyKey,
-      reason: input.reason,
+      reason: input.reason
     })
     await this.events.audit('ai_tokens.wallet.adjusted', {
       tenantId: ref.tenantId,
       walletId: entry.walletId,
       entryId: entry.id,
       amountNanoUsd: entry.amountNanoUsd.toString(),
-      reason: input.reason,
+      reason: input.reason
     })
     return entry
   }
@@ -445,7 +507,10 @@ export class WalletService {
     assertObject('input', given)
     const input = snapshotOf(given, SETTLE_ADJUSTMENT_FIELDS)
     const now = this.now()
-    if (!isNonZeroBigint(input.amountNanoUsd)) throw this.invalid('settlement adjustment amount must be a non-zero bigint within -9223372036854775808 to 9223372036854775807')
+    if (!isNonZeroBigint(input.amountNanoUsd))
+      throw this.invalid(
+        'settlement adjustment amount must be a non-zero bigint within -9223372036854775808 to 9223372036854775807'
+      )
     return this.append(ref, {
       type: 'adjustment',
       amountNanoUsd: input.amountNanoUsd,
@@ -453,7 +518,7 @@ export class WalletService {
       effectiveAt: now,
       ...(input.usageRecordId !== undefined ? { usageRecordId: input.usageRecordId } : {}),
       idempotencyKey: input.idempotencyKey,
-      reason: input.reason,
+      reason: input.reason
     })
   }
 
@@ -470,11 +535,15 @@ export class WalletService {
   async getEntries(ref: WalletRef, filter?: WalletEntryFilter): Promise<WalletEntryPage> {
     ref = this.storedOwner(ref)
     if (filter !== undefined) assertObject('filter', filter)
-    const clean = filter === undefined ? undefined : withReadDates(filter, WALLET_ENTRY_FILTER_FIELDS, ['from', 'to'])
+    const clean =
+      filter === undefined
+        ? undefined
+        : withReadDates(filter, WALLET_ENTRY_FILTER_FIELDS, ['from', 'to'])
     if (clean !== undefined) {
       assertOptionalCount('limit', clean.limit)
       assertOptionalCount('offset', clean.offset)
-      if (clean.order !== undefined && clean.order !== 'asc' && clean.order !== 'desc') throw this.invalid("order must be 'asc' or 'desc'")
+      if (clean.order !== undefined && clean.order !== 'asc' && clean.order !== 'desc')
+        throw this.invalid("order must be 'asc' or 'desc'")
     }
     return this.store.listEntries(ref, clean)
   }
@@ -498,22 +567,33 @@ export class WalletService {
     await this.events.audit('ai_tokens.wallet.reconciled', {
       tenantId: ref.tenantId,
       walletId: wallet.id,
-      balanceNanoUsd: wallet.balanceNanoUsd.toString(),
+      balanceNanoUsd: wallet.balanceNanoUsd.toString()
     })
     return { nanoUsd: wallet.balanceNanoUsd, credits: this.toCredits(wallet.balanceNanoUsd) }
   }
 
   /** Append a non-debit entry, mapping a store idempotency/missing-wallet signal to the catalog. */
-  private async append(ref: WalletRef, entry: Omit<NewWalletEntry, 'walletId'>, effectiveAtDefaulted = false): Promise<WalletEntry> {
+  private async append(
+    ref: WalletRef,
+    entry: Omit<NewWalletEntry, 'walletId'>,
+    effectiveAtDefaulted = false
+  ): Promise<WalletEntry> {
     try {
-      return await this.store.appendEntry(ref, { walletId: '', ...entry }, undefined, { effectiveAtDefaulted })
+      return await this.store.appendEntry(ref, { walletId: '', ...entry }, undefined, {
+        effectiveAtDefaulted
+      })
     } catch (error) {
       throw this.mapStoreError(error, ref, entry.idempotencyKey)
     }
   }
 
   /** Run the atomic conditional debit, mapping `null` to insufficient credits (§9.4). */
-  private async conditionalDebit(ref: WalletRef, entry: NewWalletEntry, requested: bigint, now: Date): Promise<WalletEntry> {
+  private async conditionalDebit(
+    ref: WalletRef,
+    entry: NewWalletEntry,
+    requested: bigint,
+    now: Date
+  ): Promise<WalletEntry> {
     let result: WalletEntry | null
     try {
       result = await this.store.conditionalDebit(ref, entry, this.options.overdraftNanoUsd, now)
@@ -526,14 +606,18 @@ export class WalletService {
       await this.announceInsufficient(ref, wallet?.balanceNanoUsd ?? 0n, requested)
       throw new AiTokensException('AI_TOKENS_INSUFFICIENT_CREDITS', undefined, {
         balanceNanoUsd: (wallet?.balanceNanoUsd ?? 0n).toString(),
-        requestedNanoUsd: requested.toString(),
+        requestedNanoUsd: requested.toString()
       })
     }
     return result
   }
 
   /** Announce a refused debit. A hook that fails never replaces the typed error the caller is about to get. */
-  private async announceInsufficient(ref: WalletRef, balanceNanoUsd: bigint, requestedNanoUsd: bigint): Promise<void> {
+  private async announceInsufficient(
+    ref: WalletRef,
+    balanceNanoUsd: bigint,
+    requestedNanoUsd: bigint
+  ): Promise<void> {
     try {
       await this.events.insufficient(ref, { balanceNanoUsd, requestedNanoUsd })
     } catch {
@@ -542,12 +626,22 @@ export class WalletService {
   }
 
   /** Map a store idempotency conflict / missing-wallet signal to the typed catalog error. */
-  private mapStoreError(error: unknown, ref: WalletRef, idempotencyKey?: string): AiTokensException {
+  private mapStoreError(
+    error: unknown,
+    ref: WalletRef,
+    idempotencyKey?: string
+  ): AiTokensException {
     if (isLedgerIdempotencyConflict(error)) {
-      return new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, suppliedDetails({ tenantId: ref.tenantId, idempotencyKey }))
+      return new AiTokensException(
+        'AI_TOKENS_IDEMPOTENCY_CONFLICT',
+        undefined,
+        suppliedDetails({ tenantId: ref.tenantId, idempotencyKey })
+      )
     }
     if (isWalletMissing(error)) {
-      return new AiTokensException('AI_TOKENS_INSUFFICIENT_CREDITS', undefined, { reason: 'wallet does not exist' })
+      return new AiTokensException('AI_TOKENS_INSUFFICIENT_CREDITS', undefined, {
+        reason: 'wallet does not exist'
+      })
     }
     return error instanceof AiTokensException
       ? error
@@ -582,7 +676,8 @@ export class WalletService {
 
   /** Refuse a grant whose priority is not a whole number or whose dates are not valid dates: an `Invalid Date` compares false with every instant. */
   private assertGrantFields(input: GrantInput): void {
-    if (input.priority !== undefined && !Number.isInteger(input.priority)) throw this.invalid('grant priority must be a whole number')
+    if (input.priority !== undefined && !Number.isInteger(input.priority))
+      throw this.invalid('grant priority must be a whole number')
   }
 
   /** Build the invalid-config exception with an actionable reason. */
@@ -603,7 +698,10 @@ function isWalletMissing(error: unknown): error is WalletMissingShape {
 }
 
 /** Throw unless the entry is an object whose idempotency key, reason and record id are strings, the reason being required when `reasonRequired`. */
-function assertEntryText(input: { idempotencyKey: unknown; reason?: unknown; usageRecordId?: unknown }, reasonRequired: boolean): void {
+function assertEntryText(
+  input: { idempotencyKey: unknown; reason?: unknown; usageRecordId?: unknown },
+  reasonRequired: boolean
+): void {
   assertText('idempotencyKey', input.idempotencyKey)
   if (reasonRequired) assertText('reason', input.reason)
   else assertOptionalText('reason', input.reason)

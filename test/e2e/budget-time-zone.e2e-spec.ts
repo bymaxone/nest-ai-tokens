@@ -14,7 +14,17 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaAiTokensStore } from '@bymax-one/nest-ai-tokens/prisma'
 import type { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import type { AiTokensErrorResponse } from '@bymax-one/nest-ai-tokens/shared'
-import { bootMeteringModule, e2eContext, e2eUsage, grantWallet, seedPrice, startPostgres, upsertBudget, type Booted, type PostgresFixture } from './harness'
+import {
+  bootMeteringModule,
+  e2eContext,
+  e2eUsage,
+  grantWallet,
+  seedPrice,
+  startPostgres,
+  upsertBudget,
+  type Booted,
+  type PostgresFixture
+} from './harness'
 import { shippedMigrationSql } from './migration-files'
 import { defined } from '../fakes/defined'
 
@@ -83,7 +93,10 @@ describe.each(ZONES)('budget timestamps on a database whose session zone is %s',
     const { app } = await appInZone(zone)
     const budget = await upsertBudget(app.budgets, { window: 'total', limitTokens: 1000 })
     const meter = (key: string): Promise<unknown> =>
-      app.metering.record({ usage: e2eUsage({ inputTokens: 400, outputTokens: 0 }), context: e2eContext({ idempotencyKey: key, enforce: true }) })
+      app.metering.record({
+        usage: e2eUsage({ inputTokens: 400, outputTokens: 0 }),
+        context: e2eContext({ idempotencyKey: key, enforce: true })
+      })
     await meter('b1')
     await meter('b2')
     const before = (await app.budgets.status('e2e', { type: 'user', id: 'u1' }))[0]
@@ -101,8 +114,14 @@ describe.each(ZONES)('budget timestamps on a database whose session zone is %s',
   /** A two-hour custom window with no anchor starts within two hours of now and survives a recompute. */
   it('places a two-hour custom window around now and keeps its spend through reconcileWindow', async () => {
     const { app } = await appInZone(zone)
-    const budget = await upsertBudget(app.budgets, { window: { customSeconds: 7_200 }, limitTokens: 3000 })
-    await app.metering.record({ usage: e2eUsage(), context: e2eContext({ idempotencyKey: 'c1', enforce: true }) })
+    const budget = await upsertBudget(app.budgets, {
+      window: { customSeconds: 7_200 },
+      limitTokens: 3000
+    })
+    await app.metering.record({
+      usage: e2eUsage(),
+      context: e2eContext({ idempotencyKey: 'c1', enforce: true })
+    })
     const before = (await app.budgets.status('e2e', { type: 'user', id: 'u1' }))[0]
     const start = defined(before?.windowStart)
     expect(Date.now() - start.getTime()).toBeGreaterThanOrEqual(0)
@@ -133,15 +152,16 @@ describe.each(ZONES)('budget timestamps on a database whose session zone is %s',
 describe('detect-shifted-budget-timestamps.sql', () => {
   it.each([
     ['Asia/Tokyo', 9],
-    ['America/Sao_Paulo', -3],
+    ['America/Sao_Paulo', -3]
   ] as const)('reports a budget stamped by the database in %s', async (zone, hours) => {
     const { app, client } = await appInZone(zone)
     await client.$executeRawUnsafe(
       `INSERT INTO "ai_budgets" ("id", "tenantId", "scopeType", "scopeId", "features", "window", "softThresholds", "policy")
-       VALUES ('legacy', 'e2e', 'tenant', 'e2e', ARRAY[]::text[], 'total', '[]'::jsonb, 'block')`,
+       VALUES ('legacy', 'e2e', 'tenant', 'e2e', ARRAY[]::text[], 'total', '[]'::jsonb, 'block')`
     )
 
-    const rows = await client.$queryRawUnsafe<{ hoursFromNow: string; sessionZone: string }[]>(QUERY)
+    const rows =
+      await client.$queryRawUnsafe<{ hoursFromNow: string; sessionZone: string }[]>(QUERY)
 
     expect(rows.map((row) => row.sessionZone)).toEqual([zone])
     expect(Number(rows[0]?.hoursFromNow)).toBeCloseTo(hours, 0)

@@ -29,17 +29,20 @@ interface Clock {
  * would carry. The clock does not move within a transaction, so the instant read first is the instant judged.
  */
 async function deltaAtStoredClock(
-  build: (stored: Date) => Parameters<typeof grantEntry>[0],
+  build: (stored: Date) => Parameters<typeof grantEntry>[0]
 ): Promise<{ clock: Clock; delta: bigint; amount: bigint }> {
   return await pg.prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRawUnsafe<{ stored: Date; roundedUp: boolean }[]>(
       `SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::timestamp(3) AS "stored",
-              (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::timestamp(3) > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AS "roundedUp"`,
+              (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::timestamp(3) > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AS "roundedUp"`
     )
     const clock = rows[0] as Clock
     const entry = grantEntry(build(clock.stored))
     const statement = entryDeltaSql(entry)
-    const delta = await tx.$queryRawUnsafe<{ delta: bigint }[]>(`SELECT ${statement.text} AS "delta"`, ...statement.parameters)
+    const delta = await tx.$queryRawUnsafe<{ delta: bigint }[]>(
+      `SELECT ${statement.text} AS "delta"`,
+      ...statement.parameters
+    )
     return { clock, delta: (delta[0] as { delta: bigint }).delta, amount: entry.amountNanoUsd }
   })
 }
@@ -49,7 +52,11 @@ describe('the balance an appended grant carries, on the clock its row is stored 
   it('credits a grant whose effectiveAt is the stored millisecond, also when the clock rounded up to it', async () => {
     let roundedUp = 0
     for (let i = 0; i < ATTEMPTS; i += 1) {
-      const { clock, delta, amount } = await deltaAtStoredClock((stored) => ({ idempotencyKey: `e${String(i)}`, amountNanoUsd: 5n, effectiveAt: stored }))
+      const { clock, delta, amount } = await deltaAtStoredClock((stored) => ({
+        idempotencyKey: `e${String(i)}`,
+        amountNanoUsd: 5n,
+        effectiveAt: stored
+      }))
       if (clock.roundedUp) roundedUp += 1
       expect(delta).toBe(amount)
     }
@@ -64,7 +71,7 @@ describe('the balance an appended grant carries, on the clock its row is stored 
         idempotencyKey: `x${String(i)}`,
         amountNanoUsd: 5n,
         effectiveAt: new Date(stored.getTime() - 60_000),
-        expiresAt: stored,
+        expiresAt: stored
       }))
       if (clock.roundedUp) roundedUp += 1
       expect(delta).toBe(0n)

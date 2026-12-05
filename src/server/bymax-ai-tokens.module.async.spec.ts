@@ -10,14 +10,20 @@ import { Test } from '@nestjs/testing'
 import type { AiTokensErrorResponse } from '../shared'
 import { AiTokensException as AiTokensExceptionClass } from './errors'
 import type { AiTokensException } from './errors'
-import { ExportConsumer, ExportConsumerModule, WalletConsumer, makeLiveStore, makeStore } from '../../test/fakes/module-fixtures'
+import {
+  ExportConsumer,
+  ExportConsumerModule,
+  WalletConsumer,
+  makeLiveStore,
+  makeStore
+} from '../../test/fakes/module-fixtures'
 import {
   BYMAX_AI_TOKENS_BUDGET_COUNTER,
   BYMAX_AI_TOKENS_BUDGET_STORE,
   BYMAX_AI_TOKENS_CONTENT_STORE,
   BYMAX_AI_TOKENS_EVENT_SINK,
   BYMAX_AI_TOKENS_TOKENIZER,
-  BYMAX_AI_TOKENS_WALLET_STORE,
+  BYMAX_AI_TOKENS_WALLET_STORE
 } from './bymax-ai-tokens.constants'
 import { BymaxAiTokensModule } from './bymax-ai-tokens.module'
 import { providerPresets } from './config/provider-presets'
@@ -25,11 +31,22 @@ import { BudgetGuard } from './enforcement'
 import type { IAiTokensStore, IBudgetCounterStore } from './interfaces'
 import { BudgetService, MeteringService, PricingService, WalletService } from './services'
 
-
 /** A factory class supplying the module options (useClass/useExisting). */
 class OptionsFactory {
-  createAiTokensOptions(): { store: IAiTokensStore; wallets: Record<string, never>; budgets: Record<string, never>; scopeResolver: () => { tenantId: string; scope: { type: 'user'; id: string }; feature: string }; pricing: { seedFromSnapshot: false } } {
-    return { store: makeStore(), wallets: {}, budgets: {}, scopeResolver: () => ({ tenantId: 't', scope: { type: 'user', id: 'u' }, feature: 'f' }), pricing: { seedFromSnapshot: false } }
+  createAiTokensOptions(): {
+    store: IAiTokensStore
+    wallets: Record<string, never>
+    budgets: Record<string, never>
+    scopeResolver: () => { tenantId: string; scope: { type: 'user'; id: string }; feature: string }
+    pricing: { seedFromSnapshot: false }
+  } {
+    return {
+      store: makeStore(),
+      wallets: {},
+      budgets: {},
+      scopeResolver: () => ({ tenantId: 't', scope: { type: 'user', id: 'u' }, feature: 'f' }),
+      pricing: { seedFromSnapshot: false }
+    }
   }
 }
 
@@ -38,7 +55,10 @@ class OptionsFactory {
 class FactoryModule {}
 
 /** A module exporting a config token for the async-factory inject path. */
-@Module({ providers: [{ provide: 'CONFIG_STORE', useFactory: () => makeStore() }], exports: ['CONFIG_STORE'] })
+@Module({
+  providers: [{ provide: 'CONFIG_STORE', useFactory: () => makeStore() }],
+  exports: ['CONFIG_STORE']
+})
 class ConfigModule {}
 
 describe('BymaxAiTokensModule.forRootAsync', () => {
@@ -47,9 +67,19 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
         BymaxAiTokensModule.forRootAsync({
-          useFactory: () => ({ store: makeStore(), wallets: {}, budgets: {}, scopeResolver: () => ({ tenantId: 't', scope: { type: 'user', id: 'u' }, feature: 'f' }), pricing: { seedFromSnapshot: false } }),
-        }),
-      ],
+          useFactory: () => ({
+            store: makeStore(),
+            wallets: {},
+            budgets: {},
+            scopeResolver: () => ({
+              tenantId: 't',
+              scope: { type: 'user', id: 'u' },
+              feature: 'f'
+            }),
+            pricing: { seedFromSnapshot: false }
+          })
+        })
+      ]
     }).compile()
     expect(moduleRef.get(MeteringService)).toBeInstanceOf(MeteringService)
     expect(moduleRef.get(WalletService)).toBeInstanceOf(WalletService)
@@ -65,9 +95,12 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
         BymaxAiTokensModule.forRootAsync({
           imports: [ConfigModule],
           inject: ['CONFIG_STORE'],
-          useFactory: (store: unknown) => ({ store: store as IAiTokensStore, pricing: { seedFromSnapshot: false } }),
-        }),
-      ],
+          useFactory: (store: unknown) => ({
+            store: store as IAiTokensStore,
+            pricing: { seedFromSnapshot: false }
+          })
+        })
+      ]
     }).compile()
     expect(moduleRef.get(MeteringService)).toBeInstanceOf(MeteringService)
   })
@@ -79,20 +112,33 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
   it('registers stand-ins that throw a clear config error for disabled features', async () => {
     const tokenizer = { countTokens: () => 1 }
     const moduleRef = await Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRootAsync({ useFactory: () => ({ store: makeStore(), tokenizer, pricing: { seedFromSnapshot: false } }) })],
+      imports: [
+        BymaxAiTokensModule.forRootAsync({
+          useFactory: () => ({
+            store: makeStore(),
+            tokenizer,
+            pricing: { seedFromSnapshot: false }
+          })
+        })
+      ]
     }).compile()
     const wallets = moduleRef.get(WalletService, { strict: false })
     const budgets = moduleRef.get(BudgetService, { strict: false })
     const guard = moduleRef.get(BudgetGuard, { strict: false })
     expect(wallets).not.toBeNull()
-    expect(() => wallets.getBalance({ tenantId: 't', ownerType: 'user', ownerId: 'u' })).toThrow(AiTokensExceptionClass)
+    expect(() => wallets.getBalance({ tenantId: 't', ownerType: 'user', ownerId: 'u' })).toThrow(
+      AiTokensExceptionClass
+    )
     expect(() => budgets.status('t', { type: 'user', id: 'u' })).toThrow(AiTokensExceptionClass)
     expect(() => guard.canActivate({} as never)).toThrow(AiTokensExceptionClass)
     try {
       void wallets.getBalance({ tenantId: 't', ownerType: 'user', ownerId: 'u' })
     } catch (error) {
       expect((error as AiTokensException).getResponse()).toMatchObject({
-        error: { code: 'AI_TOKENS_INVALID_CONFIG', details: { reason: 'wallets not configured: set options.wallets to enable WalletService' } },
+        error: {
+          code: 'AI_TOKENS_INVALID_CONFIG',
+          details: { reason: 'wallets not configured: set options.wallets to enable WalletService' }
+        }
       })
     }
     expect(moduleRef.get(BYMAX_AI_TOKENS_TOKENIZER, { strict: false })).toBe(tokenizer)
@@ -110,8 +156,10 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
         DiscoveryModule,
-        BymaxAiTokensModule.forRootAsync({ useFactory: () => ({ store: makeStore(), pricing: { seedFromSnapshot: false } }) }),
-      ],
+        BymaxAiTokensModule.forRootAsync({
+          useFactory: () => ({ store: makeStore(), pricing: { seedFromSnapshot: false } })
+        })
+      ]
     }).compile()
     await moduleRef.init()
     const providers = moduleRef.get(DiscoveryService).getProviders()
@@ -126,7 +174,11 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
   /** The stand-ins never reach the module's own wiring: metering still rates and posts without wallets or budgets. */
   it('keeps metering working when wallets and budgets are disabled', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRootAsync({ useFactory: () => ({ store: makeLiveStore(), pricing: { seedFromSnapshot: false } }) })],
+      imports: [
+        BymaxAiTokensModule.forRootAsync({
+          useFactory: () => ({ store: makeLiveStore(), pricing: { seedFromSnapshot: false } })
+        })
+      ]
     }).compile()
     await moduleRef.init()
     await moduleRef.get(PricingService).upsertPrice({
@@ -135,12 +187,17 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
       operation: 'chat',
       inputNanoUsdPerMillion: 1_250_000_000n,
       outputNanoUsdPerMillion: 10_000_000_000n,
-      effectiveFrom: new Date(0),
+      effectiveFrom: new Date(0)
     })
     const record = await moduleRef.get(MeteringService).record({
       usage: { model: 'gpt-5', usage: { prompt_tokens: 1000, completion_tokens: 500 } },
       preset: providerPresets.openaiChat,
-      context: { tenantId: 't1', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply', idempotencyKey: 'k-standin' },
+      context: {
+        tenantId: 't1',
+        scope: { type: 'user', id: 'u1' },
+        feature: 'chat.reply',
+        idempotencyKey: 'k-standin'
+      }
     })
     expect(record.billedCostNanoUsd).toBe(6_250_000n)
   })
@@ -149,16 +206,18 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
   it('fails injection of a disabled service at compile time with forRoot', async () => {
     await expect(
       Test.createTestingModule({
-        imports: [BymaxAiTokensModule.forRoot({ store: makeStore(), pricing: { seedFromSnapshot: false } })],
-        providers: [WalletConsumer],
-      }).compile(),
+        imports: [
+          BymaxAiTokensModule.forRoot({ store: makeStore(), pricing: { seedFromSnapshot: false } })
+        ],
+        providers: [WalletConsumer]
+      }).compile()
     ).rejects.toThrow(/WalletService/)
   })
 
   /** useClass boots via the factory class. */
   it('boots via useClass', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRootAsync({ useClass: OptionsFactory })],
+      imports: [BymaxAiTokensModule.forRootAsync({ useClass: OptionsFactory })]
     }).compile()
     expect(moduleRef.get(MeteringService)).toBeInstanceOf(MeteringService)
     expect(moduleRef.get(WalletService)).toBeInstanceOf(WalletService)
@@ -167,7 +226,9 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
   /** useExisting boots via a factory exported from an imported module. */
   it('boots via useExisting', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRootAsync({ imports: [FactoryModule], useExisting: OptionsFactory })],
+      imports: [
+        BymaxAiTokensModule.forRootAsync({ imports: [FactoryModule], useExisting: OptionsFactory })
+      ]
     }).compile()
     expect(moduleRef.get(BudgetService)).toBeInstanceOf(BudgetService)
   })
@@ -175,16 +236,35 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
   /** A rejecting async factory fails bootstrap with AI_TOKENS_INVALID_CONFIG. */
   it('fails bootstrap with INVALID_CONFIG on a rejecting factory', async () => {
     const boot = Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRootAsync({ useFactory: () => Promise.reject(new Error('config source down')) })],
+      imports: [
+        BymaxAiTokensModule.forRootAsync({
+          useFactory: () => Promise.reject(new Error('config source down'))
+        })
+      ]
     }).compile()
     const error = await boot.catch((e: unknown) => e)
-    expect(error).toMatchObject({ response: { error: { code: 'AI_TOKENS_INVALID_CONFIG', details: { reason: 'the async options factory rejected or produced invalid options' } } } })
+    expect(error).toMatchObject({
+      response: {
+        error: {
+          code: 'AI_TOKENS_INVALID_CONFIG',
+          details: { reason: 'the async options factory rejected or produced invalid options' }
+        }
+      }
+    })
   })
 
   /** An async factory producing invalid options fails with INVALID_CONFIG. */
   it('fails bootstrap when the factory returns invalid options', async () => {
     const boot = Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRootAsync({ useFactory: () => ({ store: makeStore(), markup: -1, pricing: { seedFromSnapshot: false } }) })],
+      imports: [
+        BymaxAiTokensModule.forRootAsync({
+          useFactory: () => ({
+            store: makeStore(),
+            markup: -1,
+            pricing: { seedFromSnapshot: false }
+          })
+        })
+      ]
     }).compile()
     await expect(boot).rejects.toBeInstanceOf(Object)
   })
@@ -201,7 +281,9 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
     })()
     const refusal = ((error as AiTokensException).getResponse() as AiTokensErrorResponse).error
     expect(refusal.code).toBe('AI_TOKENS_INVALID_CONFIG')
-    expect(refusal.details).toEqual({ reason: 'forRootAsync requires useFactory, useClass, or useExisting' })
+    expect(refusal.details).toEqual({
+      reason: 'forRootAsync requires useFactory, useClass, or useExisting'
+    })
   })
 
   /**
@@ -215,14 +297,24 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
     const counter: IBudgetCounterStore = {
       incrIfBelow: () => Promise.resolve(true),
       decr: () => Promise.resolve(),
-      reset: () => Promise.resolve(),
+      reset: () => Promise.resolve()
     }
     const moduleRef = await Test.createTestingModule({
       imports: [
         BymaxAiTokensModule.forRootAsync({
-          useFactory: () => ({ store, wallets: {}, budgets: { counter }, scopeResolver: () => ({ tenantId: 't', scope: { type: 'user', id: 'u' }, feature: 'f' }), pricing: { seedFromSnapshot: false } }),
-        }),
-      ],
+          useFactory: () => ({
+            store,
+            wallets: {},
+            budgets: { counter },
+            scopeResolver: () => ({
+              tenantId: 't',
+              scope: { type: 'user', id: 'u' },
+              feature: 'f'
+            }),
+            pricing: { seedFromSnapshot: false }
+          })
+        })
+      ]
     }).compile()
     expect(moduleRef.get(BYMAX_AI_TOKENS_WALLET_STORE)).toBe(store)
     expect(moduleRef.get(BYMAX_AI_TOKENS_BUDGET_STORE)).toBe(store)
@@ -238,10 +330,20 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
         BymaxAiTokensModule.forRootAsync({
-          useFactory: () => ({ store: makeStore(), wallets: {}, budgets: {}, scopeResolver: () => ({ tenantId: 't', scope: { type: 'user', id: 'u' }, feature: 'f' }), pricing: { seedFromSnapshot: false } }),
+          useFactory: () => ({
+            store: makeStore(),
+            wallets: {},
+            budgets: {},
+            scopeResolver: () => ({
+              tenantId: 't',
+              scope: { type: 'user', id: 'u' },
+              feature: 'f'
+            }),
+            pricing: { seedFromSnapshot: false }
+          })
         }),
-        ExportConsumerModule,
-      ],
+        ExportConsumerModule
+      ]
     }).compile()
     const consumer = moduleRef.get(ExportConsumer)
     expect(consumer.metering).toBeInstanceOf(MeteringService)
@@ -257,9 +359,19 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
    */
   it('propagates a typed validation error without remapping it', async () => {
     const boot = Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRootAsync({ useFactory: () => ({ store: makeStore(), currency: 'EUR', pricing: { seedFromSnapshot: false } }) })],
+      imports: [
+        BymaxAiTokensModule.forRootAsync({
+          useFactory: () => ({
+            store: makeStore(),
+            currency: 'EUR',
+            pricing: { seedFromSnapshot: false }
+          })
+        })
+      ]
     }).compile()
     const error = await boot.catch((e: unknown) => e)
-    expect(((error as AiTokensException).getResponse() as AiTokensErrorResponse).error.code).toBe('AI_TOKENS_FX_REQUIRED')
+    expect(((error as AiTokensException).getResponse() as AiTokensErrorResponse).error.code).toBe(
+      'AI_TOKENS_FX_REQUIRED'
+    )
   })
 })

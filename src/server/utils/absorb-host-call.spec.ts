@@ -25,7 +25,9 @@ describe('absorbHostCallAndWait', () => {
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined)
     const forged = jest.fn()
     await expect(
-      absorbHostCallAndWait(logger, LOG_EVENTS.settleFailed, () => Object.assign(Promise.resolve(), { then: forged }))
+      absorbHostCallAndWait(logger, LOG_EVENTS.settleFailed, () =>
+        Object.assign(Promise.resolve(), { then: forged })
+      )
     ).resolves.toBeUndefined()
     expect(forged).not.toHaveBeenCalled()
     expect(warn).toHaveBeenCalledTimes(1)
@@ -41,9 +43,11 @@ describe('absorbHostCallAndWait', () => {
       release = resolve
     })
     let done = false
-    const waited = absorbHostCallAndWait(logger, LOG_EVENTS.settleFailed, () => pending).then(() => {
-      done = true
-    })
+    const waited = absorbHostCallAndWait(logger, LOG_EVENTS.settleFailed, () => pending).then(
+      () => {
+        done = true
+      }
+    )
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(done).toBe(false)
     release()
@@ -56,7 +60,9 @@ describe('absorbHostCallAndWait', () => {
   it('accepts a plain value without a line', async () => {
     const logger = new Logger('t')
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined)
-    await expect(absorbHostCallAndWait(logger, LOG_EVENTS.settleFailed, () => 1)).resolves.toBeUndefined()
+    await expect(
+      absorbHostCallAndWait(logger, LOG_EVENTS.settleFailed, () => 1)
+    ).resolves.toBeUndefined()
     expect(warn).not.toHaveBeenCalled()
   })
 })
@@ -71,7 +77,9 @@ describe('absorbHostCall', () => {
     const logger = new Logger('t')
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined)
     const forged = jest.fn()
-    absorbHostCall(logger, LOG_EVENTS.settleFailed, () => Object.assign(Promise.resolve(), { then: forged }))
+    absorbHostCall(logger, LOG_EVENTS.settleFailed, () =>
+      Object.assign(Promise.resolve(), { then: forged })
+    )
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(forged).not.toHaveBeenCalled()
     expect(warn).toHaveBeenCalledTimes(1)

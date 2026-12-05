@@ -25,7 +25,12 @@ import type { FieldRole } from './payload-fields'
 import { pickByRole } from './payload-fields'
 
 /** Every field that describes the metered call, request or derived. */
-const HASHED_ROLES: ReadonlySet<FieldRole> = new Set<FieldRole>(['request', 'derived', 'rated-cost', 'occurred-at'])
+const HASHED_ROLES: ReadonlySet<FieldRole> = new Set<FieldRole>([
+  'request',
+  'derived',
+  'rated-cost',
+  'occurred-at'
+])
 
 /**
  * Compute the canonical payload hash for a ledger record. Equal metered content

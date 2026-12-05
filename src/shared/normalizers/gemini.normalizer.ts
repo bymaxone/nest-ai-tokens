@@ -8,7 +8,15 @@
  */
 
 import type { NormalizedUsage } from '../types/normalized-usage'
-import { buildUsage, num, readResponse, remainder, requireNum, str, sumCounts } from './usage-fields'
+import {
+  buildUsage,
+  num,
+  readResponse,
+  remainder,
+  requireNum,
+  str,
+  sumCounts
+} from './usage-fields'
 
 /**
  * Normalize a Gemini / Vertex response into {@link NormalizedUsage}.
@@ -21,7 +29,11 @@ import { buildUsage, num, readResponse, remainder, requireNum, str, sumCounts } 
  */
 export function normalizeGeminiUsage(raw: unknown): NormalizedUsage {
   const { response, usage } = readResponse(raw, 'gemini', 'usageMetadata')
-  const promptTokenCount = requireNum(usage.promptTokenCount, 'gemini', 'usageMetadata.promptTokenCount')
+  const promptTokenCount = requireNum(
+    usage.promptTokenCount,
+    'gemini',
+    'usageMetadata.promptTokenCount'
+  )
   const candidatesTokenCount = num(usage.candidatesTokenCount)
   const cacheReadTokens = num(usage.cachedContentTokenCount)
   const reasoningTokens = num(usage.thoughtsTokenCount)
@@ -31,10 +43,13 @@ export function normalizeGeminiUsage(raw: unknown): NormalizedUsage {
     provider: 'gemini',
     model: str(response.modelVersion) ?? str(response.model) ?? '',
     operation: 'chat',
-    inputTokens: sumCounts(remainder(promptTokenCount, [cacheReadTokens], 'gemini', 'usageMetadata.promptTokenCount'), toolUseInputTokens),
+    inputTokens: sumCounts(
+      remainder(promptTokenCount, [cacheReadTokens], 'gemini', 'usageMetadata.promptTokenCount'),
+      toolUseInputTokens
+    ),
     outputTokens: candidatesTokenCount,
     cacheReadTokens,
     reasoningTokens,
-    raw: usage,
+    raw: usage
   })
 }

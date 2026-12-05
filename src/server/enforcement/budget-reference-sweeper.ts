@@ -17,7 +17,13 @@ import { guardedStore } from '../utils/guarded-store'
 import { settled } from '../utils/host-settled'
 import { budgetRow } from '../services/budget-math'
 import type { Budget, UsageRecord } from '../../shared'
-import type { IBudgetStore, StaleCursor, StaleReference, StaleReferenceQuery, StaleSelection } from '../interfaces'
+import type {
+  IBudgetStore,
+  StaleCursor,
+  StaleReference,
+  StaleReferenceQuery,
+  StaleSelection
+} from '../interfaces'
 import type { LedgerService } from '../services/ledger.service'
 import { judge, kindOf, ledgerKeyOf, lookupOf } from '../services/budget-reference-verdict'
 
@@ -48,12 +54,19 @@ export interface BudgetReferenceSweepTuning {
 type ListStale = (query: StaleReferenceQuery) => Promise<StaleReference[]>
 
 /** What a walk does with one stale reference, given the budget lookups its page already made. */
-type StaleHandler = (reference: StaleReference, budgets: Map<string, Promise<Budget | null>>) => Promise<void>
+type StaleHandler = (
+  reference: StaleReference,
+  budgets: Map<string, Promise<Budget | null>>
+) => Promise<void>
 
 /** The sweep of stale budget references over one budget store and one ledger. */
 export class BudgetReferenceSweeper {
   private readonly logger = new Logger(BudgetReferenceSweeper.name)
-  private readonly cursors: Record<StaleSelection, StaleCursor | undefined> = { attempt: undefined, held: undefined, retained: undefined }
+  private readonly cursors: Record<StaleSelection, StaleCursor | undefined> = {
+    attempt: undefined,
+    held: undefined,
+    retained: undefined
+  }
   private readonly pageSize: number
   private readonly pages: number
 
@@ -64,7 +77,7 @@ export class BudgetReferenceSweeper {
     private readonly ledger: LedgerService,
     private readonly options: BudgetReferenceSweeperOptions,
     private readonly now: () => Date = (): Date => new Date(),
-    tuning: BudgetReferenceSweepTuning = {},
+    tuning: BudgetReferenceSweepTuning = {}
   ) {
     this.store = guardedStore(store)
     const pageSize = fieldOf(tuning, 'pageSize')
@@ -81,22 +94,55 @@ export class BudgetReferenceSweeper {
     const failed = { count: 0 }
     const graceMs = this.options.graceSeconds * MS_PER_SECOND
     const now = this.now().getTime()
-    const settle = (reference: StaleReference, budgets: Map<string, Promise<Budget | null>>): Promise<void> => this.settle(reference, budgets)
+    const settle = (
+      reference: StaleReference,
+      budgets: Map<string, Promise<Budget | null>>
+    ): Promise<void> => this.settle(reference, budgets)
     await this.walk(list, 'attempt', new Date(now - graceMs), failed, settle)
-    await this.walk(list, 'held', new Date(now - graceMs - this.options.holdTtlSeconds * MS_PER_SECOND), failed, settle)
+    await this.walk(
+      list,
+      'held',
+      new Date(now - graceMs - this.options.holdTtlSeconds * MS_PER_SECOND),
+      failed,
+      settle
+    )
     await this.prune(list, new Date(now - this.options.retentionSeconds * MS_PER_SECOND), failed)
-    if (failed.count > 0) logEvent(this.logger, LOG_EVENTS.budgetSweepSettleFailed, 'references a tick could not settle', { count: failed.count })
+    if (failed.count > 0)
+      logEvent(
+        this.logger,
+        LOG_EVENTS.budgetSweepSettleFailed,
+        'references a tick could not settle',
+        { count: failed.count }
+      )
   }
 
   /** Walk pages of one selection from its cursor; an empty page wraps the cursor to the start and ends the walk. */
-  private async walk(list: ListStale, selection: StaleSelection, olderThan: Date, failed: { count: number }, handle: StaleHandler): Promise<void> {
+  private async walk(
+    list: ListStale,
+    selection: StaleSelection,
+    olderThan: Date,
+    failed: { count: number },
+    handle: StaleHandler
+  ): Promise<void> {
     for (let page = 0; page < this.pages; page++) {
       const after = this.cursors[selection]
       let found: StaleReference[]
       try {
-        found = await settled(list({ selection, olderThan, limit: this.pageSize, ...(after === undefined ? {} : { after }) }))
+        found = await settled(
+          list({
+            selection,
+            olderThan,
+            limit: this.pageSize,
+            ...(after === undefined ? {} : { after })
+          })
+        )
       } catch (error) {
-        logEvent(this.logger, LOG_EVENTS.budgetSweepScanFailed, 'the listing of stale references failed', { error: describeError(error) })
+        logEvent(
+          this.logger,
+          LOG_EVENTS.budgetSweepScanFailed,
+          'the listing of stale references failed',
+          { error: describeError(error) }
+        )
         return
       }
       const last = found[found.length - 1]
@@ -104,13 +150,22 @@ export class BudgetReferenceSweeper {
         this.cursors[selection] = undefined
         return
       }
-      this.cursors[selection] = { createdAt: last.createdAt, key: last.key, budgetId: last.budgetId, attempt: last.attempt }
+      this.cursors[selection] = {
+        createdAt: last.createdAt,
+        key: last.key,
+        budgetId: last.budgetId,
+        attempt: last.attempt
+      }
       await this.handlePage(found, handle, failed)
     }
   }
 
   /** Handle every reference of one page, sharing one budget lookup per budget; a reference that fails is counted and the rest go on. */
-  private async handlePage(found: StaleReference[], handle: StaleHandler, failed: { count: number }): Promise<void> {
+  private async handlePage(
+    found: StaleReference[],
+    handle: StaleHandler,
+    failed: { count: number }
+  ): Promise<void> {
     const budgets = new Map<string, Promise<Budget | null>>()
     for (const reference of found) {
       try {
@@ -133,7 +188,9 @@ export class BudgetReferenceSweeper {
       failed.count += 1
     }
     if (methodOf(this.store, 'pruneApplication') === undefined) return
-    await this.walk(list, 'retained', before, failed, (reference) => this.pruneOne(reference, before))
+    await this.walk(list, 'retained', before, failed, (reference) =>
+      this.pruneOne(reference, before)
+    )
   }
 
   /**
@@ -150,12 +207,23 @@ export class BudgetReferenceSweeper {
       const prune = pruneMethod as IBudgetStore['pruneGivenBack']
       const pruneExcept = pruneExceptMethod as IBudgetStore['pruneGivenBackExcept']
       if (prune === undefined && pruneExcept === undefined) return
-      if (await this.owesBefore(before)) logEvent(this.logger, LOG_EVENTS.budgetSweepPruneSkipped, 'given-back pruning skipped: an owed marker is older than the retention')
+      if (await this.owesBefore(before))
+        logEvent(
+          this.logger,
+          LOG_EVENTS.budgetSweepPruneSkipped,
+          'given-back pruning skipped: an owed marker is older than the retention'
+        )
       else if (prune === undefined) await pruneExcept?.(before, this.pageSize, [])
       else await prune(before, this.pageSize)
       return
     }
-    if (owing.length > 0) logEvent(this.logger, LOG_EVENTS.budgetSweepPruneSkipped, 'given-back pruning skipped for some tenants: an owed marker is older than the retention', { tenants: owing.length })
+    if (owing.length > 0)
+      logEvent(
+        this.logger,
+        LOG_EVENTS.budgetSweepPruneSkipped,
+        'given-back pruning skipped for some tenants: an owed marker is older than the retention',
+        { tenants: owing.length }
+      )
     const exceptMethod = methodOf(this.store, 'pruneGivenBackExcept')
     await (exceptMethod as IBudgetStore['pruneGivenBackExcept'])?.(before, this.pageSize, owing)
   }
@@ -167,14 +235,19 @@ export class BudgetReferenceSweeper {
   private async tenantsOwingBefore(before: Date): Promise<string[] | null> {
     if (methodOf(this.store, 'pruneGivenBackExcept') === undefined) return null
     const owed = await this.ledger.findEffectsOwed(before, this.pageSize + 1)
-    return owed.length > this.pageSize ? null : [...new Set(owed.map((item) => item.record.tenantId))]
+    return owed.length > this.pageSize
+      ? null
+      : [...new Set(owed.map((item) => item.record.tenantId))]
   }
 
   /** Delete one application when the row it belongs to ended and owes nothing. */
   private async pruneOne(reference: StaleReference, before: Date): Promise<void> {
     const lookup = lookupOf(reference.key)
     if (lookup === null) return
-    const row = lookup.by === 'key' ? await this.ledger.findByIdempotencyKey(reference.tenantId, lookup.value) : await this.ledger.findById(lookup.value)
+    const row =
+      lookup.by === 'key'
+        ? await this.ledger.findByIdempotencyKey(reference.tenantId, lookup.value)
+        : await this.ledger.findById(lookup.value)
     if (row?.tenantId !== reference.tenantId || !lookup.ended(row.status)) return
     // A reversal's marker is on the compensating row, which the original names, so both rows are read.
     if (await this.owesEffects(row)) return
@@ -190,16 +263,26 @@ export class BudgetReferenceSweeper {
   /** Whether the row, or the compensating row that reversed it, still owes effects. */
   private async owesEffects(row: UsageRecord): Promise<boolean> {
     if ((await this.ledger.findEffectsOwedFor(row.id)) !== null) return true
-    return row.reversedByRecordId !== undefined && (await this.ledger.findEffectsOwedFor(row.reversedByRecordId)) !== null
+    return (
+      row.reversedByRecordId !== undefined &&
+      (await this.ledger.findEffectsOwedFor(row.reversedByRecordId)) !== null
+    )
   }
 
   /** The budget a reference names, read as fields. A native wait, never a chain: the species a chain reads is live and a host could answer for the store. */
   private async budgetOf(reference: StaleReference): Promise<Budget | null> {
-    return budgetRow(await settled(this.store.findBudgetById({ tenantId: reference.tenantId, id: reference.budgetId })))
+    return budgetRow(
+      await settled(
+        this.store.findBudgetById({ tenantId: reference.tenantId, id: reference.budgetId })
+      )
+    )
   }
 
   /** Give one reference its verdict and apply it. */
-  private async settle(reference: StaleReference, budgets: Map<string, Promise<Budget | null>>): Promise<void> {
+  private async settle(
+    reference: StaleReference,
+    budgets: Map<string, Promise<Budget | null>>
+  ): Promise<void> {
     const kind = kindOf(reference.key)
     if (kind === null) return
     let budget = budgets.get(reference.budgetId)
@@ -208,7 +291,10 @@ export class BudgetReferenceSweeper {
       budget = this.budgetOf(reference)
       budgets.set(reference.budgetId, budget)
     }
-    const row: UsageRecord | null = await this.ledger.findByIdempotencyKey(reference.tenantId, ledgerKeyOf(reference.key, kind))
+    const row: UsageRecord | null = await this.ledger.findByIdempotencyKey(
+      reference.tenantId,
+      ledgerKeyOf(reference.key, kind)
+    )
     const verdict = judge(reference, await budget, row)
     if (verdict === 'drop') await this.store.dropReference(reference)
     else if (verdict === 'commit') await this.store.commitReference(reference)

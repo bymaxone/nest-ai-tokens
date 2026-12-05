@@ -42,18 +42,24 @@ export class Sql {
    * cast here, it is the same UTC wall-clock value on every client and in every session zone.
    */
   get text(): string {
-    return this.strings.reduce((text, part, index) => `${text}${placeholder(index, this.values[index - 1])}${part}`)
+    return this.strings.reduce(
+      (text, part, index) => `${text}${placeholder(index, this.values[index - 1])}${part}`
+    )
   }
 
   /** The values as they are sent: a `Date` as its ISO string, which carries the zone that {@link Sql.text} casts from. */
   get parameters(): unknown[] {
-    return this.values.map((value) => (isDate(value) ? Date.prototype.toISOString.call(value) : value))
+    return this.values.map((value) =>
+      isDate(value) ? Date.prototype.toISOString.call(value) : value
+    )
   }
 }
 
 /** The placeholder for the `number`-th parameter: a date is read as a UTC timestamp, anything else is bound as it is. */
 function placeholder(number: number, value: unknown): string {
-  return isDate(value) ? `($${number.toString()}::timestamptz AT TIME ZONE 'UTC')` : `$${number.toString()}`
+  return isDate(value)
+    ? `($${number.toString()}::timestamptz AT TIME ZONE 'UTC')`
+    : `$${number.toString()}`
 }
 
 /** Builds a statement from constant parts and values, splicing every value that is itself a statement. */

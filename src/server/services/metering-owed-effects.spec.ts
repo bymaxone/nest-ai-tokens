@@ -31,14 +31,30 @@ function context(over: Partial<MeteringContext> = {}): MeteringContext {
 /** A complete normalized usage of the given input tokens. */
 function usage(inputTokens = 400, outputTokens = 100): NormalizedUsage {
   return {
-    provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens, outputTokens,
-    cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, reasoningTokens: 0, audioInTokens: 0,
-    audioOutTokens: 0, imageInTokens: 0, imageOutTokens: 0,
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    inputTokens,
+    outputTokens,
+    cacheReadTokens: 0,
+    cacheWrite5mTokens: 0,
+    cacheWrite1hTokens: 0,
+    reasoningTokens: 0,
+    audioInTokens: 0,
+    audioOutTokens: 0,
+    imageInTokens: 0,
+    imageOutTokens: 0
   }
 }
 
 /** The estimate every hold of this spec reserves. */
-const ESTIMATE: HoldEstimate = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 }
+const ESTIMATE: HoldEstimate = {
+  provider: 'openai',
+  model: 'gpt-5',
+  operation: 'chat',
+  inputTokens: 1000,
+  maxOutputTokens: 500
+}
 
 /** The event hooks as jest mocks. */
 type MockEvents = { [K in keyof MeteringEventHooks]: jest.Mock }
@@ -56,30 +72,60 @@ interface Built {
 /** The resolved options of this spec: wallets and budgets enabled, settlement on. */
 function fixtureOptions(): ResolvedAiTokensOptions {
   return {
-    ratingMode: 'rate-table', markup: 1, ledger: { hashChain: false },
+    ratingMode: 'rate-table',
+    markup: 1,
+    ledger: { hashChain: false },
     pricing: { strict: true, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} },
     holds: { ttlSeconds: 3_600, reaperIntervalSeconds: 300 },
     settlement: { enabled: true, graceSeconds: 300 },
-    wallets: { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' },
-    budgets: { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true },
+    wallets: {
+      enabled: true,
+      creditRateNanoUsd: 1_000_000_000n,
+      overdraftNanoUsd: 0n,
+      burnOrder: 'expiry'
+    },
+    budgets: { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true }
   } as unknown as ResolvedAiTokensOptions
 }
 
 /** The event hooks as jest mocks. */
 function mockEvents(): MockEvents {
   return {
-    usageRecorded: jest.fn(() => Promise.resolve()), priceMissing: jest.fn(() => Promise.resolve()),
-    holdReleased: jest.fn(() => Promise.resolve()), usageReversed: jest.fn(() => Promise.resolve()), settleFailed: jest.fn(() => Promise.resolve()),
-    audit: jest.fn(() => Promise.resolve()),
+    usageRecorded: jest.fn(() => Promise.resolve()),
+    priceMissing: jest.fn(() => Promise.resolve()),
+    holdReleased: jest.fn(() => Promise.resolve()),
+    usageReversed: jest.fn(() => Promise.resolve()),
+    settleFailed: jest.fn(() => Promise.resolve()),
+    audit: jest.fn(() => Promise.resolve())
   }
 }
 
 /** Price gpt-5, fund a wallet and give a monthly budget to each of the two tenants. */
-async function seedFixture(pricingStore: InMemoryPricingStore, wallets: WalletService, budgets: BudgetService): Promise<void> {
-  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+async function seedFixture(
+  pricingStore: InMemoryPricingStore,
+  wallets: WalletService,
+  budgets: BudgetService
+): Promise<void> {
+  await pricingStore.upsertPrice({
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    serviceTier: 'standard',
+    inputNanoUsdPerMillion: 1_250_000_000n,
+    outputNanoUsdPerMillion: 10_000_000_000n,
+    effectiveFrom: new Date(0)
+  })
   for (const tenantId of ['tenant-1', 'tenant-2']) {
-    await wallets.grant({ tenantId, ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd: 10_000_000_000n, idempotencyKey: `grant-${tenantId}`, reason: 'seed' })
-    await budgets.upsertBudget({ tenantId, scope: { type: 'tenant', id: tenantId }, window: 'month', limitNanoUsd: 5_000_000_000n } as Partial<Budget> as never)
+    await wallets.grant(
+      { tenantId, ownerType: 'user', ownerId: 'u1' },
+      { amountNanoUsd: 10_000_000_000n, idempotencyKey: `grant-${tenantId}`, reason: 'seed' }
+    )
+    await budgets.upsertBudget({
+      tenantId,
+      scope: { type: 'tenant', id: tenantId },
+      window: 'month',
+      limitNanoUsd: 5_000_000_000n
+    } as Partial<Budget> as never)
   }
 }
 
@@ -91,18 +137,42 @@ async function build(): Promise<Built> {
   const options = fixtureOptions()
   const ledger = new LedgerService(ledgerStore, options)
   const wallets = new WalletService(new InMemoryWalletStore({ now }), options.wallets as never)
-  const budgets = new BudgetService(new InMemoryBudgetStore({ now }), ledger, options.budgets as never, now)
+  const budgets = new BudgetService(
+    new InMemoryBudgetStore({ now }),
+    ledger,
+    options.budgets as never,
+    now
+  )
   const events = mockEvents()
-  const service = new MeteringService(ledger, new PricingService(options, pricingStore), new MarkupResolver(options), options, events, wallets, budgets, now, new TelemetryEmitter(null), new ContentCapture({ enabled: false }))
+  const service = new MeteringService(
+    ledger,
+    new PricingService(options, pricingStore),
+    new MarkupResolver(options),
+    options,
+    events,
+    wallets,
+    budgets,
+    now,
+    new TelemetryEmitter(null),
+    new ContentCapture({ enabled: false })
+  )
   await seedFixture(pricingStore, wallets, budgets)
   return { service, ledger, ledgerStore, wallets, budgets, events }
 }
 
 /** The wallet balance and the budget spend of one tenant, as plain values to compare. */
-async function stateOf(built: Built, tenantId: string): Promise<{ wallet: bigint; spent: bigint; tokens: number; count: number }> {
+async function stateOf(
+  built: Built,
+  tenantId: string
+): Promise<{ wallet: bigint; spent: bigint; tokens: number; count: number }> {
   const wallet = await built.wallets.reconcile({ tenantId, ownerType: 'user', ownerId: 'u1' })
   const [status] = await built.budgets.status(tenantId, { type: 'user', id: 'u1' })
-  return { wallet: wallet.nanoUsd, spent: status?.spent.nanoUsd ?? -1n, tokens: status?.spent.tokens ?? -1, count: status?.spent.count ?? -1 }
+  return {
+    wallet: wallet.nanoUsd,
+    spent: status?.spent.nanoUsd ?? -1n,
+    tokens: status?.spent.tokens ?? -1,
+    count: status?.spent.count ?? -1
+  }
 }
 
 /** Sweep every owed row older than a cutoff in the future, the way the reaper does, and return how many it settled. */
@@ -118,7 +188,10 @@ async function sweep(built: Built, only?: (tenantId: string) => boolean): Promis
 }
 
 /** Hold in a tenant and return the hold with the caller that owns it. */
-async function holdIn(built: Built, tenantId = 'tenant-1'): Promise<{ hold: Hold; caller: { tenantId: string; scope: { type: 'user'; id: string } } }> {
+async function holdIn(
+  built: Built,
+  tenantId = 'tenant-1'
+): Promise<{ hold: Hold; caller: { tenantId: string; scope: { type: 'user'; id: string } } }> {
   const hold = await built.service.hold(context({ tenantId }), ESTIMATE)
   return { hold, caller: { tenantId, scope: { type: 'user', id: 'u1' } } }
 }
@@ -165,17 +238,27 @@ describe('the effects-owed marker and the owed-effects sweep', () => {
   })
 
   /** A reversal whose refund fails stays marked on the compensating row, and the sweep completes it. */
-    it('keeps a failed reversal refund marked and completes it in the sweep', async () => {
+  it('keeps a failed reversal refund marked and completes it in the sweep', async () => {
     const control = await build()
-    const recordedControl = await control.service.record({ usage: usage(), context: context({ enforce: true, idempotencyKey: 'k' }) })
+    const recordedControl = await control.service.record({
+      usage: usage(),
+      context: context({ enforce: true, idempotencyKey: 'k' })
+    })
     await control.service.reverse(recordedControl.id, 'oops')
 
     const built = await build()
-    const recorded = await built.service.record({ usage: usage(), context: context({ enforce: true, idempotencyKey: 'k' }) })
+    const recorded = await built.service.record({
+      usage: usage(),
+      context: context({ enforce: true, idempotencyKey: 'k' })
+    })
     jest.spyOn(built.wallets, 'refund').mockRejectedValueOnce(new Error('wallet down'))
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const compensating = await built.service.reverse(recorded.id, 'oops')
-    expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.reversalLegFailed.event, message: 'a leg of a reversal failed; its effects are left to the settlement sweep', recordId: compensating.id })
+    expect(warn).toHaveBeenCalledWith({
+      event: LOG_EVENTS.reversalLegFailed.event,
+      message: 'a leg of a reversal failed; its effects are left to the settlement sweep',
+      recordId: compensating.id
+    })
     warn.mockRestore()
     const owed = await built.ledger.findEffectsOwed(new Date(Date.now() + 60_000), 10)
     expect(owed.map((item) => item.record.id)).toEqual([compensating.id])
@@ -189,11 +272,17 @@ describe('the effects-owed marker and the owed-effects sweep', () => {
   /** A crash between the compensating append and the annotation of the original: the sweep finishes the annotation too. */
   it('finishes the annotation of the original when the crash came before it', async () => {
     const control = await build()
-    const recordedControl = await control.service.record({ usage: usage(), context: context({ enforce: true, idempotencyKey: 'k' }) })
+    const recordedControl = await control.service.record({
+      usage: usage(),
+      context: context({ enforce: true, idempotencyKey: 'k' })
+    })
     await control.service.reverse(recordedControl.id, 'oops')
 
     const built = await build()
-    const recorded = await built.service.record({ usage: usage(), context: context({ enforce: true, idempotencyKey: 'k' }) })
+    const recorded = await built.service.record({
+      usage: usage(),
+      context: context({ enforce: true, idempotencyKey: 'k' })
+    })
     jest.spyOn(built.ledger, 'transition').mockRejectedValueOnce(new Error('connection lost'))
     await expect(built.service.reverse(recorded.id, 'oops')).rejects.toThrow('connection lost')
     expect((await built.ledger.findById(recorded.id))?.status).toBe('posted')
@@ -211,13 +300,16 @@ describe('the effects-owed marker and the owed-effects sweep', () => {
     await built.service.capture(first.hold, first.caller, usage())
     const second = await holdIn(built)
     await built.service.release(second.hold, second.caller, 'done')
-    const recorded = await built.service.record({ usage: usage(), context: context({ enforce: true, idempotencyKey: 'k' }) })
+    const recorded = await built.service.record({
+      usage: usage(),
+      context: context({ enforce: true, idempotencyKey: 'k' })
+    })
     await built.service.reverse(recorded.id, 'oops')
     expect(await built.ledger.findEffectsOwed(new Date(Date.now() + 60_000), 10)).toEqual([])
   })
 
   /** Sweeping one tenant's owed row moves nothing of another tenant's wallet, budget or references. */
-  it('runs every effect with the row\'s own tenant', async () => {
+  it("runs every effect with the row's own tenant", async () => {
     const built = await build()
     const one = await holdIn(built, 'tenant-1')
     const two = await holdIn(built, 'tenant-2')
@@ -229,7 +321,11 @@ describe('the effects-owed marker and the owed-effects sweep', () => {
 
     expect(await sweep(built, (tenantId) => tenantId === 'tenant-1')).toBe(1)
     expect(await stateOf(built, 'tenant-2')).toEqual(otherBefore)
-    expect((await built.ledger.findEffectsOwed(new Date(Date.now() + 60_000), 10)).map((item) => item.record.tenantId)).toEqual(['tenant-2'])
+    expect(
+      (await built.ledger.findEffectsOwed(new Date(Date.now() + 60_000), 10)).map(
+        (item) => item.record.tenantId
+      )
+    ).toEqual(['tenant-2'])
   })
 
   /** Two sweepers over the same owed rows, holding no lock between them, move each leg once. */
@@ -266,8 +362,14 @@ describe('the effects-owed marker and the owed-effects sweep', () => {
     jest.spyOn(built.ledger, 'clearEffectsOwed').mockRejectedValueOnce(new Error('connection lost'))
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     try {
-      await expect(built.service.capture(hold, caller, usage())).resolves.toMatchObject({ status: 'posted' })
-      expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.owedClearFailed.event, message: 'failed to clear the effects-owed marker of a row', recordId: hold.id })
+      await expect(built.service.capture(hold, caller, usage())).resolves.toMatchObject({
+        status: 'posted'
+      })
+      expect(warn).toHaveBeenCalledWith({
+        event: LOG_EVENTS.owedClearFailed.event,
+        message: 'failed to clear the effects-owed marker of a row',
+        recordId: hold.id
+      })
     } finally {
       warn.mockRestore()
     }
@@ -302,14 +404,25 @@ describe('the effects-owed marker and the owed-effects sweep', () => {
   const BIGGER = (): NormalizedUsage => usage(3_000, 1_500)
 
   /** One run: an optional other spend, a hold, a capture whose budget adjustment fails or not, then the reversal as the case says. */
-  async function reversedRun(options: { otherSpend: boolean; captureFails: boolean; settleAgainFails?: boolean }): Promise<{ built: Built; id: string }> {
+  async function reversedRun(options: {
+    otherSpend: boolean
+    captureFails: boolean
+    settleAgainFails?: boolean
+  }): Promise<{ built: Built; id: string }> {
     const built = await build()
-    if (options.otherSpend) await built.service.record({ usage: usage(), context: context({ enforce: true, idempotencyKey: 'other' }) })
+    if (options.otherSpend)
+      await built.service.record({
+        usage: usage(),
+        context: context({ enforce: true, idempotencyKey: 'other' })
+      })
     const { hold, caller } = await holdIn(built)
-    if (options.captureFails) jest.spyOn(built.budgets, 'adjust').mockRejectedValueOnce(new Error('budget down'))
-    if (options.captureFails) await expect(built.service.capture(hold, caller, BIGGER())).rejects.toThrow('budget down')
+    if (options.captureFails)
+      jest.spyOn(built.budgets, 'adjust').mockRejectedValueOnce(new Error('budget down'))
+    if (options.captureFails)
+      await expect(built.service.capture(hold, caller, BIGGER())).rejects.toThrow('budget down')
     else await built.service.capture(hold, caller, BIGGER())
-    if (options.settleAgainFails === true) jest.spyOn(built.budgets, 'adjust').mockRejectedValueOnce(new Error('budget down again'))
+    if (options.settleAgainFails === true)
+      jest.spyOn(built.budgets, 'adjust').mockRejectedValueOnce(new Error('budget down again'))
     await built.service.reverse(hold.id, 'oops')
     return { built, id: hold.id }
   }
@@ -328,13 +441,19 @@ describe('the effects-owed marker and the owed-effects sweep', () => {
   })
 
   /** The same invariant when the reversal's settle of the original fails too, so both rows stay owed and the sweep must order them itself, compensating row first. */
-  it('settles the original\'s capture legs before the reversal legs in the sweep, whichever row it reaches first', async () => {
+  it("settles the original's capture legs before the reversal legs in the sweep, whichever row it reaches first", async () => {
     const control = (await reversedRun({ otherSpend: false, captureFails: false })).built
-    const { built, id } = await reversedRun({ otherSpend: false, captureFails: true, settleAgainFails: true })
+    const { built, id } = await reversedRun({
+      otherSpend: false,
+      captureFails: true,
+      settleAgainFails: true
+    })
     const owed = await built.ledger.findEffectsOwed(new Date(Date.now() + 60_000), 10)
     expect(owed.map((item) => item.record.id)).toContain(id)
     expect(owed).toHaveLength(2)
-    const compensatingFirst = [...owed].sort((a) => (a.record.reversesRecordId === undefined ? 1 : -1))
+    const compensatingFirst = [...owed].sort((a) =>
+      a.record.reversesRecordId === undefined ? 1 : -1
+    )
     for (const item of compensatingFirst) await built.service.settleOwedEffects(item)
     expect(await stateOf(built, 'tenant-1')).toEqual(await stateOf(control, 'tenant-1'))
     expect(await stateOf(built, 'tenant-1')).toMatchObject({ spent: 0n, tokens: 0, count: 0 })
@@ -356,11 +475,17 @@ describe('the effects-owed marker and the owed-effects sweep', () => {
    */
   it('completes a reversal whose refund already succeeded, with the reason the caller gave', async () => {
     const control = await build()
-    const recordedControl = await control.service.record({ usage: usage(), context: context({ enforce: true, idempotencyKey: 'k' }) })
+    const recordedControl = await control.service.record({
+      usage: usage(),
+      context: context({ enforce: true, idempotencyKey: 'k' })
+    })
     await control.service.reverse(recordedControl.id, 'customer-dispute')
 
     const built = await build()
-    const recorded = await built.service.record({ usage: usage(), context: context({ enforce: true, idempotencyKey: 'k' }) })
+    const recorded = await built.service.record({
+      usage: usage(),
+      context: context({ enforce: true, idempotencyKey: 'k' })
+    })
     jest.spyOn(built.budgets, 'adjust').mockRejectedValueOnce(new Error('budget down'))
     const compensating = await built.service.reverse(recorded.id, 'customer-dispute')
     const [owed] = await built.ledger.findEffectsOwed(new Date(Date.now() + 60_000), 10)
@@ -371,4 +496,3 @@ describe('the effects-owed marker and the owed-effects sweep', () => {
     expect(await sweep(built)).toBe(0)
   })
 })
-

@@ -31,7 +31,12 @@ function freshRef(): WalletRef {
 
 /** The service on an application clock one minute ahead of the database's. */
 function wallets(): WalletService {
-  const options = { enabled: true as const, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' as const }
+  const options = {
+    enabled: true as const,
+    creditRateNanoUsd: 1_000_000_000n,
+    overdraftNanoUsd: 0n,
+    burnOrder: 'expiry' as const
+  }
   return new WalletService(pg.store, options, undefined, () => new Date(Date.now() + AHEAD_MS))
 }
 
@@ -41,9 +46,18 @@ async function entriesOf(ref: WalletRef): Promise<WalletEntry[]> {
 }
 
 /** The grant of 100 that lapsed on the application clock and has not on the database's, after a healthy grant of 50. */
-async function lapsedGrant(service: WalletService, ref: WalletRef, expiresAt = new Date(Date.now() + LAPSE_MS)): Promise<WalletEntry> {
+async function lapsedGrant(
+  service: WalletService,
+  ref: WalletRef,
+  expiresAt = new Date(Date.now() + LAPSE_MS)
+): Promise<WalletEntry> {
   await service.grant(ref, { amountNanoUsd: 50n, idempotencyKey: 'healthy', reason: 'allowance' })
-  return service.grant(ref, { amountNanoUsd: 100n, idempotencyKey: 'lapsed', reason: 'promo', expiresAt })
+  return service.grant(ref, {
+    amountNanoUsd: 100n,
+    idempotencyKey: 'lapsed',
+    reason: 'promo',
+    expiresAt
+  })
 }
 
 describe('a grant lapsed on the application clock and not on the database clock', () => {
@@ -55,7 +69,9 @@ describe('a grant lapsed on the application clock and not on the database clock'
     expect(entry.balanceAfterNanoUsd).toBe(50n)
     expect((await pg.store.getWallet(ref))?.balanceNanoUsd).toBe(50n)
     expect((await service.getBalance(ref)).nanoUsd).toBe(50n)
-    expect((await service.getBalance(ref, { asOf: new Date(Date.now() + AHEAD_MS + 10_000) })).nanoUsd).toBe(50n)
+    expect(
+      (await service.getBalance(ref, { asOf: new Date(Date.now() + AHEAD_MS + 10_000) })).nanoUsd
+    ).toBe(50n)
     expect((await entriesOf(ref)).map((row) => row.type)).toEqual(['grant', 'grant'])
   })
 
@@ -64,7 +80,9 @@ describe('a grant lapsed on the application clock and not on the database clock'
     const service = wallets()
     const ref = freshRef()
     await lapsedGrant(service, ref)
-    await expect(service.debit(ref, { amountNanoUsd: 60n, idempotencyKey: 'too-much', reason: 'use' })).rejects.toThrow()
+    await expect(
+      service.debit(ref, { amountNanoUsd: 60n, idempotencyKey: 'too-much', reason: 'use' })
+    ).rejects.toThrow()
     await service.debit(ref, { amountNanoUsd: 30n, idempotencyKey: 'use', reason: 'use' })
     expect((await service.getBalance(ref)).nanoUsd).toBe(20n)
     await new Promise((resolve) => setTimeout(resolve, LAPSE_MS + 700))
@@ -80,7 +98,12 @@ describe('a grant lapsed on the application clock and not on the database clock'
     const ref = freshRef()
     const expiresAt = new Date(Date.now() + LAPSE_MS)
     const first = await lapsedGrant(service, ref, expiresAt)
-    const again = await service.grant(ref, { amountNanoUsd: 100n, idempotencyKey: 'lapsed', reason: 'promo', expiresAt })
+    const again = await service.grant(ref, {
+      amountNanoUsd: 100n,
+      idempotencyKey: 'lapsed',
+      reason: 'promo',
+      expiresAt
+    })
     expect(again.id).toBe(first.id)
     expect((await service.getBalance(ref)).nanoUsd).toBe(50n)
     expect((await entriesOf(ref)).filter((row) => row.type === 'grant')).toHaveLength(2)

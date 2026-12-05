@@ -50,7 +50,11 @@ export function requireNum(value: unknown, provider: string, field: string): num
  * Read a container of counts: absent (`undefined` or `null`) is `undefined`; a plain object is itself; anything else (an array, a string,
  * a number) throws, because a container that is read as absent drops the counts it holds.
  */
-export function detailsObject(value: unknown, provider: string, field: string): Record<string, unknown> | undefined {
+export function detailsObject(
+  value: unknown,
+  provider: string,
+  field: string
+): Record<string, unknown> | undefined {
   if (value === undefined || value === null) return undefined
   const object = asObject(value)
   if (object !== undefined) return object
@@ -58,7 +62,11 @@ export function detailsObject(value: unknown, provider: string, field: string): 
 }
 
 /** Read a list of counts' containers: absent is `undefined`; a list is itself; anything else throws (see {@link detailsObject}). */
-export function detailsArray(value: unknown, provider: string, field: string): unknown[] | undefined {
+export function detailsArray(
+  value: unknown,
+  provider: string,
+  field: string
+): unknown[] | undefined {
   if (value === undefined || value === null) return undefined
   const list = asArray(value)
   if (list !== undefined) return list
@@ -70,7 +78,12 @@ export function detailsArray(value: unknown, provider: string, field: string): u
  * under two names, so they are billed once. One that is there alone is that count; two that are there and agree are one count; two that
  * are there and differ cannot both be right, and are refused rather than added or picked between.
  */
-export function aliasCount(first: unknown, second: unknown, provider: string, field: string): number {
+export function aliasCount(
+  first: unknown,
+  second: unknown,
+  provider: string,
+  field: string
+): number {
   const left = num(first)
   const right = num(second)
   if (first === undefined || first === null) return right
@@ -116,7 +129,10 @@ export function openAiServiceTier(value: unknown): ServiceTier | undefined {
 }
 
 /** Extract the counts of a server-tool-use object, or `undefined` when there is none: an entry that is there must be a count (see {@link num}). */
-export function toolUseCounts(value: unknown, provider: string): Record<string, number> | undefined {
+export function toolUseCounts(
+  value: unknown,
+  provider: string
+): Record<string, number> | undefined {
   const source = detailsObject(value, provider, 'server_tool_use')
   if (source === undefined) return undefined
   const counts: Record<string, number> = {}
@@ -175,7 +191,7 @@ export function buildUsage(draft: UsageDraft): NormalizedUsage {
     audioInTokens: own(draft, 'audioInTokens') ?? 0,
     audioOutTokens: own(draft, 'audioOutTokens') ?? 0,
     imageInTokens: own(draft, 'imageInTokens') ?? 0,
-    imageOutTokens: own(draft, 'imageOutTokens') ?? 0,
+    imageOutTokens: own(draft, 'imageOutTokens') ?? 0
   })
   const serviceTier = own(draft, 'serviceTier')
   const serverToolUse = own(draft, 'serverToolUse')
@@ -183,7 +199,8 @@ export function buildUsage(draft: UsageDraft): NormalizedUsage {
   const raw = own(draft, 'raw')
   if (serviceTier !== undefined) usage.serviceTier = serviceTier
   if (serverToolUse !== undefined) usage.serverToolUse = serverToolUse
-  if (providerReportedCostNanoUsd !== undefined) usage.providerReportedCostNanoUsd = providerReportedCostNanoUsd
+  if (providerReportedCostNanoUsd !== undefined)
+    usage.providerReportedCostNanoUsd = providerReportedCostNanoUsd
   if (raw !== undefined) usage.raw = raw
   return usage
 }

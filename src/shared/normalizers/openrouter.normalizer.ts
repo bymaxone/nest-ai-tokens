@@ -9,7 +9,16 @@
 
 import { floatUsdToNanoUsd } from '../pricing/money'
 import type { NormalizedUsage } from '../types/normalized-usage'
-import { buildUsage, detailsObject, num, openAiServiceTier, readResponse, remainder, requireNum, str } from './usage-fields'
+import {
+  buildUsage,
+  detailsObject,
+  num,
+  openAiServiceTier,
+  readResponse,
+  remainder,
+  requireNum,
+  str
+} from './usage-fields'
 
 /**
  * Normalize an OpenRouter response into {@link NormalizedUsage}.
@@ -23,9 +32,21 @@ import { buildUsage, detailsObject, num, openAiServiceTier, readResponse, remain
 export function normalizeOpenRouterUsage(raw: unknown): NormalizedUsage {
   const { response, usage } = readResponse(raw, 'openrouter')
   const promptTokens = requireNum(usage.prompt_tokens, 'openrouter', 'usage.prompt_tokens')
-  const completionTokens = requireNum(usage.completion_tokens, 'openrouter', 'usage.completion_tokens')
-  const promptDetails = detailsObject(usage.prompt_tokens_details, 'openrouter', 'usage.prompt_tokens_details')
-  const completionDetails = detailsObject(usage.completion_tokens_details, 'openrouter', 'usage.completion_tokens_details')
+  const completionTokens = requireNum(
+    usage.completion_tokens,
+    'openrouter',
+    'usage.completion_tokens'
+  )
+  const promptDetails = detailsObject(
+    usage.prompt_tokens_details,
+    'openrouter',
+    'usage.prompt_tokens_details'
+  )
+  const completionDetails = detailsObject(
+    usage.completion_tokens_details,
+    'openrouter',
+    'usage.completion_tokens_details'
+  )
   const cacheReadTokens = num(promptDetails?.cached_tokens)
   const cacheWrite5mTokens = num(promptDetails?.cache_write_tokens)
   const reasoningTokens = num(completionDetails?.reasoning_tokens)
@@ -36,13 +57,23 @@ export function normalizeOpenRouterUsage(raw: unknown): NormalizedUsage {
     provider: 'openrouter',
     model: str(response.model) ?? '',
     operation: 'chat',
-    inputTokens: remainder(promptTokens, [cacheReadTokens, cacheWrite5mTokens], 'openrouter', 'usage.prompt_tokens'),
-    outputTokens: remainder(completionTokens, [reasoningTokens], 'openrouter', 'usage.completion_tokens'),
+    inputTokens: remainder(
+      promptTokens,
+      [cacheReadTokens, cacheWrite5mTokens],
+      'openrouter',
+      'usage.prompt_tokens'
+    ),
+    outputTokens: remainder(
+      completionTokens,
+      [reasoningTokens],
+      'openrouter',
+      'usage.completion_tokens'
+    ),
     cacheReadTokens,
     cacheWrite5mTokens,
     reasoningTokens,
     serviceTier: openAiServiceTier(response.service_tier),
     providerReportedCostNanoUsd,
-    raw: usage,
+    raw: usage
   })
 }

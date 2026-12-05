@@ -11,7 +11,15 @@ import type { RecordInput } from '../services/metering.service'
 import { StreamUsageCollector } from '../streaming/stream-usage-collector'
 import { MAX_USAGE_NESTING, newVisit, readField, type Visit } from './argument-guards'
 import { readArgument, readDatedArgument, readHoldEstimate, readShape } from './date-guards'
-import { CONTENT_SHAPE, CONTEXT_SHAPE, HOLD_CALLER_SHAPE, HOLD_SHAPE, NORMALIZED_USAGE_FIELDS, PRESET_SHAPE, RECORD_SHAPE } from './input-fields'
+import {
+  CONTENT_SHAPE,
+  CONTEXT_SHAPE,
+  HOLD_CALLER_SHAPE,
+  HOLD_SHAPE,
+  NORMALIZED_USAGE_FIELDS,
+  PRESET_SHAPE,
+  RECORD_SHAPE
+} from './input-fields'
 import { isBuiltInNormalizer } from '../config/provider-presets'
 import { isNormalizedUsage } from '../services/hold-support'
 import { assertCleanRealm } from './prototype-guard'
@@ -40,10 +48,16 @@ function isCollector(value: unknown): value is StreamUsageCollector {
  * @returns Their snapshots.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the field that cannot be read.
  */
-export function holdArguments(context: MeteringContext, estimate: HoldEstimate): { context: MeteringContext; estimate: HoldEstimate } {
+export function holdArguments(
+  context: MeteringContext,
+  estimate: HoldEstimate
+): { context: MeteringContext; estimate: HoldEstimate } {
   assertCleanRealm()
   const visit = newVisit()
-  return { context: readArgument(context, CONTEXT_SHAPE, 'context.', visit), estimate: readHoldEstimate(estimate, visit) }
+  return {
+    context: readArgument(context, CONTEXT_SHAPE, 'context.', visit),
+    estimate: readHoldEstimate(estimate, visit)
+  }
 }
 
 /**
@@ -54,10 +68,16 @@ export function holdArguments(context: MeteringContext, estimate: HoldEstimate):
  * @returns Their snapshots.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the field that cannot be read.
  */
-export function holdOwnerArguments(hold: Hold, caller: HoldCaller): { hold: Hold; caller: HoldCaller } {
+export function holdOwnerArguments(
+  hold: Hold,
+  caller: HoldCaller
+): { hold: Hold; caller: HoldCaller } {
   assertCleanRealm()
   const visit = newVisit()
-  return { hold: readArgument(hold, HOLD_SHAPE, 'hold.', visit), caller: readArgument(caller, HOLD_CALLER_SHAPE, 'caller.', visit) }
+  return {
+    hold: readArgument(hold, HOLD_SHAPE, 'hold.', visit),
+    caller: readArgument(caller, HOLD_CALLER_SHAPE, 'caller.', visit)
+  }
 }
 
 /**
@@ -73,7 +93,12 @@ export function holdOwnerArguments(hold: Hold, caller: HoldCaller): { hold: Hold
  * @returns The usage the normalizer or the settlement reads.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the field that cannot be read.
  */
-export function readUsage(usage: unknown, visit: Visit, normalizedFirst: boolean, normalizer: UsageNormalizer | undefined): unknown {
+export function readUsage(
+  usage: unknown,
+  visit: Visit,
+  normalizedFirst: boolean,
+  normalizer: UsageNormalizer | undefined
+): unknown {
   if (typeof usage !== 'object' || usage === null || isCollector(usage)) return usage
   // A normalizer of the host reads the host's own object: it may call a method of it or rely on its class, and what it reads is its own business.
   // A built-in normalizer reads a view of it, so that a field it reads afterwards is the value read here.
@@ -82,10 +107,27 @@ export function readUsage(usage: unknown, visit: Visit, normalizedFirst: boolean
   if (!normalizedFirst) return source
   // A raw response of a provider names no `provider` and no `operation`, so the host's own object is read for the rest of a usage that is
   // already normalized only when it names both; the two names are read once, and what they answered is the snapshot's own.
-  const identity = ofHost ? { provider: readField(usage, 'provider', 'usage.provider'), operation: readField(usage, 'operation', 'usage.operation') } : undefined
-  if (identity !== undefined && (identity.provider === undefined || identity.operation === undefined)) return source
+  const identity = ofHost
+    ? {
+        provider: readField(usage, 'provider', 'usage.provider'),
+        operation: readField(usage, 'operation', 'usage.operation')
+      }
+    : undefined
+  if (
+    identity !== undefined &&
+    (identity.provider === undefined || identity.operation === undefined)
+  )
+    return source
   const { provider: _provider, operation: _operation, ...rest } = NORMALIZED_USAGE_FIELDS
-  const own = readShape(source, { fields: identity === undefined ? NORMALIZED_USAGE_FIELDS : rest, limits: { raw: MAX_USAGE_NESTING } }, 'usage.', visit)
+  const own = readShape(
+    source,
+    {
+      fields: identity === undefined ? NORMALIZED_USAGE_FIELDS : rest,
+      limits: { raw: MAX_USAGE_NESTING }
+    },
+    'usage.',
+    visit
+  )
   Object.assign(own, identity)
   return isNormalizedUsage(own) ? own : source
 }
@@ -102,7 +144,13 @@ export function recordInput(given: RecordInput): RecordInput {
   assertCleanRealm()
   const visit = newVisit()
   const input = readDatedArgument(given, RECORD_SHAPE, ['occurredAt'], visit)
-  if (input !== given) input.usage = readUsage(input.usage, visit, (input.normalizer ?? input.preset?.normalizer) === undefined, input.normalizer ?? input.preset?.normalizer)
+  if (input !== given)
+    input.usage = readUsage(
+      input.usage,
+      visit,
+      (input.normalizer ?? input.preset?.normalizer) === undefined,
+      input.normalizer ?? input.preset?.normalizer
+    )
   return input
 }
 
@@ -116,12 +164,20 @@ export function recordInput(given: RecordInput): RecordInput {
  * @returns Their snapshots.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the field that cannot be read.
  */
-export function captureInputs(usage: unknown, preset: ProviderPreset | undefined, content: Content | undefined): {
+export function captureInputs(
+  usage: unknown,
+  preset: ProviderPreset | undefined,
+  content: Content | undefined
+): {
   usage: unknown
   preset: ProviderPreset | undefined
   content: Content | undefined
 } {
   const visit = newVisit()
   const own = readArgument(preset, PRESET_SHAPE, 'preset.', visit)
-  return { usage: readUsage(usage, visit, true, own?.normalizer), preset: own, content: readArgument(content, CONTENT_SHAPE, 'content.', visit) }
+  return {
+    usage: readUsage(usage, visit, true, own?.normalizer),
+    preset: own,
+    content: readArgument(content, CONTENT_SHAPE, 'content.', visit)
+  }
 }

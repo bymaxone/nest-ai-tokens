@@ -25,6 +25,6 @@ export function normalizeMistralUsage(raw: unknown): NormalizedUsage {
     operation: 'chat',
     inputTokens: requireNum(usage.prompt_tokens, 'mistral', 'usage.prompt_tokens'),
     outputTokens: requireNum(usage.completion_tokens, 'mistral', 'usage.completion_tokens'),
-    raw: usage,
+    raw: usage
   })
 }

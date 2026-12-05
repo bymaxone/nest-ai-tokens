@@ -8,7 +8,16 @@
  */
 
 import type { NormalizedUsage } from '../types/normalized-usage'
-import { buildUsage, detailsObject, num, openAiServiceTier, readResponse, remainder, requireNum, str } from './usage-fields'
+import {
+  buildUsage,
+  detailsObject,
+  num,
+  openAiServiceTier,
+  readResponse,
+  remainder,
+  requireNum,
+  str
+} from './usage-fields'
 
 /**
  * Normalize an OpenAI Chat Completions response into {@link NormalizedUsage}.
@@ -22,10 +31,22 @@ import { buildUsage, detailsObject, num, openAiServiceTier, readResponse, remain
 export function normalizeOpenAiChatUsage(raw: unknown): NormalizedUsage {
   const { response, usage } = readResponse(raw, 'openai-chat')
   const promptTokens = requireNum(usage.prompt_tokens, 'openai-chat', 'usage.prompt_tokens')
-  const completionTokens = requireNum(usage.completion_tokens, 'openai-chat', 'usage.completion_tokens')
+  const completionTokens = requireNum(
+    usage.completion_tokens,
+    'openai-chat',
+    'usage.completion_tokens'
+  )
 
-  const promptDetails = detailsObject(usage.prompt_tokens_details, 'openai-chat', 'usage.prompt_tokens_details')
-  const completionDetails = detailsObject(usage.completion_tokens_details, 'openai-chat', 'usage.completion_tokens_details')
+  const promptDetails = detailsObject(
+    usage.prompt_tokens_details,
+    'openai-chat',
+    'usage.prompt_tokens_details'
+  )
+  const completionDetails = detailsObject(
+    usage.completion_tokens_details,
+    'openai-chat',
+    'usage.completion_tokens_details'
+  )
   const cacheReadTokens = num(promptDetails?.cached_tokens)
   const audioInTokens = num(promptDetails?.audio_tokens)
   const reasoningTokens = num(completionDetails?.reasoning_tokens)
@@ -36,13 +57,23 @@ export function normalizeOpenAiChatUsage(raw: unknown): NormalizedUsage {
     provider: 'openai',
     model: str(response.model) ?? '',
     operation: 'chat',
-    inputTokens: remainder(promptTokens, [cacheReadTokens, audioInTokens], 'openai-chat', 'usage.prompt_tokens'),
-    outputTokens: remainder(completionTokens, [reasoningTokens, audioOutTokens], 'openai-chat', 'usage.completion_tokens'),
+    inputTokens: remainder(
+      promptTokens,
+      [cacheReadTokens, audioInTokens],
+      'openai-chat',
+      'usage.prompt_tokens'
+    ),
+    outputTokens: remainder(
+      completionTokens,
+      [reasoningTokens, audioOutTokens],
+      'openai-chat',
+      'usage.completion_tokens'
+    ),
     cacheReadTokens,
     reasoningTokens,
     audioInTokens,
     audioOutTokens,
     serviceTier,
-    raw: usage,
+    raw: usage
   })
 }

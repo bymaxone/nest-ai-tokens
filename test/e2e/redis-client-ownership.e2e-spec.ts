@@ -6,7 +6,15 @@
  */
 
 import { RedisBudgetCounterStore } from '@bymax-one/nest-ai-tokens/redis'
-import { bootMeteringModule, startPostgres, startRedis, upsertBudget, e2eContext, type PostgresFixture, type RedisFixture } from './harness'
+import {
+  bootMeteringModule,
+  startPostgres,
+  startRedis,
+  upsertBudget,
+  e2eContext,
+  type PostgresFixture,
+  type RedisFixture
+} from './harness'
 
 let pg: PostgresFixture
 let redis: RedisFixture
@@ -26,7 +34,8 @@ async function serverConnections(): Promise<number> {
 }
 
 /** The connection URL of the Redis container. */
-const url = (): string => `redis://${redis.container.getHost()}:${String(redis.container.getMappedPort(6379))}`
+const url = (): string =>
+  `redis://${redis.container.getHost()}:${String(redis.container.getMappedPort(6379))}`
 
 describe('who closes the Redis client', () => {
   /**
@@ -35,9 +44,18 @@ describe('who closes the Redis client', () => {
    */
   it('releases the socket of a client the store created when the application closes', async () => {
     const before = await serverConnections()
-    const booted = await bootMeteringModule({ store: pg.store, counter: new RedisBudgetCounterStore(url()) })
-    await upsertBudget(booted.budgets, { id: 'owned', scope: { type: 'user', id: 'u1' }, limitNanoUsd: 1_000_000_000n })
-    await booted.budgets.consume(e2eContext(), { nanoUsd: 1n, tokens: 0, count: 1 }).catch(() => undefined)
+    const booted = await bootMeteringModule({
+      store: pg.store,
+      counter: new RedisBudgetCounterStore(url())
+    })
+    await upsertBudget(booted.budgets, {
+      id: 'owned',
+      scope: { type: 'user', id: 'u1' },
+      limitNanoUsd: 1_000_000_000n
+    })
+    await booted.budgets
+      .consume(e2eContext(), { nanoUsd: 1n, tokens: 0, count: 1 })
+      .catch(() => undefined)
     expect(await serverConnections()).toBeGreaterThan(before)
     await booted.close()
     await new Promise((resolve) => setTimeout(resolve, 100))

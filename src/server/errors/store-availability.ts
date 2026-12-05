@@ -7,18 +7,47 @@
  */
 
 /** Prisma codes for a server that cannot be reached, closed the connection or timed out, a pool or a server out of connections, and a write conflict. */
-const UNAVAILABLE_PRISMA_CODES: ReadonlySet<string> = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024', 'P2034', 'P2037'])
+const UNAVAILABLE_PRISMA_CODES: ReadonlySet<string> = new Set([
+  'P1001',
+  'P1002',
+  'P1008',
+  'P1017',
+  'P2024',
+  'P2034',
+  'P2037'
+])
 
 /** Node socket error codes a driver reports when it cannot reach or keep a connection. */
 const UNAVAILABLE_SOCKET_CODES: ReadonlySet<string> = new Set([
-  'ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ECONNABORTED',
+  'ETIMEDOUT',
+  'EPIPE',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ENOTFOUND',
+  'EAI_AGAIN'
 ])
 
 /** SQLSTATEs of a deadline the database enforced (57014 statement timeout, 55P03 lock timeout), a shutdown or a refusal to connect (57P01, 57P03), and a retryable conflict (40001 serialization failure, 40P01 deadlock). */
-const UNAVAILABLE_SQLSTATES: ReadonlySet<string> = new Set(['57014', '55P03', '57P01', '57P03', '40001', '40P01'])
+const UNAVAILABLE_SQLSTATES: ReadonlySet<string> = new Set([
+  '57014',
+  '55P03',
+  '57P01',
+  '57P03',
+  '40001',
+  '40P01'
+])
 
 /** The `kind` Prisma 7's driver adapter maps a failure to when the connection, not the call, is what failed: a server that cannot be reached, a closed connection, a server out of connections, a socket timeout and a write conflict. */
-const UNAVAILABLE_ADAPTER_KINDS: ReadonlySet<string> = new Set(['DatabaseNotReachable', 'ConnectionClosed', 'TooManyConnections', 'SocketTimeout', 'TransactionWriteConflict'])
+const UNAVAILABLE_ADAPTER_KINDS: ReadonlySet<string> = new Set([
+  'DatabaseNotReachable',
+  'ConnectionClosed',
+  'TooManyConnections',
+  'SocketTimeout',
+  'TransactionWriteConflict'
+])
 
 /** Messages of the PostgreSQL driver's own errors for a connection that could not be made, was closed or timed out. */
 const DRIVER_CONNECTION_MESSAGE =
@@ -36,7 +65,11 @@ interface ErrorFields {
   code?: unknown
   errorCode?: unknown
   message?: unknown
-  meta?: { code?: unknown; timeout?: unknown; driverAdapterError?: { cause?: { originalCode?: unknown; code?: unknown; kind?: unknown } } }
+  meta?: {
+    code?: unknown
+    timeout?: unknown
+    driverAdapterError?: { cause?: { originalCode?: unknown; code?: unknown; kind?: unknown } }
+  }
   cause?: unknown
 }
 
@@ -58,16 +91,26 @@ function isUnavailableSqlState(state: string | undefined): boolean {
  */
 function isTransactionDeadline(fields: ErrorFields): boolean {
   if (fields.code !== 'P2028') return false
-  return typeof fields.meta?.timeout === 'number' || /unable to start a transaction in the given time/i.test(String(fields.message))
+  return (
+    typeof fields.meta?.timeout === 'number' ||
+    /unable to start a transaction in the given time/i.test(String(fields.message))
+  )
 }
 
 /** Whether one error, ignoring its `cause`, says the store is unavailable. */
 function isUnavailableItself(fields: ErrorFields): boolean {
   const code = text(fields.code) ?? text(fields.errorCode)
-  if (code !== undefined && (UNAVAILABLE_PRISMA_CODES.has(code) || UNAVAILABLE_SOCKET_CODES.has(code))) return true
+  if (
+    code !== undefined &&
+    (UNAVAILABLE_PRISMA_CODES.has(code) || UNAVAILABLE_SOCKET_CODES.has(code))
+  )
+    return true
   if (isTransactionDeadline(fields)) return true
   const cause = fields.meta?.driverAdapterError?.cause
-  if (isUnavailableSqlState(text(fields.meta?.code) ?? text(cause?.originalCode) ?? text(cause?.code))) return true
+  if (
+    isUnavailableSqlState(text(fields.meta?.code) ?? text(cause?.originalCode) ?? text(cause?.code))
+  )
+    return true
   const kind = text(cause?.kind)
   if (kind !== undefined && UNAVAILABLE_ADAPTER_KINDS.has(kind)) return true
   if (isUnavailableSqlState(text(fields.code))) return true
@@ -102,6 +145,8 @@ export function isStoreUnavailable(error: unknown): boolean {
  *
  * @param error The value a store call threw.
  */
-export function storeFailureCode(error: unknown): 'AI_TOKENS_STORE_UNAVAILABLE' | 'AI_TOKENS_STORE_ERROR' {
+export function storeFailureCode(
+  error: unknown
+): 'AI_TOKENS_STORE_UNAVAILABLE' | 'AI_TOKENS_STORE_ERROR' {
   return isStoreUnavailable(error) ? 'AI_TOKENS_STORE_UNAVAILABLE' : 'AI_TOKENS_STORE_ERROR'
 }

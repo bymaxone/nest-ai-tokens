@@ -4,7 +4,13 @@
  * @layer test
  */
 
-import { bindEntriesWithKey, bindGrantDueIn, debitEntry, grantEntry, type WalletKit } from './wallet-store.contract.kit'
+import {
+  bindEntriesWithKey,
+  bindGrantDueIn,
+  debitEntry,
+  grantEntry,
+  type WalletKit
+} from './wallet-store.contract.kit'
 
 /** Contract cases, registered by the runner above. */
 function walletStoreCases5a(kit: WalletKit): void {
@@ -16,12 +22,21 @@ function walletStoreCases5a(kit: WalletKit): void {
     const now = await c.now()
     await c.store.appendEntry(
       ref,
-      grantEntry({ idempotencyKey: 'brief', amountNanoUsd: 100n, effectiveAt: new Date(now.getTime() + 1_500), expiresAt: new Date(now.getTime() + 4_500) }),
+      grantEntry({
+        idempotencyKey: 'brief',
+        amountNanoUsd: 100n,
+        effectiveAt: new Date(now.getTime() + 1_500),
+        expiresAt: new Date(now.getTime() + 4_500)
+      })
     )
     await c.advance(2_000)
-    expect(await c.store.conditionalDebit(ref, debitEntry(30n, { idempotencyKey: 'in-window' }), 0n)).not.toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(30n, { idempotencyKey: 'in-window' }), 0n)
+    ).not.toBeNull()
     await c.advance(3_000)
-    expect(await c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'after-expiry' }), 0n)).toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'after-expiry' }), 0n)
+    ).toBeNull()
     const expiries = await entriesWithKey(c.store, 'expiry', 'expiry:')
     expect(expiries).toHaveLength(1)
     expect(expiries[0]?.amountNanoUsd).toBe(-70n)
@@ -39,10 +54,17 @@ function walletStoreCases5b(kit: WalletKit): void {
     const now = await c.now()
     await c.store.appendEntry(
       ref,
-      grantEntry({ idempotencyKey: 'missed', amountNanoUsd: 100n, effectiveAt: new Date(now.getTime() + 1_000), expiresAt: new Date(now.getTime() + 1_500) }),
+      grantEntry({
+        idempotencyKey: 'missed',
+        amountNanoUsd: 100n,
+        effectiveAt: new Date(now.getTime() + 1_000),
+        expiresAt: new Date(now.getTime() + 1_500)
+      })
     )
     await c.advance(2_500)
-    expect(await c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'late' }), 0n)).toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'late' }), 0n)
+    ).toBeNull()
     expect(await entriesWithKey(c.store, 'adjustment', 'activate:')).toHaveLength(0)
     expect(await entriesWithKey(c.store, 'expiry', 'expiry:')).toHaveLength(0)
     expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(0n)
@@ -52,10 +74,15 @@ function walletStoreCases5b(kit: WalletKit): void {
   it('never credits a grant whose effectiveAt is its expiresAt', async () => {
     const c = await make()
     const at = new Date((await c.now()).getTime() + 1_500)
-    const entry = await c.store.appendEntry(ref, grantEntry({ idempotencyKey: 'lapsed', amountNanoUsd: 100n, effectiveAt: at, expiresAt: at }))
+    const entry = await c.store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'lapsed', amountNanoUsd: 100n, effectiveAt: at, expiresAt: at })
+    )
     expect(entry.balanceAfterNanoUsd).toBe(0n)
     await c.advance(2_500)
-    expect(await c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'late' }), 0n)).toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'late' }), 0n)
+    ).toBeNull()
     expect(await entriesWithKey(c.store, 'adjustment', 'activate:')).toHaveLength(0)
     expect(await entriesWithKey(c.store, 'expiry', 'expiry:')).toHaveLength(0)
     expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(0n)
@@ -80,7 +107,7 @@ export function walletStoreCases6(kit: WalletKit): void {
     await c.advance(2_000)
     const [a, b] = await Promise.all([
       c.store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'r-a' }), 0n),
-      c.store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'r-b' }), 0n),
+      c.store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'r-b' }), 0n)
     ])
     expect(a).not.toBeNull()
     expect(b).not.toBeNull()
@@ -108,7 +135,9 @@ export function walletStoreCases6(kit: WalletKit): void {
     await grantDueIn(c, 'late', 100n, 1_500)
     await c.advance(2_000)
     expect((await c.store.reconcile(ref)).balanceNanoUsd).toBe(100n)
-    expect(await c.store.conditionalDebit(ref, debitEntry(25n, { idempotencyKey: 'after' }), 0n)).not.toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(25n, { idempotencyKey: 'after' }), 0n)
+    ).not.toBeNull()
     expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(75n)
     expect(await entriesWithKey(c.store, 'adjustment', 'activate:')).toHaveLength(1)
   })
@@ -128,7 +157,9 @@ function walletStoreCases7a(kit: WalletKit): void {
     await grantDueIn(c, 'late', 100n, 1_500)
     await c.advance(2_000)
     await c.skew(ref, 100n)
-    expect(await c.store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'once' }), 0n)).not.toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'once' }), 0n)
+    ).not.toBeNull()
     expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(90n)
     expect(await entriesWithKey(c.store, 'adjustment', 'activate:')).toHaveLength(1)
   })
@@ -145,7 +176,9 @@ function walletStoreCases7b(kit: WalletKit): void {
     await grantDueIn(c, 'late', 100n, 1_500)
     await c.advance(2_000)
     await c.skew(ref, 12_345n)
-    expect(await c.store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'repair' }), 0n)).not.toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'repair' }), 0n)
+    ).not.toBeNull()
     expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(140n)
   })
 }
@@ -156,11 +189,22 @@ function walletStoreCases7c(kit: WalletKit): void {
   /** The key `activate:<grantId>` belongs to the store: a caller's entry cannot use it, as a refund or as a debit. */
   it('rejects a caller entry whose key is in the activation namespace', async () => {
     const c = await make()
-    const grant = await c.store.appendEntry(ref, grantEntry({ idempotencyKey: 'g', amountNanoUsd: 100n }))
+    const grant = await c.store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'g', amountNanoUsd: 100n })
+    )
     const reserved = { response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } } }
 
-    await expect(c.store.appendEntry(ref, { ...debitEntry(1n, { idempotencyKey: `activate:${grant.id}` }), type: 'refund', amountNanoUsd: 1n })).rejects.toMatchObject(reserved)
-    await expect(c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: `activate:${grant.id}` }), 0n)).rejects.toMatchObject(reserved)
+    await expect(
+      c.store.appendEntry(ref, {
+        ...debitEntry(1n, { idempotencyKey: `activate:${grant.id}` }),
+        type: 'refund',
+        amountNanoUsd: 1n
+      })
+    ).rejects.toMatchObject(reserved)
+    await expect(
+      c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: `activate:${grant.id}` }), 0n)
+    ).rejects.toMatchObject(reserved)
     expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(100n)
   })
 }
@@ -179,11 +223,22 @@ export function walletStoreCases8(kit: WalletKit): void {
   /** The key `expiry:<grantId>` belongs to the store as well: a caller's entry cannot take it, so an expired grant always leaves the balance. */
   it('rejects a caller entry whose key is in the expiry namespace', async () => {
     const c = await make()
-    const grant = await c.store.appendEntry(ref, grantEntry({ idempotencyKey: 'g', amountNanoUsd: 100n }))
+    const grant = await c.store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'g', amountNanoUsd: 100n })
+    )
     const reserved = { response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } } }
 
-    await expect(c.store.appendEntry(ref, { ...debitEntry(1n, { idempotencyKey: `expiry:${grant.id}` }), type: 'refund', amountNanoUsd: 1n })).rejects.toMatchObject(reserved)
-    await expect(c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: `expiry:${grant.id}` }), 0n)).rejects.toMatchObject(reserved)
+    await expect(
+      c.store.appendEntry(ref, {
+        ...debitEntry(1n, { idempotencyKey: `expiry:${grant.id}` }),
+        type: 'refund',
+        amountNanoUsd: 1n
+      })
+    ).rejects.toMatchObject(reserved)
+    await expect(
+      c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: `expiry:${grant.id}` }), 0n)
+    ).rejects.toMatchObject(reserved)
     expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(100n)
   })
 
@@ -191,13 +246,22 @@ export function walletStoreCases8(kit: WalletKit): void {
   it('still credits a scheduled grant after a caller tried its activation key', async () => {
     const c = await make()
     const at = new Date((await c.now()).getTime() + 1_500)
-    const scheduled = await c.store.appendEntry(ref, grantEntry({ idempotencyKey: 'sched', amountNanoUsd: 100n, effectiveAt: at }))
+    const scheduled = await c.store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'sched', amountNanoUsd: 100n, effectiveAt: at })
+    )
     await expect(
-      c.store.appendEntry(ref, { ...debitEntry(1n, { idempotencyKey: `activate:${scheduled.id}` }), type: 'refund', amountNanoUsd: 1n }),
+      c.store.appendEntry(ref, {
+        ...debitEntry(1n, { idempotencyKey: `activate:${scheduled.id}` }),
+        type: 'refund',
+        amountNanoUsd: 1n
+      })
     ).rejects.toBeDefined()
     await c.advance(2_000)
 
-    expect(await c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'after' }), 0n)).not.toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'after' }), 0n)
+    ).not.toBeNull()
     expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(99n)
     const markers = await entriesWithKey(c.store, 'adjustment', 'activate:')
     expect(markers.map((m) => m.reason)).toEqual(['grant activated'])
@@ -211,14 +275,30 @@ function walletStoreCases9a(kit: WalletKit): void {
   it('burns a late-credited grant in order and keeps the allocation trail exact', async () => {
     const c = await make()
     const now = await c.now()
-    await c.store.appendEntry(ref, grantEntry({ idempotencyKey: 'soon', amountNanoUsd: 30n, expiresAt: new Date(now.getTime() + 3_600_000) }))
     await c.store.appendEntry(
       ref,
-      grantEntry({ idempotencyKey: 'late', amountNanoUsd: 30n, effectiveAt: new Date(now.getTime() + 1_500), expiresAt: new Date(now.getTime() + 7_200_000) }),
+      grantEntry({
+        idempotencyKey: 'soon',
+        amountNanoUsd: 30n,
+        expiresAt: new Date(now.getTime() + 3_600_000)
+      })
+    )
+    await c.store.appendEntry(
+      ref,
+      grantEntry({
+        idempotencyKey: 'late',
+        amountNanoUsd: 30n,
+        effectiveAt: new Date(now.getTime() + 1_500),
+        expiresAt: new Date(now.getTime() + 7_200_000)
+      })
     )
     await c.advance(2_000)
     expect((await c.store.openGrants(ref, 'expiry')).map((g) => g.idempotencyKey)).toEqual(['soon'])
-    const debit = await c.store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'span' }), 0n)
+    const debit = await c.store.conditionalDebit(
+      ref,
+      debitEntry(40n, { idempotencyKey: 'span' }),
+      0n
+    )
     expect(debit).not.toBeNull()
     const open = await c.store.openGrants(ref, 'expiry')
     expect(open.map((g) => [g.idempotencyKey, g.remainingNanoUsd])).toEqual([['late', 20n]])
@@ -234,12 +314,20 @@ function walletStoreCases9b(kit: WalletKit): void {
   it('sweeps an expired grant once when debits race', async () => {
     const c = await make()
     const now = await c.now()
-    await c.store.appendEntry(ref, grantEntry({ idempotencyKey: 'old', amountNanoUsd: 60n, effectiveAt: new Date(now.getTime() - 60_000), expiresAt: new Date(now.getTime() + 1_500) }))
+    await c.store.appendEntry(
+      ref,
+      grantEntry({
+        idempotencyKey: 'old',
+        amountNanoUsd: 60n,
+        effectiveAt: new Date(now.getTime() - 60_000),
+        expiresAt: new Date(now.getTime() + 1_500)
+      })
+    )
     await c.store.appendEntry(ref, grantEntry({ idempotencyKey: 'fresh', amountNanoUsd: 100n }))
     await c.advance(2_000)
     const [a, b] = await Promise.all([
       c.store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 's-a' }), 0n),
-      c.store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 's-b' }), 0n),
+      c.store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 's-b' }), 0n)
     ])
     expect(a).not.toBeNull()
     expect(b).not.toBeNull()

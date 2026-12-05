@@ -43,7 +43,7 @@ describe('deriveIdempotencyKey', () => {
       nothing: undefined,
       empty: null,
       flag: true,
-      note: 'x',
+      note: 'x'
     }
     expect(deriveIdempotencyKey(payload)).toMatch(/^[0-9a-f]{64}$/)
     // Dropping an undefined member equals omitting it entirely.
@@ -66,8 +66,10 @@ describe('deriveIdempotencyKey', () => {
   it('derives a stable key for equal bigints', () => {
     fc.assert(
       fc.property(fc.bigInt(), (value) => {
-        expect(deriveIdempotencyKey({ v: value })).toBe(deriveIdempotencyKey({ v: BigInt(value.toString()) }))
-      }),
+        expect(deriveIdempotencyKey({ v: value })).toBe(
+          deriveIdempotencyKey({ v: BigInt(value.toString()) })
+        )
+      })
     )
   })
 
@@ -77,7 +79,7 @@ describe('deriveIdempotencyKey', () => {
       fc.property(fc.bigInt(), fc.bigInt(), (a, b) => {
         fc.pre(a !== b)
         expect(deriveIdempotencyKey({ v: a })).not.toBe(deriveIdempotencyKey({ v: b }))
-      }),
+      })
     )
   })
 
@@ -133,7 +135,7 @@ describe('deriveIdempotencyKey', () => {
       fc.property(fc.dictionary(fc.string(), fc.jsonValue()), (object) => {
         const shuffled = Object.fromEntries(Object.entries(object).reverse())
         expect(deriveIdempotencyKey(object)).toBe(deriveIdempotencyKey(shuffled))
-      }),
+      })
     )
   })
 })

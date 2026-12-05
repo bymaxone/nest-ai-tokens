@@ -7,12 +7,28 @@
  */
 
 import { StreamUsageCollector, type HoldEstimate, type ITokenizer } from '@bymax-one/nest-ai-tokens'
-import { bootMeteringModule, e2eContext, grantWallet, seedPrice, startPostgres, type Booted, type PostgresFixture } from './harness'
+import {
+  bootMeteringModule,
+  e2eContext,
+  grantWallet,
+  seedPrice,
+  startPostgres,
+  type Booted,
+  type PostgresFixture
+} from './harness'
 
-const ESTIMATE: HoldEstimate = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 800, maxOutputTokens: 400 }
+const ESTIMATE: HoldEstimate = {
+  provider: 'openai',
+  model: 'gpt-5',
+  operation: 'chat',
+  inputTokens: 800,
+  maxOutputTokens: 400
+}
 
 /** A word-count tokenizer. */
-const wordTokenizer: ITokenizer = { countTokens: ({ text }): number => (text.trim() === '' ? 0 : text.trim().split(/\s+/).length) }
+const wordTokenizer: ITokenizer = {
+  countTokens: ({ text }): number => (text.trim() === '' ? 0 : text.trim().split(/\s+/).length)
+}
 
 let pg: PostgresFixture
 let app: Booted
@@ -33,7 +49,11 @@ describe('E2E — stream abort (§5.6)', () => {
   /** An aborted stream bills the tokenizer-counted output; input follows the hold estimate. */
   it('bills a tokenizer-counted partial on abort', async () => {
     const hold = await app.metering.hold(e2eContext({ idempotencyKey: 'stream-1' }), ESTIMATE)
-    const collector = new StreamUsageCollector({ provider: 'openai', model: 'gpt-5', tokenizer: wordTokenizer })
+    const collector = new StreamUsageCollector({
+      provider: 'openai',
+      model: 'gpt-5',
+      tokenizer: wordTokenizer
+    })
     collector.push({ choices: [{ delta: { content: 'the quick brown' } }] })
     collector.push({ choices: [{ delta: { content: ' fox jumps' } }] })
     // no final usage chunk — the stream aborted

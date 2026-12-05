@@ -6,14 +6,30 @@
 
 import { Global, Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { BYMAX_AI_TOKENS_LEDGER_STORE, BYMAX_AI_TOKENS_OBSERVABILITY, type IOperationTracer } from '@bymax-one/nest-ai-tokens'
+import {
+  BYMAX_AI_TOKENS_LEDGER_STORE,
+  BYMAX_AI_TOKENS_OBSERVABILITY,
+  type IOperationTracer
+} from '@bymax-one/nest-ai-tokens'
 import { AiTokensHealthIndicator } from './health.indicator'
 import { AiTokensMetrics } from './metrics.contributor'
-import { AiTokensHealthIndicator as FromBarrel, AiTokensMetrics as MetricsFromBarrel, AiTokensObservabilityModule, OtelOperationTracer, CONSUMPTION_OUTCOMES } from './index'
+import {
+  AiTokensHealthIndicator as FromBarrel,
+  AiTokensMetrics as MetricsFromBarrel,
+  AiTokensObservabilityModule,
+  OtelOperationTracer,
+  CONSUMPTION_OUTCOMES
+} from './index'
 import * as otel from './otel.tracer'
 
 /** Compile the module over a recording tap and a bare store. */
-async function compile(): Promise<{ tracers: IOperationTracer[]; removed: number; init: () => Promise<void>; destroy: () => Promise<void>; module: Awaited<ReturnType<ReturnType<typeof Test.createTestingModule>['compile']>> }> {
+async function compile(): Promise<{
+  tracers: IOperationTracer[]
+  removed: number
+  init: () => Promise<void>
+  destroy: () => Promise<void>
+  module: Awaited<ReturnType<ReturnType<typeof Test.createTestingModule>['compile']>>
+}> {
   const state = { tracers: [] as IOperationTracer[], removed: 0 }
   const tap = {
     addEventSink: () => () => undefined,
@@ -32,10 +48,16 @@ async function compile(): Promise<{ tracers: IOperationTracer[]; removed: number
   @Global()
   @Module({ providers, exports: providers.map((each) => each.provide) })
   class HostModule {}
-  const module = await Test.createTestingModule({ imports: [HostModule, AiTokensObservabilityModule] }).compile()
+  const module = await Test.createTestingModule({
+    imports: [HostModule, AiTokensObservabilityModule]
+  }).compile()
   return {
-    get tracers() { return state.tracers },
-    get removed() { return state.removed },
+    get tracers() {
+      return state.tracers
+    },
+    get removed() {
+      return state.removed
+    },
     init: () => module.init(),
     destroy: () => module.close(),
     module
@@ -48,7 +70,13 @@ describe('the observability barrel', () => {
     expect(FromBarrel).toBe(AiTokensHealthIndicator)
     expect(MetricsFromBarrel).toBe(AiTokensMetrics)
     expect(OtelOperationTracer).toBe(otel.OtelOperationTracer)
-    expect(CONSUMPTION_OUTCOMES).toEqual(['ok', 'blocked', 'throttled', 'insufficient_funds', 'error'])
+    expect(CONSUMPTION_OUTCOMES).toEqual([
+      'ok',
+      'blocked',
+      'throttled',
+      'insufficient_funds',
+      'error'
+    ])
   })
 })
 

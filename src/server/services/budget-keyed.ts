@@ -42,7 +42,9 @@ export function guardOf(outcome: ApplicationOutcome): GuardResult {
 
 /** The refusal of a key that names another call than this one: its movement is already recorded with another delta. */
 export function keyNamesAnotherCall(): AiTokensException {
-  return new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, { reason: 'the budget movement of this key was recorded with another amount' })
+  return new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, {
+    reason: 'the budget movement of this key was recorded with another amount'
+  })
 }
 
 /**
@@ -60,4 +62,3 @@ export interface GuardResult {
   /** The application was recorded with another amount: the key names another call, and nothing moved. */
   mismatch?: boolean
 }
-

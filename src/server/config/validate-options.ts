@@ -28,7 +28,7 @@ const LEDGER_METHODS = [
   'lastHash',
   'findEffectsOwed',
   'findEffectsOwedFor',
-  'clearEffectsOwed',
+  'clearEffectsOwed'
 ] as const
 const PRICING_METHODS = ['resolveRate', 'upsertPrice', 'getPriceHistory', 'listModels'] as const
 const WALLET_METHODS = [
@@ -37,7 +37,7 @@ const WALLET_METHODS = [
   'conditionalDebit',
   'openGrants',
   'listEntries',
-  'reconcile',
+  'reconcile'
 ] as const
 const BUDGET_METHODS = [
   'upsert',
@@ -51,7 +51,7 @@ const BUDGET_METHODS = [
   'commitReference',
   'dropReference',
   'getWindow',
-  'setWindowStart',
+  'setWindowStart'
 ] as const
 
 /** Build the invalid-config exception with an actionable reason. */
@@ -82,11 +82,13 @@ function validateStorePorts(options: BymaxAiTokensModuleOptions): void {
 function validateFeaturePorts(options: BymaxAiTokensModuleOptions): void {
   if (options.wallets !== undefined) {
     const missing = firstMissingMethod(options.store, WALLET_METHODS)
-    if (missing !== undefined) throw invalidConfig(`wallets enabled but store is missing "${missing}"`)
+    if (missing !== undefined)
+      throw invalidConfig(`wallets enabled but store is missing "${missing}"`)
   }
   if (options.budgets !== undefined) {
     const missing = firstMissingMethod(options.store, BUDGET_METHODS)
-    if (missing !== undefined) throw invalidConfig(`budgets enabled but store is missing "${missing}"`)
+    if (missing !== undefined)
+      throw invalidConfig(`budgets enabled but store is missing "${missing}"`)
   }
 }
 
@@ -141,7 +143,18 @@ function validateProtections(given: BymaxAiTokensModuleOptions): void {
 const FUNCTION_OPTIONS = ['scopeResolver', 'fx'] as const
 
 /** The options that are groups of options the library reads fields of. */
-const GROUP_OPTIONS = ['pricing', 'wallets', 'budgets', 'holds', 'settlement', 'ledger', 'events', 'telemetry', 'reporting', 'content'] as const
+const GROUP_OPTIONS = [
+  'pricing',
+  'wallets',
+  'budgets',
+  'holds',
+  'settlement',
+  'ledger',
+  'events',
+  'telemetry',
+  'reporting',
+  'content'
+] as const
 
 /** The options inside a group that are switches, each read as truthy, so that a string such as `'false'` would switch it on. */
 const SWITCH_OPTIONS = [
@@ -150,29 +163,35 @@ const SWITCH_OPTIONS = [
   ['budgets', 'failClosed'],
   ['settlement', 'enabled'],
   ['events', 'emitter'],
-  ['telemetry', 'metrics'],
+  ['telemetry', 'metrics']
 ] as const
 
 /** Refuse a function option that is not a function, a group option that is not an object and a switch that is not a boolean: each would be read as left out, or as on. */
 function validateShapes(options: BymaxAiTokensModuleOptions): void {
   for (const name of FUNCTION_OPTIONS) {
     const value: unknown = Reflect.get(options, name)
-    if (value !== undefined && typeof value !== 'function') throw invalidConfig(`${name} must be a function`)
+    if (value !== undefined && typeof value !== 'function')
+      throw invalidConfig(`${name} must be a function`)
   }
   for (const name of GROUP_OPTIONS) {
     const value: unknown = Reflect.get(options, name)
     // A null group was dropped from the options before this point, so what is not an object here is a value of another kind.
-    if (value !== undefined && (typeof value !== 'object' || Array.isArray(value))) throw invalidConfig(`${name} must be an object`)
+    if (value !== undefined && (typeof value !== 'object' || Array.isArray(value)))
+      throw invalidConfig(`${name} must be an object`)
   }
   for (const [group, name] of SWITCH_OPTIONS) {
     const value: unknown = Reflect.get(Reflect.get(options, group) ?? Object.create(null), name)
-    if (value !== undefined && typeof value !== 'boolean') throw invalidConfig(`${group}.${name} must be true or false`)
+    if (value !== undefined && typeof value !== 'boolean')
+      throw invalidConfig(`${group}.${name} must be true or false`)
   }
 }
 
 /** Refuse a budget policy or a rating mode that is not a documented value: a typo must not mean no limit, or another price. */
 function validateEnums(options: BymaxAiTokensModuleOptions): void {
-  if (options.budgets?.defaultPolicy !== undefined && !isBudgetPolicy(options.budgets.defaultPolicy)) {
+  if (
+    options.budgets?.defaultPolicy !== undefined &&
+    !isBudgetPolicy(options.budgets.defaultPolicy)
+  ) {
     throw invalidConfig('budgets.defaultPolicy must be one of block, throttle or allow')
   }
   if (options.ratingMode !== undefined && !isRatingMode(options.ratingMode)) {
@@ -184,7 +203,8 @@ function validateEnums(options: BymaxAiTokensModuleOptions): void {
 function validateBudgetThresholds(options: BymaxAiTokensModuleOptions): void {
   const thresholds = options.budgets?.alertThresholds
   if (thresholds === undefined) return
-  if (!Array.isArray(thresholds)) throw invalidConfig('budget alert thresholds must be a list of numbers within (0, 1]')
+  if (!Array.isArray(thresholds))
+    throw invalidConfig('budget alert thresholds must be a list of numbers within (0, 1]')
   for (const threshold of thresholds as unknown[]) {
     if (!isFraction(threshold)) {
       throw invalidConfig('budget alert thresholds must be numbers within (0, 1]')
@@ -211,7 +231,11 @@ function validateHolds(options: BymaxAiTokensModuleOptions): void {
   const holds = options.holds
   if (holds === undefined) return
   requireBoundedInteger('holds.ttlSeconds', holds.ttlSeconds, MAX_TTL_SECONDS)
-  requireBoundedInteger('holds.reaperIntervalSeconds', holds.reaperIntervalSeconds, MAX_TIMER_SECONDS)
+  requireBoundedInteger(
+    'holds.reaperIntervalSeconds',
+    holds.reaperIntervalSeconds,
+    MAX_TIMER_SECONDS
+  )
 }
 
 /**
@@ -223,19 +247,29 @@ function validateHolds(options: BymaxAiTokensModuleOptions): void {
 function validateSettlement(options: BymaxAiTokensModuleOptions): void {
   const settlement = options.settlement
   requireBoundedInteger('settlement.graceSeconds', settlement?.graceSeconds, MAX_TIMER_SECONDS)
-  requireBoundedInteger('settlement.retentionSeconds', settlement?.retentionSeconds, MAX_TTL_SECONDS)
+  requireBoundedInteger(
+    'settlement.retentionSeconds',
+    settlement?.retentionSeconds,
+    MAX_TTL_SECONDS
+  )
   const retention = settlement?.retentionSeconds ?? D.settlement.retentionSeconds
   const grace = settlement?.graceSeconds ?? D.settlement.graceSeconds
   const ttl = options.holds?.ttlSeconds ?? D.holds.ttlSeconds
   if (retention <= grace || retention <= ttl) {
-    throw invalidConfig('settlement.retentionSeconds must exceed settlement.graceSeconds and holds.ttlSeconds')
+    throw invalidConfig(
+      'settlement.retentionSeconds must exceed settlement.graceSeconds and holds.ttlSeconds'
+    )
   }
 }
 
 /** Validate the content-capture TTL and the report export cap: positive integers. */
 function validateCounts(options: BymaxAiTokensModuleOptions): void {
   requireBoundedInteger('content.ttlSeconds', options.content?.ttlSeconds, MAX_TTL_SECONDS)
-  requireBoundedInteger('reporting.maxExportRows', options.reporting?.maxExportRows, Number.MAX_SAFE_INTEGER)
+  requireBoundedInteger(
+    'reporting.maxExportRows',
+    options.reporting?.maxExportRows,
+    Number.MAX_SAFE_INTEGER
+  )
 }
 
 /**
@@ -248,9 +282,7 @@ function validatePricing(options: BymaxAiTokensModuleOptions): void {
   const cacheTtlMs = options.pricing?.cacheTtlMs
   if (cacheTtlMs === undefined) return
   if (!Number.isInteger(cacheTtlMs) || cacheTtlMs <= 0) {
-    throw invalidConfig(
-      'pricing.cacheTtlMs must be a positive integer number of milliseconds',
-    )
+    throw invalidConfig('pricing.cacheTtlMs must be a positive integer number of milliseconds')
   }
 }
 

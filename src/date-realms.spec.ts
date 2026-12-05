@@ -26,33 +26,46 @@ class ThrowingDate extends Date {
 const crossRealm = (iso: string): Date => runInNewContext(`new Date('${iso}')`) as Date
 
 /** The code of the refusal `run` raises, or `undefined` when it is accepted. */
-async function outcome(run: () => Promise<unknown>): Promise<{ code: string; reason: string } | undefined> {
+async function outcome(
+  run: () => Promise<unknown>
+): Promise<{ code: string; reason: string } | undefined> {
   try {
     await run()
   } catch (error) {
     if (!(error instanceof AiTokensException)) throw error
-    const { error: body } = error.getResponse() as { error: { code: string; details?: { reason?: string } } }
+    const { error: body } = error.getResponse() as {
+      error: { code: string; details?: { reason?: string } }
+    }
     return { code: body.code, reason: body.details?.reason ?? '' }
   }
   return undefined
 }
 
 /** Upsert a budget whose `anchorAt` is `value`, which is the call every case below makes. */
-const anchoredAt = (value: unknown): Promise<unknown> => makeService().service.upsertBudget(budgetInput({ anchorAt: value as Date }))
+const anchoredAt = (value: unknown): Promise<unknown> =>
+  makeService().service.upsertBudget(budgetInput({ anchorAt: value as Date }))
 
 describe('a date from another realm or a subclass of Date', () => {
   it('is accepted as a date', async () => {
     expect(await outcome(() => anchoredAt(crossRealm('2026-01-01T00:00:00Z')))).toBeUndefined()
-    expect(await outcome(() => anchoredAt(new (class extends Date {})('2026-01-01T00:00:00Z')))).toBeUndefined()
+    expect(
+      await outcome(() => anchoredAt(new (class extends Date {})('2026-01-01T00:00:00Z')))
+    ).toBeUndefined()
   })
 
   it('is refused when it is not valid, as an ordinary Invalid Date is', async () => {
-    expect(await outcome(() => anchoredAt(crossRealm('not a date')))).toEqual({ code: 'AI_TOKENS_INVALID_CONFIG', reason: 'anchorAt must be a valid date' })
+    expect(await outcome(() => anchoredAt(crossRealm('not a date')))).toEqual({
+      code: 'AI_TOKENS_INVALID_CONFIG',
+      reason: 'anchorAt must be a valid date'
+    })
   })
 
   it('is refused when its getTime throws, without the text it throws', async () => {
     const refusal = await outcome(() => anchoredAt(new ThrowingDate(0)))
-    expect(refusal).toEqual({ code: 'AI_TOKENS_INVALID_CONFIG', reason: 'anchorAt must be a valid date' })
+    expect(refusal).toEqual({
+      code: 'AI_TOKENS_INVALID_CONFIG',
+      reason: 'anchorAt must be a valid date'
+    })
   })
 
   /** The guard reads both the date's own time and its internal slot, so a subclass that lies about either is refused. */
@@ -73,14 +86,20 @@ describe('a date from another realm or a subclass of Date', () => {
   })
 
   /** A subclass whose `toISOString` or `valueOf` throws is refused where the date is supplied, never later where a store or an event reads it. */
-  it.each(['toISOString', 'valueOf'] as const)('is refused when its %s throws, without the text it throws', async (method) => {
-    const date = Object.assign(new Date(0), {
-      [method]: (): never => {
-        throw new Error('host-private-text')
-      },
-    })
-    expect(await outcome(() => anchoredAt(date))).toEqual({ code: 'AI_TOKENS_INVALID_CONFIG', reason: 'anchorAt must be a valid date' })
-  })
+  it.each(['toISOString', 'valueOf'] as const)(
+    'is refused when its %s throws, without the text it throws',
+    async (method) => {
+      const date = Object.assign(new Date(0), {
+        [method]: (): never => {
+          throw new Error('host-private-text')
+        }
+      })
+      expect(await outcome(() => anchoredAt(date))).toEqual({
+        code: 'AI_TOKENS_INVALID_CONFIG',
+        reason: 'anchorAt must be a valid date'
+      })
+    }
+  )
 
   it('is refused at rotateWindow, naming the input', async () => {
     const { service } = makeService()
@@ -88,13 +107,19 @@ describe('a date from another realm or a subclass of Date', () => {
     const date = Object.assign(new Date(0), {
       toISOString: (): never => {
         throw new Error('host-private-text')
-      },
+      }
     })
-    expect(await outcome(() => service.rotateWindow(budget.id, TENANT, date))).toEqual({ code: 'AI_TOKENS_INVALID_CONFIG', reason: 'newWindowStart must be a valid date' })
+    expect(await outcome(() => service.rotateWindow(budget.id, TENANT, date))).toEqual({
+      code: 'AI_TOKENS_INVALID_CONFIG',
+      reason: 'newWindowStart must be a valid date'
+    })
   })
 
   it('is refused when it is a Proxy of a Date, which is not a date', async () => {
-    expect(await outcome(() => anchoredAt(new Proxy(new Date(0), {})))).toEqual({ code: 'AI_TOKENS_INVALID_CONFIG', reason: 'anchorAt must be a valid date' })
+    expect(await outcome(() => anchoredAt(new Proxy(new Date(0), {})))).toEqual({
+      code: 'AI_TOKENS_INVALID_CONFIG',
+      reason: 'anchorAt must be a valid date'
+    })
   })
 })
 
@@ -103,17 +128,27 @@ describe('a date at the edge of what a store can hold', () => {
     expect(await outcome(() => anchoredAt(new Date(ms)))).toBeUndefined()
   })
 
-  it.each([FIRST_MS - 1, LAST_MS + 1, -8.64e15, 8.64e15])('refuses the instant %p by name, as invalid configuration', async (ms) => {
-    expect(await outcome(() => anchoredAt(new Date(ms)))).toEqual({ code: 'AI_TOKENS_INVALID_CONFIG', reason: 'anchorAt must be a date from the year 1 to the year 9999' })
-  })
+  it.each([FIRST_MS - 1, LAST_MS + 1, -8.64e15, 8.64e15])(
+    'refuses the instant %p by name, as invalid configuration',
+    async (ms) => {
+      expect(await outcome(() => anchoredAt(new Date(ms)))).toEqual({
+        code: 'AI_TOKENS_INVALID_CONFIG',
+        reason: 'anchorAt must be a date from the year 1 to the year 9999'
+      })
+    }
+  )
 
   it('refuses it at a budget movement, naming `at`, and moves nothing', async () => {
     const { service } = makeService()
     await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     const call = { tenantId: TENANT, scope: USER_SCOPE, feature: 'f' }
-    expect(await outcome(() => service.consume(call, { nanoUsd: 10n, tokens: 0, count: 0 }, new Date(LAST_MS + 1)))).toEqual({
+    expect(
+      await outcome(() =>
+        service.consume(call, { nanoUsd: 10n, tokens: 0, count: 0 }, new Date(LAST_MS + 1))
+      )
+    ).toEqual({
       code: 'AI_TOKENS_INVALID_CONFIG',
-      reason: 'at must be a date from the year 1 to the year 9999',
+      reason: 'at must be a date from the year 1 to the year 9999'
     })
     const [status] = await service.status(TENANT, USER_SCOPE)
     expect(status?.spent.nanoUsd).toBe(0n)

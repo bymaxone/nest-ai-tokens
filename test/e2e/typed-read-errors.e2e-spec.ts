@@ -22,33 +22,49 @@ const ref: WalletRef = { tenantId: 'bounds', ownerType: 'user', ownerId: 'u' }
 
 /** The error a promise rejects with, or `undefined` when it resolves. */
 async function rejection(promise: Promise<unknown>): Promise<unknown> {
-  return promise.then(() => undefined, (error: unknown) => error)
+  return promise.then(
+    () => undefined,
+    (error: unknown) => error
+  )
 }
 
 /** Assert the typed store error, with a Prisma code in the body and the driver error as the cause. */
 function expectStoreError(error: unknown): void {
   expect(error).toBeInstanceOf(AiTokensException)
   const typed = error as AiTokensException
-  expect(typed.getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_STORE_ERROR', details: { code: expect.stringMatching(/^P\d{4}$/) as unknown } } })
+  expect(typed.getResponse()).toMatchObject({
+    error: {
+      code: 'AI_TOKENS_STORE_ERROR',
+      details: { code: expect.stringMatching(/^P\d{4}$/) as unknown }
+    }
+  })
   expect(typed.cause).toBeDefined()
 }
 
 describe('a non-numeric bound on a read', () => {
   /** A usage query with a limit that is not a number is a typed store error, not a raw Prisma error. */
   it('types a non-numeric limit on the usage query', async () => {
-    expectStoreError(await rejection(pg.store.query({ tenantId: 'bounds', limit: 'abc' as unknown as number })))
+    expectStoreError(
+      await rejection(pg.store.query({ tenantId: 'bounds', limit: 'abc' as unknown as number }))
+    )
   })
 
   /** The same for the offset. */
   it('types a non-numeric offset on the usage query', async () => {
-    expectStoreError(await rejection(pg.store.query({ tenantId: 'bounds', offset: 'abc' as unknown as number })))
+    expectStoreError(
+      await rejection(pg.store.query({ tenantId: 'bounds', offset: 'abc' as unknown as number }))
+    )
   })
 
   /** The wallet-entry listing takes the same bounds and reaches the database only for a wallet that exists. */
   it('types a non-numeric limit and offset on the wallet-entry listing', async () => {
     await pg.store.appendEntry(ref, grantEntry({ idempotencyKey: 'g1', amountNanoUsd: 10n }))
-    expectStoreError(await rejection(pg.store.listEntries(ref, { limit: 'abc' as unknown as number })))
-    expectStoreError(await rejection(pg.store.listEntries(ref, { offset: 'abc' as unknown as number })))
+    expectStoreError(
+      await rejection(pg.store.listEntries(ref, { limit: 'abc' as unknown as number }))
+    )
+    expectStoreError(
+      await rejection(pg.store.listEntries(ref, { offset: 'abc' as unknown as number }))
+    )
   })
 
   /** A numeric bound still works, so the handler changes nothing for a valid call. */

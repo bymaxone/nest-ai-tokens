@@ -7,16 +7,40 @@
  */
 
 import type { AiTokensErrorResponse } from '@bymax-one/nest-ai-tokens/shared'
-import type { AiTokensException, Hold, HoldEstimate, MeteringContext } from '@bymax-one/nest-ai-tokens'
+import type {
+  AiTokensException,
+  Hold,
+  HoldEstimate,
+  MeteringContext
+} from '@bymax-one/nest-ai-tokens'
 import type { ExecutionContext } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { lastValueFrom, of } from 'rxjs'
 import { Meter } from '../../src/server/enforcement/decorators'
 import { MeteringInterceptor } from '../../src/server/enforcement/metering.interceptor'
 import { HoldReaper } from '../../src/server/enforcement/hold-reaper'
-import { E2E_WALLET, bootMeteringModule, e2eContext, e2eUsage, grantWallet, seedPrice, startPostgres, startRedis, upsertBudget, type Booted, type PostgresFixture, type RedisFixture } from './harness'
+import {
+  E2E_WALLET,
+  bootMeteringModule,
+  e2eContext,
+  e2eUsage,
+  grantWallet,
+  seedPrice,
+  startPostgres,
+  startRedis,
+  upsertBudget,
+  type Booted,
+  type PostgresFixture,
+  type RedisFixture
+} from './harness'
 
-const ESTIMATE: HoldEstimate = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 }
+const ESTIMATE: HoldEstimate = {
+  provider: 'openai',
+  model: 'gpt-5',
+  operation: 'chat',
+  inputTokens: 1000,
+  maxOutputTokens: 500
+}
 const REAPER_OPTIONS = { holds: { ttlSeconds: 1, reaperIntervalSeconds: 3_600 } }
 
 /** Read the typed error code from a thrown `AiTokensException`. */
@@ -37,9 +61,17 @@ class Controller {
 }
 
 /** Run the interceptor over a held request whose handler returns no usage. */
-function run(interceptor: MeteringInterceptor, context: MeteringContext, hold: Hold): Promise<unknown> {
+function run(
+  interceptor: MeteringInterceptor,
+  context: MeteringContext,
+  hold: Hold
+): Promise<unknown> {
   const request = { aiTokens: { status: [], context, hold } }
-  const execution = { getHandler: () => Reflect.get(Controller.prototype, 'reply'), getClass: () => Controller, switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({}) }) } as unknown as ExecutionContext
+  const execution = {
+    getHandler: () => Reflect.get(Controller.prototype, 'reply'),
+    getClass: () => Controller,
+    switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({}) })
+  } as unknown as ExecutionContext
   return lastValueFrom(interceptor.intercept(execution, { handle: () => of({ nothing: true }) }))
 }
 
@@ -80,7 +112,9 @@ describe('E2E — hold reaper across replicas (§8.3)', () => {
     const status = (await app.budgets.status('e2e', { type: 'user', id: 'u1' }))[0]
     expect(status?.spent.count).toBe(0)
 
-    const error = await app.metering.capture(hold, e2eContext(), e2eUsage()).catch((e: unknown) => e)
+    const error = await app.metering
+      .capture(hold, e2eContext(), e2eUsage())
+      .catch((e: unknown) => e)
     expect(codeOf(error)).toBe('AI_TOKENS_HOLD_EXPIRED')
   })
 
@@ -93,9 +127,12 @@ describe('E2E — hold reaper across replicas (§8.3)', () => {
     const before = (await app.wallets.getBalance(E2E_WALLET)).nanoUsd
     const hold = await app.metering.hold(context, ESTIMATE)
     const interceptor = new MeteringInterceptor(new Reflector(), app.metering, {})
-    expect(codeOf(await run(interceptor, context, hold).catch((e: unknown) => e))).toBe('AI_TOKENS_USAGE_MALFORMED')
+    expect(codeOf(await run(interceptor, context, hold).catch((e: unknown) => e))).toBe(
+      'AI_TOKENS_USAGE_MALFORMED'
+    )
 
-    const count = async (): Promise<number | undefined> => (await app.budgets.status('e2e', { type: 'user', id: 'u1' }))[0]?.spent.count
+    const count = async (): Promise<number | undefined> =>
+      (await app.budgets.status('e2e', { type: 'user', id: 'u1' }))[0]?.spent.count
     expect((await app.ledger.findById(hold.id))?.status).toBe('pending')
     expect(await count()).toBe(1)
     expect((await app.wallets.getBalance(E2E_WALLET)).nanoUsd).toBe(before - 6_250_000n)
@@ -105,7 +142,9 @@ describe('E2E — hold reaper across replicas (§8.3)', () => {
     await sleep(1_300)
     const restoreSpy = jest.spyOn(app.metering, 'restoreReleasedHold')
     await new HoldReaper(app.ledger, app.metering, REAPER_OPTIONS).sweep()
-    expect(restoreSpy.mock.calls.map(([record, reason, expired]) => [record.id, reason, expired])).toEqual([[hold.id, 'expired', true]])
+    expect(
+      restoreSpy.mock.calls.map(([record, reason, expired]) => [record.id, reason, expired])
+    ).toEqual([[hold.id, 'expired', true]])
     expect((await app.wallets.getBalance(E2E_WALLET)).nanoUsd).toBe(before)
     expect(await count()).toBe(0)
   })

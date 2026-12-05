@@ -8,10 +8,29 @@
 
 import type { AiTokensErrorResponse, NormalizedUsage } from '@bymax-one/nest-ai-tokens/shared'
 import type { AiTokensException, HoldEstimate } from '@bymax-one/nest-ai-tokens'
-import { E2E_WALLET, bootMeteringModule, e2eContext, e2eUsage, grantWallet, seedPrice, startPostgres, startRedis, upsertBudget, type Booted, type PostgresFixture, type RedisFixture } from './harness'
+import {
+  E2E_WALLET,
+  bootMeteringModule,
+  e2eContext,
+  e2eUsage,
+  grantWallet,
+  seedPrice,
+  startPostgres,
+  startRedis,
+  upsertBudget,
+  type Booted,
+  type PostgresFixture,
+  type RedisFixture
+} from './harness'
 import { defined } from '../fakes/defined'
 
-const ESTIMATE: HoldEstimate = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 }
+const ESTIMATE: HoldEstimate = {
+  provider: 'openai',
+  model: 'gpt-5',
+  operation: 'chat',
+  inputTokens: 1000,
+  maxOutputTokens: 500
+}
 
 /** Read the typed error code from a thrown `AiTokensException`. */
 function codeOf(error: unknown): string {
@@ -41,7 +60,12 @@ describe('E2E — hold→capture concurrency (§10.8)', () => {
   /** Two parallel metered calls, headroom for one: one settles, one is quota-blocked. */
   it('admits exactly one of two racing metered calls', async () => {
     const run = (key: string): Promise<unknown> =>
-      app.metering.meter(() => Promise.resolve(e2eUsage()), e2eContext({ idempotencyKey: key }), (r: NormalizedUsage) => r, ESTIMATE)
+      app.metering.meter(
+        () => Promise.resolve(e2eUsage()),
+        e2eContext({ idempotencyKey: key }),
+        (r: NormalizedUsage) => r,
+        ESTIMATE
+      )
     const [a, b] = await Promise.allSettled([run('race-a'), run('race-b')])
     const outcomes = [a, b]
     expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1)
@@ -51,7 +75,9 @@ describe('E2E — hold→capture concurrency (§10.8)', () => {
     // count dimension, so neither mislabels it as the spend 402.
     expect(codeOf(rejected.reason)).toBe('AI_TOKENS_QUOTA_EXCEEDED')
 
-    const posted = (await app.ledger.query({ tenantId: 'e2e', feature: 'chat.reply' })).filter((r) => r.status === 'posted')
+    const posted = (await app.ledger.query({ tenantId: 'e2e', feature: 'chat.reply' })).filter(
+      (r) => r.status === 'posted'
+    )
     expect(posted).toHaveLength(1)
     const status = (await app.budgets.status('e2e', { type: 'user', id: 'u1' }))[0]
     expect(status?.spent.count).toBe(1)

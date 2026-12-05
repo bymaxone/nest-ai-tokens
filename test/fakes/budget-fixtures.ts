@@ -15,12 +15,17 @@ import type {
   BudgetProjectedExceededEventData,
   BudgetThresholdCrossedEventData,
   MeteringScope,
-  NewUsageRecord,
+  NewUsageRecord
 } from '../../src/shared'
 import type { MeteringContext } from '../../src/server/interfaces'
 import { AiTokensException } from '../../src/server/errors'
 import { LedgerService } from '../../src/server/services/ledger.service'
-import { BudgetService, type BudgetEventHooks, type BudgetServiceOptions, type UpsertBudgetInput } from '../../src/server/services/budget.service'
+import {
+  BudgetService,
+  type BudgetEventHooks,
+  type BudgetServiceOptions,
+  type UpsertBudgetInput
+} from '../../src/server/services/budget.service'
 import { InMemoryBudgetStore, type InMemoryBudgetStoreOptions } from './in-memory-budget-store'
 import { InMemoryLedgerStore } from './in-memory-ledger-store'
 
@@ -61,9 +66,19 @@ export function context(over: Partial<MeteringContext> = {}): MeteringContext {
 }
 
 /** A budget upsert input scoped to the user with a cost limit; explicit `undefined` overrides drop the key. */
-export function budgetInput(over: { [K in keyof UpsertBudgetInput]?: UpsertBudgetInput[K] | undefined } = {}): UpsertBudgetInput {
-  const merged: Record<string, unknown> = { tenantId: TENANT, scope: USER_SCOPE, limitNanoUsd: 100n, window: 'month', ...over }
-  return Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== undefined)) as UpsertBudgetInput
+export function budgetInput(
+  over: { [K in keyof UpsertBudgetInput]?: UpsertBudgetInput[K] | undefined } = {}
+): UpsertBudgetInput {
+  const merged: Record<string, unknown> = {
+    tenantId: TENANT,
+    scope: USER_SCOPE,
+    limitNanoUsd: 100n,
+    window: 'month',
+    ...over
+  }
+  return Object.fromEntries(
+    Object.entries(merged).filter(([, value]) => value !== undefined)
+  ) as UpsertBudgetInput
 }
 
 /** A recording budget event-hooks double. */
@@ -87,13 +102,19 @@ export function recordingHooks(): {
       thresholdCrossed: (_t, _s, data): void => void thresholds.push(data),
       exceeded: (_t, _s, data): void => void exceeded.push(data),
       projectedExceeded: (_t, _s, data): void => void projected.push(data),
-      audit: (action): void => void audits.push(action),
-    },
+      audit: (action): void => void audits.push(action)
+    }
   }
 }
 
 /** A fresh service over in-memory fakes with an injected clock. */
-export function makeService(over: { options?: Partial<BudgetServiceOptions>; now?: () => Date; storeOptions?: InMemoryBudgetStoreOptions } = {}): {
+export function makeService(
+  over: {
+    options?: Partial<BudgetServiceOptions>
+    now?: () => Date
+    storeOptions?: InMemoryBudgetStoreOptions
+  } = {}
+): {
   service: BudgetService
   store: InMemoryBudgetStore
   ledgerStore: InMemoryLedgerStore
@@ -112,7 +133,7 @@ export function makeService(over: { options?: Partial<BudgetServiceOptions>; now
     defaultPolicy: 'block',
     alertThresholds: [0.8, 1],
     failClosed: true,
-    ...over.options,
+    ...over.options
   }
   const service = new BudgetService(store, ledger, options, now, rec.hooks)
   return { service, store, ledgerStore, ...rec }
@@ -152,7 +173,6 @@ export function usageRecord(over: Partial<NewUsageRecord> = {}): NewUsageRecord 
     isSystemCost: false,
     enforced: true,
     occurredAt: new Date('2026-06-10T00:00:00.000Z'),
-    ...over,
+    ...over
   }
 }
-

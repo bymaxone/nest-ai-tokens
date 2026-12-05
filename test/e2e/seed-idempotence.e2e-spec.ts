@@ -17,7 +17,7 @@ beforeAll(async () => {
   // Two independent boots (independent Prisma connections) racing the one-time seed.
   ;[appA, appB] = await Promise.all([
     bootMeteringModule({ store: pg.store, seedFromSnapshot: true }),
-    bootMeteringModule({ store: pg.storeB, seedFromSnapshot: true }),
+    bootMeteringModule({ store: pg.storeB, seedFromSnapshot: true })
   ])
 }, 180_000)
 
@@ -30,7 +30,9 @@ afterAll(async () => {
 describe('E2E — seed idempotence (§6.4)', () => {
   /** The price table holds exactly one row per seeded tuple (no double seed). */
   it('seeds the registry exactly once across two boots', async () => {
-    const rows = await pg.prisma.$queryRaw<{ count: bigint }[]>`SELECT COUNT(*)::bigint AS count FROM "ai_model_prices"`
+    const rows = await pg.prisma.$queryRaw<
+      { count: bigint }[]
+    >`SELECT COUNT(*)::bigint AS count FROM "ai_model_prices"`
     expect(rows[0]?.count).toBe(BigInt(MODEL_PRICES_SEED.length))
   })
 })

@@ -27,7 +27,7 @@ function validUsage(): Record<string, unknown> {
     audioInTokens: 0,
     audioOutTokens: 0,
     imageInTokens: 0,
-    imageOutTokens: 0,
+    imageOutTokens: 0
   }
 }
 
@@ -86,7 +86,9 @@ function refusalOf(run: () => unknown): { code: string; reason: string | undefin
   try {
     run()
   } catch (error) {
-    const { error: body } = (error as AiTokensException).getResponse() as { error: { code: string; details?: { reason?: string } } }
+    const { error: body } = (error as AiTokensException).getResponse() as {
+      error: { code: string; details?: { reason?: string } }
+    }
     return { code: body.code, reason: body.details?.reason }
   }
   return undefined
@@ -98,10 +100,17 @@ describe('normalizeCaptureUsage', () => {
    * is refused: left alone it flows into the signed settlement leg and credits back more than was reserved.
    */
   it('refuses a negative count in an already-normalized usage and in the output of a normalizer', () => {
-    const reason = 'every token and tool unit count of a usage must be a whole number from 0 to the largest safe integer, and a reported cost must not be negative'
-    expect(refusalOf(() => normalizeCaptureUsage({ ...validUsage(), outputTokens: -500 }))).toEqual({ code: 'AI_TOKENS_USAGE_MALFORMED', reason })
-    const normalizer = (): NormalizedUsage => ({ ...validUsage(), reasoningTokens: -10 }) as unknown as NormalizedUsage
-    expect(refusalOf(() => normalizeCaptureUsage({ raw: 'payload' }, normalizer))).toEqual({ code: 'AI_TOKENS_USAGE_MALFORMED', reason })
+    const reason =
+      'every token and tool unit count of a usage must be a whole number from 0 to the largest safe integer, and a reported cost must not be negative'
+    expect(refusalOf(() => normalizeCaptureUsage({ ...validUsage(), outputTokens: -500 }))).toEqual(
+      { code: 'AI_TOKENS_USAGE_MALFORMED', reason }
+    )
+    const normalizer = (): NormalizedUsage =>
+      ({ ...validUsage(), reasoningTokens: -10 }) as unknown as NormalizedUsage
+    expect(refusalOf(() => normalizeCaptureUsage({ raw: 'payload' }, normalizer))).toEqual({
+      code: 'AI_TOKENS_USAGE_MALFORMED',
+      reason
+    })
   })
 
   /** A non-negative usage passes through with its counts intact. */
@@ -117,14 +126,18 @@ describe('normalizeCaptureUsage', () => {
    * (OpenRouter preserves a negative `usage.cost`) would credit the wallet and the budget on capture.
    */
   it('refuses a negative providerReportedCostNanoUsd', () => {
-    expect(refusalOf(() => normalizeCaptureUsage({ ...validUsage(), providerReportedCostNanoUsd: -1_000n }))?.code).toBe('AI_TOKENS_USAGE_MALFORMED')
+    expect(
+      refusalOf(() =>
+        normalizeCaptureUsage({ ...validUsage(), providerReportedCostNanoUsd: -1_000n })
+      )?.code
+    ).toBe('AI_TOKENS_USAGE_MALFORMED')
   })
 
   /** A non-negative provider-reported cost passes through untouched. */
   it('leaves a non-negative providerReportedCostNanoUsd unchanged', () => {
     const result = normalizeCaptureUsage({
       ...validUsage(),
-      providerReportedCostNanoUsd: 5_000n,
+      providerReportedCostNanoUsd: 5_000n
     })
 
     expect(result.providerReportedCostNanoUsd).toBe(5_000n)
@@ -133,12 +146,15 @@ describe('normalizeCaptureUsage', () => {
 
 describe('unpricedUnits', () => {
   const rate: PriceVersion = { unitRates: { web_search_requests: 1n } } as never
-  const usage = (serverToolUse?: Record<string, number>): NormalizedUsage => ({ ...validUsage(), ...(serverToolUse === undefined ? {} : { serverToolUse }) }) as never
+  const usage = (serverToolUse?: Record<string, number>): NormalizedUsage =>
+    ({ ...validUsage(), ...(serverToolUse === undefined ? {} : { serverToolUse }) }) as never
 
   /** Only a unit with a count above 0 and no rate of its own is unpriced, and a usage with no units has none. */
   it('lists the units that have a count and no rate of their own', () => {
     expect(unpricedUnits(usage(), rate)).toEqual([])
-    expect(unpricedUnits(usage({ web_search_requests: 3, code_run: 2, idle: 0, constructor: 1 }), rate)).toEqual(['code_run', 'constructor'])
+    expect(
+      unpricedUnits(usage({ web_search_requests: 3, code_run: 2, idle: 0, constructor: 1 }), rate)
+    ).toEqual(['code_run', 'constructor'])
     expect(unpricedUnits(usage({ code_run: 2 }), {} as never)).toEqual(['code_run'])
   })
 })

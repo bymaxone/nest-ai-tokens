@@ -19,10 +19,20 @@ describe('reconcile after a grant expired', () => {
    */
   it('writes one expiry entry and leaves the balance at zero through a later debit', async () => {
     const store = new InMemoryWalletStore({ now: () => START })
-    await store.appendEntry(REF, grantEntry({ idempotencyKey: 'g', amountNanoUsd: 100n, effectiveAt: START, expiresAt: new Date(START.getTime() + 1_000) }))
+    await store.appendEntry(
+      REF,
+      grantEntry({
+        idempotencyKey: 'g',
+        amountNanoUsd: 100n,
+        effectiveAt: START,
+        expiresAt: new Date(START.getTime() + 1_000)
+      })
+    )
     expect((await store.reconcile(REF, LAPSED)).balanceNanoUsd).toBe(0n)
     expect((await store.reconcile(REF, LAPSED)).balanceNanoUsd).toBe(0n)
-    expect(await store.conditionalDebit(REF, debitEntry(1n, { idempotencyKey: 'd' }), 0n, LAPSED)).toBeNull()
+    expect(
+      await store.conditionalDebit(REF, debitEntry(1n, { idempotencyKey: 'd' }), 0n, LAPSED)
+    ).toBeNull()
     expect((await store.getWallet(REF))?.balanceNanoUsd).toBe(0n)
     expect(store.entriesOf(REF).filter((entry) => entry.type === 'expiry')).toHaveLength(1)
   })

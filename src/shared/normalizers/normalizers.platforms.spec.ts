@@ -11,9 +11,13 @@ import {
   normalizeGeminiUsage,
   normalizeMistralUsage,
   normalizeOpenRouterUsage,
-  normalizeVercelAiSdkUsage,
+  normalizeVercelAiSdkUsage
 } from './index'
-import { expectInputInvariant, expectOutputInvariant, nat } from '../../../test/fakes/normalizer-fixtures'
+import {
+  expectInputInvariant,
+  expectOutputInvariant,
+  nat
+} from '../../../test/fakes/normalizer-fixtures'
 
 describe('normalizeGeminiUsage', () => {
   /** thoughtsTokenCount maps to reasoning; candidatesTokenCount maps directly (no subtraction). */
@@ -25,8 +29,8 @@ describe('normalizeGeminiUsage', () => {
         candidatesTokenCount: 40,
         cachedContentTokenCount: 30,
         thoughtsTokenCount: 15,
-        toolUsePromptTokenCount: 8,
-      },
+        toolUsePromptTokenCount: 8
+      }
     })
     expect(usage).toMatchObject({
       provider: 'gemini',
@@ -34,7 +38,7 @@ describe('normalizeGeminiUsage', () => {
       inputTokens: 78,
       cacheReadTokens: 30,
       outputTokens: 40,
-      reasoningTokens: 15,
+      reasoningTokens: 15
     })
   })
 
@@ -48,12 +52,12 @@ describe('normalizeGeminiUsage', () => {
             candidatesTokenCount: candidates,
             cachedContentTokenCount: cached,
             thoughtsTokenCount: thoughts,
-            toolUsePromptTokenCount: toolUse,
-          },
+            toolUsePromptTokenCount: toolUse
+          }
         })
         expectInputInvariant(usage, prompt + cached + toolUse)
         expectOutputInvariant(usage, candidates + thoughts)
-      }),
+      })
     )
   })
 
@@ -64,7 +68,10 @@ describe('normalizeGeminiUsage', () => {
 
   /** Falls back through modelVersion → model → empty string. */
   it('falls back to model when modelVersion absent, then to empty string when both absent', () => {
-    const withModel = normalizeGeminiUsage({ model: 'gemini-pro', usageMetadata: { promptTokenCount: 5 } })
+    const withModel = normalizeGeminiUsage({
+      model: 'gemini-pro',
+      usageMetadata: { promptTokenCount: 5 }
+    })
     expect(withModel.model).toBe('gemini-pro')
 
     const noModel = normalizeGeminiUsage({ usageMetadata: { promptTokenCount: 5 } })
@@ -75,12 +82,49 @@ describe('normalizeGeminiUsage', () => {
 describe('normalizeBedrockConverseUsage', () => {
   /** cacheDetails TTL entries split writes into 5m/1h; a non-object entry is skipped. */
   it('refuses a null entry of the cache details, and a total that differs from its entries, and bills a total next to an empty split', () => {
-    const response = (details: unknown[], total?: number): unknown => ({ usage: { inputTokens: 1, outputTokens: 1, cacheDetails: details, ...(total === undefined ? {} : { cacheWriteInputTokens: total }) } })
-    expect(() => normalizeBedrockConverseUsage(response([{ ttl: '5m', cacheWriteInputTokens: 8 }, null]))).toThrow(new Error('bedrock-converse: "usage.cacheDetails[]" must be an object'))
-    expect(() => normalizeBedrockConverseUsage(response([{ ttl: '5m', cacheWriteInputTokens: 8 }], 9))).toThrow(new Error('bedrock-converse: "usage.cacheWriteInputTokens" and the entries of "usage.cacheDetails" differ'))
-    expect(normalizeBedrockConverseUsage(response([{ ttl: '5m', cacheWriteInputTokens: 8 }, { ttl: '1h', cacheWriteInputTokens: 2 }], 10))).toMatchObject({ cacheWrite5mTokens: 8, cacheWrite1hTokens: 2 })
-    expect(normalizeBedrockConverseUsage(response([], 500))).toMatchObject({ cacheWrite5mTokens: 500, cacheWrite1hTokens: 0 })
-    expect(normalizeBedrockConverseUsage({ usage: { inputTokens: 1, outputTokens: 1, cacheDetails: [{ ttl: '5m', cacheWriteInputTokens: 8 }], cacheWriteInputTokens: null } })).toMatchObject({ cacheWrite5mTokens: 8, cacheWrite1hTokens: 0 })
+    const response = (details: unknown[], total?: number): unknown => ({
+      usage: {
+        inputTokens: 1,
+        outputTokens: 1,
+        cacheDetails: details,
+        ...(total === undefined ? {} : { cacheWriteInputTokens: total })
+      }
+    })
+    expect(() =>
+      normalizeBedrockConverseUsage(response([{ ttl: '5m', cacheWriteInputTokens: 8 }, null]))
+    ).toThrow(new Error('bedrock-converse: "usage.cacheDetails[]" must be an object'))
+    expect(() =>
+      normalizeBedrockConverseUsage(response([{ ttl: '5m', cacheWriteInputTokens: 8 }], 9))
+    ).toThrow(
+      new Error(
+        'bedrock-converse: "usage.cacheWriteInputTokens" and the entries of "usage.cacheDetails" differ'
+      )
+    )
+    expect(
+      normalizeBedrockConverseUsage(
+        response(
+          [
+            { ttl: '5m', cacheWriteInputTokens: 8 },
+            { ttl: '1h', cacheWriteInputTokens: 2 }
+          ],
+          10
+        )
+      )
+    ).toMatchObject({ cacheWrite5mTokens: 8, cacheWrite1hTokens: 2 })
+    expect(normalizeBedrockConverseUsage(response([], 500))).toMatchObject({
+      cacheWrite5mTokens: 500,
+      cacheWrite1hTokens: 0
+    })
+    expect(
+      normalizeBedrockConverseUsage({
+        usage: {
+          inputTokens: 1,
+          outputTokens: 1,
+          cacheDetails: [{ ttl: '5m', cacheWriteInputTokens: 8 }],
+          cacheWriteInputTokens: null
+        }
+      })
+    ).toMatchObject({ cacheWrite5mTokens: 8, cacheWrite1hTokens: 0 })
   })
 
   /** A split that lists entries is billed by its entries. */
@@ -93,23 +137,23 @@ describe('normalizeBedrockConverseUsage', () => {
         cacheReadInputTokens: 20,
         cacheDetails: [
           { ttl: '5m', cacheWriteInputTokens: 8 },
-          { ttl: '1h', cacheWriteInputTokens: 6 },
-        ],
-      },
+          { ttl: '1h', cacheWriteInputTokens: 6 }
+        ]
+      }
     })
     expect(usage).toMatchObject({
       provider: 'bedrock',
       inputTokens: 100,
       cacheReadTokens: 20,
       cacheWrite5mTokens: 8,
-      cacheWrite1hTokens: 6,
+      cacheWrite1hTokens: 6
     })
   })
 
   /** An unsplit cacheWriteInputTokens total defaults to the 5m category. */
   it('defaults an unsplit cache write to 5m', () => {
     const usage = normalizeBedrockConverseUsage({
-      usage: { inputTokens: 10, outputTokens: 4, cacheWriteInputTokens: 7 },
+      usage: { inputTokens: 10, outputTokens: 4, cacheWriteInputTokens: 7 }
     })
     expect(usage.cacheWrite5mTokens).toBe(7)
     expect(usage.cacheWrite1hTokens).toBe(0)
@@ -124,12 +168,12 @@ describe('normalizeBedrockConverseUsage', () => {
             inputTokens: input,
             outputTokens: output,
             cacheReadInputTokens: cacheRead,
-            cacheWriteInputTokens: cacheWrite,
-          },
+            cacheWriteInputTokens: cacheWrite
+          }
         })
         expectInputInvariant(usage, input + cacheRead + cacheWrite)
         expectOutputInvariant(usage, output)
-      }),
+      })
     )
   })
 
@@ -150,7 +194,7 @@ describe('normalizeMistralUsage', () => {
   it('maps prompt and completion and preserves extras in raw', () => {
     const usage = normalizeMistralUsage({
       model: 'mistral-large',
-      usage: { prompt_tokens: 80, completion_tokens: 30, some_future_field: 9 },
+      usage: { prompt_tokens: 80, completion_tokens: 30, some_future_field: 9 }
     })
     expect(usage).toMatchObject({ provider: 'mistral', inputTokens: 80, outputTokens: 30 })
     expect(usage.raw).toMatchObject({ some_future_field: 9 })
@@ -160,10 +204,12 @@ describe('normalizeMistralUsage', () => {
   it('satisfies both reconciliation invariants', () => {
     fc.assert(
       fc.property(nat, nat, (prompt, completion) => {
-        const usage = normalizeMistralUsage({ usage: { prompt_tokens: prompt, completion_tokens: completion } })
+        const usage = normalizeMistralUsage({
+          usage: { prompt_tokens: prompt, completion_tokens: completion }
+        })
         expectInputInvariant(usage, prompt)
         expectOutputInvariant(usage, completion)
-      }),
+      })
     )
   })
 
@@ -189,8 +235,8 @@ describe('normalizeOpenRouterUsage', () => {
         completion_tokens: 50,
         cost: 0.0123,
         prompt_tokens_details: { cached_tokens: 20, cache_write_tokens: 10 },
-        completion_tokens_details: { reasoning_tokens: 15 },
-      },
+        completion_tokens_details: { reasoning_tokens: 15 }
+      }
     })
     expect(usage).toMatchObject({
       provider: 'openrouter',
@@ -199,7 +245,7 @@ describe('normalizeOpenRouterUsage', () => {
       cacheReadTokens: 20,
       cacheWrite5mTokens: 10,
       reasoningTokens: 15,
-      providerReportedCostNanoUsd: floatUsdToNanoUsd(0.0123),
+      providerReportedCostNanoUsd: floatUsdToNanoUsd(0.0123)
     })
   })
 
@@ -218,12 +264,12 @@ describe('normalizeOpenRouterUsage', () => {
             prompt_tokens: input + cached + write,
             completion_tokens: out + reasoning,
             prompt_tokens_details: { cached_tokens: cached, cache_write_tokens: write },
-            completion_tokens_details: { reasoning_tokens: reasoning },
-          },
+            completion_tokens_details: { reasoning_tokens: reasoning }
+          }
         })
         expectInputInvariant(usage, input + cached + write)
         expectOutputInvariant(usage, out + reasoning)
-      }),
+      })
     )
   })
 
@@ -243,9 +289,15 @@ describe('normalizeVercelAiSdkUsage', () => {
   /** The v5 shape reads cachedInputTokens and reasoningTokens at the usage root. */
   it('normalizes the v5 shape', () => {
     const usage = normalizeVercelAiSdkUsage({
-      usage: { inputTokens: 100, outputTokens: 50, cachedInputTokens: 20, reasoningTokens: 15 },
+      usage: { inputTokens: 100, outputTokens: 50, cachedInputTokens: 20, reasoningTokens: 15 }
     })
-    expect(usage).toMatchObject({ provider: '', inputTokens: 80, outputTokens: 35, cacheReadTokens: 20, reasoningTokens: 15 })
+    expect(usage).toMatchObject({
+      provider: '',
+      inputTokens: 80,
+      outputTokens: 35,
+      cacheReadTokens: 20,
+      reasoningTokens: 15
+    })
   })
 
   /** The v6 shape reads the detail sub-objects for cache and reasoning. */
@@ -255,20 +307,55 @@ describe('normalizeVercelAiSdkUsage', () => {
         inputTokens: 100,
         outputTokens: 50,
         inputTokenDetails: { cacheReadTokens: 20, cacheWriteTokens: 10 },
-        outputTokenDetails: { reasoningTokens: 15 },
-      },
+        outputTokenDetails: { reasoningTokens: 15 }
+      }
     })
-    expect(usage).toMatchObject({ inputTokens: 70, outputTokens: 35, cacheReadTokens: 20, cacheWrite5mTokens: 10, reasoningTokens: 15 })
+    expect(usage).toMatchObject({
+      inputTokens: 70,
+      outputTokens: 35,
+      cacheReadTokens: 20,
+      cacheWrite5mTokens: 10,
+      reasoningTokens: 15
+    })
   })
 
   /** The AI SDK reports reasoning and cache reads at the root and in the details: the same tokens, billed once when the two agree and refused when they differ. */
   it('bills a count reported at the root and in the details once, and refuses two that differ', () => {
     const response = (root: number, nested: number): unknown => ({
-      usage: { inputTokens: 100, outputTokens: 50, cachedInputTokens: root, reasoningTokens: root, inputTokenDetails: { cacheReadTokens: nested }, outputTokenDetails: { reasoningTokens: nested } },
+      usage: {
+        inputTokens: 100,
+        outputTokens: 50,
+        cachedInputTokens: root,
+        reasoningTokens: root,
+        inputTokenDetails: { cacheReadTokens: nested },
+        outputTokenDetails: { reasoningTokens: nested }
+      }
     })
-    expect(normalizeVercelAiSdkUsage(response(20, 20))).toMatchObject({ inputTokens: 80, outputTokens: 30, cacheReadTokens: 20, reasoningTokens: 20 })
-    expect(() => normalizeVercelAiSdkUsage(response(20, 15))).toThrow(new Error('vercel-ai-sdk: "usage.cachedInputTokens" is reported twice and the two counts differ'))
-    expect(() => normalizeVercelAiSdkUsage({ usage: { inputTokens: 100, outputTokens: 50, reasoningTokens: 5, outputTokenDetails: { reasoningTokens: 4 } } })).toThrow(new Error('vercel-ai-sdk: "usage.reasoningTokens" is reported twice and the two counts differ'))
+    expect(normalizeVercelAiSdkUsage(response(20, 20))).toMatchObject({
+      inputTokens: 80,
+      outputTokens: 30,
+      cacheReadTokens: 20,
+      reasoningTokens: 20
+    })
+    expect(() => normalizeVercelAiSdkUsage(response(20, 15))).toThrow(
+      new Error(
+        'vercel-ai-sdk: "usage.cachedInputTokens" is reported twice and the two counts differ'
+      )
+    )
+    expect(() =>
+      normalizeVercelAiSdkUsage({
+        usage: {
+          inputTokens: 100,
+          outputTokens: 50,
+          reasoningTokens: 5,
+          outputTokenDetails: { reasoningTokens: 4 }
+        }
+      })
+    ).toThrow(
+      new Error(
+        'vercel-ai-sdk: "usage.reasoningTokens" is reported twice and the two counts differ'
+      )
+    )
   })
 
   /** Both §5.5 invariants hold across the combined v5+v6 read. */
@@ -281,12 +368,12 @@ describe('normalizeVercelAiSdkUsage', () => {
             inputTokens: input + cacheRead + cacheWrite,
             outputTokens: output + reasoning,
             inputTokenDetails: { cacheReadTokens: cacheRead, cacheWriteTokens: cacheWrite },
-            outputTokenDetails: { reasoningTokens: reasoning },
-          },
+            outputTokenDetails: { reasoningTokens: reasoning }
+          }
         })
         expectInputInvariant(usage, input + cacheRead + cacheWrite)
         expectOutputInvariant(usage, output + reasoning)
-      }),
+      })
     )
   })
 
