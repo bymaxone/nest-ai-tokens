@@ -25,10 +25,17 @@ describe('a failure that is not an outage', () => {
     const { wallets, close } = await bootMeteringModule({ store: pg.store })
     await pg.prisma.$executeRawUnsafe('ALTER TABLE ai_wallets RENAME TO ai_wallets_moved')
     try {
-      const error = await wallets.grant(ref, { amountNanoUsd: 10n, idempotencyKey: 'g', reason: 'e2e' }).then(() => undefined, (e: unknown) => e)
+      const error = await wallets
+        .grant(ref, { amountNanoUsd: 10n, idempotencyKey: 'g', reason: 'e2e' })
+        .then(
+          () => undefined,
+          (e: unknown) => e
+        )
       expect(error).toBeInstanceOf(AiTokensException)
       expect((error as AiTokensException).getStatus()).toBe(500)
-      expect((error as AiTokensException).getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_STORE_ERROR' } })
+      expect((error as AiTokensException).getResponse()).toMatchObject({
+        error: { code: 'AI_TOKENS_STORE_ERROR' }
+      })
     } finally {
       await pg.prisma.$executeRawUnsafe('ALTER TABLE ai_wallets_moved RENAME TO ai_wallets')
       await close()
@@ -40,9 +47,16 @@ describe('a failure that is not an outage', () => {
     const { wallets, close } = await bootMeteringModule({ store: pg.store })
     try {
       await wallets.grant(ref, { amountNanoUsd: 10n, idempotencyKey: 'same', reason: 'e2e' })
-      const error = await wallets.grant(ref, { amountNanoUsd: 99n, idempotencyKey: 'same', reason: 'e2e' }).then(() => undefined, (e: unknown) => e)
+      const error = await wallets
+        .grant(ref, { amountNanoUsd: 99n, idempotencyKey: 'same', reason: 'e2e' })
+        .then(
+          () => undefined,
+          (e: unknown) => e
+        )
       expect((error as AiTokensException).getStatus()).toBe(409)
-      expect((error as AiTokensException).getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_IDEMPOTENCY_CONFLICT' } })
+      expect((error as AiTokensException).getResponse()).toMatchObject({
+        error: { code: 'AI_TOKENS_IDEMPOTENCY_CONFLICT' }
+      })
     } finally {
       await close()
     }

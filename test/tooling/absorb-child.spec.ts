@@ -39,11 +39,31 @@ run().then(() => process.stdout.write(JSON.stringify({ returned, unhandled })), 
 describe('an absorbed failure when the logger throws, in a real process', () => {
   beforeAll(() => {
     mkdirSync(FIXTURE_DIR, { recursive: true })
-    execFileSync('pnpm', ['exec', 'tsup', 'src/server/utils/absorb-host-call.ts', '--format', 'cjs', '--out-dir', FIXTURE_DIR, '--no-config', '--silent'], { stdio: 'pipe' })
+    execFileSync(
+      'pnpm',
+      [
+        'exec',
+        'tsup',
+        'src/server/utils/absorb-host-call.ts',
+        '--format',
+        'cjs',
+        '--out-dir',
+        FIXTURE_DIR,
+        '--no-config',
+        '--silent'
+      ],
+      { stdio: 'pipe' }
+    )
   }, 120_000)
 
-  it.each(['throws', 'rejects', 'thenable', 'waits'])('returns normally and raises no unhandled rejection when the host call %s', (shape) => {
-    const out = execFileSync('node', ['-e', CHILD, BUNDLE, shape], { encoding: 'utf8', timeout: 30_000 })
-    expect(JSON.parse(out)).toEqual({ returned: true, unhandled: 0 })
-  })
+  it.each(['throws', 'rejects', 'thenable', 'waits'])(
+    'returns normally and raises no unhandled rejection when the host call %s',
+    (shape) => {
+      const out = execFileSync('node', ['-e', CHILD, BUNDLE, shape], {
+        encoding: 'utf8',
+        timeout: 30_000
+      })
+      expect(JSON.parse(out)).toEqual({ returned: true, unhandled: 0 })
+    }
+  )
 })

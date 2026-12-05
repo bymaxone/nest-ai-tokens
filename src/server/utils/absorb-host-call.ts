@@ -44,7 +44,11 @@ export function absorbHostCall(logger: Logger, def: LogEventDef, call: () => unk
  * @param call The call into the host, which may throw or return a promise or thenable.
  * @returns A promise that always resolves, once the host function has finished or failed.
  */
-export async function absorbHostCallAndWait(logger: Logger, def: LogEventDef, call: () => unknown): Promise<void> {
+export async function absorbHostCallAndWait(
+  logger: Logger,
+  def: LogEventDef,
+  call: () => unknown
+): Promise<void> {
   try {
     await settled(call())
   } catch (error) {
@@ -63,9 +67,18 @@ export async function absorbHostCallAndWait(logger: Logger, def: LogEventDef, ca
  * @param args The arguments of the call.
  * @param optional Whether the host may leave the method out, in which case nothing is called.
  */
-export function absorbHostMethod(logger: Logger, def: LogEventDef, target: object, method: string, args: readonly unknown[], optional = false): void {
+export function absorbHostMethod(
+  logger: Logger,
+  def: LogEventDef,
+  target: object,
+  method: string,
+  args: readonly unknown[],
+  optional = false
+): void {
   absorbHostCall(logger, def, () => {
     const fn = fieldOf(target, method) as (() => unknown) | undefined
-    return optional && fn === undefined ? undefined : Reflect.apply(fn as () => unknown, target, args)
+    return optional && fn === undefined
+      ? undefined
+      : Reflect.apply(fn as () => unknown, target, args)
   })
 }

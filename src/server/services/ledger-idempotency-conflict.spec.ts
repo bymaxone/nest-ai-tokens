@@ -3,7 +3,10 @@
  * @layer server
  */
 
-import { isLedgerIdempotencyConflict, LedgerIdempotencyConflict } from './ledger-idempotency-conflict'
+import {
+  isLedgerIdempotencyConflict,
+  LedgerIdempotencyConflict
+} from './ledger-idempotency-conflict'
 
 describe('LedgerIdempotencyConflict', () => {
   /** The error carries the colliding tenant + key and the structural brand. */

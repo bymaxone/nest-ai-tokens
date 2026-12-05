@@ -15,6 +15,6 @@ export {
   AiFeature,
   METER_METADATA,
   REQUIRE_BUDGET_METADATA,
-  AI_FEATURE_METADATA,
+  AI_FEATURE_METADATA
 } from './decorators'
 export type { MeterConfig, RequireBudgetConfig } from './decorators'

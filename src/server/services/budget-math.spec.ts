@@ -14,7 +14,7 @@ describe('budget-math — floor and minimum', () => {
     [0n, 0n],
     [1n, 1n],
     [2n, 2n],
-    [HUGE, HUGE],
+    [HUGE, HUGE]
   ])('max0(%s) is %s', (value, expected) => {
     expect(max0(value)).toBe(expected)
   })
@@ -28,7 +28,7 @@ describe('budget-math — floor and minimum', () => {
     [-3n, 3n, -3n],
     [3n, -3n, -3n],
     [-7n, -8n, -8n],
-    [HUGE + 1n, HUGE, HUGE],
+    [HUGE + 1n, HUGE, HUGE]
   ])('minBig(%s, %s) is %s', (a, b, expected) => {
     expect(minBig(a, b)).toBe(expected)
   })

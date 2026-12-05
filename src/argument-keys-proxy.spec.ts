@@ -13,7 +13,8 @@ function refusal(run: () => unknown): string | undefined {
     run()
   } catch (error) {
     if (!(error instanceof AiTokensException)) throw error
-    return (error.getResponse() as { error: { details?: { reason?: string } } }).error.details?.reason
+    return (error.getResponse() as { error: { details?: { reason?: string } } }).error.details
+      ?.reason
   }
   return undefined
 }
@@ -25,8 +26,22 @@ describe('the keys of an object with a Proxy up its chain', () => {
    */
   it('refuses it before any trap of the Proxy runs, naming the object', () => {
     const calls: string[] = []
-    const proxy = new Proxy({ a: 1 }, { ownKeys: (target) => { calls.push('ownKeys'); return Reflect.ownKeys(target) }, getPrototypeOf: (target) => { calls.push('getPrototypeOf'); return Reflect.getPrototypeOf(target) } })
-    expect(refusal(() => keysOf(Object.create(proxy) as object, 'input'))).toBe('input could not be read')
+    const proxy = new Proxy(
+      { a: 1 },
+      {
+        ownKeys: (target) => {
+          calls.push('ownKeys')
+          return Reflect.ownKeys(target)
+        },
+        getPrototypeOf: (target) => {
+          calls.push('getPrototypeOf')
+          return Reflect.getPrototypeOf(target)
+        }
+      }
+    )
+    expect(refusal(() => keysOf(Object.create(proxy) as object, 'input'))).toBe(
+      'input could not be read'
+    )
     expect(calls).toEqual([])
   })
 })

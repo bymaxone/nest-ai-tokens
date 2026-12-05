@@ -32,12 +32,14 @@ export function pendingHoldInput(
   billedEstimate: bigint,
   markupMultiplier: number,
   occurredAt: Date,
-  isSystemCost: boolean,
+  isSystemCost: boolean
 ): LedgerAppendInput {
   return {
     ...baseColumns(resolved, context, resolved.serviceTier),
     ...resolved.tokenCounts,
-    ...(context.extraUnits !== undefined && Object.keys(context.extraUnits).length > 0 ? { extraUnits: context.extraUnits } : {}),
+    ...(context.extraUnits !== undefined && Object.keys(context.extraUnits).length > 0
+      ? { extraUnits: context.extraUnits }
+      : {}),
     priceVersionId: null,
     rawCostNanoUsd: resolved.rawEstimateNanoUsd,
     surchargeNanoUsd: 0n,
@@ -49,7 +51,7 @@ export function pendingHoldInput(
     isSystemCost,
     ...defined({ systemCostCategory: context.systemCostCategory }),
     enforced: !isSystemCost,
-    occurredAt,
+    occurredAt
   }
 }
 
@@ -62,25 +64,40 @@ export function holdView(record: UsageRecord, holds: MeteringServiceOptions['hol
     scope: record.scope,
     estimatedTokens: record.totalTokens,
     estimatedCostNanoUsd: record.billedCostNanoUsd,
-    expiresAt: new Date(record.createdAt.getTime() + ttlSeconds * 1_000),
+    expiresAt: new Date(record.createdAt.getTime() + ttlSeconds * 1_000)
   }
 }
 
 /** Dispatch a non-pending hold record: posted → idempotent return; released → expired/settled. */
-export function settledOrConflict(record: UsageRecord, holds: MeteringServiceOptions['holds'], now: () => Date): UsageRecord {
+export function settledOrConflict(
+  record: UsageRecord,
+  holds: MeteringServiceOptions['holds'],
+  now: () => Date
+): UsageRecord {
   if (record.status === 'posted') return record
   if (record.status === 'released') {
     const ttlSeconds = holdTtlSeconds(holds)
     const expiredAt = record.createdAt.getTime() + ttlSeconds * 1_000
     if (now().getTime() >= expiredAt) {
-      throw new AiTokensException('AI_TOKENS_HOLD_EXPIRED', undefined, suppliedDetails({ holdId: record.id }))
+      throw new AiTokensException(
+        'AI_TOKENS_HOLD_EXPIRED',
+        undefined,
+        suppliedDetails({ holdId: record.id })
+      )
     }
   }
-  throw new AiTokensException('AI_TOKENS_HOLD_ALREADY_SETTLED', undefined, suppliedDetails({ holdId: record.id }))
+  throw new AiTokensException(
+    'AI_TOKENS_HOLD_ALREADY_SETTLED',
+    undefined,
+    suppliedDetails({ holdId: record.id })
+  )
 }
 
 /** The usage a capture rates: the actuals under the identity the hold was placed with, and the units it bills. */
-export function captureRating(normalized: NormalizedUsage, record: UsageRecord): { ratedUnits: Record<string, number>; usageForRating: NormalizedUsage } {
+export function captureRating(
+  normalized: NormalizedUsage,
+  record: UsageRecord
+): { ratedUnits: Record<string, number>; usageForRating: NormalizedUsage } {
   const ratedUnits: Record<string, number> = { ...normalized.serverToolUse, ...record.extraUnits }
   const usageForRating = checkUsageCounts({
     ...normalized,
@@ -88,7 +105,7 @@ export function captureRating(normalized: NormalizedUsage, record: UsageRecord):
     model: record.model,
     operation: record.operation,
     serviceTier: record.serviceTier,
-    serverToolUse: ratedUnits,
+    serverToolUse: ratedUnits
   })
   return { ratedUnits, usageForRating }
 }

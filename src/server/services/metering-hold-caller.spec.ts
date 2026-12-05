@@ -10,7 +10,13 @@ import { InMemoryPricingStore } from '../../../test/fakes/in-memory-pricing-stor
 import { InMemoryWalletStore } from '../../../test/fakes/in-memory-wallet-store'
 import { InMemoryBudgetStore } from '../../../test/fakes/in-memory-budget-store'
 import type { ResolvedAiTokensOptions } from '../config'
-import type { Hold, HoldEstimate, IContentStore, ITelemetrySink, MeteringContext } from '../interfaces'
+import type {
+  Hold,
+  HoldEstimate,
+  IContentStore,
+  ITelemetrySink,
+  MeteringContext
+} from '../interfaces'
 import type { AiTokensException } from '../errors'
 import { StreamUsageCollector } from '../streaming/stream-usage-collector'
 import { ContentCapture } from './content-capture'
@@ -44,10 +50,9 @@ function normalized(over: Partial<NormalizedUsage> = {}): NormalizedUsage {
     audioOutTokens: 0,
     imageInTokens: 0,
     imageOutTokens: 0,
-    ...over,
+    ...over
   }
 }
-
 
 /** The event hooks as jest mocks. */
 type MockEvents = { [K in keyof MeteringEventHooks]: jest.Mock }
@@ -66,17 +71,17 @@ interface Built {
 }
 
 interface BuildOpts {
-    markup?: number
-    strict?: boolean
-    ratingMode?: 'rate-table' | 'provider-reported'
-    wallets?: boolean
-    budgets?: boolean
-    overdraft?: bigint
-    ttlSeconds?: number
-    clock?: () => Date
-    telemetry?: ITelemetrySink
-    content?: IContentStore
-  }
+  markup?: number
+  strict?: boolean
+  ratingMode?: 'rate-table' | 'provider-reported'
+  wallets?: boolean
+  budgets?: boolean
+  overdraft?: bigint
+  ttlSeconds?: number
+  clock?: () => Date
+  telemetry?: ITelemetrySink
+  content?: IContentStore
+}
 
 /** The resolved options a MeteringService is built over, from the test options. */
 function buildOptions(opts: BuildOpts): ResolvedAiTokensOptions {
@@ -84,12 +89,24 @@ function buildOptions(opts: BuildOpts): ResolvedAiTokensOptions {
     ratingMode: opts.ratingMode ?? 'rate-table',
     markup: opts.markup ?? 1,
     ledger: { hashChain: false },
-    pricing: { strict: opts.strict ?? true, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} },
+    pricing: {
+      strict: opts.strict ?? true,
+      seedFromSnapshot: false,
+      cacheTtlMs: 300_000,
+      modelAliases: {}
+    },
     holds: { ttlSeconds: opts.ttlSeconds ?? 3_600, reaperIntervalSeconds: 300 },
     wallets: opts.wallets
-      ? { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: opts.overdraft ?? 0n, burnOrder: 'expiry' }
+      ? {
+          enabled: true,
+          creditRateNanoUsd: 1_000_000_000n,
+          overdraftNanoUsd: opts.overdraft ?? 0n,
+          burnOrder: 'expiry'
+        }
       : { enabled: false },
-    budgets: opts.budgets ? { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true } : { enabled: false },
+    budgets: opts.budgets
+      ? { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true }
+      : { enabled: false }
   } as ResolvedAiTokensOptions
 }
 
@@ -99,8 +116,9 @@ function buildEvents(): MockEvents {
     usageRecorded: jest.fn(() => Promise.resolve()),
     priceMissing: jest.fn(() => Promise.resolve()),
     holdReleased: jest.fn(() => Promise.resolve()),
-    usageReversed: jest.fn(() => Promise.resolve()), settleFailed: jest.fn(() => Promise.resolve()),
-    audit: jest.fn(() => Promise.resolve()),
+    usageReversed: jest.fn(() => Promise.resolve()),
+    settleFailed: jest.fn(() => Promise.resolve()),
+    audit: jest.fn(() => Promise.resolve())
   }
 }
 
@@ -113,13 +131,42 @@ function build(opts: BuildOpts = {}): Built {
   const budgetStore = new InMemoryBudgetStore({ now })
   const options = buildOptions(opts)
   const ledger = new LedgerService(ledgerStore, options)
-  const wallets = opts.wallets ? new WalletService(walletStore, options.wallets as never) : undefined
-  const budgets = opts.budgets ? new BudgetService(budgetStore, ledger, options.budgets as never, now) : undefined
+  const wallets = opts.wallets
+    ? new WalletService(walletStore, options.wallets as never)
+    : undefined
+  const budgets = opts.budgets
+    ? new BudgetService(budgetStore, ledger, options.budgets as never, now)
+    : undefined
   const events = buildEvents()
   const telemetry = new TelemetryEmitter(opts.telemetry ?? null)
-  const content = new ContentCapture(opts.content !== undefined ? { enabled: true, store: opts.content, ttlSeconds: 3_600 } : { enabled: false })
-  const service = new MeteringService(ledger, new PricingService(options, pricingStore), new MarkupResolver(options), options, events, wallets, budgets, now, telemetry, content)
-  return { service, ledgerStore, pricingStore, walletStore, budgetStore, wallets, budgets, events, now }
+  const content = new ContentCapture(
+    opts.content !== undefined
+      ? { enabled: true, store: opts.content, ttlSeconds: 3_600 }
+      : { enabled: false }
+  )
+  const service = new MeteringService(
+    ledger,
+    new PricingService(options, pricingStore),
+    new MarkupResolver(options),
+    options,
+    events,
+    wallets,
+    budgets,
+    now,
+    telemetry,
+    content
+  )
+  return {
+    service,
+    ledgerStore,
+    pricingStore,
+    walletStore,
+    budgetStore,
+    wallets,
+    budgets,
+    events,
+    now
+  }
 }
 
 /** Seed a gpt-5 chat price ($1.25/M input, $10/M output). */
@@ -131,7 +178,7 @@ async function seedGpt5(store: InMemoryPricingStore, model = 'gpt-5'): Promise<v
     serviceTier: 'standard',
     inputNanoUsdPerMillion: 1_250_000_000n,
     outputNanoUsdPerMillion: 10_000_000_000n,
-    effectiveFrom: new Date(0),
+    effectiveFrom: new Date(0)
   })
 }
 
@@ -139,25 +186,38 @@ async function seedGpt5(store: InMemoryPricingStore, model = 'gpt-5'): Promise<v
 async function grant(built: Built, amountNanoUsd: bigint, ownerId = 'u1'): Promise<void> {
   await built.wallets?.grant(
     { tenantId: 'tenant-1', ownerType: 'user', ownerId },
-    { amountNanoUsd, idempotencyKey: `grant-${ownerId}-${amountNanoUsd.toString()}`, reason: 'seed' },
+    {
+      amountNanoUsd,
+      idempotencyKey: `grant-${ownerId}-${amountNanoUsd.toString()}`,
+      reason: 'seed'
+    }
   )
 }
 
-
 /** The variant-A estimate for a 1000-in / 500-out gpt-5 chat call. */
-const ESTIMATE_A: HoldEstimate = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 }
-
+const ESTIMATE_A: HoldEstimate = {
+  provider: 'openai',
+  model: 'gpt-5',
+  operation: 'chat',
+  inputTokens: 1000,
+  maxOutputTokens: 500
+}
 
 const OTHER_TENANT = context({ tenantId: 'tenant-2' })
 const OTHER_PAYER = context({ scope: { type: 'user', id: 'u2' } })
 
 /** The code and message a rejection carries, or `undefined` when the promise resolved. */
-async function rejection(promise: Promise<unknown>): Promise<{ code: string; message: string } | undefined> {
+async function rejection(
+  promise: Promise<unknown>
+): Promise<{ code: string; message: string } | undefined> {
   try {
     await promise
     return undefined
   } catch (error) {
-    return { code: ((error as AiTokensException).getResponse() as AiTokensErrorResponse).error.code, message: (error as Error).message }
+    return {
+      code: ((error as AiTokensException).getResponse() as AiTokensErrorResponse).error.code,
+      message: (error as Error).message
+    }
   }
 }
 
@@ -172,29 +232,46 @@ describe('capture() and release() act only for the caller of the hold', () => {
   /** A `Hold` object is a bearer value: presenting it as another tenant or another payer finds nothing, exactly like an unknown id. */
   it.each([
     { name: 'another tenant', caller: OTHER_TENANT },
-    { name: 'another payer of the same tenant', caller: OTHER_PAYER },
-  ])('answers $name as an unknown hold, for capture and for release, and leaves the hold pending', async ({ caller }) => {
-    const { built, hold } = await pendingHold()
-    const stranger = { ...hold, tenantId: caller.tenantId, scope: caller.scope }
-    const unknown = { ...hold, id: 'unknown-hold' }
-    const before = await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })
+    { name: 'another payer of the same tenant', caller: OTHER_PAYER }
+  ])(
+    'answers $name as an unknown hold, for capture and for release, and leaves the hold pending',
+    async ({ caller }) => {
+      const { built, hold } = await pendingHold()
+      const stranger = { ...hold, tenantId: caller.tenantId, scope: caller.scope }
+      const unknown = { ...hold, id: 'unknown-hold' }
+      const before = await defined(built.wallets).getBalance({
+        tenantId: 'tenant-1',
+        ownerType: 'user',
+        ownerId: 'u1'
+      })
 
-    const captured = await rejection(built.service.capture(stranger, caller, normalized()))
-    const released = await rejection(built.service.release(stranger, caller, 'x'))
-    const capturedUnknown = await rejection(built.service.capture(unknown, caller, normalized()))
+      const captured = await rejection(built.service.capture(stranger, caller, normalized()))
+      const released = await rejection(built.service.release(stranger, caller, 'x'))
+      const capturedUnknown = await rejection(built.service.capture(unknown, caller, normalized()))
 
-    expect(captured?.code).toBe('AI_TOKENS_HOLD_NOT_FOUND')
-    expect(released?.code).toBe('AI_TOKENS_HOLD_NOT_FOUND')
-    expect(captured).toEqual(capturedUnknown)
-    expect((await built.ledgerStore.findById(hold.id))?.status).toBe('pending')
-    expect(await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).toEqual(before)
-  })
+      expect(captured?.code).toBe('AI_TOKENS_HOLD_NOT_FOUND')
+      expect(released?.code).toBe('AI_TOKENS_HOLD_NOT_FOUND')
+      expect(captured).toEqual(capturedUnknown)
+      expect((await built.ledgerStore.findById(hold.id))?.status).toBe('pending')
+      expect(
+        await defined(built.wallets).getBalance({
+          tenantId: 'tenant-1',
+          ownerType: 'user',
+          ownerId: 'u1'
+        })
+      ).toEqual(before)
+    }
+  )
 
   /** The caller decides, so a Hold object with other claims still settles for its real owner. */
   it('settles for the owner whatever tenant and scope the Hold object carries', async () => {
     const { built, hold } = await pendingHold()
 
-    const record = await built.service.capture({ ...hold, tenantId: 'x', scope: { type: 'user', id: 'x' } }, context(), normalized())
+    const record = await built.service.capture(
+      { ...hold, tenantId: 'x', scope: { type: 'user', id: 'x' } },
+      context(),
+      normalized()
+    )
 
     expect(record.status).toBe('posted')
   })
@@ -202,9 +279,17 @@ describe('capture() and release() act only for the caller of the hold', () => {
   /** An aborted stream's input falls back to the stored hold's total, not to a figure the caller can set. */
   it('takes the input tokens of an aborted stream from the stored hold, not from hold.estimatedTokens', async () => {
     const { built, hold } = await pendingHold()
-    const collector = new StreamUsageCollector({ provider: 'openai', model: 'gpt-5', tokenizer: { countTokens: () => 10 } })
+    const collector = new StreamUsageCollector({
+      provider: 'openai',
+      model: 'gpt-5',
+      tokenizer: { countTokens: () => 10 }
+    })
 
-    const record = await built.service.capture({ ...hold, estimatedTokens: 5_000_000 }, context(), collector)
+    const record = await built.service.capture(
+      { ...hold, estimatedTokens: 5_000_000 },
+      context(),
+      collector
+    )
 
     expect(record.inputTokens).toBe(hold.estimatedTokens)
     expect(record.inputTokens).toBeLessThan(5_000_000)
@@ -214,12 +299,21 @@ describe('capture() and release() act only for the caller of the hold', () => {
   it.each([
     { name: 'a usage object in the caller position', caller: normalized() },
     { name: 'undefined', caller: undefined },
-    { name: 'a caller with an empty tenant', caller: { tenantId: '', scope: { type: 'user', id: 'u1' } } },
-    { name: 'a caller whose tenant is a number', caller: { tenantId: 7, scope: { type: 'user', id: 'u1' } } },
+    {
+      name: 'a caller with an empty tenant',
+      caller: { tenantId: '', scope: { type: 'user', id: 'u1' } }
+    },
+    {
+      name: 'a caller whose tenant is a number',
+      caller: { tenantId: 7, scope: { type: 'user', id: 'u1' } }
+    },
     { name: 'a caller without a scope', caller: { tenantId: 'tenant-1' } },
     { name: 'a caller with a null scope', caller: { tenantId: 'tenant-1', scope: null } },
-    { name: 'a caller with a scope without an id', caller: { tenantId: 'tenant-1', scope: { type: 'user' } } },
-    { name: 'a string', caller: 'handler threw' },
+    {
+      name: 'a caller with a scope without an id',
+      caller: { tenantId: 'tenant-1', scope: { type: 'user' } }
+    },
+    { name: 'a string', caller: 'handler threw' }
   ])('refuses $name as the caller before the store is read', async ({ caller }) => {
     const { built, hold } = await pendingHold()
     const read = jest.spyOn(built.ledgerStore, 'findById')
@@ -228,9 +322,13 @@ describe('capture() and release() act only for the caller of the hold', () => {
     const released = await rejection(built.service.release(hold, caller as never, 'x'))
 
     expect(captured?.code).toBe('AI_TOKENS_INVALID_CONFIG')
-    expect(captured?.message).toContain('capture(hold, caller, usage): the second argument must be the caller { tenantId, scope } (since 1.1.15)')
+    expect(captured?.message).toContain(
+      'capture(hold, caller, usage): the second argument must be the caller { tenantId, scope } (since 1.1.15)'
+    )
     expect(released?.code).toBe('AI_TOKENS_INVALID_CONFIG')
-    expect(released?.message).toContain('release(hold, caller, reason): the second argument must be the caller { tenantId, scope } (since 1.1.15)')
+    expect(released?.message).toContain(
+      'release(hold, caller, reason): the second argument must be the caller { tenantId, scope } (since 1.1.15)'
+    )
     expect(read).not.toHaveBeenCalled()
     expect((await built.ledgerStore.findById(hold.id))?.status).toBe('pending')
   })

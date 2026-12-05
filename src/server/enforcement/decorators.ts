@@ -51,10 +51,22 @@ export interface RequireBudgetConfig {
 }
 
 /** Every field of {@link MeterConfig}, so that a copy of the config names each one and the compiler keeps the list complete. */
-const METER_FIELDS: { readonly [K in keyof Required<MeterConfig>]: true } = { feature: true, scope: true, preset: true, extract: true, exposeHeaders: true, isSystemCost: true, tags: true }
+const METER_FIELDS: { readonly [K in keyof Required<MeterConfig>]: true } = {
+  feature: true,
+  scope: true,
+  preset: true,
+  extract: true,
+  exposeHeaders: true,
+  isSystemCost: true,
+  tags: true
+}
 
 /** Every field of {@link RequireBudgetConfig}. */
-const REQUIRE_BUDGET_FIELDS: { readonly [K in keyof Required<RequireBudgetConfig>]: true } = { scope: true, feature: true, estimate: true }
+const REQUIRE_BUDGET_FIELDS: { readonly [K in keyof Required<RequireBudgetConfig>]: true } = {
+  scope: true,
+  feature: true,
+  estimate: true
+}
 
 /**
  * The `@Meter` config of a handler as the handler's own: a copy that holds the fields the decorator was given, so a key planted on
@@ -73,7 +85,9 @@ export function meterConfigOf(config: MeterConfig | undefined): MeterConfig | un
  * @param config What the reflector returned, or `undefined` when the handler has none.
  * @returns The copy, or `undefined`.
  */
-export function requireBudgetOf(config: RequireBudgetConfig | undefined): RequireBudgetConfig | undefined {
+export function requireBudgetOf(
+  config: RequireBudgetConfig | undefined
+): RequireBudgetConfig | undefined {
   return fieldsOf(config, REQUIRE_BUDGET_FIELDS)
 }
 

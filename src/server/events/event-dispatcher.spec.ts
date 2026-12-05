@@ -19,13 +19,18 @@ function capturingSink(): { sink: IEventSink; delivered: AiTokensEvent[] } {
     deliver: (event) => {
       delivered.push(event)
       return Promise.resolve()
-    },
+    }
   }
   return { sink, delivered }
 }
 
 /** Assemble a dispatcher with the given events options and a mock DI container. */
-function makeDispatcher(over: { emitter?: boolean; sink?: IEventSink; get?: jest.Mock; tap?: ObservabilityTap }): EventDispatcher {
+function makeDispatcher(over: {
+  emitter?: boolean
+  sink?: IEventSink
+  get?: jest.Mock
+  tap?: ObservabilityTap
+}): EventDispatcher {
   const options = { events: { emitter: over.emitter ?? false, sink: over.sink } } as Pick<
     ResolvedAiTokensOptions,
     'events'
@@ -39,9 +44,18 @@ describe('EventDispatcher', () => {
   it('delivers to the sink with bigints serialized and unique ids', async () => {
     const { sink, delivered } = capturingSink()
     const dispatcher = makeDispatcher({ sink })
-    await dispatcher.emit('ai_tokens.usage.recorded', 't1', { type: 'user', id: 'u1' }, { billedCostNanoUsd: 5_000_000n })
+    await dispatcher.emit(
+      'ai_tokens.usage.recorded',
+      't1',
+      { type: 'user', id: 'u1' },
+      { billedCostNanoUsd: 5_000_000n }
+    )
     await dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, { billedCostNanoUsd: 6n })
-    expect(delivered[0]).toMatchObject({ tenantId: 't1', scope: { type: 'user', id: 'u1' }, data: { billedCostNanoUsd: '5000000' } })
+    expect(delivered[0]).toMatchObject({
+      tenantId: 't1',
+      scope: { type: 'user', id: 'u1' },
+      data: { billedCostNanoUsd: '5000000' }
+    })
     expect(delivered[0]?.occurredAt).toBeInstanceOf(Date)
     expect(delivered[0]?.id).not.toBe(delivered[1]?.id)
     expect(delivered[1]?.scope).toBeUndefined()
@@ -52,8 +66,15 @@ describe('EventDispatcher', () => {
     const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
     const sink: IEventSink = { deliver: () => Promise.reject(new Error('webhook down')) }
     const dispatcher = makeDispatcher({ sink })
-    await expect(dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})).resolves.toBeUndefined()
-    expect(errorSpy).toHaveBeenCalledWith({ event: LOG_EVENTS.sinkDeliveryFailed.event, eventId: expect.any(String) as unknown, eventType: 'ai_tokens.usage.recorded', message: 'an event sink delivery failed' })
+    await expect(
+      dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})
+    ).resolves.toBeUndefined()
+    expect(errorSpy).toHaveBeenCalledWith({
+      event: LOG_EVENTS.sinkDeliveryFailed.event,
+      eventId: expect.any(String) as unknown,
+      eventType: 'ai_tokens.usage.recorded',
+      message: 'an event sink delivery failed'
+    })
   })
 
   /** A delivery promise that carries a `then` of its own is refused before it is awaited, and counted as a failed delivery. */
@@ -62,9 +83,16 @@ describe('EventDispatcher', () => {
     const forged = jest.fn()
     const sink: IEventSink = { deliver: () => Object.assign(Promise.resolve(), { then: forged }) }
     const dispatcher = makeDispatcher({ sink })
-    await expect(dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})).resolves.toBeUndefined()
+    await expect(
+      dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})
+    ).resolves.toBeUndefined()
     expect(forged).not.toHaveBeenCalled()
-    expect(errorSpy).toHaveBeenCalledWith({ event: LOG_EVENTS.sinkDeliveryFailed.event, eventId: expect.any(String) as unknown, eventType: 'ai_tokens.usage.recorded', message: 'an event sink delivery failed' })
+    expect(errorSpy).toHaveBeenCalledWith({
+      event: LOG_EVENTS.sinkDeliveryFailed.event,
+      eventId: expect.any(String) as unknown,
+      eventType: 'ai_tokens.usage.recorded',
+      message: 'an event sink delivery failed'
+    })
   })
 
   /** With no sink configured, emit is a safe no-op. */
@@ -77,10 +105,17 @@ describe('EventDispatcher', () => {
   it('emits on the emitter channel with bigints intact', async () => {
     const emitter = { emit: jest.fn() }
     const { sink, delivered } = capturingSink()
-    const dispatcher = makeDispatcher({ emitter: true, sink, get: jest.fn().mockReturnValue(emitter) })
+    const dispatcher = makeDispatcher({
+      emitter: true,
+      sink,
+      get: jest.fn().mockReturnValue(emitter)
+    })
     await dispatcher.onModuleInit()
     await dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, { billedCostNanoUsd: 7n })
-    expect(emitter.emit).toHaveBeenCalledWith('ai_tokens.usage.recorded', expect.objectContaining({ data: { billedCostNanoUsd: 7n } }))
+    expect(emitter.emit).toHaveBeenCalledWith(
+      'ai_tokens.usage.recorded',
+      expect.objectContaining({ data: { billedCostNanoUsd: 7n } })
+    )
     expect(delivered).toHaveLength(1)
   })
 
@@ -90,13 +125,24 @@ describe('EventDispatcher', () => {
     const emitter = {
       emit: jest.fn(() => {
         throw new Error('listener boom')
-      }),
+      })
     }
     const { sink, delivered } = capturingSink()
-    const dispatcher = makeDispatcher({ emitter: true, sink, get: jest.fn().mockReturnValue(emitter) })
+    const dispatcher = makeDispatcher({
+      emitter: true,
+      sink,
+      get: jest.fn().mockReturnValue(emitter)
+    })
     await dispatcher.onModuleInit()
-    await expect(dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})).resolves.toBeUndefined()
-    expect(errorSpy).toHaveBeenCalledWith({ event: LOG_EVENTS.emitterListenerFailed.event, eventId: expect.any(String) as unknown, eventType: 'ai_tokens.usage.recorded', message: 'an event emitter listener failed' })
+    await expect(
+      dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})
+    ).resolves.toBeUndefined()
+    expect(errorSpy).toHaveBeenCalledWith({
+      event: LOG_EVENTS.emitterListenerFailed.event,
+      eventId: expect.any(String) as unknown,
+      eventType: 'ai_tokens.usage.recorded',
+      message: 'an event emitter listener failed'
+    })
     expect(delivered).toHaveLength(1)
   })
 
@@ -108,15 +154,22 @@ describe('EventDispatcher', () => {
     const emitter = {
       emit: jest.fn(() => {
         throw new Error('listener boom')
-      }),
+      })
     }
     const failing: IEventSink = { deliver: () => Promise.reject(new Error('webhook down')) }
     const { sink: next, delivered } = capturingSink()
     const tap = new ObservabilityTap()
     tap.addEventSink(next)
-    const dispatcher = makeDispatcher({ emitter: true, sink: failing, tap, get: jest.fn().mockReturnValue(emitter) })
+    const dispatcher = makeDispatcher({
+      emitter: true,
+      sink: failing,
+      tap,
+      get: jest.fn().mockReturnValue(emitter)
+    })
     await dispatcher.onModuleInit()
-    await expect(dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})).resolves.toBeUndefined()
+    await expect(
+      dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})
+    ).resolves.toBeUndefined()
     expect(errorSpy).toHaveBeenCalledTimes(2)
     expect(delivered).toHaveLength(1)
     errorSpy.mockRestore()
@@ -130,7 +183,7 @@ describe('EventDispatcher', () => {
       sink,
       get: jest.fn(() => {
         throw new Error('absent')
-      }),
+      })
     })
     await dispatcher.onModuleInit()
     await dispatcher.emit('ai_tokens.usage.recorded', 't1', undefined, {})
@@ -146,7 +199,7 @@ describe('EventDispatcher', () => {
     expect(delivered[0]).toMatchObject({
       tenantId: 't9',
       type: 'ai_tokens.audit',
-      data: { action: 'price.upsert', details: { tenantId: 't9', model: 'gpt-5' } },
+      data: { action: 'price.upsert', details: { tenantId: 't9', model: 'gpt-5' } }
     })
     expect(delivered[1]?.tenantId).toBe('')
   })
@@ -157,7 +210,12 @@ describe('EventDispatcher', () => {
     const extra = capturingSink()
     const tap = new ObservabilityTap()
     tap.addEventSink(extra.sink)
-    await makeDispatcher({ sink: host.sink, tap }).emit('ai_tokens.usage.recorded', 't1', undefined, { billedCostNanoUsd: 5n })
+    await makeDispatcher({ sink: host.sink, tap }).emit(
+      'ai_tokens.usage.recorded',
+      't1',
+      undefined,
+      { billedCostNanoUsd: 5n }
+    )
     expect(host.delivered).toHaveLength(1)
     expect(extra.delivered).toHaveLength(1)
     expect(extra.delivered[0]?.data).toEqual({ billedCostNanoUsd: '5' })
@@ -180,7 +238,9 @@ describe('EventDispatcher', () => {
     const tap = new ObservabilityTap()
     tap.addEventSink({ deliver: () => Promise.reject(new Error('metrics down')) })
     tap.addEventSink(next.sink)
-    await expect(makeDispatcher({ sink: host.sink, tap }).emit('ai_tokens.usage.recorded', 't1', undefined, {})).resolves.toBeUndefined()
+    await expect(
+      makeDispatcher({ sink: host.sink, tap }).emit('ai_tokens.usage.recorded', 't1', undefined, {})
+    ).resolves.toBeUndefined()
     expect(host.delivered).toHaveLength(1)
     expect(next.delivered).toHaveLength(1)
     expect(errorSpy).toHaveBeenCalledTimes(1)

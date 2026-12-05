@@ -41,11 +41,16 @@ export async function decrementCounters(
   logger: Logger,
   counter: IBudgetCounterStore | undefined,
   delta: BudgetDelta,
-  located: LocatedWindow,
+  located: LocatedWindow
 ): Promise<void> {
   if (counter === undefined) return
   for (const dimension of counterDimensions(delta, located.limits)) {
-    await decrCounters(logger, counter, [{ key: counterKey(located.budget.id, located.windowStart, dimension.name), amount: dimension.amount }])
+    await decrCounters(logger, counter, [
+      {
+        key: counterKey(located.budget.id, located.windowStart, dimension.name),
+        amount: dimension.amount
+      }
+    ])
   }
 }
 
@@ -63,7 +68,7 @@ export async function adjustCounter(
   key: string,
   amount: bigint,
   authoritative: bigint,
-  ttl: number,
+  ttl: number
 ): Promise<void> {
   try {
     if (amount < 1n) {
@@ -73,19 +78,32 @@ export async function adjustCounter(
     if (await counter.incrIfBelow(key, amount, UNBOUNDED_COUNTER_LIMIT, ttl)) return
     await resyncCounter(logger, counter, key, authoritative, ttl)
   } catch {
-    logEvent(logger, LOG_EVENTS.budgetCounterAdjustFailed, 'failed to adjust a budget counter', { counterKey: key })
+    logEvent(logger, LOG_EVENTS.budgetCounterAdjustFailed, 'failed to adjust a budget counter', {
+      counterKey: key
+    })
   }
 }
 
 /** Discard a diverged counter and reseed it to the authoritative DB window spend (§10.8). */
-async function resyncCounter(logger: Logger, counter: IBudgetCounterStore, key: string, authoritative: bigint, ttl: number): Promise<void> {
+async function resyncCounter(
+  logger: Logger,
+  counter: IBudgetCounterStore,
+  key: string,
+  authoritative: bigint,
+  ttl: number
+): Promise<void> {
   await counter.reset(key)
   // The reset cleared the key to zero, and the seed's boolean is not checked: against the ceiling it answers true. A window spend
   // above the counter range is refused by a store that bounds its values, which throws and leaves the counter at zero; the caller
   // logs that as a failed adjustment. A counter below the window only lets the fast path pass, and the database consume that
   // follows is the authoritative block, so no budget is overspent by it.
   await counter.incrIfBelow(key, authoritative, UNBOUNDED_COUNTER_LIMIT, ttl)
-  logEvent(logger, LOG_EVENTS.budgetCounterOverflow, 'a budget counter overflowed its ceiling; resynced to the database window spend', { counterKey: key })
+  logEvent(
+    logger,
+    LOG_EVENTS.budgetCounterOverflow,
+    'a budget counter overflowed its ceiling; resynced to the database window spend',
+    { counterKey: key }
+  )
 }
 
 /**
@@ -99,7 +117,7 @@ export async function counterFastPath(
   logger: Logger,
   counter: IBudgetCounterStore,
   located: LocatedWindow,
-  delta: BudgetDelta,
+  delta: BudgetDelta
 ): Promise<FastPathResult> {
   const ttl = counterTtlSeconds(located.windowStart, located.windowEnd)
   const increments: CounterIncrement[] = []
@@ -116,18 +134,32 @@ export async function counterFastPath(
     return { rejected: false, increments }
   } catch {
     await decrCounters(logger, counter, increments)
-    logEvent(logger, LOG_EVENTS.budgetCounterFallback, 'a budget counter is unavailable; falling back to the database', { budgetId: located.budget.id })
+    logEvent(
+      logger,
+      LOG_EVENTS.budgetCounterFallback,
+      'a budget counter is unavailable; falling back to the database',
+      { budgetId: located.budget.id }
+    )
     return { rejected: false, increments: [] }
   }
 }
 
 /** Best-effort counter decrement (rollback); failures are logged, never thrown. */
-export async function decrCounters(logger: Logger, counter: IBudgetCounterStore, increments: CounterIncrement[]): Promise<void> {
+export async function decrCounters(
+  logger: Logger,
+  counter: IBudgetCounterStore,
+  increments: CounterIncrement[]
+): Promise<void> {
   for (const increment of increments) {
     try {
       await counter.decr(increment.key, increment.amount)
     } catch {
-      logEvent(logger, LOG_EVENTS.budgetCounterRollbackFailed, 'failed to roll back a budget counter', { counterKey: increment.key })
+      logEvent(
+        logger,
+        LOG_EVENTS.budgetCounterRollbackFailed,
+        'failed to roll back a budget counter',
+        { counterKey: increment.key }
+      )
     }
   }
 }

@@ -42,25 +42,41 @@ export interface OwedEffectsDeps {
  */
 export async function settleOwed(deps: OwedEffectsDeps, owed: OwedEffects): Promise<void> {
   const { record } = owed
-  if (record.reversesRecordId !== undefined) await settleReversal(deps, record, record.reversesRecordId, owed.reason ?? recoveredReason())
-  else if (record.status === 'released' && owed.reason === ORPHAN_DEBIT_REASON) await deps.effects.restoreOrphanDebit(record)
+  if (record.reversesRecordId !== undefined)
+    await settleReversal(deps, record, record.reversesRecordId, owed.reason ?? recoveredReason())
+  else if (record.status === 'released' && owed.reason === ORPHAN_DEBIT_REASON)
+    await deps.effects.restoreOrphanDebit(record)
   else if (record.status === 'released') {
     await deps.effects.restoreHold(record)
     await deps.events.holdReleased(record, recoveredReason(), false)
   } else if (record.status === 'posted' || record.status === 'reversed') {
     const reservedBilled = owed.reservedBilledNanoUsd ?? record.billedCostNanoUsd
     const reservedTokens = owed.reservedTokens ?? record.totalTokens
-    await deps.effects.settleCapture(record, reservedBilled, reservedTokens, record.billedCostNanoUsd, record.totalTokens)
+    await deps.effects.settleCapture(
+      record,
+      reservedBilled,
+      reservedTokens,
+      record.billedCostNanoUsd,
+      record.totalTokens
+    )
     await deps.events.usageRecorded(record)
   }
   await deps.ledger.clearEffectsOwed(record.id)
 }
 
 /** Finish a reversal: the annotation of the original when the crash came before it, then the refund and the release. */
-async function settleReversal(deps: OwedEffectsDeps, compensating: UsageRecord, originalId: string, reason: string): Promise<void> {
+async function settleReversal(
+  deps: OwedEffectsDeps,
+  compensating: UsageRecord,
+  originalId: string,
+  reason: string
+): Promise<void> {
   const original = await deps.ledger.findById(originalId)
   if (original === null) return
-  if (original.status === 'posted') await deps.ledger.transition(original.id, 'posted', 'reversed', { reversedByRecordId: compensating.id })
+  if (original.status === 'posted')
+    await deps.ledger.transition(original.id, 'posted', 'reversed', {
+      reversedByRecordId: compensating.id
+    })
   if (original.enforced && !original.isSystemCost) await reverseAfterCapture(deps, original, reason)
   await deps.events.usageReversed(original, compensating.id, reason)
 }
@@ -74,7 +90,11 @@ async function settleReversal(deps: OwedEffectsDeps, compensating: UsageRecord, 
  * @param original The original record being reversed.
  * @param reason The reason stated on the refund.
  */
-export async function reverseAfterCapture(deps: OwedEffectsDeps, original: UsageRecord, reason: string): Promise<void> {
+export async function reverseAfterCapture(
+  deps: OwedEffectsDeps,
+  original: UsageRecord,
+  reason: string
+): Promise<void> {
   const outstanding = await deps.ledger.findEffectsOwedFor(original.id)
   if (outstanding !== null) await settleOwed(deps, outstanding)
   await deps.effects.reverseEffects(original, reason)
@@ -92,7 +112,12 @@ export async function clearOwed(ledger: LedgerService, logger: Logger, id: strin
   try {
     await ledger.clearEffectsOwed(id)
   } catch {
-    logEvent(logger, LOG_EVENTS.owedClearFailed, 'failed to clear the effects-owed marker of a row', { recordId: id })
+    logEvent(
+      logger,
+      LOG_EVENTS.owedClearFailed,
+      'failed to clear the effects-owed marker of a row',
+      { recordId: id }
+    )
   }
 }
 
@@ -106,11 +131,22 @@ export async function clearOwed(ledger: LedgerService, logger: Logger, id: strin
  * @param reason The caller's stated reason.
  * @param compensatingId The id of the compensating row that carries the marker.
  */
-export async function reverseOrLeaveOwed(deps: OwedEffectsDeps, logger: Logger, original: UsageRecord, reason: string, compensatingId: string): Promise<void> {
+export async function reverseOrLeaveOwed(
+  deps: OwedEffectsDeps,
+  logger: Logger,
+  original: UsageRecord,
+  reason: string,
+  compensatingId: string
+): Promise<void> {
   try {
     await reverseAfterCapture(deps, original, reason)
   } catch {
-    logEvent(logger, LOG_EVENTS.reversalLegFailed, 'a leg of a reversal failed; its effects are left to the settlement sweep', { recordId: compensatingId })
+    logEvent(
+      logger,
+      LOG_EVENTS.reversalLegFailed,
+      'a leg of a reversal failed; its effects are left to the settlement sweep',
+      { recordId: compensatingId }
+    )
     return
   }
   await clearOwed(deps.ledger, logger, compensatingId)

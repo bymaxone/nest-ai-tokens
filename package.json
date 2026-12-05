@@ -98,6 +98,7 @@
     "check:spec-headers": "node scripts/check-spec-headers.mjs",
     "lint": "eslint . && node scripts/check-spec-headers.mjs && node --test scripts/check-spec-headers.test.mjs && node --test scripts/check-dist-fresh.test.mjs && node --test scripts/mutate-const-tables.test.mjs && node --test scripts/check-mutation-directives.test.mjs && node --test scripts/check-trufflehog-version.test.mjs && node scripts/check-abort-on-error.mjs && node --test scripts/check-abort-on-error.test.mjs && node --test scripts/git-env-isolation.test.mjs",
     "lint:fix": "eslint . --fix",
+    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"scripts/**/*.mjs\"",
     "mutation": "stryker run",
     "mutation:full": "node -e \"require('node:fs').rmSync('reports/stryker-incremental.json',{force:true,recursive:true})\" && stryker run",
     "mutation:dry-run": "stryker run --dryRunOnly",

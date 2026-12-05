@@ -7,8 +7,22 @@
 
 import { AiTokensException } from '../errors'
 import type { MeteringScope } from '../../shared'
-import { assertObject, assertScope, assertText, newVisit, readDeep, readField, type Visit } from './argument-guards'
-import { AMOUNT_ESTIMATE_FIELDS, RATED_ESTIMATE_FIELDS, SCOPE_FIELDS, type FieldList, type Shape } from './input-fields'
+import {
+  assertObject,
+  assertScope,
+  assertText,
+  newVisit,
+  readDeep,
+  readField,
+  type Visit
+} from './argument-guards'
+import {
+  AMOUNT_ESTIMATE_FIELDS,
+  RATED_ESTIMATE_FIELDS,
+  SCOPE_FIELDS,
+  type FieldList,
+  type Shape
+} from './input-fields'
 import { isDate } from '../../shared/utils/is-date'
 import { isValidDate } from './numeric-guards'
 import { descriptor } from './descriptor'
@@ -21,7 +35,9 @@ const LAST_SUPPORTED_MS = 253_402_300_799_999
 
 /** The typed refusal of an input that is not a valid date. */
 function notADate(name: string): AiTokensException {
-  return new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: `${name} must be a valid date` })
+  return new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+    reason: `${name} must be a valid date`
+  })
 }
 
 /**
@@ -34,7 +50,10 @@ function notADate(name: string): AiTokensException {
 export function assertDate(name: string, value: unknown): void {
   if (!isValidDate(value)) throw notADate(name)
   const time = Date.prototype.getTime.call(value)
-  if (time < FIRST_SUPPORTED_MS || time > LAST_SUPPORTED_MS) throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: `${name} must be a date from the year 1 to the year 9999` })
+  if (time < FIRST_SUPPORTED_MS || time > LAST_SUPPORTED_MS)
+    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+      reason: `${name} must be a date from the year 1 to the year 9999`
+    })
 }
 
 /**
@@ -76,7 +95,12 @@ export function readOptionalDate(name: string, value: unknown): Date | undefined
  * @returns A new object with no prototype, holding the values read.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the field that cannot be read.
  */
-export function readShape(input: object, shape: Shape, prefix: string, visit = newVisit()): Record<string, unknown> {
+export function readShape(
+  input: object,
+  shape: Shape,
+  prefix: string,
+  visit = newVisit()
+): Record<string, unknown> {
   // No prototype: a key that another library put on `Object.prototype` is not found on the snapshot, whatever the call reads from it.
   const copy = Object.create(null) as Record<string, unknown>
   // The parts of a shape are the shape's own, and so is each entry of them: a shape is a literal that leaves them out, and a name it lacks is
@@ -91,7 +115,12 @@ export function readShape(input: object, shape: Shape, prefix: string, visit = n
     const name = `${prefix}${key}`
     const value = readField(input, key, name)
     const inner = ownEntry(nested, key) as Shape | undefined
-    const read = inner !== undefined && isRecord(value) ? readShape(value, inner, `${name}.`, visit) : Array.isArray(raw) && raw.includes(key) ? value : readDeep(value, name, 1, ownEntry(limits, key) as number | undefined, visit)
+    const read =
+      inner !== undefined && isRecord(value)
+        ? readShape(value, inner, `${name}.`, visit)
+        : Array.isArray(raw) && raw.includes(key)
+          ? value
+          : readDeep(value, name, 1, ownEntry(limits, key) as number | undefined, visit)
     // Enumerable on purpose: the snapshot is the library's own plain data, which the stores spread, so a field that is not enumerable would be dropped downstream.
     if (read !== undefined) copy[key] = read
   }
@@ -100,7 +129,9 @@ export function readShape(input: object, shape: Shape, prefix: string, visit = n
 
 /** The entry of a record that the record itself holds, or `undefined`: never one found on the `Object.prototype` of the realm. */
 function ownEntry(record: object | undefined, key: string): unknown {
-  return record !== undefined && Object.hasOwn(record, key) ? (Reflect.get(record, key) as unknown) : undefined
+  return record !== undefined && Object.hasOwn(record, key)
+    ? (Reflect.get(record, key) as unknown)
+    : undefined
 }
 
 /** Replace the named date fields of a snapshot by {@link readDate} copies, so that a date is valid and read once. */
@@ -139,7 +170,12 @@ export function readArgument<T>(argument: T, shape: Shape, prefix: string, visit
  * @returns The snapshot of an object, or `argument` itself.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the field that cannot be read or is not a valid date.
  */
-export function readDatedArgument<T>(argument: T, shape: Shape, dates: readonly string[], visit: Visit): T {
+export function readDatedArgument<T>(
+  argument: T,
+  shape: Shape,
+  dates: readonly string[],
+  visit: Visit
+): T {
   if (!isRecord(argument)) return argument
   const copy = readShape(argument, shape, '', visit)
   readDates(copy, dates, '')
@@ -160,11 +196,26 @@ export function readHoldEstimate<T>(estimate: T, visit: Visit): T {
   if (!isRecord(estimate)) return estimate
   // The names that tell the variants apart are read once, as any field is, and what they answered is the field of the snapshot.
   const provider = readField(estimate, 'provider', 'estimate.provider')
-  const tokens = provider === undefined ? readField(estimate, 'tokens', 'estimate.tokens') : undefined
+  const tokens =
+    provider === undefined ? readField(estimate, 'tokens', 'estimate.tokens') : undefined
   const { provider: _provider, ...rated } = RATED_ESTIMATE_FIELDS
-  const copy = readShape(estimate, { fields: provider !== undefined ? rated : tokens !== undefined ? {} : AMOUNT_ESTIMATE_FIELDS }, 'estimate.', visit)
+  const copy = readShape(
+    estimate,
+    { fields: provider !== undefined ? rated : tokens !== undefined ? {} : AMOUNT_ESTIMATE_FIELDS },
+    'estimate.',
+    visit
+  )
   const answered = provider !== undefined ? { provider } : tokens !== undefined ? { tokens } : {}
-  for (const [key, value] of Object.entries(answered)) Object.defineProperty(copy, key, descriptor({ value: readDeep(value, `estimate.${key}`, 1, undefined, visit), enumerable: true, writable: true }))
+  for (const [key, value] of Object.entries(answered))
+    Object.defineProperty(
+      copy,
+      key,
+      descriptor({
+        value: readDeep(value, `estimate.${key}`, 1, undefined, visit),
+        enumerable: true,
+        writable: true
+      })
+    )
   return copy as T
 }
 
@@ -178,7 +229,12 @@ export function readHoldEstimate<T>(estimate: T, visit: Visit): T {
  * @returns A new object with no prototype, holding the values read.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the field that cannot be read or is not a valid date.
  */
-export function withReadDates<T extends object>(input: T, fields: FieldList<T>, dates: readonly (keyof T & string)[], prefix = ''): T {
+export function withReadDates<T extends object>(
+  input: T,
+  fields: FieldList<T>,
+  dates: readonly (keyof T & string)[],
+  prefix = ''
+): T {
   const copy = readShape(input, { fields }, prefix)
   readDates(copy, dates, prefix)
   return copy as T

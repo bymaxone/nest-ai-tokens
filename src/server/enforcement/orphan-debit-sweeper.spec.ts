@@ -33,7 +33,7 @@ const ESTIMATE: HoldEstimate = {
   model: 'gpt-5',
   operation: 'chat',
   inputTokens: 1000,
-  maxOutputTokens: 500,
+  maxOutputTokens: 500
 }
 const USAGE: NormalizedUsage = {
   provider: 'openai',
@@ -48,7 +48,7 @@ const USAGE: NormalizedUsage = {
   audioInTokens: 0,
   audioOutTokens: 0,
   imageInTokens: 0,
-  imageOutTokens: 0,
+  imageOutTokens: 0
 }
 const PAYER: WalletRef = { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }
 const OTHER: WalletRef = { tenantId: 'tenant-2', ownerType: 'user', ownerId: 'u1' }
@@ -62,7 +62,7 @@ function clock(): { now: () => Date; advance: (seconds: number) => void } {
   const state = { at: Date.now(), reads: 0 }
   return {
     now: (): Date => new Date(state.at + (state.reads += 1)),
-    advance: (seconds): void => void (state.at += seconds * 1000),
+    advance: (seconds): void => void (state.at += seconds * 1000)
   }
 }
 
@@ -90,13 +90,13 @@ async function seedRig(pricingStore: InMemoryPricingStore, wallets: WalletServic
     serviceTier: 'standard',
     inputNanoUsdPerMillion: 1_250_000_000n,
     outputNanoUsdPerMillion: 10_000_000_000n,
-    effectiveFrom: new Date(0),
+    effectiveFrom: new Date(0)
   })
   for (const ref of [PAYER, OTHER])
     await wallets.grant(ref, {
       amountNanoUsd: GRANT,
       idempotencyKey: `grant-${ref.tenantId}`,
-      reason: 'seed',
+      reason: 'seed'
     })
 }
 
@@ -108,7 +108,7 @@ function rigOptions(): ResolvedAiTokensOptions {
     pricing: { strict: true, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} },
     holds: { ttlSeconds: 3_600, reaperIntervalSeconds: 300 },
     wallets: { creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' },
-    settlement: { graceSeconds: GRACE },
+    settlement: { graceSeconds: GRACE }
   })
 }
 
@@ -130,17 +130,17 @@ async function rig(): Promise<Rig> {
       undefined,
       wallets,
       undefined,
-      now,
+      now
     )
   const metering = instance()
   await seedRig(pricingStore, wallets)
   const settings = {
     graceSeconds: options.settlement.graceSeconds,
-    retentionSeconds: options.settlement.retentionSeconds,
+    retentionSeconds: options.settlement.retentionSeconds
   }
   const sweep = (service: MeteringService): OrphanDebitSweeper =>
     new OrphanDebitSweeper(walletStore, ledger, settings, now, (owed) =>
-      service.settleOwedEffects(owed),
+      service.settleOwedEffects(owed)
     )
   const reports = new UsageReportService(ledgerStore, pricingStore, options)
   return {
@@ -154,7 +154,7 @@ async function rig(): Promise<Rig> {
     sweeper: sweep(metering),
     sweeperB: sweep(metering),
     advance,
-    now,
+    now
   }
 }
 
@@ -170,11 +170,11 @@ async function refunds(r: Rig, ref: WalletRef = PAYER): Promise<number> {
 async function orphanHold(
   r: Rig,
   key: string,
-  ctx: Partial<MeteringContext> = {},
+  ctx: Partial<MeteringContext> = {}
 ): Promise<bigint> {
   jest.spyOn(r.ledgerStore, 'append').mockRejectedValueOnce(new Error('connection reset'))
   await expect(r.metering.hold(context({ idempotencyKey: key, ...ctx }), ESTIMATE)).rejects.toThrow(
-    'connection reset',
+    'connection reset'
   )
   const ref = ctx.tenantId === 'tenant-2' ? OTHER : PAYER
   return GRANT - (await balance(r, ref))
@@ -192,12 +192,18 @@ async function conflictOf(call: Promise<unknown>): Promise<boolean> {
 
 /** Every object the logger received at warn, in order. */
 function warned(): Record<string, unknown>[] {
-  return (Logger.prototype.warn as jest.Mock).mock.calls.map(([entry]) => entry as Record<string, unknown>)
+  return (Logger.prototype.warn as jest.Mock).mock.calls.map(
+    ([entry]) => entry as Record<string, unknown>
+  )
 }
 
 /** The late-append line of a claim row, as the claim path writes it. */
 function lateAppend(claimId: string): Record<string, unknown> {
-  return { event: LOG_EVENTS.orphanClaimLateAppend.event, message: 'ai_tokens.orphan_claim.late_append an append found a claim row under its key', claimId }
+  return {
+    event: LOG_EVENTS.orphanClaimLateAppend.event,
+    message: 'ai_tokens.orphan_claim.late_append an append found a claim row under its key',
+    claimId
+  }
 }
 
 describe('OrphanDebitSweeper', () => {
@@ -240,16 +246,16 @@ describe('OrphanDebitSweeper', () => {
       enforced: true,
       requestId: 'hold:k1',
       totalTokens: 0,
-      rawCostNanoUsd: 0n,
+      rawCostNanoUsd: 0n
     })
     expect(claim?.billedCostNanoUsd).toBe(debited)
     expect(
       (await r.walletStore.listEntries(PAYER, { type: 'refund' })).entries.map(
-        (entry) => entry.idempotencyKey,
-      ),
+        (entry) => entry.idempotencyKey
+      )
     ).toEqual(['hold-rollback:k1'])
     expect(await conflictOf(r.metering.hold(context({ idempotencyKey: 'k1' }), ESTIMATE))).toBe(
-      true,
+      true
     )
     expect(await balance(r)).toBe(GRANT)
     expect(warned()).toEqual([lateAppend(claim?.id ?? '')])
@@ -289,7 +295,9 @@ describe('OrphanDebitSweeper', () => {
     expect(await conflictOf(r.other.hold(context({ idempotencyKey: 'k3' }), ESTIMATE))).toBe(true)
     expect(await refunds(r)).toBe(1)
     expect(await balance(r)).toBe(GRANT)
-    expect(warned().filter((entry) => entry.event === LOG_EVENTS.orphanClaimLateAppend.event)).toHaveLength(1)
+    expect(
+      warned().filter((entry) => entry.event === LOG_EVENTS.orphanClaimLateAppend.event)
+    ).toHaveLength(1)
   })
 
   /**
@@ -344,9 +352,9 @@ describe('OrphanDebitSweeper', () => {
       await conflictOf(
         r.other.record({
           usage: USAGE,
-          context: context({ enforce: true, idempotencyKey: 'mix-1' }),
-        }),
-      ),
+          context: context({ enforce: true, idempotencyKey: 'mix-1' })
+        })
+      )
     ).toBe(true)
     expect(await balance(r)).toBe(GRANT)
     expect(await refunds(r)).toBe(2)
@@ -358,14 +366,14 @@ describe('OrphanDebitSweeper', () => {
     await expect(
       r.metering.record({
         usage: USAGE,
-        context: context({ enforce: true, idempotencyKey: 'mix-2' }),
-      }),
+        context: context({ enforce: true, idempotencyKey: 'mix-2' })
+      })
     ).rejects.toThrow('connection reset')
     r.advance(GRACE + 1)
     await r.sweeper.sweep()
     jest.spyOn(r.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce(null)
     expect(await conflictOf(r.other.hold(context({ idempotencyKey: 'mix-2' }), ESTIMATE))).toBe(
-      true,
+      true
     )
     expect(await balance(r)).toBe(GRANT)
     expect(await refunds(r)).toBe(2)
@@ -377,7 +385,7 @@ describe('OrphanDebitSweeper', () => {
    */
   it.each([
     ['hold', 'hold:'],
-    ['record', 'record:'],
+    ['record', 'record:']
   ])('leaves the one debit of a %s retried to completion before the sweep', async (kind) => {
     const control = await rig()
     const done =
@@ -386,7 +394,7 @@ describe('OrphanDebitSweeper', () => {
         : () =>
             control.metering.record({
               usage: USAGE,
-              context: context({ enforce: true, idempotencyKey: 'done-1' }),
+              context: context({ enforce: true, idempotencyKey: 'done-1' })
             })
     await done()
     const expected = await balance(control)
@@ -396,7 +404,7 @@ describe('OrphanDebitSweeper', () => {
         ? service.hold(context({ idempotencyKey: 'done-1' }), ESTIMATE)
         : service.record({
             usage: USAGE,
-            context: context({ enforce: true, idempotencyKey: 'done-1' }),
+            context: context({ enforce: true, idempotencyKey: 'done-1' })
           })
     jest.spyOn(r.ledgerStore, 'append').mockRejectedValueOnce(new Error('connection reset'))
     await expect(call(r.metering)).rejects.toThrow('connection reset')
@@ -416,7 +424,7 @@ describe('OrphanDebitSweeper', () => {
     expect(await refunds(r)).toBe(1)
     expect(await balance(r)).toBe(GRANT)
     expect(await r.ledgerStore.query({ tenantId: 'tenant-1', status: ['released'] })).toHaveLength(
-      1,
+      1
     )
   })
 
@@ -430,7 +438,7 @@ describe('OrphanDebitSweeper', () => {
       r.ledger,
       { graceSeconds: GRACE, retentionSeconds: RETENTION },
       r.now,
-      () => Promise.reject(new Error('wallet down')),
+      () => Promise.reject(new Error('wallet down'))
     )
     await failing.sweep()
     expect(await balance(r)).toBe(GRANT - (GRANT - (await balance(r))))
@@ -441,7 +449,7 @@ describe('OrphanDebitSweeper', () => {
     for (let pass = 0; pass < 2; pass++)
       for (const item of await r.ledger.findEffectsOwed(
         new Date(r.now().getTime() + 86_400_000),
-        10,
+        10
       ))
         await r.metering.settleOwedEffects(item)
     expect(await refunds(r)).toBe(1)
@@ -494,19 +502,19 @@ describe('OrphanDebitSweeper', () => {
     await r.wallets.debit(PAYER, {
       amountNanoUsd: 5_000n,
       idempotencyKey: 'hold:hold:abc',
-      reason: 'auth-hold reservation',
+      reason: 'auth-hold reservation'
     })
     await r.wallets.debit(PAYER, {
       amountNanoUsd: 7_000n,
       idempotencyKey: 'record:def',
-      reason: 'post-hoc enforcement',
+      reason: 'post-hoc enforcement'
     })
     r.advance(GRACE + 1)
     await r.sweeper.sweep()
     expect(await balance(r)).toBe(GRANT)
     expect(await refunds(r)).toBe(2)
     expect((await r.ledgerStore.findByIdempotencyKey('tenant-1', 'hold:abc'))?.status).toBe(
-      'released',
+      'released'
     )
     expect((await r.ledgerStore.findByIdempotencyKey('tenant-1', 'def'))?.status).toBe('released')
   })
@@ -527,7 +535,7 @@ describe('OrphanDebitSweeper', () => {
     const window = {
       tenantId: 'tenant-1',
       from: new Date(0),
-      to: new Date(Date.now() + 86_400_000 * 2),
+      to: new Date(Date.now() + 86_400_000 * 2)
     }
     const summary = async (r: Rig): Promise<unknown> => {
       const sum = await r.ledger.sumCost({ tenantId: 'tenant-1' })
@@ -545,7 +553,11 @@ describe('OrphanDebitSweeper', () => {
     jest.spyOn(r.walletStore, 'findDebitsBefore').mockRejectedValueOnce(new Error('db down'))
     await r.sweeper.sweep()
     expect(warned()).toEqual([
-      { event: LOG_EVENTS.orphanSweepScanFailed.event, message: 'ai_tokens.orphan_debit_sweep.scan_failed the listing of wallet debits failed', error: 'name=Error' },
+      {
+        event: LOG_EVENTS.orphanSweepScanFailed.event,
+        message: 'ai_tokens.orphan_debit_sweep.scan_failed the listing of wallet debits failed',
+        error: 'name=Error'
+      }
     ])
     expect(JSON.stringify(warned())).not.toContain('db down')
     expect(await refunds(r)).toBe(0)
@@ -556,7 +568,7 @@ describe('OrphanDebitSweeper', () => {
     expect(warned().at(-1)).toEqual({
       event: LOG_EVENTS.orphanSweepScanFailed.event,
       message: 'ai_tokens.orphan_debit_sweep.scan_failed the listing of wallet debits failed',
-      error: 'non-Error rejection',
+      error: 'non-Error rejection'
     })
   })
 
@@ -569,7 +581,11 @@ describe('OrphanDebitSweeper', () => {
     jest.spyOn(r.ledgerStore, 'append').mockRejectedValue(new Error('db down'))
     await r.sweeper.sweep()
     expect(warned()).toEqual([
-      { event: LOG_EVENTS.orphanSweepSettleFailed.event, message: 'ai_tokens.orphan_debit_sweep.settle_failed debits a tick could not settle', count: 2 },
+      {
+        event: LOG_EVENTS.orphanSweepSettleFailed.event,
+        message: 'ai_tokens.orphan_debit_sweep.settle_failed debits a tick could not settle',
+        count: 2
+      }
     ])
     jest.restoreAllMocks()
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
@@ -589,7 +605,7 @@ describe('OrphanDebitSweeper', () => {
       { graceSeconds: GRACE, retentionSeconds: RETENTION },
       r.now,
       (owed) => r.metering.settleOwedEffects(owed),
-      { pageSize: 1, pages: 2 },
+      { pageSize: 1, pages: 2 }
     )
     await paged.sweep()
     expect(list).toHaveBeenCalledTimes(2)
@@ -600,7 +616,7 @@ describe('OrphanDebitSweeper', () => {
       true,
       false,
       false,
-      false,
+      false
     ])
     await paged.sweep()
     expect(list.mock.calls[4]?.[0].after).toBeUndefined()
@@ -619,8 +635,8 @@ describe('OrphanDebitSweeper', () => {
         priority: 0,
         effectiveAt: new Date(0),
         idempotencyKey: 'capture:x',
-        createdAt: new Date(0),
-      },
+        createdAt: new Date(0)
+      }
     }
     const sweeper = new OrphanDebitSweeper(
       { findDebitsBefore: () => Promise.resolve([stray]) },
@@ -628,7 +644,7 @@ describe('OrphanDebitSweeper', () => {
       { graceSeconds: GRACE, retentionSeconds: RETENTION },
       r.now,
       () => Promise.reject(new Error('never')),
-      { pages: 1 },
+      { pages: 1 }
     )
     await sweeper.sweep()
     expect(warned()).toEqual([])
@@ -640,14 +656,14 @@ describe('OrphanDebitSweeper', () => {
     await orphanHold(r, 'k7')
     r.advance(GRACE + 1)
     const bare = Object.create(r.walletStore, {
-      findDebitsBefore: { value: undefined },
+      findDebitsBefore: { value: undefined }
     }) as InMemoryWalletStore
     const noListing = new OrphanDebitSweeper(
       bare,
       r.ledger,
       { graceSeconds: GRACE, retentionSeconds: RETENTION },
       r.now,
-      () => Promise.resolve(),
+      () => Promise.resolve()
     )
     expect(noListing.supported).toBe(false)
     await noListing.sweep()

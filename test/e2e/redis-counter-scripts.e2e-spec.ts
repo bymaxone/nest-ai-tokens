@@ -22,7 +22,9 @@ afterEach(async () => {
 describe('the counter scripts on a real Redis', () => {
   /** The limit of an unconditional increment is one the script accepts, so the counter moves instead of throwing. */
   it('increments a counter against the ceiling of an unconditional adjustment', async () => {
-    expect(await redis.counter.incrIfBelow('scripts:ceiling', 5n, UNBOUNDED_COUNTER_LIMIT, 60)).toBe(true)
+    expect(
+      await redis.counter.incrIfBelow('scripts:ceiling', 5n, UNBOUNDED_COUNTER_LIMIT, 60)
+    ).toBe(true)
     expect(await redis.client.get('scripts:ceiling')).toBe('5')
   })
 
@@ -58,7 +60,9 @@ describe('the counter scripts on a real Redis', () => {
   it('gives a key a TTL when the first call in its window leaves the counter range', async () => {
     await redis.client.set('scripts:range', '9007199254740990')
     await redis.client.persist('scripts:range')
-    await expect(redis.counter.incrIfBelow('scripts:range', 5n, 9_007_199_254_740_991n, 600)).rejects.toBeDefined()
+    await expect(
+      redis.counter.incrIfBelow('scripts:range', 5n, 9_007_199_254_740_991n, 600)
+    ).rejects.toBeDefined()
     const left = await redis.client.pttl('scripts:range')
     expect(left).toBeGreaterThan(0)
   })

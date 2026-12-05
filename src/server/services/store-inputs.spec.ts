@@ -16,14 +16,23 @@ import { setRealmGuard } from '../utils/prototype-guard'
 import { defined } from '../../../test/fakes/defined'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => { setRealmGuard(false); })
-afterAll(() => { setRealmGuard(true); })
+beforeAll(() => {
+  setRealmGuard(false)
+})
+afterAll(() => {
+  setRealmGuard(true)
+})
 
 const SCOPE = { type: 'user', id: 'u1' } as const
 
 /** Plant `value` as `key` on `Object.prototype`, run `run`, and remove it, whatever `run` does. */
 async function planted<T>(key: string, value: unknown, run: () => Promise<T>): Promise<T> {
-  Object.defineProperty(Object.prototype, key, { value, configurable: true, writable: true, enumerable: false })
+  Object.defineProperty(Object.prototype, key, {
+    value,
+    configurable: true,
+    writable: true,
+    enumerable: false
+  })
   try {
     return await run()
   } finally {
@@ -32,7 +41,11 @@ async function planted<T>(key: string, value: unknown, run: () => Promise<T>): P
 }
 
 /** A budget service over a store that keeps what it was handed to upsert. */
-function budgetWorld(): { service: BudgetService; handed: Record<string, unknown>[]; store: InMemoryBudgetStore } {
+function budgetWorld(): {
+  service: BudgetService
+  handed: Record<string, unknown>[]
+  store: InMemoryBudgetStore
+} {
   const store = new InMemoryBudgetStore()
   const handed: Record<string, unknown>[] = []
   const upsert = store.upsert.bind(store)
@@ -40,24 +53,59 @@ function budgetWorld(): { service: BudgetService; handed: Record<string, unknown
     handed.push(input)
     return upsert(input)
   })
-  const service = new BudgetService(store, new LedgerService(new InMemoryLedgerStore()), { enabled: true, defaultPolicy: 'block', alertThresholds: [1], failClosed: true })
+  const service = new BudgetService(store, new LedgerService(new InMemoryLedgerStore()), {
+    enabled: true,
+    defaultPolicy: 'block',
+    alertThresholds: [1],
+    failClosed: true
+  })
   return { service, handed, store }
 }
 
-const BUDGET_NAMES = ['features', 'limitTokens', 'limitCount', 'limitNanoUsd', 'anchorAt', 'expiresAt', 'id'] as const
+const BUDGET_NAMES = [
+  'features',
+  'limitTokens',
+  'limitCount',
+  'limitNanoUsd',
+  'anchorAt',
+  'expiresAt',
+  'id'
+] as const
 
 describe('the budget a service hands a store to write', () => {
-  it.each([['limitTokens', 0], ['limitCount', 0], ['limitNanoUsd', 0n], ['features', ['planted.feature']], ['expiresAt', new Date(0)], ['anchorAt', new Date(0)]] as const)('upsertBudget: a %s planted on Object.prototype is not read from a copy of the argument', async (key, value) => {
-    const { service, handed } = budgetWorld()
-    await planted(key, value, () => service.upsertBudget({ tenantId: 't1', scope: SCOPE, ...(key === 'limitNanoUsd' ? { limitCount: 5 } : { limitNanoUsd: 100n }), window: 'month' }))
-    const copy = { ...defined(handed[0]) }
-    expect(copy[key]).toBeUndefined()
-    for (const name of BUDGET_NAMES) expect(name in copy).toBe(true)
-  })
+  it.each([
+    ['limitTokens', 0],
+    ['limitCount', 0],
+    ['limitNanoUsd', 0n],
+    ['features', ['planted.feature']],
+    ['expiresAt', new Date(0)],
+    ['anchorAt', new Date(0)]
+  ] as const)(
+    'upsertBudget: a %s planted on Object.prototype is not read from a copy of the argument',
+    async (key, value) => {
+      const { service, handed } = budgetWorld()
+      await planted(key, value, () =>
+        service.upsertBudget({
+          tenantId: 't1',
+          scope: SCOPE,
+          ...(key === 'limitNanoUsd' ? { limitCount: 5 } : { limitNanoUsd: 100n }),
+          window: 'month'
+        })
+      )
+      const copy = { ...defined(handed[0]) }
+      expect(copy[key]).toBeUndefined()
+      for (const name of BUDGET_NAMES) expect(name in copy).toBe(true)
+    }
+  )
 
   it('rotateWindow: a limitTokens planted on Object.prototype is not read from a copy of the argument', async () => {
     const { service, handed } = budgetWorld()
-    const budget = await service.upsertBudget({ tenantId: 't1', scope: SCOPE, limitNanoUsd: 100n, window: 'month' })
+    const budget = await service.upsertBudget({
+      tenantId: 't1',
+      scope: SCOPE,
+      limitNanoUsd: 100n,
+      window: 'month'
+    })
     handed.length = 0
     await planted('limitTokens', 0, () => service.rotateWindow(budget.id, 't1'))
     const copy = { ...defined(handed[0]) }
@@ -70,24 +118,37 @@ describe('the budget a service hands a store to write', () => {
 
 describe('the price a service hands a store to seed', () => {
   /** Most seeded rows set no tier and no unit rates, which a store reads by name: they must be the row's own keys. */
-  it.each(['tierThresholdTokens', 'tierInputNanoUsdPerMillion', 'tierOutputNanoUsdPerMillion', 'unitRates'])('seedFromSnapshot: a %s planted on Object.prototype is not read from a copy of the argument', async (key) => {
-    const store = new InMemoryPricingStore()
-    const handed: Record<string, unknown>[] = []
-    const seed = store.seedPrice.bind(store)
-    jest.spyOn(store, 'seedPrice').mockImplementation((input) => {
-      handed.push({ ...input })
-      return seed(input)
-    })
-    const service = new PricingService({ pricing: { strict: false, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} } } as ResolvedAiTokensOptions, store)
-    // The snapshot module is loaded first, so the key is planted after its rows exist.
-    await import('@bymax-one/nest-ai-tokens/prices')
-    const value = key === 'unitRates' ? { planted_unit: 1n } : 9_999n
-    await planted(key, value, () => service.seedFromSnapshot())
-    expect(handed.length).toBeGreaterThan(0)
-    for (const input of handed) {
-      const copy = { ...input }
-      expect(key in copy).toBe(true)
-      expect(copy[key]).not.toEqual(value)
+  it.each([
+    'tierThresholdTokens',
+    'tierInputNanoUsdPerMillion',
+    'tierOutputNanoUsdPerMillion',
+    'unitRates'
+  ])(
+    'seedFromSnapshot: a %s planted on Object.prototype is not read from a copy of the argument',
+    async (key) => {
+      const store = new InMemoryPricingStore()
+      const handed: Record<string, unknown>[] = []
+      const seed = store.seedPrice.bind(store)
+      jest.spyOn(store, 'seedPrice').mockImplementation((input) => {
+        handed.push({ ...input })
+        return seed(input)
+      })
+      const service = new PricingService(
+        {
+          pricing: { strict: false, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} }
+        } as ResolvedAiTokensOptions,
+        store
+      )
+      // The snapshot module is loaded first, so the key is planted after its rows exist.
+      await import('@bymax-one/nest-ai-tokens/prices')
+      const value = key === 'unitRates' ? { planted_unit: 1n } : 9_999n
+      await planted(key, value, () => service.seedFromSnapshot())
+      expect(handed.length).toBeGreaterThan(0)
+      for (const input of handed) {
+        const copy = { ...input }
+        expect(key in copy).toBe(true)
+        expect(copy[key]).not.toEqual(value)
+      }
     }
-  })
+  )
 })

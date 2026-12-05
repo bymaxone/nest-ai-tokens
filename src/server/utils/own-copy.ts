@@ -87,7 +87,8 @@ function isBuiltIn(value: object): boolean {
  */
 export function ownCopy<T>(value: T, depth = 0): T {
   if (typeof value !== 'object' || value === null) return value
-  if (depth > MAX_DEPTH) throw new RangeError('a record is nested deeper than a store takes or returns')
+  if (depth > MAX_DEPTH)
+    throw new RangeError('a record is nested deeper than a store takes or returns')
   refuseProxy(value)
   if (Array.isArray(value)) {
     // A hole in a list is read from its whole prototype chain, so a Proxy standing anywhere on it is refused before the elements are read.
@@ -104,6 +105,7 @@ export function ownCopy<T>(value: T, depth = 0): T {
     return value
   }
   const copy = Object.create(null) as Record<string, unknown>
-  for (const key of plain ? Object.getOwnPropertyNames(value) : fieldNamesOf(value)) copy[key] = ownCopy(fieldOf(value, key, true), depth + 1)
+  for (const key of plain ? Object.getOwnPropertyNames(value) : fieldNamesOf(value))
+    copy[key] = ownCopy(fieldOf(value, key, true), depth + 1)
   return copy as T
 }

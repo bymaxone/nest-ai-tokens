@@ -10,7 +10,10 @@ import { isCodeShaped } from './error-code-shape'
 
 /** The code-shaped code of an `Error`; the reads throw when the error's own do. */
 function readCode(error: Error): string | undefined {
-  const code = error instanceof AiTokensException ? (error.getResponse() as { error: { code: string } }).error.code : (error as { code?: unknown }).code
+  const code =
+    error instanceof AiTokensException
+      ? (error.getResponse() as { error: { code: string } }).error.code
+      : (error as { code?: unknown }).code
   return isCodeShaped(code) ? code : undefined
 }
 

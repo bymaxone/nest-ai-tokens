@@ -31,7 +31,7 @@ export const AMOUNT_FIELDS = [
   'totalTokens',
   'rawCostNanoUsd',
   'surchargeNanoUsd',
-  'billedCostNanoUsd',
+  'billedCostNanoUsd'
 ] as const satisfies readonly (keyof UsageRecord)[]
 
 /**
@@ -43,7 +43,7 @@ export const SETTLEMENT_FIELDS = [
   'extraUnits',
   'priceVersionId',
   'priceMissing',
-  'markupMultiplier',
+  'markupMultiplier'
 ] as const satisfies readonly (keyof UsageRecord)[]
 
 /**
@@ -53,7 +53,10 @@ export const SETTLEMENT_FIELDS = [
  * immutable identity column. Kept as an explicit column whitelist so the store
  * boundary never interpolates an unknown identifier into raw SQL.
  */
-export const RELEASE_FIELDS = ['correlationId', 'requestId'] as const satisfies readonly (keyof UsageRecord)[]
+export const RELEASE_FIELDS = [
+  'correlationId',
+  'requestId'
+] as const satisfies readonly (keyof UsageRecord)[]
 
 /** The sole field a `posted → reversed` annotation may set — the reversal linkage. */
 export const REVERSAL_LINKAGE_FIELD = 'reversedByRecordId' as const satisfies keyof UsageRecord
@@ -63,7 +66,10 @@ export const REVERSAL_LINKAGE_FIELD = 'reversedByRecordId' as const satisfies ke
  * amount/cost/pricing columns plus the reversal-linkage field. An immutable
  * identity column (`id`/`tenantId`/`idempotencyKey`) is never a member.
  */
-export const SETTLEMENT_PATCH_KEYS: ReadonlySet<string> = new Set<string>([...SETTLEMENT_FIELDS, REVERSAL_LINKAGE_FIELD])
+export const SETTLEMENT_PATCH_KEYS: ReadonlySet<string> = new Set<string>([
+  ...SETTLEMENT_FIELDS,
+  REVERSAL_LINKAGE_FIELD
+])
 
 /** Fast-membership set of the release audit-annotation columns. */
 const RELEASE_FIELD_SET: ReadonlySet<string> = new Set<string>(RELEASE_FIELDS)
@@ -98,7 +104,11 @@ export function isLegalLedgerTransition(from: UsageStatus, to: UsageStatus): boo
  * @param key The patch column a caller wishes to set.
  * @returns `true` when the column may legally be patched on this transition.
  */
-export function isLegalTransitionPatchKey(from: UsageStatus, to: UsageStatus, key: string): boolean {
+export function isLegalTransitionPatchKey(
+  from: UsageStatus,
+  to: UsageStatus,
+  key: string
+): boolean {
   if (from === 'pending' && to === 'posted') return SETTLEMENT_PATCH_KEYS.has(key)
   if (from === 'pending' && to === 'released') return RELEASE_FIELD_SET.has(key)
   if (from === 'posted' && to === 'reversed') return key === REVERSAL_LINKAGE_FIELD

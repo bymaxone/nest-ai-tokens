@@ -11,7 +11,10 @@ import { InMemoryPricingStore } from './in-memory-pricing-store'
 import type { ILedgerStore } from '../../src/server/interfaces'
 import type { AiTokensException } from '../../src/server/errors'
 import { LedgerService, type LedgerAppendInput } from '../../src/server/services/ledger.service'
-import { UsageReportService, type UsageReportOptions } from '../../src/server/services/usage-report.service'
+import {
+  UsageReportService,
+  type UsageReportOptions
+} from '../../src/server/services/usage-report.service'
 
 /** Read the typed error code from a thrown `AiTokensException`. */
 export function codeOf(error: unknown): string {
@@ -61,12 +64,19 @@ export function appendInput(over: Partial<LedgerAppendInput> = {}): LedgerAppend
     isSystemCost: false,
     enforced: false,
     occurredAt: new Date('2026-06-15T12:00:00.000Z'),
-    ...over,
+    ...over
   }
 }
 
 /** A report service over in-memory stores; seeds the gpt-5 price for cache savings. */
-export function build(opts: { currency?: string; fx?: UsageReportOptions['fx']; maxExportRows?: number; store?: ILedgerStore } = {}): {
+export function build(
+  opts: {
+    currency?: string
+    fx?: UsageReportOptions['fx']
+    maxExportRows?: number
+    store?: ILedgerStore
+  } = {}
+): {
   service: UsageReportService
   ledger: LedgerService
   ledgerStore: InMemoryLedgerStore
@@ -76,9 +86,18 @@ export function build(opts: { currency?: string; fx?: UsageReportOptions['fx']; 
   const ledgerStore = new InMemoryLedgerStore()
   const pricingStore = new InMemoryPricingStore()
   const ledger = new LedgerService(ledgerStore)
-  const options: UsageReportOptions = { currency: opts.currency ?? 'USD', fx: opts.fx, reporting: { maxExportRows: opts.maxExportRows ?? 1_000_000 } }
+  const options: UsageReportOptions = {
+    currency: opts.currency ?? 'USD',
+    fx: opts.fx,
+    reporting: { maxExportRows: opts.maxExportRows ?? 1_000_000 }
+  }
   const audits: { action: string; details: Record<string, unknown> }[] = []
-  const service = new UsageReportService(opts.store ?? ledgerStore, pricingStore, options, (action, details) => void audits.push({ action, details }))
+  const service = new UsageReportService(
+    opts.store ?? ledgerStore,
+    pricingStore,
+    options,
+    (action, details) => void audits.push({ action, details })
+  )
   return { service, ledger, ledgerStore, pricingStore, audits }
 }
 
@@ -92,7 +111,7 @@ export async function seedPrice(pricingStore: InMemoryPricingStore): Promise<voi
     inputNanoUsdPerMillion: 1_250_000_000n,
     cacheReadNanoUsdPerMillion: 125_000_000n,
     outputNanoUsdPerMillion: 10_000_000_000n,
-    effectiveFrom: new Date(0),
+    effectiveFrom: new Date(0)
   })
 }
 
@@ -101,24 +120,75 @@ export const FILTER = { tenantId: 'tenant-1', from: FROM, to: TO }
 /** The append input of a record whose fields all differ, so each export column can be told from the others. */
 export function everyFieldInput(): LedgerAppendInput {
   return appendInput({
-    beneficiary: { type: 'team', id: 'ben-1' }, requestedBy: 'actor-1', requestedModel: 'gpt-5-requested', tags: ['a', 'b'],
-    inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWrite5mTokens: 4, cacheWrite1hTokens: 5, reasoningTokens: 6,
-    audioInTokens: 7, audioOutTokens: 8, imageInTokens: 9, imageOutTokens: 10, extraUnits: { web_search_requests: 11 },
-    rawCostNanoUsd: 12n, surchargeNanoUsd: 13n, billedCostNanoUsd: 14n, markupMultiplier: 15, correlationId: 'corr-1',
-    requestId: 'req-1', systemCostCategory: 'cat', isSystemCost: true,
+    beneficiary: { type: 'team', id: 'ben-1' },
+    requestedBy: 'actor-1',
+    requestedModel: 'gpt-5-requested',
+    tags: ['a', 'b'],
+    inputTokens: 1,
+    outputTokens: 2,
+    cacheReadTokens: 3,
+    cacheWrite5mTokens: 4,
+    cacheWrite1hTokens: 5,
+    reasoningTokens: 6,
+    audioInTokens: 7,
+    audioOutTokens: 8,
+    imageInTokens: 9,
+    imageOutTokens: 10,
+    extraUnits: { web_search_requests: 11 },
+    rawCostNanoUsd: 12n,
+    surchargeNanoUsd: 13n,
+    billedCostNanoUsd: 14n,
+    markupMultiplier: 15,
+    correlationId: 'corr-1',
+    requestId: 'req-1',
+    systemCostCategory: 'cat',
+    isSystemCost: true
   })
 }
 
 /** The JSON row of the record `everyFieldInput` appends, as the export writes it. */
-export function everyColumnRow(stored: Pick<UsageRecord, 'totalTokens' | 'idempotencyKey'> | undefined): Record<string, unknown> {
+export function everyColumnRow(
+  stored: Pick<UsageRecord, 'totalTokens' | 'idempotencyKey'> | undefined
+): Record<string, unknown> {
   return {
-    tenantId: 'tenant-1', scopeType: 'user', scopeId: 'u1', beneficiaryType: 'team', beneficiaryId: 'ben-1', requestedBy: 'actor-1',
-    feature: 'chat.reply', tags: 'a;b', provider: 'openai', model: 'gpt-5', requestedModel: 'gpt-5-requested', operation: 'chat', serviceTier: 'standard',
-    inputTokens: '1', outputTokens: '2', cacheReadTokens: '3', cacheWrite5mTokens: '4', cacheWrite1hTokens: '5', reasoningTokens: '6',
-    audioInTokens: '7', audioOutTokens: '8', imageInTokens: '9', imageOutTokens: '10',
-    totalTokens: String(stored?.totalTokens), extraUnits: '{"web_search_requests":11}',
-    rawCostNanoUsd: '12', surchargeNanoUsd: '13', billedCostNanoUsd: '14', markupMultiplier: '15', currency: 'USD', priceMissing: 'false',
-    occurredAt: '2026-06-15T12:00:00.000Z', idempotencyKey: stored?.idempotencyKey, correlationId: 'corr-1', requestId: 'req-1',
-    isSystemCost: 'true', systemCostCategory: 'cat', enforced: 'false', status: 'posted',
+    tenantId: 'tenant-1',
+    scopeType: 'user',
+    scopeId: 'u1',
+    beneficiaryType: 'team',
+    beneficiaryId: 'ben-1',
+    requestedBy: 'actor-1',
+    feature: 'chat.reply',
+    tags: 'a;b',
+    provider: 'openai',
+    model: 'gpt-5',
+    requestedModel: 'gpt-5-requested',
+    operation: 'chat',
+    serviceTier: 'standard',
+    inputTokens: '1',
+    outputTokens: '2',
+    cacheReadTokens: '3',
+    cacheWrite5mTokens: '4',
+    cacheWrite1hTokens: '5',
+    reasoningTokens: '6',
+    audioInTokens: '7',
+    audioOutTokens: '8',
+    imageInTokens: '9',
+    imageOutTokens: '10',
+    totalTokens: String(stored?.totalTokens),
+    extraUnits: '{"web_search_requests":11}',
+    rawCostNanoUsd: '12',
+    surchargeNanoUsd: '13',
+    billedCostNanoUsd: '14',
+    markupMultiplier: '15',
+    currency: 'USD',
+    priceMissing: 'false',
+    occurredAt: '2026-06-15T12:00:00.000Z',
+    idempotencyKey: stored?.idempotencyKey,
+    correlationId: 'corr-1',
+    requestId: 'req-1',
+    isSystemCost: 'true',
+    systemCostCategory: 'cat',
+    enforced: 'false',
+    status: 'posted'
   }
 }

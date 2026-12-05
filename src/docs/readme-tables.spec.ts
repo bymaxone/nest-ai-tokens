@@ -83,7 +83,7 @@ const DOCUMENTED_DEFAULTS = [
   'settlement.enabled',
   'settlement.graceSeconds',
   'settlement.retentionSeconds',
-  'telemetry.metrics',
+  'telemetry.metrics'
 ]
 
 /** Every member of a literal-union option, kept exhaustive by the compiler: a new member fails to compile until it is listed. */
@@ -95,12 +95,12 @@ const MEMBERS: Record<string, string[]> = {
   'budgets.defaultPolicy': Object.keys({
     block: true,
     throttle: true,
-    allow: true,
+    allow: true
   } satisfies Record<BudgetPolicy, true>),
   'wallets.burnOrder': Object.keys({ expiry: true, priority: true, fifo: true } satisfies Record<
     NonNullable<NonNullable<BymaxAiTokensModuleOptions['wallets']>['burnOrder']>,
     true
-  >),
+  >)
 }
 
 describe('README configuration table', () => {

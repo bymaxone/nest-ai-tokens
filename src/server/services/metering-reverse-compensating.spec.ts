@@ -17,8 +17,18 @@ import { MeteringService, type MeteringEventHooks } from './metering.service'
 import { PricingService } from './pricing.service'
 import { WalletService } from './wallet.service'
 
-const WALLETS: NonNullable<ResolvedAiTokensOptions['wallets']> = { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' }
-const BUDGETS: NonNullable<ResolvedAiTokensOptions['budgets']> = { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true }
+const WALLETS: NonNullable<ResolvedAiTokensOptions['wallets']> = {
+  enabled: true,
+  creditRateNanoUsd: 1_000_000_000n,
+  overdraftNanoUsd: 0n,
+  burnOrder: 'expiry'
+}
+const BUDGETS: NonNullable<ResolvedAiTokensOptions['budgets']> = {
+  enabled: true,
+  defaultPolicy: 'block',
+  alertThresholds: [0.8, 1],
+  failClosed: true
+}
 
 const OPTIONS = {
   ratingMode: 'rate-table',
@@ -27,7 +37,7 @@ const OPTIONS = {
   pricing: { strict: true, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} },
   holds: { ttlSeconds: 3_600, reaperIntervalSeconds: 300 },
   wallets: WALLETS,
-  budgets: BUDGETS,
+  budgets: BUDGETS
 } as ResolvedAiTokensOptions
 
 const WALLET = { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' } as const
@@ -45,7 +55,7 @@ const USAGE: NormalizedUsage = {
   audioInTokens: 0,
   audioOutTokens: 0,
   imageInTokens: 0,
-  imageOutTokens: 0,
+  imageOutTokens: 0
 }
 
 /** What a test reads. */
@@ -71,12 +81,37 @@ const stack = async (): Promise<Stack> => {
     holdReleased: jest.fn(() => Promise.resolve()),
     usageReversed: jest.fn(() => Promise.resolve()),
     settleFailed: jest.fn(() => Promise.resolve()),
-    audit: jest.fn(() => Promise.resolve()),
+    audit: jest.fn(() => Promise.resolve())
   }
-  const service = new MeteringService(ledger, new PricingService(OPTIONS, pricingStore), new MarkupResolver(OPTIONS), OPTIONS, events, wallets, budgets)
-  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
-  await wallets.grant(WALLET, { amountNanoUsd: 100_000_000n, idempotencyKey: 'grant', reason: 'seed' })
-  await budgets.upsertBudget({ tenantId: 'tenant-1', scope: { type: 'tenant', id: 'tenant-1' }, window: 'month', limitNanoUsd: 1_000_000_000n })
+  const service = new MeteringService(
+    ledger,
+    new PricingService(OPTIONS, pricingStore),
+    new MarkupResolver(OPTIONS),
+    OPTIONS,
+    events,
+    wallets,
+    budgets
+  )
+  await pricingStore.upsertPrice({
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    serviceTier: 'standard',
+    inputNanoUsdPerMillion: 1_250_000_000n,
+    outputNanoUsdPerMillion: 10_000_000_000n,
+    effectiveFrom: new Date(0)
+  })
+  await wallets.grant(WALLET, {
+    amountNanoUsd: 100_000_000n,
+    idempotencyKey: 'grant',
+    reason: 'seed'
+  })
+  await budgets.upsertBudget({
+    tenantId: 'tenant-1',
+    scope: { type: 'tenant', id: 'tenant-1' },
+    window: 'month',
+    limitNanoUsd: 1_000_000_000n
+  })
   return { service, ledger, ledgerStore, wallets, budgets, events }
 }
 
@@ -84,12 +119,20 @@ describe('MeteringService on a compensating record', () => {
   /** `reverse` refuses it, `capture` and `release` do nothing with it: everything stays as the first reversal left it. */
   it('is moved by neither reverse, capture nor release', async () => {
     const { service, ledger, ledgerStore, wallets, budgets, events } = await stack()
-    const original = await service.record({ usage: USAGE, context: { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply', enforce: true } })
+    const original = await service.record({
+      usage: USAGE,
+      context: {
+        tenantId: 'tenant-1',
+        scope: { type: 'user', id: 'u1' },
+        feature: 'chat.reply',
+        enforce: true
+      }
+    })
     const compensating = await service.reverse(original.id, 'first')
     const state = async (): Promise<unknown> => ({
       wallet: await wallets.getBalance(WALLET),
       budgets: await budgets.status('tenant-1', { type: 'user', id: 'u1' }),
-      rows: await ledgerStore.query({ tenantId: 'tenant-1' }),
+      rows: await ledgerStore.query({ tenantId: 'tenant-1' })
     })
     const before = await state()
     events.usageReversed.mockClear()
@@ -97,12 +140,20 @@ describe('MeteringService on a compensating record', () => {
 
     const error = await service.reverse(compensating.id, 'second').catch((e: unknown) => e)
     const caller = { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' } } as const
-    const asHold = { ...caller, id: compensating.id, estimatedTokens: 0, estimatedCostNanoUsd: 0n, expiresAt: new Date() }
+    const asHold = {
+      ...caller,
+      id: compensating.id,
+      estimatedTokens: 0,
+      estimatedCostNanoUsd: 0n,
+      expiresAt: new Date()
+    }
     const captured = await service.capture(asHold, caller, USAGE)
     await service.release(asHold, caller, 'not a hold')
 
     expect(captured).toStrictEqual(compensating)
-    expect(((error as AiTokensException).getResponse() as AiTokensErrorResponse).error.code).toBe('AI_TOKENS_IDEMPOTENCY_CONFLICT')
+    expect(((error as AiTokensException).getResponse() as AiTokensErrorResponse).error.code).toBe(
+      'AI_TOKENS_IDEMPOTENCY_CONFLICT'
+    )
     expect(await state()).toStrictEqual(before)
     expect(events.usageReversed).not.toHaveBeenCalled()
     expect(events.audit).not.toHaveBeenCalled()

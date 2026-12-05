@@ -24,14 +24,18 @@ import {
   PricingService,
   UsageReportService,
   WalletService,
-  providerPresets,
+  providerPresets
 } from '@bymax-one/nest-ai-tokens'
-import type { IAiTokensStore, IBudgetCounterStore, MeteringContext, UpsertBudgetInput } from '@bymax-one/nest-ai-tokens'
+import type {
+  IAiTokensStore,
+  IBudgetCounterStore,
+  MeteringContext,
+  UpsertBudgetInput
+} from '@bymax-one/nest-ai-tokens'
 import { PrismaAiTokensStore } from '@bymax-one/nest-ai-tokens/prisma'
 import { RedisBudgetCounterStore } from '@bymax-one/nest-ai-tokens/redis'
 import { POSTGRES_IMAGE, REDIS_IMAGE } from './images'
 import { shippedMigrationSql } from './migration-files'
-
 
 /**
  * Build a client for a Testcontainers database.
@@ -70,7 +74,9 @@ export interface PostgresFixture {
 
 /** Start PostgreSQL, apply the migration, and open two client connections. */
 export async function startPostgres(): Promise<PostgresFixture> {
-  const container = await new PostgreSqlContainer(process.env.AI_TOKENS_E2E_PG_IMAGE ?? POSTGRES_IMAGE).start()
+  const container = await new PostgreSqlContainer(
+    process.env.AI_TOKENS_E2E_PG_IMAGE ?? POSTGRES_IMAGE
+  ).start()
   const url = container.getConnectionUri()
   const prisma = clientFor(url)
   const prismaB = clientFor(url)
@@ -80,7 +86,15 @@ export async function startPostgres(): Promise<PostgresFixture> {
     await prismaB.$disconnect()
     await container.stop()
   }
-  return { container, url, prisma, prismaB, store: new PrismaAiTokensStore(prisma), storeB: new PrismaAiTokensStore(prismaB), stop }
+  return {
+    container,
+    url,
+    prisma,
+    prismaB,
+    store: new PrismaAiTokensStore(prisma),
+    storeB: new PrismaAiTokensStore(prismaB),
+    stop
+  }
 }
 
 /** A started Redis fixture with a budget counter store. */
@@ -94,7 +108,11 @@ export interface RedisFixture {
 /** Start Redis and open a counter store. */
 export async function startRedis(): Promise<RedisFixture> {
   const container = await new GenericContainer(REDIS_IMAGE).withExposedPorts(6379).start()
-  const client = new Redis({ host: container.getHost(), port: container.getMappedPort(6379), maxRetriesPerRequest: null })
+  const client = new Redis({
+    host: container.getHost(),
+    port: container.getMappedPort(6379),
+    maxRetriesPerRequest: null
+  })
   const counter = new RedisBudgetCounterStore(client)
   const stop = async (): Promise<void> => {
     client.disconnect()
@@ -138,30 +156,45 @@ export async function bootMeteringModule(options: BootOptions): Promise<Booted> 
         markup: options.markup ?? 1,
         ledger: { hashChain: options.hashChain ?? false },
         pricing: { seedFromSnapshot: options.seedFromSnapshot ?? false, strict: false },
-        ...(options.wallets === false ? {} : { wallets: { overdraftNanoUsd: options.overdraftNanoUsd ?? 0n } }),
+        ...(options.wallets === false
+          ? {}
+          : { wallets: { overdraftNanoUsd: options.overdraftNanoUsd ?? 0n } }),
         budgets: options.counter !== undefined ? { counter: options.counter } : {},
         holds: { ttlSeconds: options.holdTtlSeconds ?? 3_600, reaperIntervalSeconds: 3_600 },
-        scopeResolver: () => ({ tenantId: 'e2e', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply' }),
-      }),
-    ],
+        scopeResolver: () => ({
+          tenantId: 'e2e',
+          scope: { type: 'user', id: 'u1' },
+          feature: 'chat.reply'
+        })
+      })
+    ]
   }).compile()
   await moduleRef.init()
   return {
     moduleRef,
     metering: moduleRef.get(MeteringService),
     // A module booted without wallets registers no WalletService; the suites that boot it never read this field.
-    wallets: options.wallets === false ? (undefined as unknown as WalletService) : moduleRef.get(WalletService),
+    wallets:
+      options.wallets === false
+        ? (undefined as unknown as WalletService)
+        : moduleRef.get(WalletService),
     budgets: moduleRef.get(BudgetService),
     pricing: moduleRef.get(PricingService),
     ledger: moduleRef.get(LedgerService),
     report: moduleRef.get(UsageReportService),
-    close: () => moduleRef.close(),
+    close: () => moduleRef.close()
   }
 }
 
 /** A metering context for the default e2e user (trusted input). */
 export function e2eContext(over: Partial<MeteringContext> = {}): MeteringContext {
-  return { tenantId: 'e2e', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply', preset: providerPresets.openaiChat, ...over }
+  return {
+    tenantId: 'e2e',
+    scope: { type: 'user', id: 'u1' },
+    feature: 'chat.reply',
+    preset: providerPresets.openaiChat,
+    ...over
+  }
 }
 
 /** A complete normalized usage for a gpt-5 chat call. */
@@ -180,14 +213,19 @@ export function e2eUsage(over: Partial<NormalizedUsage> = {}): NormalizedUsage {
     audioOutTokens: 0,
     imageInTokens: 0,
     imageOutTokens: 0,
-    ...over,
+    ...over
   }
 }
 
 /** Seed a price row ($1.25/M input, $10/M output by default). */
 export async function seedPrice(
   pricing: PricingService,
-  over: Partial<{ model: string; inputNanoUsdPerMillion: bigint; outputNanoUsdPerMillion: bigint; cacheReadNanoUsdPerMillion: bigint }> = {},
+  over: Partial<{
+    model: string
+    inputNanoUsdPerMillion: bigint
+    outputNanoUsdPerMillion: bigint
+    cacheReadNanoUsdPerMillion: bigint
+  }> = {}
 ): Promise<void> {
   await pricing.upsertPrice({
     provider: 'openai',
@@ -196,13 +234,19 @@ export async function seedPrice(
     serviceTier: 'standard',
     inputNanoUsdPerMillion: over.inputNanoUsdPerMillion ?? 1_250_000_000n,
     outputNanoUsdPerMillion: over.outputNanoUsdPerMillion ?? 10_000_000_000n,
-    ...(over.cacheReadNanoUsdPerMillion !== undefined ? { cacheReadNanoUsdPerMillion: over.cacheReadNanoUsdPerMillion } : {}),
-    effectiveFrom: new Date(0),
+    ...(over.cacheReadNanoUsdPerMillion !== undefined
+      ? { cacheReadNanoUsdPerMillion: over.cacheReadNanoUsdPerMillion }
+      : {}),
+    effectiveFrom: new Date(0)
   })
 }
 
 /** Grant the default e2e user wallet. */
-export function grantWallet(wallets: WalletService, amountNanoUsd: bigint, over: Partial<{ idempotencyKey: string; expiresAt: Date; ownerId: string }> = {}): Promise<unknown> {
+export function grantWallet(
+  wallets: WalletService,
+  amountNanoUsd: bigint,
+  over: Partial<{ idempotencyKey: string; expiresAt: Date; ownerId: string }> = {}
+): Promise<unknown> {
   const ref: WalletRef = { tenantId: 'e2e', ownerType: 'user', ownerId: over.ownerId ?? 'u1' }
   return wallets.grant(ref, {
     amountNanoUsd,
@@ -211,7 +255,7 @@ export function grantWallet(wallets: WalletService, amountNanoUsd: bigint, over:
     effectiveAt: new Date(0),
     idempotencyKey: over.idempotencyKey ?? `grant-${amountNanoUsd.toString()}`,
     reason: 'e2e seed',
-    ...(over.expiresAt !== undefined ? { expiresAt: over.expiresAt } : {}),
+    ...(over.expiresAt !== undefined ? { expiresAt: over.expiresAt } : {})
   })
 }
 
@@ -219,13 +263,13 @@ export function grantWallet(wallets: WalletService, amountNanoUsd: bigint, over:
 export function upsertBudget(budgets: BudgetService, over: Partial<Budget> = {}): Promise<Budget> {
   const input: UpsertBudgetInput = {
     tenantId: 'e2e',
-    scope: (over.scope ?? { type: 'tenant', id: 'e2e' }),
+    scope: over.scope ?? { type: 'tenant', id: 'e2e' },
     window: over.window ?? 'month',
     ...(over.limitNanoUsd !== undefined ? { limitNanoUsd: over.limitNanoUsd } : {}),
     ...(over.limitTokens !== undefined ? { limitTokens: over.limitTokens } : {}),
     ...(over.limitCount !== undefined ? { limitCount: over.limitCount } : {}),
     ...(over.features !== undefined ? { features: over.features } : {}),
-    ...(over.anchorAt !== undefined ? { anchorAt: over.anchorAt } : {}),
+    ...(over.anchorAt !== undefined ? { anchorAt: over.anchorAt } : {})
   }
   return budgets.upsertBudget(input)
 }

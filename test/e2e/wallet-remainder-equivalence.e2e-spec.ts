@@ -8,7 +8,12 @@
  */
 
 import type { WalletRef } from '@bymax-one/nest-ai-tokens/shared'
-import { CREDITED_SQL, DB_NOW_SQL, GRANT_REMAINING_SQL, SIGNED_BALANCE_SQL } from '../../src/prisma/adapter-sql'
+import {
+  CREDITED_SQL,
+  DB_NOW_SQL,
+  GRANT_REMAINING_SQL,
+  SIGNED_BALANCE_SQL
+} from '../../src/prisma/adapter-sql'
 import { sql } from '../../src/prisma/sql'
 import type { Sql } from '../../src/prisma/sql'
 import { debitEntry, grantEntry } from '../contracts/wallet-store.contract'
@@ -33,9 +38,16 @@ async function rows<T>(statement: Sql): Promise<T[]> {
 }
 
 /** The open grants, with each grant's remainder taken by a correlated sum over its own allocations. */
-async function referenceOpenGrants(walletId: string, order: 'expiry' | 'priority' | 'fifo'): Promise<{ id: string; remaining: bigint }[]> {
+async function referenceOpenGrants(
+  walletId: string,
+  order: 'expiry' | 'priority' | 'fifo'
+): Promise<{ id: string; remaining: bigint }[]> {
   const orderBy =
-    order === 'priority' ? sql`g."priority" ASC, g."createdAt" ASC` : order === 'fifo' ? sql`g."createdAt" ASC` : sql`g."expiresAt" ASC NULLS LAST, g."createdAt" ASC`
+    order === 'priority'
+      ? sql`g."priority" ASC, g."createdAt" ASC`
+      : order === 'fifo'
+        ? sql`g."createdAt" ASC`
+        : sql`g."expiresAt" ASC NULLS LAST, g."createdAt" ASC`
   return rows(sql`
     SELECT g."id", ${GRANT_REMAINING_SQL}::bigint AS "remaining" FROM "ai_wallet_entries" g
     WHERE g."walletId" = ${walletId} AND g."type" = 'grant' AND ${CREDITED_SQL}
@@ -56,10 +68,35 @@ async function referenceBalance(walletId: string): Promise<bigint> {
 /** The grants the store writes by itself: open, partly spent, spent and not yet due. */
 async function seedStoreGrants(ref: WalletRef, tag: string): Promise<void> {
   const { store } = pg
-  await store.appendEntry(ref, grantEntry({ idempotencyKey: `${tag}-open`, amountNanoUsd: 1_000n, expiresAt: FAR }))
-  await store.appendEntry(ref, grantEntry({ idempotencyKey: `${tag}-partly`, amountNanoUsd: 900n, expiresAt: new Date('2039-01-01T00:00:00.000Z') }))
-  await store.appendEntry(ref, grantEntry({ idempotencyKey: `${tag}-spent`, amountNanoUsd: 300n, expiresAt: new Date('2038-01-01T00:00:00.000Z') }))
-  await store.appendEntry(ref, grantEntry({ idempotencyKey: `${tag}-notdue`, amountNanoUsd: 700n, effectiveAt: FAR, expiresAt: new Date('2041-01-01T00:00:00.000Z') }))
+  await store.appendEntry(
+    ref,
+    grantEntry({ idempotencyKey: `${tag}-open`, amountNanoUsd: 1_000n, expiresAt: FAR })
+  )
+  await store.appendEntry(
+    ref,
+    grantEntry({
+      idempotencyKey: `${tag}-partly`,
+      amountNanoUsd: 900n,
+      expiresAt: new Date('2039-01-01T00:00:00.000Z')
+    })
+  )
+  await store.appendEntry(
+    ref,
+    grantEntry({
+      idempotencyKey: `${tag}-spent`,
+      amountNanoUsd: 300n,
+      expiresAt: new Date('2038-01-01T00:00:00.000Z')
+    })
+  )
+  await store.appendEntry(
+    ref,
+    grantEntry({
+      idempotencyKey: `${tag}-notdue`,
+      amountNanoUsd: 700n,
+      effectiveAt: FAR,
+      expiresAt: new Date('2041-01-01T00:00:00.000Z')
+    })
+  )
 }
 
 /** Expired with a remainder, and due-later-then-activated: shapes the store itself only produces over time. */
@@ -68,7 +105,7 @@ async function seedTimeShapedRows(walletId: string, tag: string): Promise<void> 
     `INSERT INTO "ai_wallet_entries" ("id","walletId","type","amountNanoUsd","priority","effectiveAt","expiresAt","idempotencyKey","reason","createdAt")
      VALUES ('${tag}-expired','${walletId}','grant',500,0,TIMESTAMP '2020-01-01',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 hour','${tag}-expired','seed',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '2 days'),
             ('${tag}-later','${walletId}','grant',400,0,(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 hour',NULL,'${tag}-later','seed',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '2 days'),
-            ('${tag}-dx','${walletId}','debit',-1,0,TIMESTAMP '2020-01-01',NULL,'${tag}-dx','seed',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 day')`,
+            ('${tag}-dx','${walletId}','debit',-1,0,TIMESTAMP '2020-01-01',NULL,'${tag}-dx','seed',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 day')`
   )
 }
 
@@ -76,14 +113,20 @@ async function seedTimeShapedRows(walletId: string, tag: string): Promise<void> 
 async function spend(tag: string, grant: string, amounts: number[]): Promise<void> {
   for (const [i, amount] of amounts.entries()) {
     await pg.prisma.$executeRawUnsafe(
-      `INSERT INTO "ai_wallet_debit_allocations" ("id","debitEntryId","grantEntryId","amountNanoUsd") VALUES ('${tag}-${grant}-${String(i)}','${tag}-dx','${grant}',${String(amount)})`,
+      `INSERT INTO "ai_wallet_debit_allocations" ("id","debitEntryId","grantEntryId","amountNanoUsd") VALUES ('${tag}-${grant}-${String(i)}','${tag}-dx','${grant}',${String(amount)})`
     )
   }
 }
 
 /** The id of a wallet's entry by its idempotency key. */
 async function idOf(walletId: string, key: string): Promise<string> {
-  return defined((await rows<{ id: string }>(sql`SELECT "id" FROM "ai_wallet_entries" WHERE "walletId" = ${walletId} AND "idempotencyKey" = ${key}`))[0]).id
+  return defined(
+    (
+      await rows<{ id: string }>(
+        sql`SELECT "id" FROM "ai_wallet_entries" WHERE "walletId" = ${walletId} AND "idempotencyKey" = ${key}`
+      )
+    )[0]
+  ).id
 }
 
 /** Seed one wallet with every kind of grant, with allocations on several. */
@@ -94,14 +137,18 @@ async function seed(ref: WalletRef, tag: string): Promise<string> {
   await spend(tag, await idOf(walletId, `${tag}-partly`), [100, 150, 50])
   await spend(tag, await idOf(walletId, `${tag}-spent`), [100, 100, 100])
   await spend(tag, `${tag}-expired`, [120, 80])
-  await pg.prisma.$executeRawUnsafe(`UPDATE "ai_wallets" SET "balanceNanoUsd" = 0 WHERE "id" = '${walletId}'`)
+  await pg.prisma.$executeRawUnsafe(
+    `UPDATE "ai_wallets" SET "balanceNanoUsd" = 0 WHERE "id" = '${walletId}'`
+  )
   return walletId
 }
 
 describe('set-based grant remainder', () => {
   /** The open grants, in each burn order, are the same rows with the same remainders as the per-grant sum gives. */
   it('returns the same open grants and remainders as the per-grant sum, in every burn order', async () => {
-    await pg.prisma.$executeRawUnsafe('TRUNCATE TABLE "ai_wallet_debit_allocations", "ai_wallet_entries", "ai_wallets" CASCADE')
+    await pg.prisma.$executeRawUnsafe(
+      'TRUNCATE TABLE "ai_wallet_debit_allocations", "ai_wallet_entries", "ai_wallets" CASCADE'
+    )
     const walletId = await seed(A, 'a')
     await seed(B, 'b')
     await pg.store.reconcile(A)
@@ -110,10 +157,14 @@ describe('set-based grant remainder', () => {
       const expected = await referenceOpenGrants(walletId, order)
       const actual = await pg.store.openGrants(A, order)
       expect(actual.map((grant) => grant.id)).toEqual(expected.map((grant) => grant.id))
-      expect(actual.map((grant) => grant.remainingNanoUsd)).toEqual(expected.map((grant) => grant.remaining))
+      expect(actual.map((grant) => grant.remainingNanoUsd)).toEqual(
+        expected.map((grant) => grant.remaining)
+      )
     }
     // The wallet holds an open, a partly spent and an activated grant; spent, expired and not-yet-due ones are absent.
-    const keys = (await pg.store.openGrants(A, 'expiry')).map((grant) => grant.idempotencyKey).sort()
+    const keys = (await pg.store.openGrants(A, 'expiry'))
+      .map((grant) => grant.idempotencyKey)
+      .sort()
     expect(keys).toEqual(['a-later', 'a-open', 'a-partly'])
   })
 
@@ -123,7 +174,9 @@ describe('set-based grant remainder', () => {
     const reconciled = await pg.store.reconcile(A)
     expect(reconciled.balanceNanoUsd).toBe(await referenceBalance(walletId))
     const other = await pg.store.reconcile(B)
-    expect(other.balanceNanoUsd).toBe(await referenceBalance(defined(await pg.store.getWallet(B)).id))
+    expect(other.balanceNanoUsd).toBe(
+      await referenceBalance(defined(await pg.store.getWallet(B)).id)
+    )
   })
 
   /** A debit across three grants writes the trail the per-grant sum's rows imply. */
@@ -141,12 +194,20 @@ describe('set-based grant remainder', () => {
     }
     expect(trail.length).toBeGreaterThanOrEqual(2)
 
-    const debit = await pg.store.conditionalDebit(A, debitEntry(cost, { idempotencyKey: 'span' }), 0n)
-    const written = await rows<{ grantEntryId: string; amountNanoUsd: bigint }>(
-      sql`SELECT "grantEntryId", "amountNanoUsd" FROM "ai_wallet_debit_allocations" WHERE "debitEntryId" = ${defined(debit).id} ORDER BY "id"`,
+    const debit = await pg.store.conditionalDebit(
+      A,
+      debitEntry(cost, { idempotencyKey: 'span' }),
+      0n
     )
-    const byGrant = (list: { grantEntryId: string; amountNanoUsd: bigint | number }[]): [string, bigint][] =>
-      list.map((row): [string, bigint] => [row.grantEntryId, BigInt(row.amountNanoUsd)]).sort((x, y) => x[0].localeCompare(y[0]))
+    const written = await rows<{ grantEntryId: string; amountNanoUsd: bigint }>(
+      sql`SELECT "grantEntryId", "amountNanoUsd" FROM "ai_wallet_debit_allocations" WHERE "debitEntryId" = ${defined(debit).id} ORDER BY "id"`
+    )
+    const byGrant = (
+      list: { grantEntryId: string; amountNanoUsd: bigint | number }[]
+    ): [string, bigint][] =>
+      list
+        .map((row): [string, bigint] => [row.grantEntryId, BigInt(row.amountNanoUsd)])
+        .sort((x, y) => x[0].localeCompare(y[0]))
     expect(byGrant(written)).toEqual(byGrant(trail))
   })
 })

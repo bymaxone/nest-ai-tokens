@@ -8,7 +8,16 @@ import { BudgetService } from './budget.service'
 import { InMemoryBudgetStore } from '../../../test/fakes/in-memory-budget-store'
 import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import { runBudgetStoreContract, delta } from '../../../test/contracts/budget-store.contract'
-import { NOW, TENANT, USER_SCOPE, budgetInput, context, expectRejectCode, makeService, usageRecord } from '../../../test/fakes/budget-fixtures'
+import {
+  NOW,
+  TENANT,
+  USER_SCOPE,
+  budgetInput,
+  context,
+  expectRejectCode,
+  makeService,
+  usageRecord
+} from '../../../test/fakes/budget-fixtures'
 import { defined } from '../../../test/fakes/defined'
 
 describe('BudgetService — CRUD (§10.5)', () => {
@@ -27,24 +36,58 @@ describe('BudgetService — CRUD (§10.5)', () => {
    */
   it('rejects a window kind the window math cannot read', async () => {
     const { service } = makeService()
-    const bad: unknown[] = ['hour', 'DAY', '', null, undefined, 7, {}, { customSeconds: 0 }, { customSeconds: -60 }, { customSeconds: 1.5 }, { customSeconds: Number.NaN }, { customSeconds: Number.POSITIVE_INFINITY }, { customSeconds: '3600' }, { customSeconds: 3_153_600_001 }]
+    const bad: unknown[] = [
+      'hour',
+      'DAY',
+      '',
+      null,
+      undefined,
+      7,
+      {},
+      { customSeconds: 0 },
+      { customSeconds: -60 },
+      { customSeconds: 1.5 },
+      { customSeconds: Number.NaN },
+      { customSeconds: Number.POSITIVE_INFINITY },
+      { customSeconds: '3600' },
+      { customSeconds: 3_153_600_001 }
+    ]
     for (const window of bad) {
-      await expectRejectCode(service.upsertBudget(budgetInput({ window: window as never })), 'AI_TOKENS_INVALID_CONFIG')
+      await expectRejectCode(
+        service.upsertBudget(budgetInput({ window: window as never })),
+        'AI_TOKENS_INVALID_CONFIG'
+      )
     }
   })
 
   /** The refusal says which kinds and lengths a window may have. */
   it('names the supported window kinds in the refusal', async () => {
     const { service } = makeService()
-    await expect(service.upsertBudget(budgetInput({ window: 'hour' as never }))).rejects.toMatchObject({
-      response: { error: { details: { reason: "window must be 'day', 'week', 'month', 'total' or { customSeconds } with a positive whole number of seconds up to 3153600000 (100 years)" } } },
+    await expect(
+      service.upsertBudget(budgetInput({ window: 'hour' as never }))
+    ).rejects.toMatchObject({
+      response: {
+        error: {
+          details: {
+            reason:
+              "window must be 'day', 'week', 'month', 'total' or { customSeconds } with a positive whole number of seconds up to 3153600000 (100 years)"
+          }
+        }
+      }
     })
   })
 
   /** Every documented kind, and the bounds of a custom window, are accepted. */
   it('accepts each documented window kind', async () => {
     const { service } = makeService()
-    for (const window of ['day', 'week', 'month', 'total', { customSeconds: 1 }, { customSeconds: 3_153_600_000 }] as const) {
+    for (const window of [
+      'day',
+      'week',
+      'month',
+      'total',
+      { customSeconds: 1 },
+      { customSeconds: 3_153_600_000 }
+    ] as const) {
       await expect(service.upsertBudget(budgetInput({ window }))).resolves.toBeDefined()
     }
   })
@@ -58,23 +101,44 @@ describe('BudgetService — CRUD (§10.5)', () => {
   /** Negative limits on any dimension are rejected (§10.2). */
   it('rejects negative limits', async () => {
     const { service } = makeService()
-    await expectRejectCode(service.upsertBudget(budgetInput({ limitNanoUsd: -1n })), 'AI_TOKENS_INVALID_CONFIG')
-    await expectRejectCode(service.upsertBudget(budgetInput({ limitNanoUsd: undefined, limitTokens: -1 })), 'AI_TOKENS_INVALID_CONFIG')
-    await expectRejectCode(service.upsertBudget(budgetInput({ limitNanoUsd: undefined, limitCount: -1 })), 'AI_TOKENS_INVALID_CONFIG')
+    await expectRejectCode(
+      service.upsertBudget(budgetInput({ limitNanoUsd: -1n })),
+      'AI_TOKENS_INVALID_CONFIG'
+    )
+    await expectRejectCode(
+      service.upsertBudget(budgetInput({ limitNanoUsd: undefined, limitTokens: -1 })),
+      'AI_TOKENS_INVALID_CONFIG'
+    )
+    await expectRejectCode(
+      service.upsertBudget(budgetInput({ limitNanoUsd: undefined, limitCount: -1 })),
+      'AI_TOKENS_INVALID_CONFIG'
+    )
   })
 
   /** A budget with no limit dimension is rejected. */
   it('rejects a budget with no limit dimension', async () => {
     const { service } = makeService()
-    await expectRejectCode(service.upsertBudget(budgetInput({ limitNanoUsd: undefined })), 'AI_TOKENS_INVALID_CONFIG')
+    await expectRejectCode(
+      service.upsertBudget(budgetInput({ limitNanoUsd: undefined })),
+      'AI_TOKENS_INVALID_CONFIG'
+    )
   })
 
   /** A soft threshold outside (0, 1] is rejected — threshold=0 kills EQ mutation (> 0 → >= 0 would let 0 through). */
   it('rejects an out-of-range soft threshold', async () => {
     const { service } = makeService()
-    await expectRejectCode(service.upsertBudget(budgetInput({ softThresholds: [1.5] })), 'AI_TOKENS_INVALID_CONFIG')
-    await expectRejectCode(service.upsertBudget(budgetInput({ softThresholds: [0] })), 'AI_TOKENS_INVALID_CONFIG')
-    await expectRejectCode(service.upsertBudget(budgetInput({ softThresholds: [-0.1] })), 'AI_TOKENS_INVALID_CONFIG')
+    await expectRejectCode(
+      service.upsertBudget(budgetInput({ softThresholds: [1.5] })),
+      'AI_TOKENS_INVALID_CONFIG'
+    )
+    await expectRejectCode(
+      service.upsertBudget(budgetInput({ softThresholds: [0] })),
+      'AI_TOKENS_INVALID_CONFIG'
+    )
+    await expectRejectCode(
+      service.upsertBudget(budgetInput({ softThresholds: [-0.1] })),
+      'AI_TOKENS_INVALID_CONFIG'
+    )
   })
 
   /** removeBudget audits. */
@@ -103,7 +167,9 @@ describe('BudgetService — CRUD (§10.5)', () => {
     await service.rotateWindow(budget.id, TENANT, new Date('2026-06-20T00:00:00.000Z'))
     const rotated = await store.findBudgetById({ tenantId: TENANT, id: budget.id })
     expect(rotated?.anchorAt).toEqual(new Date('2026-06-20T00:00:00.000Z'))
-    expect((await store.getWindow(budget.id, new Date('2026-06-20T00:00:00.000Z')))?.spentNanoUsd).toBe(0n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-20T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(0n)
     expect(audits).toContain('ai_tokens.budget.rotated')
   })
 
@@ -128,7 +194,9 @@ describe('BudgetService — enforcement (§10.7/§10.8)', () => {
     const { service, store } = makeService()
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.consume(context(), delta(40n))
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(40n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(40n)
   })
 
   /** A cost-exceeded block budget throws 402 and emits exceeded. */
@@ -145,7 +213,9 @@ describe('BudgetService — enforcement (§10.7/§10.8)', () => {
    */
   it('allows a consume that lands exactly at the limit', async () => {
     const { service, store } = makeService()
-    const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n, limitTokens: 50, limitCount: 3 }))
+    const budget = await service.upsertBudget(
+      budgetInput({ limitNanoUsd: 100n, limitTokens: 50, limitCount: 3 })
+    )
     await service.consume(context(), delta(100n, 50, 3)) // exactly at all three limits
     const window = await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z'))
     expect(window?.spentNanoUsd).toBe(100n)
@@ -175,7 +245,9 @@ describe('BudgetService — enforcement (§10.7/§10.8)', () => {
     await service.consume(context({ feature: 'embeddings' }), delta(40n))
     expect(await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z'))).toBeNull()
     await service.consume(context({ feature: 'workout.generate' }), delta(40n))
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(40n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(40n)
   })
 
   /**
@@ -187,13 +259,17 @@ describe('BudgetService — enforcement (§10.7/§10.8)', () => {
     const { service, store } = makeService()
     const budget = await service.upsertBudget(budgetInput({ features: [] }))
     await service.consume(context({ feature: 'anything' }), delta(40n))
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(40n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(40n)
   })
 
   /** A block failure on one budget rolls back the sibling consumed in the same call. */
   it('rolls back every budget on a partial failure', async () => {
     const { service, store } = makeService()
-    const wide = await service.upsertBudget(budgetInput({ scope: { type: 'tenant', id: TENANT }, limitNanoUsd: 1_000n }))
+    const wide = await service.upsertBudget(
+      budgetInput({ scope: { type: 'tenant', id: TENANT }, limitNanoUsd: 1_000n })
+    )
     const tight = await service.upsertBudget(budgetInput({ scope: USER_SCOPE, limitNanoUsd: 10n }))
     await expectRejectCode(service.consume(context(), delta(50n)), 'AI_TOKENS_BUDGET_EXCEEDED')
     const wideWindow = await store.getWindow(wide.id, new Date('2026-06-01T00:00:00.000Z'))
@@ -216,7 +292,9 @@ describe('BudgetService — enforcement (§10.7/§10.8)', () => {
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.consume(context(), delta(40n))
     await service.release(context(), delta(40n))
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(0n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(0n)
   })
 })
 
@@ -226,7 +304,9 @@ describe('BudgetService — soft policies (§10.4)', () => {
     const { service, store, exceeded } = makeService()
     const budget = await service.upsertBudget(budgetInput({ policy: 'allow', limitNanoUsd: 100n }))
     await service.consume(context(), delta(150n))
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(150n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(150n)
     expect(exceeded[0]?.policy).toBe('allow')
   })
 
@@ -246,7 +326,9 @@ describe('BudgetService — soft policies (§10.4)', () => {
    */
   it('does not flag an allow budget whose spend lands exactly at every limit', async () => {
     const { service, exceeded } = makeService()
-    await service.upsertBudget(budgetInput({ policy: 'allow', limitNanoUsd: 100n, limitTokens: 50, limitCount: 3 }))
+    await service.upsertBudget(
+      budgetInput({ policy: 'allow', limitNanoUsd: 100n, limitTokens: 50, limitCount: 3 })
+    )
     await service.consume(context(), delta(100n, 50, 3)) // exactly at all three limits — over none
     expect(exceeded).toHaveLength(0)
   })
@@ -254,8 +336,12 @@ describe('BudgetService — soft policies (§10.4)', () => {
   /** A throttle budget invokes the host callback past its limit and allows the call. */
   it('invokes the throttle callback past the limit', async () => {
     const seen: string[] = []
-    const { service } = makeService({ options: { onThrottle: (ctx): void => void seen.push(ctx.budget.id) } })
-    const budget = await service.upsertBudget(budgetInput({ policy: 'throttle', limitNanoUsd: 100n }))
+    const { service } = makeService({
+      options: { onThrottle: (ctx): void => void seen.push(ctx.budget.id) }
+    })
+    const budget = await service.upsertBudget(
+      budgetInput({ policy: 'throttle', limitNanoUsd: 100n })
+    )
     await service.consume(context(), delta(150n))
     expect(seen).toEqual([budget.id])
   })
@@ -263,9 +349,13 @@ describe('BudgetService — soft policies (§10.4)', () => {
   /** A throttle budget with no callback warns and allows. */
   it('warns and allows when no throttle callback is configured', async () => {
     const { service, store } = makeService()
-    const budget = await service.upsertBudget(budgetInput({ policy: 'throttle', limitNanoUsd: 100n }))
+    const budget = await service.upsertBudget(
+      budgetInput({ policy: 'throttle', limitNanoUsd: 100n })
+    )
     await expect(service.consume(context(), delta(150n))).resolves.toBeUndefined()
-    expect((await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd).toBe(150n)
+    expect(
+      (await store.getWindow(budget.id, new Date('2026-06-01T00:00:00.000Z')))?.spentNanoUsd
+    ).toBe(150n)
   })
 })
 
@@ -287,8 +377,16 @@ describe('BudgetService — thresholds & projection (§10.4)', () => {
    */
   it('dedupes thresholds per budget window, not globally', async () => {
     const { service, thresholds } = makeService()
-    await service.upsertBudget(budgetInput({ scope: { type: 'tenant', id: TENANT }, limitNanoUsd: 100n, softThresholds: [0.8] }))
-    await service.upsertBudget(budgetInput({ scope: USER_SCOPE, limitNanoUsd: 100n, softThresholds: [0.8] }))
+    await service.upsertBudget(
+      budgetInput({
+        scope: { type: 'tenant', id: TENANT },
+        limitNanoUsd: 100n,
+        softThresholds: [0.8]
+      })
+    )
+    await service.upsertBudget(
+      budgetInput({ scope: USER_SCOPE, limitNanoUsd: 100n, softThresholds: [0.8] })
+    )
     await service.consume(context(), delta(80n)) // both budgets cross 0.8 in the same call
     expect(thresholds).toHaveLength(2) // one per budget; a shared "" key would suppress the second
   })
@@ -296,7 +394,9 @@ describe('BudgetService — thresholds & projection (§10.4)', () => {
   /** A single delta that leaps past both thresholds emits both, once. */
   it('emits both thresholds crossed by one delta', async () => {
     const { service, thresholds } = makeService()
-    await service.upsertBudget(budgetInput({ policy: 'allow', limitNanoUsd: 100n, softThresholds: [0.8, 1] }))
+    await service.upsertBudget(
+      budgetInput({ policy: 'allow', limitNanoUsd: 100n, softThresholds: [0.8, 1] })
+    )
     await service.consume(context(), delta(120n))
     expect(thresholds.map((t) => t.threshold)).toEqual([0.8, 1])
   })
@@ -321,7 +421,9 @@ describe('BudgetService — thresholds & projection (§10.4)', () => {
   /** A total-window budget never projects (no reset boundary). */
   it('does not project a total window', async () => {
     const { service, projected } = makeService()
-    await service.upsertBudget(budgetInput({ window: 'total', limitNanoUsd: 100n, softThresholds: [0.95] }))
+    await service.upsertBudget(
+      budgetInput({ window: 'total', limitNanoUsd: 100n, softThresholds: [0.95] })
+    )
     await service.consume(context(), delta(50n))
     expect(projected).toHaveLength(0)
   })
@@ -348,7 +450,9 @@ describe('BudgetService — thresholds & projection (§10.4)', () => {
   /** fraction >= 1 (fully used) does not project — kills EQ mutation (fraction > 1 would let fraction=1 through). */
   it('does not project when fraction is exactly 1', async () => {
     const { service, projected } = makeService()
-    await service.upsertBudget(budgetInput({ policy: 'allow', limitNanoUsd: 100n, softThresholds: [0.95] }))
+    await service.upsertBudget(
+      budgetInput({ policy: 'allow', limitNanoUsd: 100n, softThresholds: [0.95] })
+    )
     await service.consume(context(), delta(100n)) // fraction = 1.0 exactly
     expect(projected).toHaveLength(0)
   })
@@ -373,7 +477,10 @@ describe('BudgetService — reconcile & status (§10.6/§10.7)', () => {
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n }))
     await ledgerStore.append(usageRecord({ idempotencyKey: 'a', billedCostNanoUsd: 25n }), 'ha')
     await ledgerStore.append(usageRecord({ idempotencyKey: 'b', billedCostNanoUsd: 30n }), 'hb')
-    await ledgerStore.append(usageRecord({ idempotencyKey: 'sys', billedCostNanoUsd: 99n, isSystemCost: true }), 'hs')
+    await ledgerStore.append(
+      usageRecord({ idempotencyKey: 'sys', billedCostNanoUsd: 99n, isSystemCost: true }),
+      'hs'
+    )
     const windowStart = new Date('2026-06-01T00:00:00.000Z')
     await service.reconcileWindow(budget.id, TENANT, windowStart)
     const window = await store.getWindow(budget.id, windowStart)
@@ -389,10 +496,18 @@ describe('BudgetService — reconcile & status (§10.6/§10.7)', () => {
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n, limitCount: 3 }))
     const windowStart = new Date('2026-06-01T00:00:00.000Z')
     await ledgerStore.append(usageRecord({ idempotencyKey: 'a', billedCostNanoUsd: 25n }), 'ha')
-    await ledgerStore.append(usageRecord({ idempotencyKey: 'b', billedCostNanoUsd: 30n, status: 'reversed' }), 'hb')
     await ledgerStore.append(
-      usageRecord({ idempotencyKey: 'reverse:b', billedCostNanoUsd: -30n, totalTokens: -100, reversesRecordId: 'b' }),
-      'hc',
+      usageRecord({ idempotencyKey: 'b', billedCostNanoUsd: 30n, status: 'reversed' }),
+      'hb'
+    )
+    await ledgerStore.append(
+      usageRecord({
+        idempotencyKey: 'reverse:b',
+        billedCostNanoUsd: -30n,
+        totalTokens: -100,
+        reversesRecordId: 'b'
+      }),
+      'hc'
     )
 
     await service.reconcileWindow(budget.id, TENANT, windowStart)
@@ -406,38 +521,53 @@ describe('BudgetService — reconcile & status (§10.6/§10.7)', () => {
   /** A second reconcile recomputes the delta correctly (kills ArithmeticOperator + vs - mutations on delta calc). */
   it('reconcile called twice produces the correct idempotent window — delta must subtract, not add, the prior window', async () => {
     const { service, store, ledgerStore } = makeService()
-    const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n, limitTokens: 10_000 }))
+    const budget = await service.upsertBudget(
+      budgetInput({ limitNanoUsd: 1_000n, limitTokens: 10_000 })
+    )
     const windowStart = new Date('2026-06-01T00:00:00.000Z')
 
     // First reconcile: one record → window should reflect just that record.
-    await ledgerStore.append(usageRecord({ idempotencyKey: 'a', billedCostNanoUsd: 25n, totalTokens: 100 }), 'ha')
+    await ledgerStore.append(
+      usageRecord({ idempotencyKey: 'a', billedCostNanoUsd: 25n, totalTokens: 100 }),
+      'ha'
+    )
     await service.reconcileWindow(budget.id, TENANT, windowStart)
     expect((await store.getWindow(budget.id, windowStart))?.spentNanoUsd).toBe(25n)
 
     // Second reconcile: same + one more record → window should reflect both, NOT be inflated.
     // With the + mutation (computed + current instead of computed - current), the delta would be
     // 55 + 25 = 80 added to the existing 25 → 105, not the correct 55.
-    await ledgerStore.append(usageRecord({ idempotencyKey: 'b', billedCostNanoUsd: 30n, totalTokens: 200 }), 'hb')
+    await ledgerStore.append(
+      usageRecord({ idempotencyKey: 'b', billedCostNanoUsd: 30n, totalTokens: 200 }),
+      'hb'
+    )
     await service.reconcileWindow(budget.id, TENANT, windowStart)
     const window = await store.getWindow(budget.id, windowStart)
-    expect(window?.spentNanoUsd).toBe(55n)   // 25 + 30 total, not 25 + 80
-    expect(window?.spentTokens).toBe(300)     // 100 + 200 total
+    expect(window?.spentNanoUsd).toBe(55n) // 25 + 30 total, not 25 + 80
+    expect(window?.spentTokens).toBe(300) // 100 + 200 total
     expect(window?.spentCount).toBe(2)
   })
 
   /** The ledger is asked for the window alone: it starts at the given date and ends where the budget resets. */
   it('bounds the ledger query by the end of the window', async () => {
     const { service, ledgerStore } = makeService()
-    const budget = await service.upsertBudget(budgetInput({ window: 'month', limitNanoUsd: 1_000n }))
+    const budget = await service.upsertBudget(
+      budgetInput({ window: 'month', limitNanoUsd: 1_000n })
+    )
     const query = jest.spyOn(ledgerStore, 'query')
     await service.reconcileWindow(budget.id, TENANT, new Date('2026-06-01T00:00:00.000Z'))
-    expect(defined(query.mock.calls[0])[0]).toMatchObject({ from: new Date('2026-06-01T00:00:00.000Z'), to: new Date('2026-07-01T00:00:00.000Z') })
+    expect(defined(query.mock.calls[0])[0]).toMatchObject({
+      from: new Date('2026-06-01T00:00:00.000Z'),
+      to: new Date('2026-07-01T00:00:00.000Z')
+    })
   })
 
   /** reconcileWindow handles a 'total' window (no upper bound). */
   it('reconciles a total window', async () => {
     const { service, store, ledgerStore } = makeService()
-    const budget = await service.upsertBudget(budgetInput({ window: 'total', limitNanoUsd: 1_000n }))
+    const budget = await service.upsertBudget(
+      budgetInput({ window: 'total', limitNanoUsd: 1_000n })
+    )
     await ledgerStore.append(usageRecord({ idempotencyKey: 'a', billedCostNanoUsd: 25n }), 'ha')
     const windowStart = new Date('2026-06-01T00:00:00.000Z')
     await service.reconcileWindow(budget.id, TENANT, windowStart)
@@ -453,11 +583,13 @@ describe('BudgetService — reconcile & status (§10.6/§10.7)', () => {
   /** remaining is floored at 0n when an allow-policy budget is over-consumed — kills CE→false on max0. */
   it('reports remaining as 0 (not negative) when an allow budget is over-consumed', async () => {
     const { service } = makeService()
-    await service.upsertBudget(budgetInput({ policy: 'allow', limitNanoUsd: 100n, limitTokens: 50 }))
+    await service.upsertBudget(
+      budgetInput({ policy: 'allow', limitNanoUsd: 100n, limitTokens: 50 })
+    )
     await service.consume(context(), delta(120n, 70, 1)) // over all limits
     const [status] = await service.status(TENANT, USER_SCOPE)
     expect(status?.remaining.nanoUsd).toBe(0n) // max0(100-120=-20) = 0n, not -20n
-    expect(status?.remaining.tokens).toBe(0)   // max(0, 50-70=-20) = 0
+    expect(status?.remaining.tokens).toBe(0) // max(0, 50-70=-20) = 0
   })
 
   /** status reports live spend, remaining (limited dims only), and usedFraction. */
@@ -494,7 +626,7 @@ describe('BudgetService — reconcile & status (§10.6/§10.7)', () => {
       scope: USER_SCOPE,
       window: 'month',
       softThresholds: [],
-      policy: 'allow',
+      policy: 'allow'
     })
     const [status] = await service.status(TENANT, USER_SCOPE)
     expect(status?.budgetId).toBe(budget.id)
@@ -510,13 +642,20 @@ describe('BudgetService — defaults & edge fractions', () => {
     let clock = new Date('2026-06-15T00:00:00.000Z')
     const store = new InMemoryBudgetStore({ now: () => clock })
     const ledger = new LedgerService(new InMemoryLedgerStore())
-    const service = new BudgetService(store, ledger, {
-      enabled: true,
-      defaultPolicy: 'allow',
-      alertThresholds: [0.8],
-      failClosed: true,
-    }, () => clock)
-    await service.upsertBudget(budgetInput({ policy: 'allow', limitNanoUsd: 100n, softThresholds: [0.8] }))
+    const service = new BudgetService(
+      store,
+      ledger,
+      {
+        enabled: true,
+        defaultPolicy: 'allow',
+        alertThresholds: [0.8],
+        failClosed: true
+      },
+      () => clock
+    )
+    await service.upsertBudget(
+      budgetInput({ policy: 'allow', limitNanoUsd: 100n, softThresholds: [0.8] })
+    )
     await service.consume(context(), delta(90n)) // 0.9 → threshold + projection no-ops
     clock = new Date('2026-06-15T00:00:00.000Z')
     await expect(service.consume(context(), delta(50n))).resolves.toBeUndefined() // over → exceeded no-op
@@ -530,7 +669,7 @@ describe('BudgetService — defaults & edge fractions', () => {
       enabled: true,
       defaultPolicy: 'block',
       alertThresholds: [0.8, 1],
-      failClosed: true,
+      failClosed: true
     })
     await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     const statuses = await service.status(TENANT, USER_SCOPE) // uses the default wall-clock now()
@@ -545,7 +684,9 @@ describe('BudgetService — defaults & edge fractions', () => {
     expect(blocked?.usedFraction).toBe(1)
 
     const allow = makeService()
-    await allow.service.upsertBudget(budgetInput({ policy: 'allow', limitNanoUsd: 0n, softThresholds: [1] }))
+    await allow.service.upsertBudget(
+      budgetInput({ policy: 'allow', limitNanoUsd: 0n, softThresholds: [1] })
+    )
     await allow.service.consume(context(), delta(10n))
     const [over] = await allow.service.status(TENANT, USER_SCOPE)
     expect(over?.usedFraction).toBe(Number.POSITIVE_INFINITY)
@@ -567,7 +708,9 @@ describe('BudgetService — defaults & edge fractions', () => {
   it('computes usedFraction without nano-USD precision loss above 2^53', async () => {
     const { service } = makeService()
     const limit = 9_007_199_254_740_993n // 2^53 + 1 — beyond Number.MAX_SAFE_INTEGER
-    await service.upsertBudget(budgetInput({ policy: 'allow', limitNanoUsd: limit, softThresholds: [1] }))
+    await service.upsertBudget(
+      budgetInput({ policy: 'allow', limitNanoUsd: limit, softThresholds: [1] })
+    )
     await service.consume(context(), delta(limit - 1n)) // one nano below the cap
     const [status] = await service.status(TENANT, USER_SCOPE)
     expect(status?.usedFraction).toBeLessThan(1) // a lossy Number() ratio would report exactly 1

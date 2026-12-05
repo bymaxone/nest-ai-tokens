@@ -54,7 +54,13 @@ async function storeInZone(zone: string): Promise<PrismaAiTokensStore> {
 }
 
 const price = (inputNanoUsdPerMillion: bigint, effectiveFrom: Date) =>
-  ({ provider: 'openai', model: 'gpt-5', operation: 'chat', inputNanoUsdPerMillion, effectiveFrom }) as const
+  ({
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    inputNanoUsdPerMillion,
+    effectiveFrom
+  }) as const
 
 describe.each(ZONES)('price effective dates on a database whose session zone is %s', (zone) => {
   /** The instant a price is given is the instant it is stored and read back. */
@@ -68,7 +74,8 @@ describe.each(ZONES)('price effective dates on a database whose session zone is 
   it('finds a price from its effectiveFrom and not before it', async () => {
     const store = await storeInZone(zone)
     await store.upsertPrice(price(10n, FROM))
-    const lookup = (at: Date): ReturnType<typeof store.resolveRate> => store.resolveRate('openai', 'gpt-5', 'chat', 'standard', at)
+    const lookup = (at: Date): ReturnType<typeof store.resolveRate> =>
+      store.resolveRate('openai', 'gpt-5', 'chat', 'standard', at)
     expect(await lookup(new Date(FROM.getTime() - HOUR_MS))).toBeNull()
     expect((await lookup(new Date(FROM.getTime() + HOUR_MS)))?.inputNanoUsdPerMillion).toBe(10n)
   })
@@ -79,10 +86,13 @@ describe.each(ZONES)('price effective dates on a database whose session zone is 
     const next = new Date(FROM.getTime() + 24 * HOUR_MS)
     await store.upsertPrice(price(10n, FROM))
     await store.upsertPrice(price(20n, next))
-    const lookup = (at: Date): ReturnType<typeof store.resolveRate> => store.resolveRate('openai', 'gpt-5', 'chat', 'standard', at)
+    const lookup = (at: Date): ReturnType<typeof store.resolveRate> =>
+      store.resolveRate('openai', 'gpt-5', 'chat', 'standard', at)
     expect((await lookup(new Date(next.getTime() - HOUR_MS)))?.inputNanoUsdPerMillion).toBe(10n)
     expect((await lookup(new Date(next.getTime() + HOUR_MS)))?.inputNanoUsdPerMillion).toBe(20n)
     const history = await store.getPriceHistory('openai', 'gpt-5', 'chat', 'standard')
-    expect(history.find((row) => row.inputNanoUsdPerMillion === 10n)?.effectiveTo?.toISOString()).toBe(next.toISOString())
+    expect(
+      history.find((row) => row.inputNanoUsdPerMillion === 10n)?.effectiveTo?.toISOString()
+    ).toBe(next.toISOString())
   })
 })

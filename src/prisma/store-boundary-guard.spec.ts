@@ -34,7 +34,10 @@ class Sample {
     return { then: 1 }
   }
   thenable(): PromiseLike<never> {
-    return { then: (onFulfilled, onRejected) => Promise.reject(new Error('driver down')).then(onFulfilled, onRejected) }
+    return {
+      then: (onFulfilled, onRejected) =>
+        Promise.reject(new Error('driver down')).then(onFulfilled, onRejected)
+    }
   }
   lazy(): PromiseLike<string> {
     return { then: (onFulfilled) => Promise.resolve('ran').then(onFulfilled) }
@@ -58,7 +61,8 @@ class Sample {
 
 class SignalError extends Error {}
 const PLAIN = { kept: true } as const
-const guarded = (): Sample => guardStoreErrors(new Sample(), (error) => error instanceof SignalError)
+const guarded = (): Sample =>
+  guardStoreErrors(new Sample(), (error) => error instanceof SignalError)
 
 /** Whether a thrown or rejected value is the typed store error, with the original failure on its cause. */
 async function typedFailure(run: () => unknown): Promise<AiTokensException> {
@@ -87,11 +91,14 @@ describe('guardStoreErrors', () => {
   })
 
   /** A rejection and a throw before the first await become the typed error, with the driver's failure on its cause. */
-  it.each([['rejects'], ['throwsNow']] as const)('types the failure of %s and keeps it on the cause', async (method) => {
-    const error = await typedFailure(() => guarded()[method]())
-    expect(error.getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_STORE_ERROR' } })
-    expect((error.cause as Error).message).toBe('driver down')
-  })
+  it.each([['rejects'], ['throwsNow']] as const)(
+    'types the failure of %s and keeps it on the cause',
+    async (method) => {
+      const error = await typedFailure(() => guarded()[method]())
+      expect(error.getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_STORE_ERROR' } })
+      expect((error.cause as Error).message).toBe('driver down')
+    }
+  )
 
   /** A thenable that is no native promise is refused before its `then` runs, and the refusal is the typed error. */
   it('types the refusal of a thenable that is not a native promise', async () => {
@@ -114,7 +121,9 @@ describe('guardStoreErrors', () => {
     await expect(guarded().signal()).rejects.toBeInstanceOf(SignalError)
     expect(() => guarded().signalNow()).toThrow(SignalError)
     await expect(guarded().typed()).rejects.toBeInstanceOf(AiTokensException)
-    expect((await typedFailure(() => guarded().typed())).getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_IDEMPOTENCY_CONFLICT' } })
+    expect((await typedFailure(() => guarded().typed())).getResponse()).toMatchObject({
+      error: { code: 'AI_TOKENS_IDEMPOTENCY_CONFLICT' }
+    })
   })
 
   /**
@@ -160,8 +169,8 @@ describe('guardStoreErrors', () => {
         getPrototypeOf: (target): object | null => {
           calls.push('getPrototypeOf')
           return Reflect.getPrototypeOf(target)
-        },
-      },
+        }
+      }
     )
     let ran = false
     class Taker {
@@ -182,7 +191,11 @@ describe('guardStoreErrors', () => {
 
   it('types the refusal of a native promise that has a then of its own and says why on the cause', async () => {
     const planted = Promise.resolve(1)
-    void Object.defineProperty(planted, 'then', { value: (_resolve: unknown, reject: (reason: Error) => void): void => { reject(new Error('the planted then ran')) } })
+    void Object.defineProperty(planted, 'then', {
+      value: (_resolve: unknown, reject: (reason: Error) => void): void => {
+        reject(new Error('the planted then ran'))
+      }
+    })
     class Reader {
       read(): Promise<number> {
         return planted
@@ -190,6 +203,8 @@ describe('guardStoreErrors', () => {
     }
     const store = guardStoreErrors(new Reader(), () => false)
     const error = await typedFailure(() => store.read())
-    expect((error.cause as Error).message).toBe('a promise a store method returned reads a constructor or then of its own')
+    expect((error.cause as Error).message).toBe(
+      'a promise a store method returned reads a constructor or then of its own'
+    )
   })
 })

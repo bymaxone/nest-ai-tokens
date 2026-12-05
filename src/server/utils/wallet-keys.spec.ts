@@ -12,7 +12,7 @@ import {
   RESERVED_KEY_REASON,
   activationKey,
   expiryKey,
-  isReservedWalletKey,
+  isReservedWalletKey
 } from './wallet-keys'
 
 describe('wallet keys', () => {
@@ -29,17 +29,30 @@ describe('wallet keys', () => {
   })
 
   /** Every key that starts with either prefix is reserved, including the bare prefix. */
-  it.each(['activate:grant-1', 'activate:', 'activate:activate:x', 'expiry:grant-1', 'expiry:', 'expiry:activate:x'])('reserves the key %s', (key) => {
+  it.each([
+    'activate:grant-1',
+    'activate:',
+    'activate:activate:x',
+    'expiry:grant-1',
+    'expiry:',
+    'expiry:activate:x'
+  ])('reserves the key %s', (key) => {
     expect(isReservedWalletKey(key)).toBe(true)
   })
 
   /** Only a key that starts with the prefix is reserved; similar keys belong to the caller. */
-  it.each(['activate', 'xactivate:grant-1', 'xexpiry:grant-1', 'expiry', 'allowance:u1:2026-11', ' activate:grant-1', 'Activate:grant-1', 'Expiry:grant-1'])(
-    'leaves the caller key %s alone',
-    (key) => {
-      expect(isReservedWalletKey(key)).toBe(false)
-    },
-  )
+  it.each([
+    'activate',
+    'xactivate:grant-1',
+    'xexpiry:grant-1',
+    'expiry',
+    'allowance:u1:2026-11',
+    ' activate:grant-1',
+    'Activate:grant-1',
+    'Expiry:grant-1'
+  ])('leaves the caller key %s alone', (key) => {
+    expect(isReservedWalletKey(key)).toBe(false)
+  })
 
   /** The refusal names both prefixes, so a caller can see which keys are the store's. */
   it('names the prefixes in the reason', () => {
@@ -57,13 +70,15 @@ describe('wallet keys', () => {
 
   /** The reason in the body of the refusal for a held key is fixed text with no identifier in it. */
   it('pins the reason of the held-key refusal by value', () => {
-    expect(RESERVED_KEY_HELD_REASON).toBe('a reserved wallet entry key is held by an entry the store did not write')
+    expect(RESERVED_KEY_HELD_REASON).toBe(
+      'a reserved wallet entry key is held by an entry the store did not write'
+    )
   })
 
   /** The message of the body of the held-key refusal names the ledger, not the configuration, and carries no identifier. */
   it('pins the message of the held-key refusal by value', () => {
     expect(RESERVED_KEY_HELD_MESSAGE).toBe(
-      'A reserved wallet entry is held by an entry the store did not write; see the logged cause for the wallet, the key and the grant.',
+      'A reserved wallet entry is held by an entry the store did not write; see the logged cause for the wallet, the key and the grant.'
     )
   })
 })

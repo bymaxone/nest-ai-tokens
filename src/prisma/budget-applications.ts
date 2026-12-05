@@ -6,7 +6,17 @@
  * @layer prisma
  */
 
-import type { ApplicationOutcome, BudgetApplication, BudgetDelta, BudgetLimits, BudgetReference, CommitOutcome, DropOutcome, StaleReference, StaleReferenceQuery } from '../server'
+import type {
+  ApplicationOutcome,
+  BudgetApplication,
+  BudgetDelta,
+  BudgetLimits,
+  BudgetReference,
+  CommitOutcome,
+  DropOutcome,
+  StaleReference,
+  StaleReferenceQuery
+} from '../server'
 import { COMMITTED_REFERENCE } from '../server/utils/budget-references'
 import {
   adjustWindowSql,
@@ -23,7 +33,7 @@ import {
   referenceHeldSql,
   renameReferenceSql,
   takeReferenceSql,
-  unapplySql,
+  unapplySql
 } from './budget-statements'
 import type { SqlClient, SqlExecutor } from './raw-client'
 
@@ -60,9 +70,16 @@ export class BudgetApplications {
   constructor(private readonly prisma: SqlClient) {}
 
   /** Consume a window once per application; a limit that refuses it rolls the application and the reference back. */
-  async consume(reference: BudgetReference, windowStart: Date, delta: BudgetDelta, limits: BudgetLimits): Promise<ApplicationOutcome> {
+  async consume(
+    reference: BudgetReference,
+    windowStart: Date,
+    delta: BudgetDelta,
+    limits: BudgetLimits
+  ): Promise<ApplicationOutcome> {
     try {
-      return await this.prisma.transaction((tx) => this.take(tx, reference, windowStart, delta, limits))
+      return await this.prisma.transaction((tx) =>
+        this.take(tx, reference, windowStart, delta, limits)
+      )
     } catch (error) {
       if (error instanceof RefusedByLimit) return 'refused'
       throw error
@@ -70,19 +87,33 @@ export class BudgetApplications {
   }
 
   /** Move a window once per application, without a limit. */
-  adjust(reference: BudgetReference, windowStart: Date, delta: BudgetDelta): Promise<'applied' | 'replayed' | 'mismatch'> {
-    return this.prisma.transaction(async (tx) => (await this.take(tx, reference, windowStart, delta)) as 'applied' | 'replayed' | 'mismatch')
+  adjust(
+    reference: BudgetReference,
+    windowStart: Date,
+    delta: BudgetDelta
+  ): Promise<'applied' | 'replayed' | 'mismatch'> {
+    return this.prisma.transaction(
+      async (tx) =>
+        (await this.take(tx, reference, windowStart, delta)) as 'applied' | 'replayed' | 'mismatch'
+    )
   }
 
   /** Make the attempt's reference the committed one, or drop it when another attempt of the call already holds that name. */
   commit(reference: BudgetReference): Promise<CommitOutcome> {
     return this.prisma.transaction(async (tx) => {
-      if ((await tx.query<StateRow[]>(lockApplicationSql(reference)))[0] === undefined) return 'absent'
-      if ((await tx.query<unknown[]>(referenceHeldSql(reference, COMMITTED_REFERENCE))).length > 0) {
-        if (reference.attempt !== COMMITTED_REFERENCE) await tx.execute(deleteReferenceSql(reference))
+      if ((await tx.query<StateRow[]>(lockApplicationSql(reference)))[0] === undefined)
+        return 'absent'
+      if (
+        (await tx.query<unknown[]>(referenceHeldSql(reference, COMMITTED_REFERENCE))).length > 0
+      ) {
+        if (reference.attempt !== COMMITTED_REFERENCE)
+          await tx.execute(deleteReferenceSql(reference))
         return 'already'
       }
-      return (await tx.query<unknown[]>(renameReferenceSql(reference, COMMITTED_REFERENCE))).length > 0 ? 'committed' : 'gone'
+      return (await tx.query<unknown[]>(renameReferenceSql(reference, COMMITTED_REFERENCE)))
+        .length > 0
+        ? 'committed'
+        : 'gone'
     })
   }
 
@@ -92,10 +123,18 @@ export class BudgetApplications {
       const [state] = await tx.query<StateRow[]>(lockApplicationSql(reference))
       if (state === undefined) return 'absent'
       if ((await tx.query<unknown[]>(deleteReferenceSql(reference))).length === 0) return 'missing'
-      if (state.unappliedAt !== null || (await tx.query<unknown[]>(anyReferenceSql(reference))).length > 0) return 'kept'
+      if (
+        state.unappliedAt !== null ||
+        (await tx.query<unknown[]>(anyReferenceSql(reference))).length > 0
+      )
+        return 'kept'
       const [moved] = await tx.query<StateRow[]>(unapplySql(reference))
       if (moved === undefined) return 'kept'
-      const delta = { nanoUsd: -moved.spentNanoUsd, tokens: -Number(moved.spentTokens), count: -moved.spentCount }
+      const delta = {
+        nanoUsd: -moved.spentNanoUsd,
+        tokens: -Number(moved.spentTokens),
+        count: -moved.spentCount
+      }
       await tx.execute(ensureWindowSql(reference.budgetId, moved.windowStart))
       await tx.execute(adjustWindowSql(reference.budgetId, moved.windowStart, delta))
       return 'unapplied'
@@ -105,7 +144,8 @@ export class BudgetApplications {
   /** Delete an application that only committed references hold and that is older than `before`, under its row lock. */
   prune(application: BudgetApplication, before: Date): Promise<boolean> {
     return this.prisma.transaction(async (tx) => {
-      if ((await tx.query<StateRow[]>(lockApplicationSql(application)))[0] === undefined) return false
+      if ((await tx.query<StateRow[]>(lockApplicationSql(application)))[0] === undefined)
+        return false
       return (await tx.query<unknown[]>(pruneApplicationSql(application, before))).length > 0
     })
   }
@@ -116,8 +156,14 @@ export class BudgetApplications {
   }
 
   /** Delete up to `limit` applications that were given back before `before`, except those of the named tenants. */
-  async pruneGivenBackExcept(before: Date, limit: number, exceptTenants: string[]): Promise<number> {
-    return (await this.prisma.query<unknown[]>(pruneGivenBackExceptSql(before, limit, exceptTenants))).length
+  async pruneGivenBackExcept(
+    before: Date,
+    limit: number,
+    exceptTenants: string[]
+  ): Promise<number> {
+    return (
+      await this.prisma.query<unknown[]>(pruneGivenBackExceptSql(before, limit, exceptTenants))
+    ).length
   }
 
   /** A page of the references older than a bound, with what each application moved. */
@@ -130,14 +176,21 @@ export class BudgetApplications {
       createdAt: row.createdAt,
       tenantId: row.tenantId,
       windowStart: row.windowStart,
-      delta: { nanoUsd: row.spentNanoUsd, tokens: Number(row.spentTokens), count: row.spentCount },
+      delta: { nanoUsd: row.spentNanoUsd, tokens: Number(row.spentTokens), count: row.spentCount }
     }))
   }
 
   /** Record or find the application, take the attempt's reference and, for a new application, move the window. */
-  private async take(tx: SqlExecutor, reference: BudgetReference, windowStart: Date, delta: BudgetDelta, limits?: BudgetLimits): Promise<ApplicationOutcome> {
+  private async take(
+    tx: SqlExecutor,
+    reference: BudgetReference,
+    windowStart: Date,
+    delta: BudgetDelta,
+    limits?: BudgetLimits
+  ): Promise<ApplicationOutcome> {
     for (let round = 0; round < TAKE_ATTEMPTS; round++) {
-      const fresh = (await tx.query<unknown[]>(recordApplicationSql(reference, windowStart, delta))).length > 0
+      const fresh =
+        (await tx.query<unknown[]>(recordApplicationSql(reference, windowStart, delta))).length > 0
       if (!fresh) {
         const [state] = await tx.query<StateRow[]>(lockApplicationSql(reference))
         if (state?.unappliedAt !== null) continue
@@ -147,7 +200,9 @@ export class BudgetApplications {
       if (!fresh) return 'replayed'
       await tx.execute(ensureWindowSql(reference.budgetId, windowStart))
       if (limits !== undefined) {
-        const moved = await tx.query<{ id: string }[]>(consumeWindowSql(reference.budgetId, windowStart, delta, limits))
+        const moved = await tx.query<{ id: string }[]>(
+          consumeWindowSql(reference.budgetId, windowStart, delta, limits)
+        )
         if (moved[0] === undefined) throw new RefusedByLimit()
       } else {
         await tx.execute(adjustWindowSql(reference.budgetId, windowStart, delta))
@@ -160,5 +215,10 @@ export class BudgetApplications {
 
 /** Whether an application moved this very window by this very delta. */
 function sameMovement(state: StateRow, windowStart: Date, delta: BudgetDelta): boolean {
-  return state.windowStart.getTime() === windowStart.getTime() && state.spentNanoUsd === delta.nanoUsd && Number(state.spentTokens) === delta.tokens && state.spentCount === delta.count
+  return (
+    state.windowStart.getTime() === windowStart.getTime() &&
+    state.spentNanoUsd === delta.nanoUsd &&
+    Number(state.spentTokens) === delta.tokens &&
+    state.spentCount === delta.count
+  )
 }

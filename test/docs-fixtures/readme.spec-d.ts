@@ -17,14 +17,14 @@ import {
   RequireBudget,
   StreamUsageCollector,
   providerPresets,
-  toJsonSafe,
+  toJsonSafe
 } from '@bymax-one/nest-ai-tokens'
 import type {
   MeteringService,
   BymaxAiTokensModuleOptions,
   IAiTokensStore,
   IMarkupPolicy,
-  MeteringContext,
+  MeteringContext
 } from '@bymax-one/nest-ai-tokens'
 import { PrismaAiTokensStore } from '@bymax-one/nest-ai-tokens/prisma'
 import { deriveIdempotencyKey, formatNanoUsd } from '@bymax-one/nest-ai-tokens/shared'
@@ -39,7 +39,7 @@ const _moduleOptions: BymaxAiTokensModuleOptions = {
   markup: 4.0,
   wallets: { creditRateNanoUsd: 5_000_000_000n },
   budgets: { defaultPolicy: 'block', alertThresholds: [0.8, 1.0] },
-  pricing: { seedFromSnapshot: true },
+  pricing: { seedFromSnapshot: true }
 }
 export {
   _moduleOptions,
@@ -54,7 +54,7 @@ export {
   _safe,
   _displayUsd,
   _displayBrl,
-  _scopeResolver,
+  _scopeResolver
 }
 
 // forRootAsync compiles — useFactory cast needed because NestJS types inject as unknown[]:
@@ -65,8 +65,8 @@ BymaxAiTokensModule.forRootAsync({
     markup: 4.0,
     wallets: { creditRateNanoUsd: 5_000_000_000n },
     budgets: { defaultPolicy: 'block' as const, alertThresholds: [0.8, 1.0] },
-    pricing: { seedFromSnapshot: true },
-  }),
+    pricing: { seedFromSnapshot: true }
+  })
 })
 
 // ————————————————————————————————————————————————————————————————
@@ -88,15 +88,14 @@ async function _exampleRecord(): Promise<void> {
       tenantId,
       scope: { type: 'user', id: userId },
       feature: 'workout.generate',
-      idempotencyKey: deriveIdempotencyKey({ jobId }),
-    },
+      idempotencyKey: deriveIdempotencyKey({ jobId })
+    }
   })
 }
 
 // ————————————————————————————————————————————————————————————————
 // §4 Quick Start: guard + interceptor decorators compile
 // ————————————————————————————————————————————————————————————————
-
 
 // ————————————————————————————————————————————————————————————————
 // §5 Markup / IMarkupPolicy
@@ -118,7 +117,7 @@ class _MyMarkupPolicy implements IMarkupPolicy {
 const _collector = new StreamUsageCollector({
   provider: 'openai',
   model: 'gpt-4o',
-  preset: providerPresets.openaiChat,
+  preset: providerPresets.openaiChat
 })
 _collector.push({})
 const _finalUsage: Promise<NormalizedUsage> = _collector.finalize()
@@ -132,7 +131,7 @@ const _safe = toJsonSafe({ balanceNanoUsd: 5_000_000_000n, tokens: 1000 })
 const _displayUsd: string = formatNanoUsd(5_000_000n)
 const _displayBrl: string = formatNanoUsd(5_000_000n, {
   currency: 'BRL',
-  fxRateNano: 5_000_000_000n,
+  fxRateNano: 5_000_000_000n
 })
 
 // ————————————————————————————————————————————————————————————————
@@ -142,5 +141,5 @@ const _displayBrl: string = formatNanoUsd(5_000_000n, {
 const _scopeResolver = (_ctx: ExecutionContext): MeteringContext => ({
   tenantId: 'tenant-1',
   scope: { type: 'user', id: 'user-1' },
-  feature: 'doc.summarize',
+  feature: 'doc.summarize'
 })

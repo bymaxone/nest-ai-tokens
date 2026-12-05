@@ -12,7 +12,11 @@
  * @param parent An optional signal of the caller that also ends the wait.
  * @returns The result of `run`.
  */
-export function withDeadline<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, parent?: AbortSignal): Promise<T> {
+export function withDeadline<T>(
+  run: (signal: AbortSignal) => Promise<T>,
+  ms: number,
+  parent?: AbortSignal
+): Promise<T> {
   const own = new AbortController()
   const stop = (): void => {
     own.abort()

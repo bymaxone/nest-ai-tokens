@@ -16,7 +16,7 @@ import type {
   NormalizedUsage,
   PriceVersion,
   ProviderId,
-  ServiceTier,
+  ServiceTier
 } from '../../shared'
 import { AI_OPERATIONS, TOKEN_CATEGORIES } from '../../shared'
 import { ratedCost } from '../utils/rated-cost'
@@ -78,7 +78,7 @@ export function zeroTokenCounts(): TokenCounts {
     audioInTokens: 0,
     audioOutTokens: 0,
     imageInTokens: 0,
-    imageOutTokens: 0,
+    imageOutTokens: 0
   }
 }
 
@@ -94,7 +94,7 @@ export function tokenCountsOf(usage: NormalizedUsage): TokenCounts {
     audioInTokens: usage.audioInTokens,
     audioOutTokens: usage.audioOutTokens,
     imageInTokens: usage.imageInTokens,
-    imageOutTokens: usage.imageOutTokens,
+    imageOutTokens: usage.imageOutTokens
   }
 }
 
@@ -118,9 +118,15 @@ export function checkUsageCounts(usage: NormalizedUsage): NormalizedUsage {
   const counts = tokenCountsOf(usage)
   const units = Object.values(usage.serverToolUse ?? {})
   const cost = usage.providerReportedCostNanoUsd
-  if (TOKEN_FIELDS.every((field) => isCount(counts[field])) && units.every(isCount) && (cost === undefined || isNonNegativeBigint(cost))) return checkStorableTokens(usage)
+  if (
+    TOKEN_FIELDS.every((field) => isCount(counts[field])) &&
+    units.every(isCount) &&
+    (cost === undefined || isNonNegativeBigint(cost))
+  )
+    return checkStorableTokens(usage)
   throw new AiTokensException('AI_TOKENS_USAGE_MALFORMED', undefined, {
-    reason: 'every token and tool unit count of a usage must be a whole number from 0 to the largest safe integer, and a reported cost must not be negative',
+    reason:
+      'every token and tool unit count of a usage must be a whole number from 0 to the largest safe integer, and a reported cost must not be negative'
   })
 }
 
@@ -133,7 +139,12 @@ export function checkUsageCounts(usage: NormalizedUsage): NormalizedUsage {
  * @returns The unit names, in the order the usage lists them.
  */
 export function unpricedUnits(usage: NormalizedUsage, rate: PriceVersion): string[] {
-  return Object.entries(usage.serverToolUse ?? {}).filter(([unit, count]) => count > 0 && !(rate.unitRates !== undefined && Object.hasOwn(rate.unitRates, unit))).map(([unit]) => labelOf(unit))
+  return Object.entries(usage.serverToolUse ?? {})
+    .filter(
+      ([unit, count]) =>
+        count > 0 && !(rate.unitRates !== undefined && Object.hasOwn(rate.unitRates, unit))
+    )
+    .map(([unit]) => labelOf(unit))
 }
 
 /** The most tokens one ledger row stores: its token columns are 32-bit integers. */
@@ -149,7 +160,9 @@ const LEDGER_MAX_TOKENS = 2_147_483_647
  */
 function checkStorableTokens(usage: NormalizedUsage): NormalizedUsage {
   if (sumTokenCounts(tokenCountsOf(usage)) <= LEDGER_MAX_TOKENS) return usage
-  throw new AiTokensException('AI_TOKENS_USAGE_MALFORMED', undefined, { reason: 'the tokens of a usage add up to more than a ledger row stores (2147483647)' })
+  throw new AiTokensException('AI_TOKENS_USAGE_MALFORMED', undefined, {
+    reason: 'the tokens of a usage add up to more than a ledger row stores (2147483647)'
+  })
 }
 
 /** Whether a value is a complete, well-typed {@link NormalizedUsage} (every token field finite). */
@@ -157,14 +170,19 @@ export function isNormalizedUsage(usage: unknown): usage is NormalizedUsage {
   if (typeof usage !== 'object' || usage === null) return false
   const candidate = usage as Record<string, unknown>
   if (typeof candidate.provider !== 'string' || typeof candidate.model !== 'string') return false
-  if (typeof candidate.operation !== 'string' || !(AI_OPERATIONS as readonly string[]).includes(candidate.operation)) {
+  if (
+    typeof candidate.operation !== 'string' ||
+    !(AI_OPERATIONS as readonly string[]).includes(candidate.operation)
+  ) {
     return false
   }
   return TOKEN_FIELDS.every((field) => Number.isFinite(candidate[field]))
 }
 
 /** Discriminate a `{ provider, model, … }` estimate (variant A). */
-function isRatedEstimate(estimate: HoldEstimate): estimate is Extract<HoldEstimate, { provider: ProviderId }> {
+function isRatedEstimate(
+  estimate: HoldEstimate
+): estimate is Extract<HoldEstimate, { provider: ProviderId }> {
   return 'provider' in estimate
 }
 
@@ -174,7 +192,10 @@ function isTokenEstimate(estimate: HoldEstimate): estimate is { tokens: number }
 }
 
 /** Build the synthetic usage a `{ provider, model, … }` estimate rates against. */
-function syntheticUsage(estimate: Extract<HoldEstimate, { provider: ProviderId }>, serviceTier: ServiceTier): NormalizedUsage {
+function syntheticUsage(
+  estimate: Extract<HoldEstimate, { provider: ProviderId }>,
+  serviceTier: ServiceTier
+): NormalizedUsage {
   return {
     provider: estimate.provider,
     model: estimate.model,
@@ -182,7 +203,7 @@ function syntheticUsage(estimate: Extract<HoldEstimate, { provider: ProviderId }
     serviceTier,
     ...zeroTokenCounts(),
     inputTokens: estimate.inputTokens,
-    outputTokens: estimate.maxOutputTokens,
+    outputTokens: estimate.maxOutputTokens
   }
 }
 
@@ -202,15 +223,27 @@ export function assertHoldEstimate(estimate: HoldEstimate): void {
     assertOptionalText('estimate.serviceTier', estimate.serviceTier)
   }
   const fields: [string, unknown][] = isRatedEstimate(estimate)
-    ? [['inputTokens', estimate.inputTokens], ['maxOutputTokens', estimate.maxOutputTokens]]
+    ? [
+        ['inputTokens', estimate.inputTokens],
+        ['maxOutputTokens', estimate.maxOutputTokens]
+      ]
     : isTokenEstimate(estimate)
       ? [['tokens', estimate.tokens]]
       : []
   for (const [name, value] of fields) {
-    if (!isCount(value)) throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: `${name} of a hold estimate must be a whole number of 0 or more` })
+    if (!isCount(value))
+      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+        reason: `${name} of a hold estimate must be a whole number of 0 or more`
+      })
   }
-  if (!isRatedEstimate(estimate) && !isTokenEstimate(estimate) && !isNonNegativeBigint(estimate.amountNanoUsd)) {
-    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'amountNanoUsd of a hold estimate must be a bigint from 0 to 9223372036854775807' })
+  if (
+    !isRatedEstimate(estimate) &&
+    !isTokenEstimate(estimate) &&
+    !isNonNegativeBigint(estimate.amountNanoUsd)
+  ) {
+    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+      reason: 'amountNanoUsd of a hold estimate must be a bigint from 0 to 9223372036854775807'
+    })
   }
 }
 
@@ -232,12 +265,14 @@ export async function resolveHoldEstimate(
   pricing: PricingService,
   context: MeteringContext,
   estimate: HoldEstimate,
-  at: Date,
+  at: Date
 ): Promise<ResolvedHoldEstimate> {
   const resolved = await rateHoldEstimate(pricing, context, estimate, at)
   // A reservation is made before the row is appended: an estimate the row cannot store would be charged and then fail with no row to show for it.
   if (resolved.estimatedTokens > LEDGER_MAX_TOKENS) {
-    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'the tokens of a hold estimate add up to more than a ledger row stores (2147483647)' })
+    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+      reason: 'the tokens of a hold estimate add up to more than a ledger row stores (2147483647)'
+    })
   }
   return resolved
 }
@@ -247,7 +282,7 @@ async function rateHoldEstimate(
   pricing: PricingService,
   context: MeteringContext,
   estimate: HoldEstimate,
-  at: Date,
+  at: Date
 ): Promise<ResolvedHoldEstimate> {
   const serviceTier = context.serviceTier ?? 'standard'
   if (isRatedEstimate(estimate)) {
@@ -259,11 +294,23 @@ async function rateHoldEstimate(
       operation: estimate.operation,
       serviceTier: tier,
       at,
-      ...(context.baseModel !== undefined ? { baseModel: context.baseModel } : {}),
+      ...(context.baseModel !== undefined ? { baseModel: context.baseModel } : {})
     })
     const rawEstimateNanoUsd = rate === null ? 0n : ratedCost(usage, rate).totalNanoUsd
-    const tokenCounts: TokenCounts = { ...zeroTokenCounts(), inputTokens: estimate.inputTokens, outputTokens: estimate.maxOutputTokens }
-    return { provider: estimate.provider, model: estimate.model, operation: estimate.operation, serviceTier: tier, rawEstimateNanoUsd, estimatedTokens: sumTokenCounts(tokenCounts), tokenCounts }
+    const tokenCounts: TokenCounts = {
+      ...zeroTokenCounts(),
+      inputTokens: estimate.inputTokens,
+      outputTokens: estimate.maxOutputTokens
+    }
+    return {
+      provider: estimate.provider,
+      model: estimate.model,
+      operation: estimate.operation,
+      serviceTier: tier,
+      rawEstimateNanoUsd,
+      estimatedTokens: sumTokenCounts(tokenCounts),
+      tokenCounts
+    }
   }
   if (isTokenEstimate(estimate)) {
     return resolveTokenEstimate(pricing, context, estimate.tokens, serviceTier, at)
@@ -276,7 +323,7 @@ async function rateHoldEstimate(
     serviceTier,
     rawEstimateNanoUsd: estimate.amountNanoUsd,
     estimatedTokens: 0,
-    tokenCounts,
+    tokenCounts
   }
 }
 
@@ -286,22 +333,37 @@ async function resolveTokenEstimate(
   context: MeteringContext,
   tokens: number,
   serviceTier: ServiceTier,
-  at: Date,
+  at: Date
 ): Promise<ResolvedHoldEstimate> {
   if (context.preset === undefined) {
     throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
-      reason: 'a { tokens } hold estimate requires context.preset to identify the provider',
+      reason: 'a { tokens } hold estimate requires context.preset to identify the provider'
     })
   }
   const provider = context.preset.provider
   const model = context.baseModel ?? UNSPECIFIED
   let rawEstimateNanoUsd = 0n
   if (context.baseModel !== undefined) {
-    const rate: PriceVersion | null = await pricing.resolveRate({ provider, model, operation: 'chat', serviceTier, at })
-    if (rate !== null) rawEstimateNanoUsd = (BigInt(tokens) * rate.inputNanoUsdPerMillion) / PER_MILLION
+    const rate: PriceVersion | null = await pricing.resolveRate({
+      provider,
+      model,
+      operation: 'chat',
+      serviceTier,
+      at
+    })
+    if (rate !== null)
+      rawEstimateNanoUsd = (BigInt(tokens) * rate.inputNanoUsdPerMillion) / PER_MILLION
   }
   const tokenCounts: TokenCounts = { ...zeroTokenCounts(), inputTokens: tokens }
-  return { provider, model, operation: 'chat', serviceTier, rawEstimateNanoUsd, estimatedTokens: tokens, tokenCounts }
+  return {
+    provider,
+    model,
+    operation: 'chat',
+    serviceTier,
+    rawEstimateNanoUsd,
+    estimatedTokens: tokens,
+    tokenCounts
+  }
 }
 
 /**
@@ -314,18 +376,23 @@ async function resolveTokenEstimate(
  * @returns The normalized usage.
  * @throws {AiTokensException} `AI_TOKENS_USAGE_MALFORMED` when the usage cannot be normalized.
  */
-export function normalizeCaptureUsage(usage: unknown, normalizer?: (raw: unknown) => NormalizedUsage): NormalizedUsage {
+export function normalizeCaptureUsage(
+  usage: unknown,
+  normalizer?: (raw: unknown) => NormalizedUsage
+): NormalizedUsage {
   if (isNormalizedUsage(usage)) return checkUsageCounts(usage)
   if (normalizer !== undefined) {
     try {
       return checkUsageCounts(normalizer(usage))
     } catch (error) {
       if (error instanceof AiTokensException) throw error
-      throw new AiTokensException('AI_TOKENS_USAGE_MALFORMED', undefined, { reason: 'the normalizer could not read the usage token fields' })
+      throw new AiTokensException('AI_TOKENS_USAGE_MALFORMED', undefined, {
+        reason: 'the normalizer could not read the usage token fields'
+      })
     }
   }
   throw new AiTokensException('AI_TOKENS_USAGE_MALFORMED', undefined, {
-    reason: 'capture requires an already-normalized usage or a preset normalizer',
+    reason: 'capture requires an already-normalized usage or a preset normalizer'
   })
 }
 
@@ -342,8 +409,16 @@ export function normalizeCaptureUsage(usage: unknown, normalizer?: (raw: unknown
 export function assertCaller(caller: unknown, signature: string): asserts caller is HoldCaller {
   const fields = caller ?? {}
   const { tenantId, scope } = fields as Partial<HoldCaller>
-  if (typeof tenantId !== 'string' || tenantId === '' || typeof scope?.type !== 'string' || typeof scope.id !== 'string') {
+  if (
+    typeof tenantId !== 'string' ||
+    tenantId === '' ||
+    typeof scope?.type !== 'string' ||
+    typeof scope.id !== 'string'
+  ) {
     const message = `${signature}: the second argument must be the caller { tenantId, scope } (since 1.1.15)`
-    throw setErrorMessage(new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: message }), message)
+    throw setErrorMessage(
+      new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: message }),
+      message
+    )
   }
 }

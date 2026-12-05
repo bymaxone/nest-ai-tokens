@@ -7,7 +7,14 @@
  */
 
 import type { BudgetDelta, IBudgetCounterStore } from '../interfaces'
-import { NOW, TENANT, budgetInput, context, expectRejectCode, makeService } from '../../../test/fakes/budget-fixtures'
+import {
+  NOW,
+  TENANT,
+  budgetInput,
+  context,
+  expectRejectCode,
+  makeService
+} from '../../../test/fakes/budget-fixtures'
 import { defined } from '../../../test/fakes/defined'
 
 const MONTH = new Date('2026-06-01T00:00:00.000Z')
@@ -63,7 +70,10 @@ describe('BudgetService.consume under a key', () => {
     const { service } = makeService()
     await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.consume(context(), delta(80n), undefined, 'call-1')
-    await expectRejectCode(service.consume(context(), delta(80n), undefined, 'call-2'), 'AI_TOKENS_BUDGET_EXCEEDED')
+    await expectRejectCode(
+      service.consume(context(), delta(80n), undefined, 'call-2'),
+      'AI_TOKENS_BUDGET_EXCEEDED'
+    )
   })
 
   /** A retry of a call whose consumption already filled the limit is not blocked by its own consumption. */
@@ -71,7 +81,9 @@ describe('BudgetService.consume under a key', () => {
     const { service, store } = makeService()
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.consume(context(), delta(100n), undefined, 'call-1')
-    await expect(service.consume(context(), delta(100n), undefined, 'call-1')).resolves.toBeUndefined()
+    await expect(
+      service.consume(context(), delta(100n), undefined, 'call-1')
+    ).resolves.toBeUndefined()
     expect((await store.getWindow(budget.id, MONTH))?.spentNanoUsd).toBe(100n)
   })
 
@@ -92,15 +104,23 @@ describe('BudgetService.consume under a key', () => {
    */
   it('applies each of several budgets once when a retry follows a failure part-way', async () => {
     const { service, store } = makeService()
-    const first = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n, scope: { type: 'tenant', id: TENANT } }))
+    const first = await service.upsertBudget(
+      budgetInput({ limitNanoUsd: 100n, scope: { type: 'tenant', id: TENANT } })
+    )
     const second = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     const original = store.consumeWindowOnce.bind(store)
     let calls = 0
-    jest.spyOn(store, 'consumeWindowOnce').mockImplementation((application, windowStart, change, limits) => {
-      calls += 1
-      return calls === 2 ? Promise.reject(new Error('store down')) : original(application, windowStart, change, limits)
-    })
-    await expect(service.consume(context(), delta(30n), undefined, 'call-1')).rejects.toThrow('store down')
+    jest
+      .spyOn(store, 'consumeWindowOnce')
+      .mockImplementation((application, windowStart, change, limits) => {
+        calls += 1
+        return calls === 2
+          ? Promise.reject(new Error('store down'))
+          : original(application, windowStart, change, limits)
+      })
+    await expect(service.consume(context(), delta(30n), undefined, 'call-1')).rejects.toThrow(
+      'store down'
+    )
     await service.consume(context(), delta(30n), undefined, 'call-1')
     expect((await store.getWindow(first.id, MONTH))?.spentNanoUsd).toBe(30n)
     expect((await store.getWindow(second.id, MONTH))?.spentNanoUsd).toBe(30n)
@@ -109,12 +129,20 @@ describe('BudgetService.consume under a key', () => {
   /** A block on a later budget gives back what the earlier budgets recorded under the key, so the key can be tried again. */
   it('gives back the earlier budgets under the key when a later budget blocks', async () => {
     const { service, store } = makeService()
-    const first = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n, scope: { type: 'tenant', id: TENANT } }))
+    const first = await service.upsertBudget(
+      budgetInput({ limitNanoUsd: 1_000n, scope: { type: 'tenant', id: TENANT } })
+    )
     const second = await service.upsertBudget(budgetInput({ limitNanoUsd: 10n }))
-    await expectRejectCode(service.consume(context(), delta(30n), undefined, 'call-1'), 'AI_TOKENS_BUDGET_EXCEEDED')
+    await expectRejectCode(
+      service.consume(context(), delta(30n), undefined, 'call-1'),
+      'AI_TOKENS_BUDGET_EXCEEDED'
+    )
     expect((await store.getWindow(first.id, MONTH))?.spentNanoUsd ?? 0n).toBe(0n)
     expect((await store.getWindow(second.id, MONTH))?.spentNanoUsd ?? 0n).toBe(0n)
-    await store.upsert({ ...defined(await store.findBudgetById({ tenantId: TENANT, id: second.id })), limitNanoUsd: 1_000n })
+    await store.upsert({
+      ...defined(await store.findBudgetById({ tenantId: TENANT, id: second.id })),
+      limitNanoUsd: 1_000n
+    })
     await service.consume(context(), delta(30n), undefined, 'call-1')
     expect((await store.getWindow(first.id, MONTH))?.spentNanoUsd).toBe(30n)
   })
@@ -166,7 +194,9 @@ describe('BudgetService.consume under a key with a live counter', () => {
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.consume(context(), delta(100n), undefined, 'call-1')
     const crossed = thresholds.length
-    await expect(service.consume(context(), delta(100n), undefined, 'call-1')).resolves.toBeUndefined()
+    await expect(
+      service.consume(context(), delta(100n), undefined, 'call-1')
+    ).resolves.toBeUndefined()
     expect(counter.values.get(costKey(budget.id))).toBe(100n)
     expect((await store.getWindow(budget.id, MONTH))?.spentNanoUsd).toBe(100n)
     expect(thresholds).toHaveLength(crossed)
@@ -178,7 +208,9 @@ describe('BudgetService.consume under a key with a live counter', () => {
     const { service, store, thresholds } = makeService({ options: { counter } })
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     counter.values.set(costKey(budget.id), 100n)
-    await expect(service.consume(context(), delta(85n), undefined, 'call-1')).resolves.toBeUndefined()
+    await expect(
+      service.consume(context(), delta(85n), undefined, 'call-1')
+    ).resolves.toBeUndefined()
     expect((await store.getWindow(budget.id, MONTH))?.spentNanoUsd).toBe(85n)
     expect(thresholds.length).toBeGreaterThan(0)
   })
@@ -189,7 +221,10 @@ describe('BudgetService.consume under a key with a live counter', () => {
     const { service } = makeService({ options: { counter } })
     await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.consume(context(), delta(100n), undefined, 'call-1')
-    await expectRejectCode(service.consume(context(), delta(10n), undefined, 'call-2'), 'AI_TOKENS_BUDGET_EXCEEDED')
+    await expectRejectCode(
+      service.consume(context(), delta(10n), undefined, 'call-2'),
+      'AI_TOKENS_BUDGET_EXCEEDED'
+    )
   })
 })
 
@@ -213,7 +248,11 @@ describe('BudgetService.release and adjust under a key', () => {
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.consume(context(), delta(40n, 10, 2))
     await service.release(context(), delta(15n, 4, 1), undefined, 'older-hold')
-    expect(await store.getWindow(budget.id, MONTH)).toEqual({ spentNanoUsd: 25n, spentTokens: 6, spentCount: 1 })
+    expect(await store.getWindow(budget.id, MONTH)).toEqual({
+      spentNanoUsd: 25n,
+      spentTokens: 6,
+      spentCount: 1
+    })
   })
 
   /**
@@ -229,7 +268,11 @@ describe('BudgetService.release and adjust under a key', () => {
     await service.consume(context(), delta(50n, 5, 1), undefined, 'other-call')
     await service.release(context(), delta(100n, 10, 1), undefined, 'reserve:older-hold', 'row')
     await service.release(context(), delta(100n, 10, 1), undefined, 'reserve:older-hold', 'row')
-    expect(await store.getWindow(budget.id, MONTH)).toEqual({ spentNanoUsd: 50n, spentTokens: 5, spentCount: 1 })
+    expect(await store.getWindow(budget.id, MONTH)).toEqual({
+      spentNanoUsd: 50n,
+      spentTokens: 5,
+      spentCount: 1
+    })
     expect(counter.values.get(costKey(budget.id))).toBe(50n)
   })
 
@@ -240,7 +283,11 @@ describe('BudgetService.release and adjust under a key', () => {
     await service.consume(context(), delta(100n, 10, 2))
     await service.release(context(), delta(30n, 3, 1), undefined, 'reserve:hold-a', 'row')
     await service.release(context(), delta(30n, 3, 1), undefined, 'reserve:hold-b', 'row')
-    expect(await store.getWindow(budget.id, MONTH)).toEqual({ spentNanoUsd: 40n, spentTokens: 4, spentCount: 0 })
+    expect(await store.getWindow(budget.id, MONTH)).toEqual({
+      spentNanoUsd: 40n,
+      spentTokens: 4,
+      spentCount: 0
+    })
   })
 
   /** The key can be consumed again after it was given back, which is what a retry after a withdrawn attempt needs. */
@@ -275,21 +322,42 @@ describe('BudgetService keyed movements shared by several attempts', () => {
     const { service, store } = makeService()
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n }))
     await service.consume(context(), delta(30n), undefined, 'call-1')
-    await expectRejectCode(service.consume(context(), delta(80n), undefined, 'call-1'), 'AI_TOKENS_IDEMPOTENCY_CONFLICT')
-    await expectRejectCode(service.adjust(context(), delta(80n), undefined, 'call-1'), 'AI_TOKENS_IDEMPOTENCY_CONFLICT')
-    await expect(service.consume(context(), delta(80n), undefined, 'call-1')).rejects.toMatchObject({
-      response: { error: { details: { reason: 'the budget movement of this key was recorded with another amount' } } },
-    })
+    await expectRejectCode(
+      service.consume(context(), delta(80n), undefined, 'call-1'),
+      'AI_TOKENS_IDEMPOTENCY_CONFLICT'
+    )
+    await expectRejectCode(
+      service.adjust(context(), delta(80n), undefined, 'call-1'),
+      'AI_TOKENS_IDEMPOTENCY_CONFLICT'
+    )
+    await expect(service.consume(context(), delta(80n), undefined, 'call-1')).rejects.toMatchObject(
+      {
+        response: {
+          error: {
+            details: { reason: 'the budget movement of this key was recorded with another amount' }
+          }
+        }
+      }
+    )
     expect((await store.getWindow(budget.id, MONTH))?.spentNanoUsd).toBe(30n)
   })
 
   /** A non-blocking budget refuses a key recorded with another amount as well, giving back what this attempt applied before it. */
   it('refuses a key recorded with another amount on an allow budget', async () => {
     const { service, store } = makeService()
-    const tenantWide = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n, scope: { type: 'tenant', id: TENANT } }))
+    const tenantWide = await service.upsertBudget(
+      budgetInput({ limitNanoUsd: 1_000n, scope: { type: 'tenant', id: TENANT } })
+    )
     const allow = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n, policy: 'allow' }))
-    await store.adjustWindowOnce({ key: 'call-1', budgetId: allow.id, attempt: 'someone' }, MONTH, delta(80n))
-    await expectRejectCode(service.consume(context(), delta(30n), undefined, 'call-1', 'mine'), 'AI_TOKENS_IDEMPOTENCY_CONFLICT')
+    await store.adjustWindowOnce(
+      { key: 'call-1', budgetId: allow.id, attempt: 'someone' },
+      MONTH,
+      delta(80n)
+    )
+    await expectRejectCode(
+      service.consume(context(), delta(30n), undefined, 'call-1', 'mine'),
+      'AI_TOKENS_IDEMPOTENCY_CONFLICT'
+    )
     expect((await store.getWindow(tenantWide.id, MONTH))?.spentNanoUsd ?? 0n).toBe(0n)
     expect((await store.getWindow(allow.id, MONTH))?.spentNanoUsd).toBe(80n)
   })
@@ -297,10 +365,20 @@ describe('BudgetService keyed movements shared by several attempts', () => {
   /** A mismatch on a later budget gives back what this attempt applied on the earlier ones, and nothing else. */
   it('gives back the earlier budgets this attempt applied when a later budget refuses the key', async () => {
     const { service, store } = makeService()
-    const first = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n, scope: { type: 'tenant', id: TENANT } }))
+    const first = await service.upsertBudget(
+      budgetInput({ limitNanoUsd: 1_000n, scope: { type: 'tenant', id: TENANT } })
+    )
     const second = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n }))
-    await store.consumeWindowOnce({ key: 'call-1', budgetId: second.id, attempt: 'someone' }, MONTH, delta(80n), {})
-    await expectRejectCode(service.consume(context(), delta(30n), undefined, 'call-1', 'mine'), 'AI_TOKENS_IDEMPOTENCY_CONFLICT')
+    await store.consumeWindowOnce(
+      { key: 'call-1', budgetId: second.id, attempt: 'someone' },
+      MONTH,
+      delta(80n),
+      {}
+    )
+    await expectRejectCode(
+      service.consume(context(), delta(30n), undefined, 'call-1', 'mine'),
+      'AI_TOKENS_IDEMPOTENCY_CONFLICT'
+    )
     expect((await store.getWindow(first.id, MONTH))?.spentNanoUsd ?? 0n).toBe(0n)
     expect((await store.getWindow(second.id, MONTH))?.spentNanoUsd).toBe(80n)
   })
@@ -311,7 +389,10 @@ describe('BudgetService keyed movements shared by several attempts', () => {
     const { service, store } = makeService({ options: { counter } })
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n }))
     await service.consume(context(), delta(30n), undefined, 'call-1')
-    await expectRejectCode(service.consume(context(), delta(80n), undefined, 'call-1'), 'AI_TOKENS_IDEMPOTENCY_CONFLICT')
+    await expectRejectCode(
+      service.consume(context(), delta(80n), undefined, 'call-1'),
+      'AI_TOKENS_IDEMPOTENCY_CONFLICT'
+    )
     expect(counter.values.get(costKey(budget.id))).toBe(30n)
     expect((await store.getWindow(budget.id, MONTH))?.spentNanoUsd).toBe(30n)
   })
@@ -323,7 +404,10 @@ describe('BudgetService keyed movements shared by several attempts', () => {
     const { service } = makeService({ options: { counter } })
     await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n }))
     await service.consume(context(), delta(30n), undefined, 'call-1')
-    await expectRejectCode(service.consume(context(), delta(80n), undefined, 'call-1'), 'AI_TOKENS_IDEMPOTENCY_CONFLICT')
+    await expectRejectCode(
+      service.consume(context(), delta(80n), undefined, 'call-1'),
+      'AI_TOKENS_IDEMPOTENCY_CONFLICT'
+    )
   })
 
   /** A mismatch under a counter that already rejects the retry on its own consumption is still a conflict, not a block. */
@@ -332,7 +416,10 @@ describe('BudgetService keyed movements shared by several attempts', () => {
     const { service } = makeService({ options: { counter } })
     await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
     await service.consume(context(), delta(60n), undefined, 'call-1')
-    await expectRejectCode(service.consume(context(), delta(90n), undefined, 'call-1'), 'AI_TOKENS_IDEMPOTENCY_CONFLICT')
+    await expectRejectCode(
+      service.consume(context(), delta(90n), undefined, 'call-1'),
+      'AI_TOKENS_IDEMPOTENCY_CONFLICT'
+    )
   })
 
   /*
@@ -341,10 +428,21 @@ describe('BudgetService keyed movements shared by several attempts', () => {
    */
   it('leaves the movement of an earlier attempt alone when a replaying attempt is blocked by a later budget', async () => {
     const { service, store } = makeService()
-    const tenantWide = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n, scope: { type: 'tenant', id: TENANT } }))
+    const tenantWide = await service.upsertBudget(
+      budgetInput({ limitNanoUsd: 1_000n, scope: { type: 'tenant', id: TENANT } })
+    )
     await service.consume(context(), delta(30n), undefined, 'call-1', 'first')
     await service.upsertBudget(budgetInput({ limitNanoUsd: 0n, features: ['restricted.feature'] }))
-    await expectRejectCode(service.consume(context({ feature: 'restricted.feature' }), delta(30n), undefined, 'call-1', 'second'), 'AI_TOKENS_BUDGET_EXCEEDED')
+    await expectRejectCode(
+      service.consume(
+        context({ feature: 'restricted.feature' }),
+        delta(30n),
+        undefined,
+        'call-1',
+        'second'
+      ),
+      'AI_TOKENS_BUDGET_EXCEEDED'
+    )
     expect((await store.getWindow(tenantWide.id, MONTH))?.spentNanoUsd).toBe(30n)
   })
 
@@ -397,7 +495,9 @@ describe('BudgetService keyed movements shared by several attempts', () => {
     expect((await store.getWindow(budget.id, MONTH))?.spentNanoUsd).toBe(0n)
     await store.adjustWindow(budget.id, MONTH, delta(40n))
 
-    await expect(service.commit(context(), delta(30n), NOW, 'call-1', 'slow')).resolves.toBeUndefined()
+    await expect(
+      service.commit(context(), delta(30n), NOW, 'call-1', 'slow')
+    ).resolves.toBeUndefined()
 
     expect((await store.getWindow(budget.id, MONTH))?.spentNanoUsd).toBe(70n)
     await service.release(context(), delta(30n), undefined, 'call-1')
@@ -454,16 +554,24 @@ describe('BudgetService keyed movements shared by several attempts', () => {
   it('gives back the counter of a rolled-back consume only when no other attempt holds the movement', async () => {
     const counter = new MapCounter()
     const { service } = makeService({ options: { counter } })
-    const tenantWide = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n, scope: { type: 'tenant', id: TENANT } }))
+    const tenantWide = await service.upsertBudget(
+      budgetInput({ limitNanoUsd: 1_000n, scope: { type: 'tenant', id: TENANT } })
+    )
     await service.upsertBudget(budgetInput({ limitNanoUsd: 0n, features: ['restricted.feature'] }))
     const free = context({ feature: 'free.feature' })
     const restricted = context({ feature: 'restricted.feature' })
 
-    await expectRejectCode(service.consume(restricted, delta(30n), undefined, 'call-1', 'alone'), 'AI_TOKENS_BUDGET_EXCEEDED')
+    await expectRejectCode(
+      service.consume(restricted, delta(30n), undefined, 'call-1', 'alone'),
+      'AI_TOKENS_BUDGET_EXCEEDED'
+    )
     expect(counter.values.get(costKey(tenantWide.id)) ?? 0n).toBe(0n)
 
     await service.consume(free, delta(30n), undefined, 'call-2', 'holder')
-    await expectRejectCode(service.consume(restricted, delta(30n), undefined, 'call-2', 'second'), 'AI_TOKENS_BUDGET_EXCEEDED')
+    await expectRejectCode(
+      service.consume(restricted, delta(30n), undefined, 'call-2', 'second'),
+      'AI_TOKENS_BUDGET_EXCEEDED'
+    )
     expect(counter.values.get(costKey(tenantWide.id))).toBe(30n)
   })
 
@@ -494,7 +602,10 @@ describe('BudgetService keyed movements: reproductions of the review threads', (
     const { service, store } = makeService()
     const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n }))
     await service.consume(context(), delta(80n), undefined, 'call-1')
-    await expectRejectCode(service.consume(context(), delta(80n), JULY, 'call-1'), 'AI_TOKENS_IDEMPOTENCY_CONFLICT')
+    await expectRejectCode(
+      service.consume(context(), delta(80n), JULY, 'call-1'),
+      'AI_TOKENS_IDEMPOTENCY_CONFLICT'
+    )
     expect((await store.getWindow(budget.id, MONTH))?.spentNanoUsd).toBe(80n)
     expect(await store.getWindow(budget.id, JULY_WINDOW)).toBeNull()
   })
@@ -505,19 +616,38 @@ describe('BudgetService keyed movements: reproductions of the review threads', (
    */
   it('keeps a movement another attempt replayed when the attempt that applied it is refused by a later budget', async () => {
     const { service, store } = makeService()
-    const tenantWide = await service.upsertBudget(budgetInput({ limitNanoUsd: 1_000n, scope: { type: 'tenant', id: TENANT } }))
+    const tenantWide = await service.upsertBudget(
+      budgetInput({ limitNanoUsd: 1_000n, scope: { type: 'tenant', id: TENANT } })
+    )
     await service.upsertBudget(budgetInput({ limitNanoUsd: 0n, features: ['restricted.feature'] }))
     const original = store.consumeWindowOnce.bind(store)
     let interleaved = false
-    jest.spyOn(store, 'consumeWindowOnce').mockImplementation(async (application, windowStart, change, limits) => {
-      if (!interleaved && application.budgetId !== tenantWide.id) {
-        interleaved = true
-        await service.consume(context({ feature: 'free.feature' }), delta(30n), undefined, 'call-1', 'attempt-b')
-      }
-      return original(application, windowStart, change, limits)
-    })
+    jest
+      .spyOn(store, 'consumeWindowOnce')
+      .mockImplementation(async (application, windowStart, change, limits) => {
+        if (!interleaved && application.budgetId !== tenantWide.id) {
+          interleaved = true
+          await service.consume(
+            context({ feature: 'free.feature' }),
+            delta(30n),
+            undefined,
+            'call-1',
+            'attempt-b'
+          )
+        }
+        return original(application, windowStart, change, limits)
+      })
 
-    await expectRejectCode(service.consume(context({ feature: 'restricted.feature' }), delta(30n), undefined, 'call-1', 'attempt-a'), 'AI_TOKENS_BUDGET_EXCEEDED')
+    await expectRejectCode(
+      service.consume(
+        context({ feature: 'restricted.feature' }),
+        delta(30n),
+        undefined,
+        'call-1',
+        'attempt-a'
+      ),
+      'AI_TOKENS_BUDGET_EXCEEDED'
+    )
 
     expect((await store.getWindow(tenantWide.id, MONTH))?.spentNanoUsd).toBe(30n)
   })

@@ -10,12 +10,32 @@ import { WalletService } from './wallet.service'
 import type { WalletEventHooks } from './wallet.service'
 
 const REF = { tenantId: 'tenant-1', ownerType: 'user' as const, ownerId: 'u1' }
-const OPTIONS = { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' as const }
+const OPTIONS = {
+  enabled: true,
+  creditRateNanoUsd: 1_000_000_000n,
+  overdraftNanoUsd: 0n,
+  burnOrder: 'expiry' as const
+}
 
-function build(insufficient: WalletEventHooks['insufficient']): { service: WalletService; granted: unknown[] } {
+function build(insufficient: WalletEventHooks['insufficient']): {
+  service: WalletService
+  granted: unknown[]
+} {
   const granted: unknown[] = []
-  const hooks = { granted: (): void => void granted.push(1), depleted: (): void => undefined, insufficient, audit: (): void => undefined } as unknown as WalletEventHooks
-  return { service: new WalletService(new InMemoryWalletStore({ burnOrder: 'expiry' }), OPTIONS as never, hooks), granted }
+  const hooks = {
+    granted: (): void => void granted.push(1),
+    depleted: (): void => undefined,
+    insufficient,
+    audit: (): void => undefined
+  } as unknown as WalletEventHooks
+  return {
+    service: new WalletService(
+      new InMemoryWalletStore({ burnOrder: 'expiry' }),
+      OPTIONS as never,
+      hooks
+    ),
+    granted
+  }
 }
 
 async function codeOf(promise: Promise<unknown>): Promise<string> {
@@ -33,7 +53,9 @@ describe('WalletService — wallet.insufficient', () => {
     const calls: { ref: unknown; data: unknown }[] = []
     const { service } = build((ref, data) => void calls.push({ ref, data }))
     await service.grant(REF, { amountNanoUsd: 50n, idempotencyKey: 'g1', reason: 'seed' })
-    expect(await codeOf(service.debit(REF, { amountNanoUsd: 80n, idempotencyKey: 'd1', reason: 'over' }))).toBe('AI_TOKENS_INSUFFICIENT_CREDITS')
+    expect(
+      await codeOf(service.debit(REF, { amountNanoUsd: 80n, idempotencyKey: 'd1', reason: 'over' }))
+    ).toBe('AI_TOKENS_INSUFFICIENT_CREDITS')
     expect(calls).toEqual([{ ref: REF, data: { balanceNanoUsd: 50n, requestedNanoUsd: 80n } }])
   })
 
@@ -41,21 +63,35 @@ describe('WalletService — wallet.insufficient', () => {
   it('emits a zero balance for a wallet that does not exist', async () => {
     const calls: unknown[] = []
     const { service } = build((_ref, data) => void calls.push(data))
-    expect(await codeOf(service.debit(REF, { amountNanoUsd: 10n, idempotencyKey: 'd1', reason: 'x' }))).toBe('AI_TOKENS_INSUFFICIENT_CREDITS')
+    expect(
+      await codeOf(service.debit(REF, { amountNanoUsd: 10n, idempotencyKey: 'd1', reason: 'x' }))
+    ).toBe('AI_TOKENS_INSUFFICIENT_CREDITS')
     expect(calls).toEqual([{ balanceNanoUsd: 0n, requestedNanoUsd: 10n }])
   })
 
   /** A store that signals a missing wallet by throwing refuses with a zero balance; any other store failure announces nothing. */
   it.each([
-    ['a missing wallet', { isWalletMissing: true }, 'AI_TOKENS_INSUFFICIENT_CREDITS', [{ balanceNanoUsd: 0n, requestedNanoUsd: 10n }]],
-    ['another store failure', new Error('store down'), 'AI_TOKENS_STORE_ERROR', []],
+    [
+      'a missing wallet',
+      { isWalletMissing: true },
+      'AI_TOKENS_INSUFFICIENT_CREDITS',
+      [{ balanceNanoUsd: 0n, requestedNanoUsd: 10n }]
+    ],
+    ['another store failure', new Error('store down'), 'AI_TOKENS_STORE_ERROR', []]
   ])('announces %s as the store throws it', async (_label, thrown, code, expected) => {
     const calls: unknown[] = []
-    const hooks = { granted: (): void => undefined, depleted: (): void => undefined, insufficient: (_ref: unknown, data: unknown): void => void calls.push(data), audit: (): void => undefined } as unknown as WalletEventHooks
+    const hooks = {
+      granted: (): void => undefined,
+      depleted: (): void => undefined,
+      insufficient: (_ref: unknown, data: unknown): void => void calls.push(data),
+      audit: (): void => undefined
+    } as unknown as WalletEventHooks
     const store = new InMemoryWalletStore({ burnOrder: 'expiry' })
     jest.spyOn(store, 'conditionalDebit').mockRejectedValue(thrown)
     const service = new WalletService(store, OPTIONS as never, hooks)
-    expect(await codeOf(service.debit(REF, { amountNanoUsd: 10n, idempotencyKey: 'd1', reason: 'x' }))).toBe(code)
+    expect(
+      await codeOf(service.debit(REF, { amountNanoUsd: 10n, idempotencyKey: 'd1', reason: 'x' }))
+    ).toBe(code)
     expect(calls).toEqual(expected)
   })
 
@@ -71,10 +107,17 @@ describe('WalletService — wallet.insufficient', () => {
   /** The typed error reaches the caller even when the hook rejects or throws. */
   it.each([
     ['rejects', (): Promise<void> => Promise.reject(new Error('sink down'))],
-    ['throws', (): void => { throw new Error('sink down') }],
+    [
+      'throws',
+      (): void => {
+        throw new Error('sink down')
+      }
+    ]
   ])('keeps the typed error when the hook %s', async (_label, hook) => {
     const { service } = build(hook)
     await service.grant(REF, { amountNanoUsd: 50n, idempotencyKey: 'g1', reason: 'seed' })
-    expect(await codeOf(service.debit(REF, { amountNanoUsd: 80n, idempotencyKey: 'd1', reason: 'over' }))).toBe('AI_TOKENS_INSUFFICIENT_CREDITS')
+    expect(
+      await codeOf(service.debit(REF, { amountNanoUsd: 80n, idempotencyKey: 'd1', reason: 'over' }))
+    ).toBe('AI_TOKENS_INSUFFICIENT_CREDITS')
   })
 })

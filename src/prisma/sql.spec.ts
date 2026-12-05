@@ -48,7 +48,9 @@ describe('sql', () => {
   it('reads a date parameter as a UTC wall-clock timestamp', () => {
     const at = new Date('2026-06-01T00:00:00.000Z')
     const query = sql`WHERE "createdAt" < ${at} AND "tenantId" = ${'t'}`
-    expect(query.text).toBe(`WHERE "createdAt" < ($1::timestamptz AT TIME ZONE 'UTC') AND "tenantId" = $2`)
+    expect(query.text).toBe(
+      `WHERE "createdAt" < ($1::timestamptz AT TIME ZONE 'UTC') AND "tenantId" = $2`
+    )
     expect(query.values).toEqual([at, 't'])
   })
 
@@ -136,7 +138,8 @@ describe('join', () => {
   /** The separator is part of the text, so only the constants the adapter uses are accepted. */
   it('refuses a separator that is not one of the constants', () => {
     // The type already refuses these; Reflect.apply passes them as a caller outside the type system could.
-    const callJoin = (separator: string): unknown => Reflect.apply(join, undefined, [['a', 'b'], separator])
+    const callJoin = (separator: string): unknown =>
+      Reflect.apply(join, undefined, [['a', 'b'], separator])
     expect(() => callJoin('; DROP TABLE x; --')).toThrow('join() separator')
     expect(() => callJoin(' OR ')).toThrow('join() separator')
   })
@@ -161,7 +164,7 @@ describe('identifier', () => {
     ['a dot', 'a.b'],
     ['a leading digit', '1a'],
     ['an underscore', 'a_b'],
-    ['a newline after a valid name', 'ab\n'],
+    ['a newline after a valid name', 'ab\n']
   ])('refuses %s', (_label, name) => {
     expect(() => identifier(name)).toThrow('is not a plain column name')
   })

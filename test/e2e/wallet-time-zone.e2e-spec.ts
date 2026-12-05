@@ -70,12 +70,12 @@ describe.each(ZONES)('wallet crediting on a database whose session zone is %s', 
       grantEntry({
         idempotencyKey: 'now',
         amountNanoUsd: 100n,
-        effectiveAt: new Date(Date.now() - 1_000),
-      }),
+        effectiveAt: new Date(Date.now() - 1_000)
+      })
     )
 
     expect(
-      await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'd1' }), 0n),
+      await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'd1' }), 0n)
     ).not.toBeNull()
     expect((await store.getWallet(ref))?.balanceNanoUsd).toBe(90n)
   })
@@ -88,16 +88,16 @@ describe.each(ZONES)('wallet crediting on a database whose session zone is %s', 
       grantEntry({
         idempotencyKey: 'soon',
         amountNanoUsd: 100n,
-        effectiveAt: new Date(Date.now() + 2_000),
-      }),
+        effectiveAt: new Date(Date.now() + 2_000)
+      })
     )
 
     expect(
-      await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'early' }), 0n),
+      await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'early' }), 0n)
     ).toBeNull()
     await wait(2_600)
     expect(
-      await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'later' }), 0n),
+      await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'later' }), 0n)
     ).not.toBeNull()
     expect((await store.getWallet(ref))?.balanceNanoUsd).toBe(90n)
   })
@@ -111,16 +111,16 @@ describe.each(ZONES)('wallet crediting on a database whose session zone is %s', 
         idempotencyKey: 'brief',
         amountNanoUsd: 100n,
         effectiveAt: new Date(Date.now() - 1_000),
-        expiresAt: new Date(Date.now() + 2_000),
-      }),
+        expiresAt: new Date(Date.now() + 2_000)
+      })
     )
 
     expect(
-      await store.conditionalDebit(ref, debitEntry(30n, { idempotencyKey: 'before' }), 0n),
+      await store.conditionalDebit(ref, debitEntry(30n, { idempotencyKey: 'before' }), 0n)
     ).not.toBeNull()
     await wait(2_600)
     expect(
-      await store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'after' }), 0n),
+      await store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'after' }), 0n)
     ).toBeNull()
     const expiries = (await store.listEntries(ref, { type: 'expiry' })).entries
     expect(expiries).toHaveLength(1)
@@ -140,16 +140,33 @@ describe('wallet grants judged on the application clock the store is given', () 
   it('judges expiry and effectiveness on the given instant, not the database clock', async () => {
     const store = await storeInZone('Asia/Tokyo')
     const appNow = new Date(Date.now() + 120_000)
-    await store.appendEntry(ref, grantEntry({ idempotencyKey: 'lapsing', amountNanoUsd: 100n, effectiveAt: new Date(Date.now() - 1_000), expiresAt: new Date(Date.now() + 60_000) }))
+    await store.appendEntry(
+      ref,
+      grantEntry({
+        idempotencyKey: 'lapsing',
+        amountNanoUsd: 100n,
+        effectiveAt: new Date(Date.now() - 1_000),
+        expiresAt: new Date(Date.now() + 60_000)
+      })
+    )
     expect(await store.openGrants(ref, 'expiry', appNow)).toHaveLength(0)
     expect(await store.openGrants(ref, 'expiry')).toHaveLength(1)
-    expect(await store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'late' }), 0n, appNow)).toBeNull()
+    expect(
+      await store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'late' }), 0n, appNow)
+    ).toBeNull()
     expect((await store.reconcile(ref, appNow)).balanceNanoUsd).toBe(0n)
 
     const future = new Date(Date.now() + 60_000)
-    await store.appendEntry(ref, grantEntry({ idempotencyKey: 'pending', amountNanoUsd: 50n, effectiveAt: future }))
-    expect(await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'early' }), 0n)).toBeNull()
-    expect(await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'ok' }), 0n, appNow)).not.toBeNull()
+    await store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'pending', amountNanoUsd: 50n, effectiveAt: future })
+    )
+    expect(
+      await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'early' }), 0n)
+    ).toBeNull()
+    expect(
+      await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'ok' }), 0n, appNow)
+    ).not.toBeNull()
   })
 
   /*
@@ -160,8 +177,18 @@ describe('wallet grants judged on the application clock the store is given', () 
   it('credits a grant that was expired by the database clock at append but is live at the given instant', async () => {
     const store = await storeInZone('UTC')
     const appNow = new Date(Date.now() - 5_000)
-    await store.appendEntry(ref, grantEntry({ idempotencyKey: 'skewed', amountNanoUsd: 100n, effectiveAt: new Date(Date.now() - 10_000), expiresAt: new Date(Date.now() - 1_000) }))
-    expect(await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'ok' }), 0n, appNow)).not.toBeNull()
+    await store.appendEntry(
+      ref,
+      grantEntry({
+        idempotencyKey: 'skewed',
+        amountNanoUsd: 100n,
+        effectiveAt: new Date(Date.now() - 10_000),
+        expiresAt: new Date(Date.now() - 1_000)
+      })
+    )
+    expect(
+      await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'ok' }), 0n, appNow)
+    ).not.toBeNull()
     expect((await store.getWallet(ref))?.balanceNanoUsd).toBe(90n)
   })
 
@@ -173,10 +200,24 @@ describe('wallet grants judged on the application clock the store is given', () 
   it('does not let a credited grant that is not effective at the given instant fund a debit', async () => {
     const store = await storeInZone('UTC')
     const early = new Date(Date.now() - 10_000)
-    await store.appendEntry(ref, grantEntry({ idempotencyKey: 'ahead', amountNanoUsd: 100n, effectiveAt: new Date(Date.now() - 1_000) }))
-    expect(await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'early' }), 0n, early)).toBeNull()
+    await store.appendEntry(
+      ref,
+      grantEntry({
+        idempotencyKey: 'ahead',
+        amountNanoUsd: 100n,
+        effectiveAt: new Date(Date.now() - 1_000)
+      })
+    )
+    expect(
+      await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'early' }), 0n, early)
+    ).toBeNull()
     expect((await store.listEntries(ref, { type: 'debit' })).total).toBe(0)
-    const debit = await store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'ok' }), 0n, new Date())
+    const debit = await store.conditionalDebit(
+      ref,
+      debitEntry(10n, { idempotencyKey: 'ok' }),
+      0n,
+      new Date()
+    )
     expect(debit).not.toBeNull()
     expect((await store.getWallet(ref))?.balanceNanoUsd).toBe(90n)
   })

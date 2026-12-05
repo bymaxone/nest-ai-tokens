@@ -8,7 +8,11 @@ import { KeyedSerial } from './keyed-serial'
 import { heard } from '../../../test/fakes/settled'
 
 /** A promise settled from outside, so a test controls when a piece of work finishes. */
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (reason: unknown) => void } {
+function deferred<T>(): {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (reason: unknown) => void
+} {
   let resolve: (value: T) => void = () => undefined
   let reject: (reason: unknown) => void = () => undefined
   const promise = new Promise<T>((res, rej) => {
@@ -30,13 +34,13 @@ describe('KeyedSerial', () => {
         await first.promise
         log.push('a:end')
         return undefined
-      }),
+      })
     )
     const b = heard(
       serial.run('k', () => {
         log.push('b:start')
         return Promise.resolve(undefined)
-      }),
+      })
     )
 
     await Promise.resolve()
@@ -73,7 +77,10 @@ describe('KeyedSerial', () => {
   /** Each piece returns its own value. */
   it('returns each piece its own value', async () => {
     const serial = new KeyedSerial()
-    const results = await Promise.all([serial.run('k', () => Promise.resolve(1)), serial.run('k', () => Promise.resolve(2))])
+    const results = await Promise.all([
+      serial.run('k', () => Promise.resolve(1)),
+      serial.run('k', () => Promise.resolve(2))
+    ])
     expect(results).toEqual([1, 2])
   })
 
@@ -85,8 +92,8 @@ describe('KeyedSerial', () => {
       'throws synchronously',
       (): Promise<string> => {
         throw new Error('sync boom')
-      },
-    ],
+      }
+    ]
   ])('holds no key once work that %s has settled', async (_name, work) => {
     const serial = new KeyedSerial()
     await serial.run('k', work).catch(() => undefined)

@@ -19,20 +19,40 @@ import type {
   MeteringScope,
   ProviderPreset,
   RatingMode,
-  UsageRecord,
+  UsageRecord
 } from '../../shared'
 import { AiTokensException } from '../errors'
 import { suppliedDetails } from '../utils/detail-text'
-import type { CostEstimate, Hold, HoldCaller, HoldEstimate, MeterResult, MeteringContext, OwedEffects } from '../interfaces'
+import type {
+  CostEstimate,
+  Hold,
+  HoldCaller,
+  HoldEstimate,
+  MeterResult,
+  MeteringContext,
+  OwedEffects
+} from '../interfaces'
 import { isOrphanClaim, lateAppend } from '../utils/orphan-claim'
 import { withHashedModel } from '../utils/hashed-model'
 import { KeyedSerial } from '../utils/keyed-serial'
 import { isAppendWatch } from '../utils/append-watch'
-import { assertHold, assertMeteringContext, assertObject, assertScopeType, assertText, assertTexts } from '../utils/argument-guards'
+import {
+  assertHold,
+  assertMeteringContext,
+  assertObject,
+  assertScopeType,
+  assertText,
+  assertTexts
+} from '../utils/argument-guards'
 import { lookupScope } from '../utils/date-guards'
 import { max0, minBig } from './budget-math'
 import { isHardExhausted } from './budget-status'
-import { captureInputs, holdArguments, holdOwnerArguments, recordInput } from '../utils/metering-arguments'
+import {
+  captureInputs,
+  holdArguments,
+  holdOwnerArguments,
+  recordInput
+} from '../utils/metering-arguments'
 import { fieldOf } from '../utils/field-names'
 import { jsonText } from '../utils/json-text'
 import { assertCleanRealm } from '../utils/prototype-guard'
@@ -51,9 +71,20 @@ import { meterFlow } from './metering-meter'
 import { estimateCostOf, prepareRecord } from './metering-prepare'
 import { afterFailedAppend, settleFailedHold, unratedRequest } from './metering-failed-write'
 import type { FailedWriteDeps } from './metering-failed-write'
-import { captureRating, holdView, pendingHoldInput, settledOrConflict } from './metering-hold-record'
+import {
+  captureRating,
+  holdView,
+  pendingHoldInput,
+  settledOrConflict
+} from './metering-hold-record'
 import type { EstimateCostInput, MeteringServiceOptions, RecordInput } from './metering-inputs'
-import { finalizeCaptureUsage, rateCall, rateCapture, resolveCallMarkup, resolveRecordMarkup } from './metering-rating'
+import {
+  finalizeCaptureUsage,
+  rateCall,
+  rateCapture,
+  resolveCallMarkup,
+  resolveRecordMarkup
+} from './metering-rating'
 import type { PricingService } from './pricing.service'
 import type { TelemetryEmitter } from '../telemetry/otel-emitter'
 import { NO_OP_TELEMETRY } from '../telemetry/no-op-telemetry'
@@ -62,13 +93,17 @@ import { LOG_EVENTS } from '../utils/log-events'
 import { NO_OP_CONTENT_CAPTURE } from './content-capture'
 import { UNTRACED, type OperationTrace } from './operation-trace'
 import type { ContentCapture } from './content-capture'
-import { assertCaller, assertHoldEstimate, resolveHoldEstimate, tokenCountsOf } from './hold-support'
+import {
+  assertCaller,
+  assertHoldEstimate,
+  resolveHoldEstimate,
+  tokenCountsOf
+} from './hold-support'
 import type { WalletService } from './wallet.service'
 import type { BudgetService } from './budget.service'
 
 export type { EstimateCostInput, MeteringServiceOptions, RecordInput } from './metering-inputs'
 
-/** The neutral scope used for an estimate when the caller supplies none. */
 /**
  * The public metering facade — `record()`, `estimateCost()`, `hold()`,
  * `capture()`, `release()`, and the `meter()` wrapper. Wires the pricing,
@@ -115,12 +150,13 @@ export class MeteringService {
     private readonly now: () => Date = (): Date => new Date(),
     private readonly telemetry: TelemetryEmitter = NO_OP_TELEMETRY,
     private readonly content: ContentCapture = NO_OP_CONTENT_CAPTURE,
-    private readonly tracing: OperationTrace = UNTRACED,
+    private readonly tracing: OperationTrace = UNTRACED
   ) {
     this.wallets = wallets ?? undefined
     this.budgets = budgets ?? undefined
     this.effects = new MeteringEffects(this.wallets, this.budgets)
-    this.overdraftNanoUsd = options.wallets?.enabled === true ? options.wallets.overdraftNanoUsd : 0n
+    this.overdraftNanoUsd =
+      options.wallets?.enabled === true ? options.wallets.overdraftNanoUsd : 0n
   }
 
   /**
@@ -141,7 +177,17 @@ export class MeteringService {
     assertMeteringContext(input.context)
     assertScopeType('context.scope', input.context.scope.type)
     const [watch] = tracked
-    const run = async (): Promise<UsageRecord> => (await this.recordSettled(input, isAppendWatch(watch) ? () => { watch.mark() } : undefined)).record
+    const run = async (): Promise<UsageRecord> =>
+      (
+        await this.recordSettled(
+          input,
+          isAppendWatch(watch)
+            ? () => {
+                watch.mark()
+              }
+            : undefined
+        )
+      ).record
     return input.context.enforce === true ? this.tracing.trace('consume', run) : run()
   }
 
@@ -156,19 +202,32 @@ export class MeteringService {
   private async recordSettled(input: RecordInput, onAppended?: () => void): Promise<RecordOutcome> {
     const key = input.context.idempotencyKey
     if (key === undefined) return this.recordOnce(input, undefined, onAppended)
-    return this.inflight.run(jsonText([input.context.tenantId, key]), () => this.recordOnce(input, key, onAppended))
+    return this.inflight.run(jsonText([input.context.tenantId, key]), () =>
+      this.recordOnce(input, key, onAppended)
+    )
   }
 
   /** What `record()` decides about `input` before its first await; see {@link prepareRecord}. */
   private prepare(input: RecordInput): ReturnType<typeof prepareRecord> {
-    return prepareRecord({ enforceable: this.wallets !== undefined || this.budgets !== undefined, now: () => this.now(), options: this.options }, input)
+    return prepareRecord(
+      {
+        enforceable: this.wallets !== undefined || this.budgets !== undefined,
+        now: () => this.now(),
+        options: this.options
+      },
+      input
+    )
   }
 
   /**
    * The body of {@link record}, for one call.
    * @internal
    */
-  private async recordOnce(input: RecordInput, key: string | undefined, onAppended?: () => void): Promise<RecordOutcome> {
+  private async recordOnce(
+    input: RecordInput,
+    key: string | undefined,
+    onAppended?: () => void
+  ): Promise<RecordOutcome> {
     const { context } = input
     const { shape, usageForRating, mode, basis } = this.prepare(input)
     const { normalized, serviceTier, occurredAt, enforced: enforcing } = shape
@@ -179,7 +238,14 @@ export class MeteringService {
       if (stored !== null) return { record: replayOf(stored, request, basis), replayed: true }
     }
 
-    const rating = await rateCall(this.pricing, usageForRating, serviceTier, occurredAt, mode, context.baseModel)
+    const rating = await rateCall(
+      this.pricing,
+      usageForRating,
+      serviceTier,
+      occurredAt,
+      mode,
+      context.baseModel
+    )
     const markup = await resolveCallMarkup(this.markup, context, normalized, serviceTier)
     const appendInput = buildAppendInput({ ...shape, rating, markup })
     const callKey = key ?? randomUUID()
@@ -189,7 +255,14 @@ export class MeteringService {
     try {
       record = await this.ledger.append(withHashedModel(appendInput, basis.responseModel), callKey)
     } catch (error) {
-      return afterFailedAppend(this.failedWrite(), error, { key, callKey, appendInput, enforcement, basis, onAppended })
+      return afterFailedAppend(this.failedWrite(), error, {
+        key,
+        callKey,
+        appendInput,
+        enforcement,
+        basis,
+        onAppended
+      })
     }
     onAppended?.()
     if (enforcement !== null) await this.effects.commitBudget(enforcement)
@@ -207,7 +280,10 @@ export class MeteringService {
    * @returns The raw and billed nano-USD estimate.
    */
   async estimateCost(given: EstimateCostInput): Promise<CostEstimate> {
-    return estimateCostOf({ pricing: this.pricing, markup: this.markup, now: () => this.now() }, given)
+    return estimateCostOf(
+      { pricing: this.pricing, markup: this.markup, now: () => this.now() },
+      given
+    )
   }
 
   /**
@@ -236,7 +312,13 @@ export class MeteringService {
     assertScopeType('context.scope', context.scope.type)
     assertHoldEstimate(estimate)
     const key = context.idempotencyKey
-    return this.tracing.trace('hold', () => (key === undefined ? this.holdOnce(context, estimate) : this.inflight.run(jsonText([context.tenantId, key]), () => this.holdOnce(context, estimate))))
+    return this.tracing.trace('hold', () =>
+      key === undefined
+        ? this.holdOnce(context, estimate)
+        : this.inflight.run(jsonText([context.tenantId, key]), () =>
+            this.holdOnce(context, estimate)
+          )
+    )
   }
 
   /**
@@ -245,21 +327,44 @@ export class MeteringService {
    */
   private async holdOnce(context: MeteringContext, estimate: HoldEstimate): Promise<Hold> {
     if (context.idempotencyKey !== undefined) {
-      const existing = await this.ledger.findByIdempotencyKey(context.tenantId, context.idempotencyKey)
+      const existing = await this.ledger.findByIdempotencyKey(
+        context.tenantId,
+        context.idempotencyKey
+      )
       if (existing !== null && isOrphanClaim(existing)) throw lateAppend(this.logger, existing)
-      if (existing !== null) return holdView(heldReplay(existing, context.extraUnits), this.options.holds)
+      if (existing !== null)
+        return holdView(heldReplay(existing, context.extraUnits), this.options.holds)
     }
     const occurredAt = this.now()
     const resolved = await resolveHoldEstimate(this.pricing, context, estimate, occurredAt)
-    const markup = await this.markup.resolve({ scope: context.scope, provider: resolved.provider, model: resolved.model, operation: resolved.operation, serviceTier: resolved.serviceTier, feature: context.feature })
+    const markup = await this.markup.resolve({
+      scope: context.scope,
+      provider: resolved.provider,
+      model: resolved.model,
+      operation: resolved.operation,
+      serviceTier: resolved.serviceTier,
+      feature: context.feature
+    })
     const billedEstimate = markup.apply(resolved.rawEstimateNanoUsd)
     const isSystemCost = context.isSystemCost ?? false
     const ledgerKey = context.idempotencyKey ?? `hold:${randomUUID()}`
     const delta = { billedNanoUsd: billedEstimate, tokens: resolved.estimatedTokens, count: 1 }
     const attempt = randomUUID()
-    if (!isSystemCost) await this.effects.reserveHold(context, delta, ledgerKey, attempt, occurredAt)
-    const record = await this.appendPending(context, resolved, billedEstimate, markup.multiplier, occurredAt, ledgerKey, isSystemCost, delta, attempt)
-    if (!isSystemCost) await this.effects.commitHoldBudget(context, delta, ledgerKey, attempt, occurredAt)
+    if (!isSystemCost)
+      await this.effects.reserveHold(context, delta, ledgerKey, attempt, occurredAt)
+    const record = await this.appendPending(
+      context,
+      resolved,
+      billedEstimate,
+      markup.multiplier,
+      occurredAt,
+      ledgerKey,
+      isSystemCost,
+      delta,
+      attempt
+    )
+    if (!isSystemCost)
+      await this.effects.commitHoldBudget(context, delta, ledgerKey, attempt, occurredAt)
     return holdView(record, this.options.holds)
   }
 
@@ -276,15 +381,29 @@ export class MeteringService {
    * @returns The posted usage record.
    * @throws {AiTokensException} `AI_TOKENS_HOLD_NOT_FOUND` (another caller's or missing, indistinguishable), `_HOLD_EXPIRED` (reaped), `_HOLD_ALREADY_SETTLED` (released), `AI_TOKENS_INVALID_CONFIG` for a caller that is not a tenant and a scope.
    */
-  capture(givenHold: Hold, givenCaller: HoldCaller, givenUsage: unknown, givenPreset?: ProviderPreset, givenContent?: { prompt?: string; completion?: string }): Promise<UsageRecord> {
-    return this.tracing.trace('settle', () => this.captureHold(givenHold, givenCaller, givenUsage, givenPreset, givenContent))
+  capture(
+    givenHold: Hold,
+    givenCaller: HoldCaller,
+    givenUsage: unknown,
+    givenPreset?: ProviderPreset,
+    givenContent?: { prompt?: string; completion?: string }
+  ): Promise<UsageRecord> {
+    return this.tracing.trace('settle', () =>
+      this.captureHold(givenHold, givenCaller, givenUsage, givenPreset, givenContent)
+    )
   }
 
   /**
    * The body of {@link capture}, for one call.
    * @internal
    */
-  private async captureHold(givenHold: Hold, givenCaller: HoldCaller, givenUsage: unknown, givenPreset?: ProviderPreset, givenContent?: { prompt?: string; completion?: string }): Promise<UsageRecord> {
+  private async captureHold(
+    givenHold: Hold,
+    givenCaller: HoldCaller,
+    givenUsage: unknown,
+    givenPreset?: ProviderPreset,
+    givenContent?: { prompt?: string; completion?: string }
+  ): Promise<UsageRecord> {
     const { hold, caller } = holdOwnerArguments(givenHold, givenCaller)
     const record = await this.loadHoldRecord(hold, caller, 'capture(hold, caller, usage)')
     assertCleanRealm()
@@ -301,20 +420,40 @@ export class MeteringService {
     const patch = settlementPatch(counts, rating, markup, ratedUnits)
     const reservedBilled = record.billedCostNanoUsd
     const reservedTokens = record.totalTokens
-    const settled = await this.ledger.transition(record.id, 'pending', 'posted', patch, { reservedBilledNanoUsd: reservedBilled, reservedTokens })
+    const settled = await this.ledger.transition(record.id, 'pending', 'posted', patch, {
+      reservedBilledNanoUsd: reservedBilled,
+      reservedTokens
+    })
     if (settled === null) return this.settledOrConflict(await this.reload(record.id))
     if (settled.priceMissing) await this.events.priceMissing(settled)
     await this.events.usageRecorded(settled)
     this.telemetry.recordUsage(settled)
     await this.captureContent(settled.id, settled.tenantId, content)
-    await this.effects.settleCapture(settled, reservedBilled, reservedTokens, settled.billedCostNanoUsd, settled.totalTokens)
+    await this.effects.settleCapture(
+      settled,
+      reservedBilled,
+      reservedTokens,
+      settled.billedCostNanoUsd,
+      settled.totalTokens
+    )
     await clearOwed(this.ledger, this.logger, settled.id)
     return settled
   }
 
   /** Announce usage that was served and not settled; never throws. @internal Called by `meter()` and `MeteringInterceptor`. */
-  reportSettleFailure(hold: Hold | undefined, caller: HoldCaller, error: unknown, where: 'interceptor' | 'meter' = 'interceptor'): Promise<void> {
-    return announceSettleFailure({ ledger: this.ledger, events: this.events }, this.logger, { where, ...(hold !== undefined ? { holdId: hold.id } : {}) }, caller, error)
+  reportSettleFailure(
+    hold: Hold | undefined,
+    caller: HoldCaller,
+    error: unknown,
+    where: 'interceptor' | 'meter' = 'interceptor'
+  ): Promise<void> {
+    return announceSettleFailure(
+      { ledger: this.ledger, events: this.events },
+      this.logger,
+      { where, ...(hold !== undefined ? { holdId: hold.id } : {}) },
+      caller,
+      error
+    )
   }
 
   /**
@@ -332,7 +471,12 @@ export class MeteringService {
     assertText('reason', reason)
     const record = await this.loadHoldRecord(hold, caller, 'release(hold, caller, reason)')
     if (record.status === 'posted') {
-      logEvent(this.logger, LOG_EVENTS.releaseCapturedHold, 'release() called on an already-captured hold; ignoring (release never bills)', { holdId: record.id })
+      logEvent(
+        this.logger,
+        LOG_EVENTS.releaseCapturedHold,
+        'release() called on an already-captured hold; ignoring (release never bills)',
+        { holdId: record.id }
+      )
       return
     }
     if (record.status !== 'pending') return
@@ -351,7 +495,12 @@ export class MeteringService {
    * @param estimate The optional hold estimate; omit for the post-hoc enforce path.
    * @returns The function result and its settled usage record.
    */
-  async meter<T>(fn: () => Promise<T>, context: MeteringContext, extract: (result: T) => unknown, estimate?: HoldEstimate): Promise<MeterResult<T>> {
+  async meter<T>(
+    fn: () => Promise<T>,
+    context: MeteringContext,
+    extract: (result: T) => unknown,
+    estimate?: HoldEstimate
+  ): Promise<MeterResult<T>> {
     return meterFlow(
       {
         now: () => this.now(),
@@ -360,12 +509,13 @@ export class MeteringService {
         hold: (held, given) => this.hold(held, given),
         capture: (hold, caller, usage, preset) => this.capture(hold, caller, usage, preset),
         release: (hold, caller, reason) => this.release(hold, caller, reason),
-        reportSettleFailure: (hold, caller, error, where) => this.reportSettleFailure(hold, caller, error, where),
+        reportSettleFailure: (hold, caller, error, where) =>
+          this.reportSettleFailure(hold, caller, error, where)
       },
       fn,
       context,
       extract,
-      estimate,
+      estimate
     )
   }
 
@@ -386,10 +536,22 @@ export class MeteringService {
     assertTexts({ usageRecordId, reason })
     const compensating = await this.ledger.reverse(usageRecordId, reason, { reason })
     const original = await this.ledger.findById(usageRecordId)
-    if (original !== null && original.enforced && !original.isSystemCost) await reverseOrLeaveOwed({ ledger: this.ledger, effects: this.effects, events: this.events }, this.logger, original, reason, compensating.id)
+    if (original !== null && original.enforced && !original.isSystemCost)
+      await reverseOrLeaveOwed(
+        { ledger: this.ledger, effects: this.effects, events: this.events },
+        this.logger,
+        original,
+        reason,
+        compensating.id
+      )
     else await clearOwed(this.ledger, this.logger, compensating.id)
     await this.events.usageReversed(original ?? compensating, compensating.id, reason)
-    await this.events.audit('ai_tokens.usage.reversed', { tenantId: compensating.tenantId, usageRecordId, reversalRecordId: compensating.id, reason })
+    await this.events.audit('ai_tokens.usage.reversed', {
+      tenantId: compensating.tenantId,
+      usageRecordId,
+      reversalRecordId: compensating.id,
+      reason
+    })
     return compensating
   }
 
@@ -410,9 +572,15 @@ export class MeteringService {
     const budgets = this.budgets !== undefined ? await this.budgets.status(tenantId, own) : []
     const wallet = await this.walletSection(tenantId, own)
     const budgetBlocked = budgets.some((status) => isHardExhausted(status))
-    const walletBlocked = wallet !== undefined && wallet.balanceNanoUsd + wallet.overdraftRemainingNanoUsd <= 0n
+    const walletBlocked =
+      wallet !== undefined && wallet.balanceNanoUsd + wallet.overdraftRemainingNanoUsd <= 0n
     const blockedBy = walletBlocked ? 'wallet' : budgetBlocked ? 'budget' : undefined
-    return { hasAccess: blockedBy === undefined, ...(blockedBy !== undefined ? { blockedBy } : {}), ...(wallet !== undefined ? { wallet } : {}), budgets }
+    return {
+      hasAccess: blockedBy === undefined,
+      ...(blockedBy !== undefined ? { blockedBy } : {}),
+      ...(wallet !== undefined ? { wallet } : {}),
+      budgets
+    }
   }
 
   /**
@@ -449,12 +617,29 @@ export class MeteringService {
     ledgerKey: string,
     isSystemCost: boolean,
     delta: { billedNanoUsd: bigint; tokens: number; count: number },
-    attempt: string,
+    attempt: string
   ): Promise<UsageRecord> {
     try {
-      return await this.ledger.append(pendingHoldInput(context, resolved, billedEstimate, markupMultiplier, occurredAt, isSystemCost), ledgerKey)
+      return await this.ledger.append(
+        pendingHoldInput(
+          context,
+          resolved,
+          billedEstimate,
+          markupMultiplier,
+          occurredAt,
+          isSystemCost
+        ),
+        ledgerKey
+      )
     } catch (error) {
-      if (!isSystemCost) await settleFailedHold(this.failedWrite(), error, { context, delta, ledgerKey, occurredAt, attempt })
+      if (!isSystemCost)
+        await settleFailedHold(this.failedWrite(), error, {
+          context,
+          delta,
+          ledgerKey,
+          occurredAt,
+          attempt
+        })
       throw error
     }
   }
@@ -468,12 +653,25 @@ export class MeteringService {
    * Load a hold's record for `caller`: a hold that is missing or that another caller owns is HOLD_NOT_FOUND (§14.4),
    * the same answer for both, and a caller that is not a tenant and a scope is a configuration error. Only `hold.id` is read; the tenant and scope on the object are not evidence.
    */
-  private async loadHoldRecord(hold: Hold, caller: HoldCaller, signature: string): Promise<UsageRecord> {
+  private async loadHoldRecord(
+    hold: Hold,
+    caller: HoldCaller,
+    signature: string
+  ): Promise<UsageRecord> {
     assertHold(hold)
     assertCaller(caller, signature)
     const record = await this.ledger.findById(hold.id)
-    if (record !== null && record.tenantId === caller.tenantId && sameScope(record.scope, caller.scope)) return record
-    throw new AiTokensException('AI_TOKENS_HOLD_NOT_FOUND', undefined, suppliedDetails({ holdId: hold.id }))
+    if (
+      record !== null &&
+      record.tenantId === caller.tenantId &&
+      sameScope(record.scope, caller.scope)
+    )
+      return record
+    throw new AiTokensException(
+      'AI_TOKENS_HOLD_NOT_FOUND',
+      undefined,
+      suppliedDetails({ holdId: hold.id })
+    )
   }
 
   /** Dispatch a non-pending hold record: posted → idempotent return; released → expired/settled. */
@@ -484,21 +682,42 @@ export class MeteringService {
   /** Reload a record by id, or fail HOLD_NOT_FOUND when it vanished mid-capture. */
   private async reload(id: string): Promise<UsageRecord> {
     const record = await this.ledger.findById(id)
-    if (record === null) throw new AiTokensException('AI_TOKENS_HOLD_NOT_FOUND', undefined, suppliedDetails({ holdId: id }))
+    if (record === null)
+      throw new AiTokensException(
+        'AI_TOKENS_HOLD_NOT_FOUND',
+        undefined,
+        suppliedDetails({ holdId: id })
+      )
     return record
   }
 
   /** Forward host-supplied prompt/completion text to the opt-in content sidecar (§14.2). */
-  private async captureContent(usageRecordId: string, tenantId: string, content?: { prompt?: string; completion?: string }): Promise<void> {
+  private async captureContent(
+    usageRecordId: string,
+    tenantId: string,
+    content?: { prompt?: string; completion?: string }
+  ): Promise<void> {
     if (content === undefined) return
-    await this.content.capture({ usageRecordId, tenantId, prompt: content.prompt, completion: content.completion })
+    await this.content.capture({
+      usageRecordId,
+      tenantId,
+      prompt: content.prompt,
+      completion: content.completion
+    })
   }
 
   /** Build the wallet section of an {@link AccessStatus}, or `undefined` when wallets are off / scope is a key. */
-  private async walletSection(tenantId: string, scope: MeteringScope): Promise<AccessStatus['wallet'] | undefined> {
+  private async walletSection(
+    tenantId: string,
+    scope: MeteringScope
+  ): Promise<AccessStatus['wallet'] | undefined> {
     if (this.wallets === undefined || !scopeOwnsWallet(scope)) return undefined
     const balance = await this.wallets.getBalance(scopeToWalletRef(tenantId, scope))
     const overdraftRemainingNanoUsd = this.overdraftNanoUsd + minBig(balance.nanoUsd, 0n)
-    return { balanceNanoUsd: balance.nanoUsd, credits: balance.credits, overdraftRemainingNanoUsd: max0(overdraftRemainingNanoUsd) }
+    return {
+      balanceNanoUsd: balance.nanoUsd,
+      credits: balance.credits,
+      overdraftRemainingNanoUsd: max0(overdraftRemainingNanoUsd)
+    }
   }
 }

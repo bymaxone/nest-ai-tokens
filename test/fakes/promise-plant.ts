@@ -6,7 +6,11 @@
 
 import { defined } from './defined'
 
-const prototype = Object.getPrototypeOf((async (): Promise<void> => { await Promise.resolve() })()) as {
+const prototype = Object.getPrototypeOf(
+  (async (): Promise<void> => {
+    await Promise.resolve()
+  })()
+) as {
   constructor: unknown
   then: (...args: unknown[]) => unknown
 }
@@ -22,7 +26,7 @@ export function plantOnce(forged: unknown, reads = 1): void {
       left -= 1
       if (left <= 0) Object.defineProperty(prototype, 'constructor', constructorDescriptor)
       return Object
-    },
+    }
   })
   prototype.then = function (onFulfilled: unknown, onRejected: unknown): unknown {
     prototype.then = nativeThen

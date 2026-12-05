@@ -5,7 +5,13 @@
  */
 
 import { defined, implementing } from '../fakes/defined'
-import { bindEntriesWithKey, bindGrantDueIn, debitEntry, grantEntry, type WalletKit } from './wallet-store.contract.kit'
+import {
+  bindEntriesWithKey,
+  bindGrantDueIn,
+  debitEntry,
+  grantEntry,
+  type WalletKit
+} from './wallet-store.contract.kit'
 
 /** Contract cases, registered by the runner above. */
 function walletStoreCases1a(kit: WalletKit): void {
@@ -14,7 +20,12 @@ function walletStoreCases1a(kit: WalletKit): void {
   it('stores a defaulted effectiveAt no later than the entry it stamps', async () => {
     const { store } = await make()
     const ahead = new Date('2099-01-01T00:00:00.000Z')
-    const entry = await store.appendEntry(ref, grantEntry({ idempotencyKey: 'defaulted', effectiveAt: ahead }), [], { effectiveAtDefaulted: true })
+    const entry = await store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'defaulted', effectiveAt: ahead }),
+      [],
+      { effectiveAtDefaulted: true }
+    )
     expect(entry.effectiveAt.getTime()).toBeLessThanOrEqual(entry.createdAt.getTime())
     expect(entry.balanceAfterNanoUsd).toBe(100n)
     expect((await store.getWallet(ref))?.balanceNanoUsd).toBe(100n)
@@ -29,8 +40,16 @@ function walletStoreCases1b(kit: WalletKit): void {
     const { store } = await make()
     const past = new Date('2020-01-01T00:00:00.000Z')
     const ahead = new Date('2099-01-01T00:00:00.000Z')
-    const earlier = await store.appendEntry(ref, grantEntry({ idempotencyKey: 'past', effectiveAt: past }), [], { effectiveAtDefaulted: true })
-    const given = await store.appendEntry(ref, grantEntry({ idempotencyKey: 'given', effectiveAt: ahead }))
+    const earlier = await store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'past', effectiveAt: past }),
+      [],
+      { effectiveAtDefaulted: true }
+    )
+    const given = await store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'given', effectiveAt: ahead })
+    )
     expect(earlier.effectiveAt).toEqual(past)
     expect(given.effectiveAt).toEqual(ahead)
     expect((await store.getWallet(ref))?.balanceNanoUsd).toBe(100n)
@@ -46,9 +65,24 @@ function walletStoreCases1c(kit: WalletKit): void {
     const debited = new Date('2098-02-03T04:05:06.000Z')
     const refunded = new Date('2099-03-04T05:06:07.000Z')
     await store.appendEntry(ref, grantEntry({ idempotencyKey: 'g' }))
-    const debit = defined(await store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'd', effectiveAt: debited }), 0n))
-    const entry = grantEntry({ type: 'refund', amountNanoUsd: 40n, idempotencyKey: 'r', effectiveAt: refunded })
-    const refund = await implementing(store, 'refundToSource').refundToSource(ref, { entry, debitEntryId: debit.id, now: await now() })
+    const debit = defined(
+      await store.conditionalDebit(
+        ref,
+        debitEntry(40n, { idempotencyKey: 'd', effectiveAt: debited }),
+        0n
+      )
+    )
+    const entry = grantEntry({
+      type: 'refund',
+      amountNanoUsd: 40n,
+      idempotencyKey: 'r',
+      effectiveAt: refunded
+    })
+    const refund = await implementing(store, 'refundToSource').refundToSource(ref, {
+      entry,
+      debitEntryId: debit.id,
+      now: await now()
+    })
     expect(debit.effectiveAt).toEqual(debited)
     expect(refund.effectiveAt).toEqual(refunded)
   })
@@ -70,7 +104,7 @@ function walletStoreCases2a(kit: WalletKit): void {
     await store.appendEntry(ref, grantEntry({ idempotencyKey: 'g1', amountNanoUsd: 100n }))
     const [a, b] = await Promise.all([
       store.conditionalDebit(ref, debitEntry(80n, { idempotencyKey: 'd-a' }), 0n),
-      store.conditionalDebit(ref, debitEntry(80n, { idempotencyKey: 'd-b' }), 0n),
+      store.conditionalDebit(ref, debitEntry(80n, { idempotencyKey: 'd-b' }), 0n)
     ])
     expect([a, b].filter((entry) => entry === null)).toHaveLength(1)
     const wallet = await store.getWallet(ref)
@@ -85,13 +119,25 @@ function walletStoreCases2b(kit: WalletKit): void {
   it('honors the overdraft boundary to the nano-USD', async () => {
     const { store } = await make()
     await store.appendEntry(ref, grantEntry({ idempotencyKey: 'g1', amountNanoUsd: 100n }))
-    const tooFar = await store.conditionalDebit(ref, debitEntry(151n, { idempotencyKey: 'over' }), 50n)
+    const tooFar = await store.conditionalDebit(
+      ref,
+      debitEntry(151n, { idempotencyKey: 'over' }),
+      50n
+    )
     expect(tooFar).toBeNull()
-    const exact = await store.conditionalDebit(ref, debitEntry(150n, { idempotencyKey: 'edge' }), 50n)
+    const exact = await store.conditionalDebit(
+      ref,
+      debitEntry(150n, { idempotencyKey: 'edge' }),
+      50n
+    )
     expect(exact).not.toBeNull()
     const wallet = await store.getWallet(ref)
     expect(wallet?.balanceNanoUsd).toBe(-50n)
-    const beyond = await store.conditionalDebit(ref, debitEntry(1n, { idempotencyKey: 'beyond' }), 50n)
+    const beyond = await store.conditionalDebit(
+      ref,
+      debitEntry(1n, { idempotencyKey: 'beyond' }),
+      50n
+    )
     expect(beyond).toBeNull()
   })
 }
@@ -127,7 +173,7 @@ export function walletStoreCases3(kit: WalletKit): void {
     await store.appendEntry(ref, grantEntry({ idempotencyKey: 'g1', amountNanoUsd: 100n }))
     await store.conditionalDebit(ref, debitEntry(30n, { idempotencyKey: 'd1' }), 0n)
     await expect(
-      store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'd1' }), 0n),
+      store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'd1' }), 0n)
     ).rejects.toMatchObject({ isAiTokensLedgerConflict: true })
   })
 
@@ -142,7 +188,11 @@ export function walletStoreCases3(kit: WalletKit): void {
     const { store } = await make()
     await store.appendEntry(
       ref,
-      grantEntry({ idempotencyKey: 'future', amountNanoUsd: 500n, effectiveAt: new Date('2999-01-01T00:00:00.000Z') }),
+      grantEntry({
+        idempotencyKey: 'future',
+        amountNanoUsd: 500n,
+        effectiveAt: new Date('2999-01-01T00:00:00.000Z')
+      })
     )
     await store.appendEntry(
       ref,
@@ -150,8 +200,8 @@ export function walletStoreCases3(kit: WalletKit): void {
         idempotencyKey: 'born-expired',
         amountNanoUsd: 500n,
         effectiveAt: new Date('2000-01-01T00:00:00.000Z'),
-        expiresAt: new Date('2000-02-01T00:00:00.000Z'),
-      }),
+        expiresAt: new Date('2000-02-01T00:00:00.000Z')
+      })
     )
     expect((await store.getWallet(ref))?.balanceNanoUsd).toBe(0n) // neither grant is spendable at append
     await store.appendEntry(ref, grantEntry({ idempotencyKey: 'live', amountNanoUsd: 100n }))
@@ -169,12 +219,20 @@ export function walletStoreCases4(kit: WalletKit): void {
     const c = await make()
     await grantDueIn(c, 'soon', 40n, 2_000)
     await grantDueIn(c, 'later', 60n, 4_000)
-    expect(await c.store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'early' }), 0n)).toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'early' }), 0n)
+    ).toBeNull()
     await c.advance(2_500)
-    expect(await c.store.conditionalDebit(ref, debitEntry(50n, { idempotencyKey: 'too-much' }), 0n)).toBeNull()
-    expect(await c.store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'first' }), 0n)).not.toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(50n, { idempotencyKey: 'too-much' }), 0n)
+    ).toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'first' }), 0n)
+    ).not.toBeNull()
     await c.advance(2_000)
-    expect(await c.store.conditionalDebit(ref, debitEntry(60n, { idempotencyKey: 'second' }), 0n)).not.toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(60n, { idempotencyKey: 'second' }), 0n)
+    ).not.toBeNull()
     expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(0n)
   })
 
@@ -182,9 +240,13 @@ export function walletStoreCases4(kit: WalletKit): void {
   it('makes a grant that is a moment ahead of the store clock spendable once the clock reaches it', async () => {
     const c = await make()
     await grantDueIn(c, 'ahead', 100n, 1_500)
-    expect(await c.store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'now' }), 0n)).toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'now' }), 0n)
+    ).toBeNull()
     await c.advance(2_000)
-    expect(await c.store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'then' }), 0n)).not.toBeNull()
+    expect(
+      await c.store.conditionalDebit(ref, debitEntry(10n, { idempotencyKey: 'then' }), 0n)
+    ).not.toBeNull()
     expect((await c.store.getWallet(ref))?.balanceNanoUsd).toBe(90n)
   })
 

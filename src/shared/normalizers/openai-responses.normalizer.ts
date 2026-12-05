@@ -7,7 +7,16 @@
  */
 
 import type { NormalizedUsage } from '../types/normalized-usage'
-import { buildUsage, detailsObject, num, openAiServiceTier, readResponse, remainder, requireNum, str } from './usage-fields'
+import {
+  buildUsage,
+  detailsObject,
+  num,
+  openAiServiceTier,
+  readResponse,
+  remainder,
+  requireNum,
+  str
+} from './usage-fields'
 
 /**
  * Normalize an OpenAI Responses API response into {@link NormalizedUsage}.
@@ -21,10 +30,22 @@ import { buildUsage, detailsObject, num, openAiServiceTier, readResponse, remain
 export function normalizeOpenAiResponsesUsage(raw: unknown): NormalizedUsage {
   const { response, usage } = readResponse(raw, 'openai-responses')
   const inputTokensTotal = requireNum(usage.input_tokens, 'openai-responses', 'usage.input_tokens')
-  const outputTokensTotal = requireNum(usage.output_tokens, 'openai-responses', 'usage.output_tokens')
+  const outputTokensTotal = requireNum(
+    usage.output_tokens,
+    'openai-responses',
+    'usage.output_tokens'
+  )
 
-  const inputDetails = detailsObject(usage.input_tokens_details, 'openai-responses', 'usage.input_tokens_details')
-  const outputDetails = detailsObject(usage.output_tokens_details, 'openai-responses', 'usage.output_tokens_details')
+  const inputDetails = detailsObject(
+    usage.input_tokens_details,
+    'openai-responses',
+    'usage.input_tokens_details'
+  )
+  const outputDetails = detailsObject(
+    usage.output_tokens_details,
+    'openai-responses',
+    'usage.output_tokens_details'
+  )
   const cacheReadTokens = num(inputDetails?.cached_tokens)
   const audioInTokens = num(inputDetails?.audio_tokens)
   const reasoningTokens = num(outputDetails?.reasoning_tokens)
@@ -35,13 +56,23 @@ export function normalizeOpenAiResponsesUsage(raw: unknown): NormalizedUsage {
     provider: 'openai',
     model: str(response.model) ?? '',
     operation: 'responses',
-    inputTokens: remainder(inputTokensTotal, [cacheReadTokens, audioInTokens], 'openai-responses', 'usage.input_tokens'),
-    outputTokens: remainder(outputTokensTotal, [reasoningTokens, audioOutTokens], 'openai-responses', 'usage.output_tokens'),
+    inputTokens: remainder(
+      inputTokensTotal,
+      [cacheReadTokens, audioInTokens],
+      'openai-responses',
+      'usage.input_tokens'
+    ),
+    outputTokens: remainder(
+      outputTokensTotal,
+      [reasoningTokens, audioOutTokens],
+      'openai-responses',
+      'usage.output_tokens'
+    ),
     cacheReadTokens,
     reasoningTokens,
     audioInTokens,
     audioOutTokens,
     serviceTier,
-    raw: usage,
+    raw: usage
   })
 }

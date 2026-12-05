@@ -34,14 +34,28 @@ describe('an option that is a function', () => {
     }
   })
 
-  it.each(['scopeResolver', 'fx'])('accepts %s as a function, and takes none as the default', (name) => {
-    expect(refusalOf({ [name]: () => undefined })).toBeUndefined()
-    expect(refusalOf({ [name]: undefined })).toBeUndefined()
-    expect(refusalOf({ [name]: null })).toBeUndefined()
-  })
+  it.each(['scopeResolver', 'fx'])(
+    'accepts %s as a function, and takes none as the default',
+    (name) => {
+      expect(refusalOf({ [name]: () => undefined })).toBeUndefined()
+      expect(refusalOf({ [name]: undefined })).toBeUndefined()
+      expect(refusalOf({ [name]: null })).toBeUndefined()
+    }
+  )
 })
 
-const GROUPS = ['pricing', 'wallets', 'budgets', 'holds', 'settlement', 'ledger', 'events', 'telemetry', 'reporting', 'content']
+const GROUPS = [
+  'pricing',
+  'wallets',
+  'budgets',
+  'holds',
+  'settlement',
+  'ledger',
+  'events',
+  'telemetry',
+  'reporting',
+  'content'
+]
 
 describe('an option that is a group of options', () => {
   it.each(GROUPS)('refuses %s that is not an object, naming it', (name) => {
@@ -65,7 +79,9 @@ describe('an option that is a group of options', () => {
 describe('the hash chain flag of the ledger', () => {
   it('refuses a value that is not a boolean, which a string `false` is', () => {
     for (const value of ['false', 'true', MARKER, 0, 1, {}, [], null]) {
-      expect(refusalOf({ ledger: { hashChain: value } })).toBe('ledger.hashChain must be true or false')
+      expect(refusalOf({ ledger: { hashChain: value } })).toBe(
+        'ledger.hashChain must be true or false'
+      )
     }
   })
 
@@ -77,15 +93,28 @@ describe('the hash chain flag of the ledger', () => {
 })
 
 describe('a switch inside a group', () => {
-  const SWITCHES = [['pricing', 'seedFromSnapshot'], ['pricing', 'strict'], ['budgets', 'failClosed'], ['settlement', 'enabled'], ['events', 'emitter'], ['telemetry', 'metrics']]
+  const SWITCHES = [
+    ['pricing', 'seedFromSnapshot'],
+    ['pricing', 'strict'],
+    ['budgets', 'failClosed'],
+    ['settlement', 'enabled'],
+    ['events', 'emitter'],
+    ['telemetry', 'metrics']
+  ]
 
   it.each(SWITCHES)('refuses %s.%s that is not a boolean, naming it', (group, name) => {
     for (const value of ['false', MARKER, 0, 1, {}, [], 5n, () => undefined]) {
-      expect(refusalOf({ [group]: { [name]: value } })).toBe(`${group}.${name} must be true or false`)
+      expect(refusalOf({ [group]: { [name]: value } })).toBe(
+        `${group}.${name} must be true or false`
+      )
     }
   })
 
-  it.each(SWITCHES)('accepts %s.%s as true, false and none, and null takes the default', (group, name) => {
-    for (const value of [true, false, undefined, null]) expect(refusalOf({ [group]: { [name]: value } })).toBeUndefined()
-  })
+  it.each(SWITCHES)(
+    'accepts %s.%s as true, false and none, and null takes the default',
+    (group, name) => {
+      for (const value of [true, false, undefined, null])
+        expect(refusalOf({ [group]: { [name]: value } })).toBeUndefined()
+    }
+  )
 })

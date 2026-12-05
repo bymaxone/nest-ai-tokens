@@ -32,17 +32,41 @@ describe('boundedWait', () => {
 
   /** Invariant: a rejection that is not an Error reaches the caller as an Error with a message that says the work failed. */
   it('rejects with an Error that says the work failed when the rejection is not an Error', async () => {
-    const outcome = await boundedWait(jest.fn<Promise<void>, []>().mockRejectedValue('plain text')(), 1_000).catch((error: unknown) => error)
+    const outcome = await boundedWait(
+      jest.fn<Promise<void>, []>().mockRejectedValue('plain text')(),
+      1_000
+    ).catch((error: unknown) => error)
     expect(outcome).toBeInstanceOf(Error)
     expect((outcome as Error).message).toBe('failed')
   })
 
   /** Invariant: a rejection of any kind settles the wait within the bound, even one whose type cannot be read. */
   it.each([
-    ['a revoked Proxy', () => { const { proxy, revoke } = Proxy.revocable({}, {}); revoke(); return proxy }],
-    ['a Proxy whose prototype trap throws', () => new Proxy({}, { getPrototypeOf: () => { throw new Error('trap') } })],
+    [
+      'a revoked Proxy',
+      () => {
+        const { proxy, revoke } = Proxy.revocable({}, {})
+        revoke()
+        return proxy
+      }
+    ],
+    [
+      'a Proxy whose prototype trap throws',
+      () =>
+        new Proxy(
+          {},
+          {
+            getPrototypeOf: () => {
+              throw new Error('trap')
+            }
+          }
+        )
+    ]
   ])('rejects within the bound when the work rejects with %s', async (_label, make) => {
-    const outcome = await boundedWait(jest.fn<Promise<void>, []>().mockRejectedValue(make())(), 1_000).catch((error: unknown) => error)
+    const outcome = await boundedWait(
+      jest.fn<Promise<void>, []>().mockRejectedValue(make())(),
+      1_000
+    ).catch((error: unknown) => error)
     expect(outcome).toBeInstanceOf(Error)
     expect((outcome as Error).message).toBe('failed')
   })
@@ -53,12 +77,19 @@ describe('boundedWait', () => {
     process.on('unhandledRejection', unhandled)
     try {
       let rejectLate: (reason: unknown) => void = () => undefined
-      const outcome = await boundedWait(new Promise<void>((_resolve, reject) => { rejectLate = reject }), 10)
+      const outcome = await boundedWait(
+        new Promise<void>((_resolve, reject) => {
+          rejectLate = reject
+        }),
+        10
+      )
       expect(outcome).toBe(false)
       const { proxy, revoke } = Proxy.revocable({}, {})
       revoke()
       rejectLate(proxy)
-      await new Promise<void>((resolve) => { setTimeout(resolve, 30) })
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 30)
+      })
       expect(unhandled).not.toHaveBeenCalled()
     } finally {
       process.off('unhandledRejection', unhandled)

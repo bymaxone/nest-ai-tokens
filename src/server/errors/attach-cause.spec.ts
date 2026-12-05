@@ -17,7 +17,10 @@ describe('attachCause', () => {
 
   /** The response body and the serialized exception carry no trace of the cause. */
   it('keeps the cause out of the response body and out of JSON', () => {
-    const exception = attachCause(new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, {}), new Error('SELECT secret FROM wallets'))
+    const exception = attachCause(
+      new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, {}),
+      new Error('SELECT secret FROM wallets')
+    )
     expect(JSON.stringify(exception.getResponse())).not.toContain('secret')
     expect(JSON.stringify(exception)).not.toContain('secret')
     expect(Object.keys(exception)).not.toContain('cause')
@@ -29,12 +32,15 @@ describe('attachCause', () => {
    */
   it('defines the cause as a non-enumerable, configurable and writable own property', () => {
     const original = new Error('driver')
-    const exception = attachCause(new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, {}), original)
+    const exception = attachCause(
+      new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, {}),
+      original
+    )
     expect(Object.getOwnPropertyDescriptor(exception, 'cause')).toEqual({
       value: original,
       enumerable: false,
       configurable: true,
-      writable: true,
+      writable: true
     })
   })
 
@@ -51,6 +57,8 @@ describe('attachCause', () => {
 
   /** A value that is not an Error (a string, null) is kept as it was thrown. */
   it.each([['driver text'], [null], [42]])('keeps a non-error cause %p as thrown', (value) => {
-    expect(attachCause(new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, {}), value).cause).toBe(value)
+    expect(
+      attachCause(new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, {}), value).cause
+    ).toBe(value)
   })
 })

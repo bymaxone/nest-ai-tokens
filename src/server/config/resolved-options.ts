@@ -15,7 +15,7 @@ import type {
   IMarkupPolicy,
   ITelemetrySink,
   ITokenizer,
-  MeteringContext,
+  MeteringContext
 } from '../interfaces'
 
 /** Resolved pricing behavior. */
@@ -86,8 +86,7 @@ export type BudgetThrottleCallback = (ctx: {
 
 /** Resolved telemetry feature (disabled or fully-resolved). */
 export type ResolvedTelemetryOptions =
-  | { enabled: false }
-  | { enabled: true; sink: ITelemetrySink; metrics: boolean }
+  { enabled: false } | { enabled: true; sink: ITelemetrySink; metrics: boolean }
 
 /** Resolved content sidecar feature (disabled or fully-resolved). */
 export type ResolvedContentOptions =
@@ -102,7 +101,8 @@ export type ResolvedContentOptions =
 /** The fully-resolved options object bound under `BYMAX_AI_TOKENS_OPTIONS`. */
 export interface ResolvedAiTokensOptions {
   store: IAiTokensStore
-  scopeResolver?: ((ctx: ExecutionContext) => MeteringContext | Promise<MeteringContext>) | undefined
+  scopeResolver?:
+    ((ctx: ExecutionContext) => MeteringContext | Promise<MeteringContext>) | undefined
   ratingMode: RatingMode
   currency: string
   fx?: ((date: Date, currency: string) => Promise<bigint> | bigint) | undefined

@@ -40,7 +40,7 @@ function makeRecord(over: Partial<NewUsageRecord> = {}): NewUsageRecord {
     isSystemCost: false,
     enforced: false,
     occurredAt: new Date('2026-06-01T00:00:00.000Z'),
-    ...over,
+    ...over
   }
 }
 
@@ -55,7 +55,7 @@ describe('computePayloadHash', () => {
   /** The idempotency key itself is excluded, so it never changes the hash. */
   it('ignores the idempotency key', () => {
     expect(computePayloadHash(makeRecord({ idempotencyKey: 'key-A' }))).toBe(
-      computePayloadHash(makeRecord({ idempotencyKey: 'key-B' })),
+      computePayloadHash(makeRecord({ idempotencyKey: 'key-B' }))
     )
   })
 
@@ -68,21 +68,23 @@ describe('computePayloadHash', () => {
 
   /** A different token count changes the hash. */
   it('changes when a token count differs', () => {
-    expect(computePayloadHash(makeRecord({ inputTokens: 1001 }))).not.toBe(computePayloadHash(makeRecord()))
+    expect(computePayloadHash(makeRecord({ inputTokens: 1001 }))).not.toBe(
+      computePayloadHash(makeRecord())
+    )
   })
 
   /** A different bigint cost changes the hash (bigint fields participate). */
   it('changes when a cost differs', () => {
     expect(computePayloadHash(makeRecord({ billedCostNanoUsd: 24_100_001n }))).not.toBe(
-      computePayloadHash(makeRecord()),
+      computePayloadHash(makeRecord())
     )
   })
 
   /** A different occurredAt changes the hash. */
   it('changes when occurredAt differs', () => {
-    expect(computePayloadHash(makeRecord({ occurredAt: new Date('2026-06-02T00:00:00.000Z') }))).not.toBe(
-      computePayloadHash(makeRecord()),
-    )
+    expect(
+      computePayloadHash(makeRecord({ occurredAt: new Date('2026-06-02T00:00:00.000Z') }))
+    ).not.toBe(computePayloadHash(makeRecord()))
   })
 
   /**
@@ -99,12 +101,20 @@ describe('computePayloadHash', () => {
     requestId: 'r1',
     systemCostCategory: 'cat',
     reversesRecordId: 'rev1',
-    reversedByRecordId: 'ignored',
+    reversedByRecordId: 'ignored'
   }
   it.each<[string, Partial<NewUsageRecord>, string]>([
     ['a plain record', {}, 'd9f4f636643075b5d061bac5635339daa101584dc49021c4e37aa8cdc72f6564'],
-    ['a record with every optional field', EVERY_OPTIONAL_FIELD, '87b2364a43f05a368f052a8fd7278ea703bf243df96c742121d304f37592b15e'],
-    ['a price-missing record', { priceMissing: true, priceVersionId: null }, 'c961d7c2d3aca1205e9395f0d383acac790db51548a7c169426fe775d49d0ed0'],
+    [
+      'a record with every optional field',
+      EVERY_OPTIONAL_FIELD,
+      '87b2364a43f05a368f052a8fd7278ea703bf243df96c742121d304f37592b15e'
+    ],
+    [
+      'a price-missing record',
+      { priceMissing: true, priceVersionId: null },
+      'c961d7c2d3aca1205e9395f0d383acac790db51548a7c169426fe775d49d0ed0'
+    ]
   ])('keeps the stored digest for %s', (_name, over, digest) => {
     const record = makeRecord({
       tags: ['b', 'a'],
@@ -119,7 +129,7 @@ describe('computePayloadHash', () => {
       totalTokens: 1536,
       surchargeNanoUsd: 5n,
       enforced: true,
-      ...over,
+      ...over
     })
     expect(computePayloadHash(record)).toBe(digest)
   })

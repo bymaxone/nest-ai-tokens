@@ -3,7 +3,13 @@
  * millisecond as the budget is counted by a recompute, whatever a store would stamp on its own.
  * @layer test
  */
-import { NOW, TENANT, budgetInput, makeService, usageRecord } from '../../../test/fakes/budget-fixtures'
+import {
+  NOW,
+  TENANT,
+  budgetInput,
+  makeService,
+  usageRecord
+} from '../../../test/fakes/budget-fixtures'
 
 describe('BudgetService stamps a budget on its own clock', () => {
   it('stamps createdAt from the injected clock, to the millisecond', async () => {
@@ -16,9 +22,14 @@ describe('BudgetService stamps a budget on its own clock', () => {
 
   /** A store that rounds an unstamped createdAt up by a millisecond would put the window start after this record. */
   it('counts a record written in the same millisecond as the budget when the window is recomputed', async () => {
-    const { service, store, ledgerStore } = makeService({ storeOptions: { unstampedCreatedAtOffsetMs: 1 } })
+    const { service, store, ledgerStore } = makeService({
+      storeOptions: { unstampedCreatedAtOffsetMs: 1 }
+    })
     const budget = await service.upsertBudget(budgetInput({ window: 'total', limitTokens: 1_000 }))
-    await ledgerStore.append(usageRecord({ idempotencyKey: 'a', totalTokens: 400, occurredAt: NOW }), 'ha')
+    await ledgerStore.append(
+      usageRecord({ idempotencyKey: 'a', totalTokens: 400, occurredAt: NOW }),
+      'ha'
+    )
 
     await service.reconcileWindow(budget.id, TENANT, budget.createdAt)
 
@@ -31,7 +42,10 @@ describe('BudgetService stamps a budget on its own clock', () => {
     const created = await service.upsertBudget(budgetInput({ window: 'total', limitTokens: 1_000 }))
     tick = 5_000
 
-    const updated = await service.upsertBudget({ ...budgetInput({ window: 'total', limitTokens: 2_000 }), id: created.id })
+    const updated = await service.upsertBudget({
+      ...budgetInput({ window: 'total', limitTokens: 2_000 }),
+      id: created.id
+    })
 
     expect(updated.createdAt).toEqual(created.createdAt)
     expect(updated.limitTokens).toBe(2_000)

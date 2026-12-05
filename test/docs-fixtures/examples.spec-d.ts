@@ -17,13 +17,16 @@ import {
   formatNanoUsd,
   resolveMultiplier4dp,
   applyMarkup,
-  computeCostNanoUsd,
+  computeCostNanoUsd
 } from '@bymax-one/nest-ai-tokens/shared'
 
 const _perMillion: bigint = perMillion(1000, 5_000_000_000n) // 5_000_000n
 const _floatToNano: bigint = floatUsdToNanoUsd(0.005) // 5_000_000n
 const _formatted: string = formatNanoUsd(5_000_000n) // '$0.005000'
-const _formatted2: string = formatNanoUsd(5_000_000n, { currency: 'BRL', fxRateNano: 5_000_000_000n })
+const _formatted2: string = formatNanoUsd(5_000_000n, {
+  currency: 'BRL',
+  fxRateNano: 5_000_000_000n
+})
 const _multiplier: number = resolveMultiplier4dp(1.23456) // 1.2346
 
 // applyMarkup: 4× resale on a $0.005 provider cost → $0.020 billed
@@ -50,46 +53,46 @@ import {
   normalizeOpenAiResponsesUsage,
   normalizeOpenRouterUsage,
   normalizeVercelAiSdkUsage,
-  normalizeBedrockConverseUsage,
+  normalizeBedrockConverseUsage
 } from '@bymax-one/nest-ai-tokens/shared'
 
 // Each call returns NormalizedUsage — shape validated at compile time.
 const _openaiChat: NormalizedUsage = normalizeOpenAiChatUsage({
   model: 'gpt-4o',
-  usage: { prompt_tokens: 100, completion_tokens: 40 },
+  usage: { prompt_tokens: 100, completion_tokens: 40 }
 })
 const _openaiCompat: NormalizedUsage = normalizeOpenAiCompatibleUsage({
   model: 'some-model',
-  usage: { prompt_tokens: 10, completion_tokens: 5 },
+  usage: { prompt_tokens: 10, completion_tokens: 5 }
 })
 const _anthropic: NormalizedUsage = normalizeAnthropicUsage({
   model: 'claude-opus-4-5',
-  usage: { input_tokens: 200, output_tokens: 80 },
+  usage: { input_tokens: 200, output_tokens: 80 }
 })
 const _gemini: NormalizedUsage = normalizeGeminiUsage({
   model: 'gemini-2.5-pro',
-  usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20 },
+  usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20 }
 })
 const _mistral: NormalizedUsage = normalizeMistralUsage({
   model: 'mistral-large-latest',
-  usage: { prompt_tokens: 30, completion_tokens: 15 },
+  usage: { prompt_tokens: 30, completion_tokens: 15 }
 })
 const _responses: NormalizedUsage = normalizeOpenAiResponsesUsage({
   model: 'gpt-4o',
-  usage: { input_tokens: 100, output_tokens: 40 },
+  usage: { input_tokens: 100, output_tokens: 40 }
 })
 const _openrouter: NormalizedUsage = normalizeOpenRouterUsage({
   model: 'openai/gpt-4o',
-  usage: { prompt_tokens: 50, completion_tokens: 20 },
+  usage: { prompt_tokens: 50, completion_tokens: 20 }
 })
 const _vercel: NormalizedUsage = normalizeVercelAiSdkUsage({
   model: 'gpt-4o',
-  usage: { promptTokens: 100, completionTokens: 40 },
+  usage: { promptTokens: 100, completionTokens: 40 }
 })
 const _bedrock: NormalizedUsage = normalizeBedrockConverseUsage({
   $metadata: {},
   output: { message: { role: 'assistant', content: [] } },
-  usage: { inputTokens: 100, outputTokens: 40 },
+  usage: { inputTokens: 100, outputTokens: 40 }
 })
 
 // — shared: idempotency —
@@ -100,7 +103,7 @@ const _key: string = deriveIdempotencyKey({
   tenantId: 'tenant-1',
   endpoint: 'POST /ai/chat',
   model: 'gpt-4o',
-  messages: [{ role: 'user', content: 'hello' }],
+  messages: [{ role: 'user', content: 'hello' }]
 })
 
 // — server: error —
@@ -149,10 +152,13 @@ export {
   _exMsg,
   _safeValue,
   _collector,
-  _collectorUsage,
+  _collectorUsage
 }
 
 // — server: `record` handed to a caller that passes more than one argument —
 import type { MeteringService as RecordingService } from '@bymax-one/nest-ai-tokens'
 
-export const _recordEach = (metering: RecordingService, inputs: Parameters<RecordingService['record']>[0][]): Promise<unknown>[] => inputs.map(metering.record.bind(metering))
+export const _recordEach = (
+  metering: RecordingService,
+  inputs: Parameters<RecordingService['record']>[0][]
+): Promise<unknown>[] => inputs.map(metering.record.bind(metering))

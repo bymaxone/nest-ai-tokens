@@ -60,8 +60,12 @@ export function clearEffectsOwedSql(id: string): Sql {
 export function mapOwedRow(row: UsageRow): OwedEffects {
   return {
     record: mapUsageRow(row),
-    ...(row.owedReservedBilledNanoUsd === null || row.owedReservedBilledNanoUsd === undefined ? {} : { reservedBilledNanoUsd: row.owedReservedBilledNanoUsd }),
-    ...(row.owedReservedTokens === null || row.owedReservedTokens === undefined ? {} : { reservedTokens: row.owedReservedTokens }),
-    ...(row.owedReason === null || row.owedReason === undefined ? {} : { reason: row.owedReason }),
+    ...(row.owedReservedBilledNanoUsd === null || row.owedReservedBilledNanoUsd === undefined
+      ? {}
+      : { reservedBilledNanoUsd: row.owedReservedBilledNanoUsd }),
+    ...(row.owedReservedTokens === null || row.owedReservedTokens === undefined
+      ? {}
+      : { reservedTokens: row.owedReservedTokens }),
+    ...(row.owedReason === null || row.owedReason === undefined ? {} : { reason: row.owedReason })
   }
 }

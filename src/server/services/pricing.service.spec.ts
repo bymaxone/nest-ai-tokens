@@ -14,7 +14,13 @@ import { PricingService } from './pricing.service'
 /** Build a resolved options object; only `.pricing` is read by the service. */
 function options(pricing: Partial<ResolvedPricingOptions> = {}): ResolvedAiTokensOptions {
   return {
-    pricing: { seedFromSnapshot: false, strict: true, cacheTtlMs: 300_000, modelAliases: {}, ...pricing },
+    pricing: {
+      seedFromSnapshot: false,
+      strict: true,
+      cacheTtlMs: 300_000,
+      modelAliases: {},
+      ...pricing
+    }
   } as ResolvedAiTokensOptions
 }
 
@@ -23,13 +29,13 @@ const AT = new Date('2026-06-01T00:00:00.000Z')
 /** Seed a standard-tier row effective from the epoch. */
 function seed(
   store: InMemoryPricingStore,
-  over: Partial<NewPriceVersion> & Pick<NewPriceVersion, 'provider' | 'model' | 'operation'>,
+  over: Partial<NewPriceVersion> & Pick<NewPriceVersion, 'provider' | 'model' | 'operation'>
 ): Promise<PriceVersion> {
   return store.upsertPrice({
     serviceTier: 'standard',
     inputNanoUsdPerMillion: 1_000_000_000n,
     effectiveFrom: new Date(0),
-    ...over,
+    ...over
   })
 }
 
@@ -39,7 +45,12 @@ describe('PricingService.resolveRate', () => {
     const store = new InMemoryPricingStore()
     await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'chat' })
     const service = new PricingService(options(), store)
-    const rate = await service.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'chat', at: AT })
+    const rate = await service.resolveRate({
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      at: AT
+    })
     expect(rate?.model).toBe('gpt-5')
   })
 
@@ -53,7 +64,7 @@ describe('PricingService.resolveRate', () => {
       model: 'my-deployment',
       operation: 'chat',
       at: AT,
-      baseModel: 'gpt-5',
+      baseModel: 'gpt-5'
     })
     expect(rate?.model).toBe('gpt-5')
   })
@@ -63,7 +74,12 @@ describe('PricingService.resolveRate', () => {
     const store = new InMemoryPricingStore()
     await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'chat' })
     const service = new PricingService(options({ modelAliases: { legacy: 'gpt-5' } }), store)
-    const rate = await service.resolveRate({ provider: 'openai', model: 'legacy', operation: 'chat', at: AT })
+    const rate = await service.resolveRate({
+      provider: 'openai',
+      model: 'legacy',
+      operation: 'chat',
+      at: AT
+    })
     expect(rate?.model).toBe('gpt-5')
   })
 
@@ -76,7 +92,7 @@ describe('PricingService.resolveRate', () => {
       provider: 'openai',
       model: 'gpt-5.2-2026-03-14',
       operation: 'chat',
-      at: AT,
+      at: AT
     })
     expect(rate?.model).toBe('gpt-5.2')
   })
@@ -92,7 +108,7 @@ describe('PricingService.resolveRate', () => {
       provider: 'openai',
       model: 'gpt-5-turbo-2026',
       operation: 'chat',
-      at: AT,
+      at: AT
     })
     expect(rate?.model).toBe('gpt-5-turbo')
   })
@@ -112,7 +128,12 @@ describe('PricingService.resolveRate', () => {
     await seed(store, { provider: 'openai', model: 'gpt-5-turbo', operation: 'chat' }) // longer prefix, iterated first
     await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'chat' }) // shorter prefix, iterated last
     const service = new PricingService(options({ strict: false }), store)
-    const rate = await service.resolveRate({ provider: 'openai', model: 'gpt-5-turbo-preview', operation: 'chat', at: AT })
+    const rate = await service.resolveRate({
+      provider: 'openai',
+      model: 'gpt-5-turbo-preview',
+      operation: 'chat',
+      at: AT
+    })
     // Both are prefixes of 'gpt-5-turbo-preview'; the longer 'gpt-5-turbo' must win regardless of iteration order.
     expect(rate?.model).toBe('gpt-5-turbo')
   })
@@ -122,7 +143,12 @@ describe('PricingService.resolveRate', () => {
     const store = new InMemoryPricingStore()
     await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'chat' })
     const service = new PricingService(options(), store)
-    const rate = await service.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'responses', at: AT })
+    const rate = await service.resolveRate({
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'responses',
+      at: AT
+    })
     expect(rate?.operation).toBe('chat')
   })
 
@@ -137,7 +163,12 @@ describe('PricingService.resolveRate', () => {
     await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'chat' })
     const service = new PricingService(options({ strict: false }), store)
     // 'embeddings' is not 'responses', so it must NOT be mapped to 'chat'
-    const rate = await service.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'embeddings', at: AT })
+    const rate = await service.resolveRate({
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'embeddings',
+      at: AT
+    })
     expect(rate).toBeNull()
   })
 
@@ -149,11 +180,13 @@ describe('PricingService.resolveRate', () => {
       .resolveRate({ provider: 'openai', model: 'unknown', operation: 'chat', at: AT })
       .then(() => undefined)
       .catch((thrown: unknown) => thrown as AiTokensException)
-    expect((error?.getResponse() as AiTokensErrorResponse).error.code).toBe('AI_TOKENS_PRICE_NOT_FOUND')
+    expect((error?.getResponse() as AiTokensErrorResponse).error.code).toBe(
+      'AI_TOKENS_PRICE_NOT_FOUND'
+    )
 
     const lenient = new PricingService(options({ strict: false }), store)
     await expect(
-      lenient.resolveRate({ provider: 'openai', model: 'unknown', operation: 'chat', at: AT }),
+      lenient.resolveRate({ provider: 'openai', model: 'unknown', operation: 'chat', at: AT })
     ).resolves.toBeNull()
   })
 
@@ -197,13 +230,16 @@ describe('PricingService.resolveRate', () => {
     await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'chat' })
     await seed(store, { provider: 'openai', model: 'davinci', operation: 'chat' })
     await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'embeddings' })
-    const service = new PricingService(options({ modelAliases: { 'gpt-5-turbo-2026-03-14': 'missing-alias' } }), store)
+    const service = new PricingService(
+      options({ modelAliases: { 'gpt-5-turbo-2026-03-14': 'missing-alias' } }),
+      store
+    )
     const rate = await service.resolveRate({
       provider: 'openai',
       model: 'gpt-5-turbo-2026-03-14', // normalizes to gpt-5-turbo (not seeded → normalized miss)
       operation: 'chat',
       at: AT,
-      baseModel: 'missing-base', // provided but unseeded → baseModel miss
+      baseModel: 'missing-base' // provided but unseeded → baseModel miss
     })
     expect(rate?.model).toBe('gpt-5') // prefix match, davinci ignored, embeddings row skipped
   })
@@ -215,7 +251,12 @@ describe('PricingService.resolveRate', () => {
     await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'chat' })
     await seed(store, { provider: 'openai', model: 'gpt-6', operation: 'chat' })
     const service = new PricingService(options({ strict: false }), store)
-    const rate = await service.resolveRate({ provider: 'openai', model: 'gpt-5-turbo', operation: 'chat', at: AT })
+    const rate = await service.resolveRate({
+      provider: 'openai',
+      model: 'gpt-5-turbo',
+      operation: 'chat',
+      at: AT
+    })
     // gpt-5 is a prefix of gpt-5-turbo (length 5 > -1), gpt-6 is not a prefix at all.
     expect(rate?.model).toBe('gpt-5')
   })
@@ -225,7 +266,12 @@ describe('PricingService.resolveRate', () => {
     const store = new InMemoryPricingStore()
     await seed(store, { provider: 'openai', model: 'davinci', operation: 'chat' })
     const service = new PricingService(options({ strict: false }), store)
-    const rate = await service.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'chat', at: AT })
+    const rate = await service.resolveRate({
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      at: AT
+    })
     // 'davinci' is NOT a prefix of 'gpt-5', so best remains undefined → return null.
     expect(rate).toBeNull()
   })
@@ -233,11 +279,20 @@ describe('PricingService.resolveRate', () => {
   /** The prefix check filters by operation and serviceTier (kills the early-continue condition). */
   it('ignores prefix candidates with a different operation or serviceTier', async () => {
     const store = new InMemoryPricingStore()
-    await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'embeddings' })  // wrong operation
-    await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'flex' }) // wrong tier
+    await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'embeddings' }) // wrong operation
+    await seed(store, {
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      serviceTier: 'flex'
+    }) // wrong tier
     const service = new PricingService(options({ strict: false }), store)
     const rate = await service.resolveRate({
-      provider: 'openai', model: 'gpt-5-turbo', operation: 'chat', at: AT, serviceTier: 'standard',
+      provider: 'openai',
+      model: 'gpt-5-turbo',
+      operation: 'chat',
+      at: AT,
+      serviceTier: 'standard'
     })
     // Neither the embeddings row nor the flex-tier row should match chat/standard.
     expect(rate).toBeNull()
@@ -256,16 +311,31 @@ describe('PricingService.resolveRate', () => {
    */
   it('selects only the op+tier-matching prefix candidate', async () => {
     const store = new InMemoryPricingStore()
-    await seed(store, { provider: 'openai', model: 'gpt-5-turbo', operation: 'chat', serviceTier: 'flex' }) // op match, tier mismatch
-    await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard' }) // both match (the only valid candidate)
-    await seed(store, { provider: 'openai', model: 'gpt-5-turbo', operation: 'embeddings', serviceTier: 'standard' }) // op mismatch, tier match
+    await seed(store, {
+      provider: 'openai',
+      model: 'gpt-5-turbo',
+      operation: 'chat',
+      serviceTier: 'flex'
+    }) // op match, tier mismatch
+    await seed(store, {
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      serviceTier: 'standard'
+    }) // both match (the only valid candidate)
+    await seed(store, {
+      provider: 'openai',
+      model: 'gpt-5-turbo',
+      operation: 'embeddings',
+      serviceTier: 'standard'
+    }) // op mismatch, tier match
     const service = new PricingService(options({ strict: false }), store)
     const rate = await service.resolveRate({
       provider: 'openai',
       model: 'gpt-5-turbo-2026',
       operation: 'chat',
       at: AT,
-      serviceTier: 'standard',
+      serviceTier: 'standard'
     })
     // Longer 'gpt-5-turbo' rows are wrong op/tier and must be filtered out, leaving 'gpt-5'.
     expect(rate?.model).toBe('gpt-5')
@@ -276,20 +346,42 @@ describe('PricingService.resolveRate', () => {
     const store = new InMemoryPricingStore()
     await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'chat' })
     const service = new PricingService(options({ strict: true }), store)
-    const rate = await service.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'chat', at: AT })
+    const rate = await service.resolveRate({
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      at: AT
+    })
     expect(rate?.model).toBe('gpt-5')
   })
 
   /** A non-standard tier with no tier row is a miss — never billed at standard rates. */
   it('never falls back from a non-standard tier to standard', async () => {
     const store = new InMemoryPricingStore()
-    await seed(store, { provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard' })
+    await seed(store, {
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      serviceTier: 'standard'
+    })
     const service = new PricingService(options({ strict: false }), store)
     await expect(
-      service.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'chat', at: AT, serviceTier: 'flex' }),
+      service.resolveRate({
+        provider: 'openai',
+        model: 'gpt-5',
+        operation: 'chat',
+        at: AT,
+        serviceTier: 'flex'
+      })
     ).resolves.toBeNull()
     await expect(
-      service.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'chat', at: AT, serviceTier: 'standard' }),
+      service.resolveRate({
+        provider: 'openai',
+        model: 'gpt-5',
+        operation: 'chat',
+        at: AT,
+        serviceTier: 'standard'
+      })
     ).resolves.not.toBeNull()
   })
 
@@ -317,16 +409,31 @@ describe('PricingService.resolveRate', () => {
    */
   it('keeps requests whose joined fields would read the same apart', async () => {
     const store = new InMemoryPricingStore()
-    await seed(store, { provider: 'openai', model: 'b|c', operation: 'chat', inputNanoUsdPerMillion: 1_000_000_000n })
-    await seed(store, { provider: 'openai', model: 'b', operation: 'chat', inputNanoUsdPerMillion: 2_000_000_000n })
+    await seed(store, {
+      provider: 'openai',
+      model: 'b|c',
+      operation: 'chat',
+      inputNanoUsdPerMillion: 1_000_000_000n
+    })
+    await seed(store, {
+      provider: 'openai',
+      model: 'b',
+      operation: 'chat',
+      inputNanoUsdPerMillion: 2_000_000_000n
+    })
     const service = new PricingService(options(), store)
-    const first = await service.resolveRate({ provider: 'openai', model: 'b|c', operation: 'chat', at: AT })
+    const first = await service.resolveRate({
+      provider: 'openai',
+      model: 'b|c',
+      operation: 'chat',
+      at: AT
+    })
     const second = await service.resolveRate({
       provider: 'openai',
       model: 'b',
       operation: 'chat',
       at: AT,
-      baseModel: 'c|',
+      baseModel: 'c|'
     })
     expect(first?.model).toBe('b|c')
     expect(second?.model).toBe('b')
@@ -419,7 +526,7 @@ describe('PricingService.upsertPrice / getPriceHistory', () => {
       operation: 'chat',
       serviceTier: 'standard',
       inputNanoUsdPerMillion: 1_000_000_000n,
-      effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+      effectiveFrom: new Date('2026-01-01T00:00:00.000Z')
     })
     await service.upsertPrice({
       provider: 'openai',
@@ -427,7 +534,7 @@ describe('PricingService.upsertPrice / getPriceHistory', () => {
       operation: 'chat',
       serviceTier: 'standard',
       inputNanoUsdPerMillion: 2_000_000_000n,
-      effectiveFrom: new Date('2026-06-01T00:00:00.000Z'),
+      effectiveFrom: new Date('2026-06-01T00:00:00.000Z')
     })
     const history = await service.getPriceHistory('openai', 'gpt-5', 'chat')
     expect(history).toHaveLength(2)
@@ -440,17 +547,17 @@ describe('PricingService.upsertPrice / getPriceHistory', () => {
     const store = new InMemoryPricingStore()
     const service = new PricingService(options({ strict: false }), store)
     await expect(
-      service.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'chat', at: AT }),
+      service.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'chat', at: AT })
     ).resolves.toBeNull()
     await service.upsertPrice({
       provider: 'openai',
       model: 'gpt-5',
       operation: 'chat',
       inputNanoUsdPerMillion: 1n,
-      effectiveFrom: new Date(0),
+      effectiveFrom: new Date(0)
     })
     await expect(
-      service.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'chat', at: AT }),
+      service.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'chat', at: AT })
     ).resolves.not.toBeNull()
   })
 })
@@ -496,13 +603,13 @@ describe('PricingService.seedFromSnapshot', () => {
     await service.upsertPrice({
       ...seeded,
       inputNanoUsdPerMillion: 999n,
-      effectiveFrom: new Date('2026-09-01T00:00:00.000Z'),
+      effectiveFrom: new Date('2026-09-01T00:00:00.000Z')
     })
     await service.seedFromSnapshot()
     const history = await store.getPriceHistory('openai', 'gpt-5', 'chat', 'standard')
     expect(history).toHaveLength(2)
     expect(
-      history.filter((row) => row.effectiveTo === null).map((row) => row.inputNanoUsdPerMillion),
+      history.filter((row) => row.effectiveTo === null).map((row) => row.inputNanoUsdPerMillion)
     ).toEqual([999n])
   })
 
@@ -510,13 +617,13 @@ describe('PricingService.seedFromSnapshot', () => {
   it('seeds a store lacking seedPrice only where it has no history', async () => {
     const upsert = jest.fn((_input: NewPriceVersion) => Promise.resolve({} as PriceVersion))
     const history = jest.fn((_provider: string, model: string) =>
-      Promise.resolve(model === 'gpt-5' ? [{} as PriceVersion] : []),
+      Promise.resolve(model === 'gpt-5' ? [{} as PriceVersion] : [])
     )
     const plainStore: IPricingStore = {
       resolveRate: () => Promise.resolve(null),
       upsertPrice: upsert,
       getPriceHistory: history,
-      listModels: () => Promise.resolve([]),
+      listModels: () => Promise.resolve([])
     }
     await new PricingService(options({ seedFromSnapshot: true }), plainStore).seedFromSnapshot()
     expect(upsert).toHaveBeenCalled()
@@ -532,14 +639,14 @@ describe('PricingService.seedFromSnapshot', () => {
       provider: 'openai',
       model: 'gpt-5',
       operation: 'chat',
-      at: AT,
+      at: AT
     })
     await service.seedFromSnapshot()
     const hit = await service.resolveRate({
       provider: 'openai',
       model: 'gpt-5',
       operation: 'chat',
-      at: AT,
+      at: AT
     })
     expect(miss).toBeNull()
     expect(hit).not.toBeNull()
@@ -550,13 +657,13 @@ describe('PricingService.seedFromSnapshot', () => {
     const enabledStore = new InMemoryPricingStore()
     await new PricingService(options({ seedFromSnapshot: true }), enabledStore).onModuleInit()
     expect(await enabledStore.getPriceHistory('openai', 'gpt-5', 'chat', 'standard')).toHaveLength(
-      1,
+      1
     )
 
     const disabledStore = new InMemoryPricingStore()
     await new PricingService(options({ seedFromSnapshot: false }), disabledStore).onModuleInit()
     expect(await disabledStore.getPriceHistory('openai', 'gpt-5', 'chat', 'standard')).toHaveLength(
-      0,
+      0
     )
   })
 })

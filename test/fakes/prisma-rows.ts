@@ -5,7 +5,13 @@
  */
 
 import type { Sql } from '../../src/prisma/sql'
-import { mapUsageRow, type BudgetRow, type PriceRow, type UsageRow, type WalletEntryRow } from '../../src/prisma/adapter-sql'
+import {
+  mapUsageRow,
+  type BudgetRow,
+  type PriceRow,
+  type UsageRow,
+  type WalletEntryRow
+} from '../../src/prisma/adapter-sql'
 import type { NewUsageRecord } from '../../src/shared'
 
 /** The first of three fixed instants, a day apart, that the fixtures spread over their date fields so that a swapped field shows. */
@@ -16,7 +22,23 @@ export const T1 = new Date('2026-06-02T00:00:00.000Z')
 export const T2 = new Date('2026-06-03T00:00:00.000Z')
 
 /** The identity, scope and model columns of a fully populated usage row. */
-function usageIdentity(): Pick<UsageRow, 'id' | 'tenantId' | 'scopeType' | 'scopeId' | 'beneficiaryType' | 'beneficiaryId' | 'requestedBy' | 'provider' | 'model' | 'requestedModel' | 'operation' | 'serviceTier' | 'feature' | 'tags'> {
+function usageIdentity(): Pick<
+  UsageRow,
+  | 'id'
+  | 'tenantId'
+  | 'scopeType'
+  | 'scopeId'
+  | 'beneficiaryType'
+  | 'beneficiaryId'
+  | 'requestedBy'
+  | 'provider'
+  | 'model'
+  | 'requestedModel'
+  | 'operation'
+  | 'serviceTier'
+  | 'feature'
+  | 'tags'
+> {
   return {
     id: 'rec-1',
     tenantId: 'tenant-1',
@@ -31,12 +53,26 @@ function usageIdentity(): Pick<UsageRow, 'id' | 'tenantId' | 'scopeType' | 'scop
     operation: 'chat',
     serviceTier: 'standard',
     feature: 'chat.reply',
-    tags: ['a', 'b'],
+    tags: ['a', 'b']
   }
 }
 
 /** The token counts and extra units of a fully populated usage row. */
-function usageCounts(): Pick<UsageRow, 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWrite5mTokens' | 'cacheWrite1hTokens' | 'reasoningTokens' | 'audioInTokens' | 'audioOutTokens' | 'imageInTokens' | 'imageOutTokens' | 'totalTokens' | 'extraUnits'> {
+function usageCounts(): Pick<
+  UsageRow,
+  | 'inputTokens'
+  | 'outputTokens'
+  | 'cacheReadTokens'
+  | 'cacheWrite5mTokens'
+  | 'cacheWrite1hTokens'
+  | 'reasoningTokens'
+  | 'audioInTokens'
+  | 'audioOutTokens'
+  | 'imageInTokens'
+  | 'imageOutTokens'
+  | 'totalTokens'
+  | 'extraUnits'
+> {
   return {
     inputTokens: 1,
     outputTokens: 2,
@@ -49,12 +85,15 @@ function usageCounts(): Pick<UsageRow, 'inputTokens' | 'outputTokens' | 'cacheRe
     imageInTokens: 9,
     imageOutTokens: 10,
     totalTokens: 55,
-    extraUnits: { web_search_requests: 2 },
+    extraUnits: { web_search_requests: 2 }
   }
 }
 
 /** The price, cost, status, link and timestamp columns of a fully populated usage row. */
-function usageLedger(): Omit<UsageRow, keyof ReturnType<typeof usageIdentity> | keyof ReturnType<typeof usageCounts>> {
+function usageLedger(): Omit<
+  UsageRow,
+  keyof ReturnType<typeof usageIdentity> | keyof ReturnType<typeof usageCounts>
+> {
   return {
     priceVersionId: 'price-1',
     rawCostNanoUsd: 11n,
@@ -77,7 +116,7 @@ function usageLedger(): Omit<UsageRow, keyof ReturnType<typeof usageIdentity> | 
     hash: 'hash',
     occurredAt: T0,
     createdAt: T1,
-    updatedAt: T2,
+    updatedAt: T2
   }
 }
 
@@ -101,13 +140,20 @@ export function bareUsageRow(): UsageRow {
     requestId: null,
     systemCostCategory: null,
     prevHash: null,
-    hash: null,
+    hash: null
   })
 }
 
 /** A caller-supplied usage record; `over` replaces fields. */
 export function newRecord(over: Partial<NewUsageRecord> = {}): NewUsageRecord {
-  const { id: _id, prevHash: _prev, hash: _hash, createdAt: _created, updatedAt: _updated, ...rest } = mapUsageRow(usageRow())
+  const {
+    id: _id,
+    prevHash: _prev,
+    hash: _hash,
+    createdAt: _created,
+    updatedAt: _updated,
+    ...rest
+  } = mapUsageRow(usageRow())
   return { ...rest, ...over }
 }
 
@@ -142,7 +188,7 @@ export function priceRow(over: Partial<PriceRow> = {}): PriceRow {
     effectiveFrom: T0,
     effectiveTo: T1,
     source: 'manual',
-    ...over,
+    ...over
   }
 }
 
@@ -163,7 +209,7 @@ export function entryRow(over: Partial<WalletEntryRow> = {}): WalletEntryRow {
     seq: null,
     balanceAfterNanoUsd: null,
     refundsEntryId: null,
-    ...over,
+    ...over
   }
 }
 
@@ -185,6 +231,6 @@ export function budgetRow(over: Partial<BudgetRow> = {}): BudgetRow {
     policy: 'block',
     createdAt: T0,
     updatedAt: T2,
-    ...over,
+    ...over
   }
 }

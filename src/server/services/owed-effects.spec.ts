@@ -7,30 +7,72 @@ import type { UsageRecord } from '../../shared'
 import type { OwedEffects } from '../interfaces'
 import { LOG_EVENTS } from '../utils/log-events'
 import { Logger } from '@nestjs/common'
-import { clearOwed, reverseAfterCapture, reverseOrLeaveOwed, settleOwed, type OwedEffectsDeps } from './owed-effects'
+import {
+  clearOwed,
+  reverseAfterCapture,
+  reverseOrLeaveOwed,
+  settleOwed,
+  type OwedEffectsDeps
+} from './owed-effects'
 
 /** A usage record with the given overrides. */
 function row(over: Partial<UsageRecord> = {}): UsageRecord {
   return {
-    id: 'r1', tenantId: 't1', scope: { type: 'user', id: 'u1' }, status: 'posted', billedCostNanoUsd: 10n, totalTokens: 7,
-    enforced: true, isSystemCost: false, ...over,
+    id: 'r1',
+    tenantId: 't1',
+    scope: { type: 'user', id: 'u1' },
+    status: 'posted',
+    billedCostNanoUsd: 10n,
+    totalTokens: 7,
+    enforced: true,
+    isSystemCost: false,
+    ...over
   } as UsageRecord
 }
 
 /** The collaborators as jest mocks, with the deps they build. */
 interface Mocks {
   deps: OwedEffectsDeps
-  ledger: { findById: jest.Mock; transition: jest.Mock; findEffectsOwedFor: jest.Mock; clearEffectsOwed: jest.Mock }
-  effects: { settleCapture: jest.Mock; restoreHold: jest.Mock; restoreOrphanDebit: jest.Mock; reverseEffects: jest.Mock }
+  ledger: {
+    findById: jest.Mock
+    transition: jest.Mock
+    findEffectsOwedFor: jest.Mock
+    clearEffectsOwed: jest.Mock
+  }
+  effects: {
+    settleCapture: jest.Mock
+    restoreHold: jest.Mock
+    restoreOrphanDebit: jest.Mock
+    reverseEffects: jest.Mock
+  }
   events: { usageRecorded: jest.Mock; holdReleased: jest.Mock; usageReversed: jest.Mock }
 }
 
 /** Build the mocks; `original` is what the lookup of a reversal's original returns. */
 function deps(original: UsageRecord | null = null): Mocks {
-  const ledger = { findById: jest.fn(() => Promise.resolve(original)), transition: jest.fn(() => Promise.resolve(null)), findEffectsOwedFor: jest.fn(() => Promise.resolve(null)), clearEffectsOwed: jest.fn(() => Promise.resolve(true)) }
-  const effects = { settleCapture: jest.fn(() => Promise.resolve()), restoreHold: jest.fn(() => Promise.resolve()), restoreOrphanDebit: jest.fn(() => Promise.resolve()), reverseEffects: jest.fn(() => Promise.resolve()) }
-  const events = { usageRecorded: jest.fn(() => Promise.resolve()), holdReleased: jest.fn(() => Promise.resolve()), usageReversed: jest.fn(() => Promise.resolve()) }
-  return { deps: { ledger, effects, events } as unknown as OwedEffectsDeps, ledger, effects, events }
+  const ledger = {
+    findById: jest.fn(() => Promise.resolve(original)),
+    transition: jest.fn(() => Promise.resolve(null)),
+    findEffectsOwedFor: jest.fn(() => Promise.resolve(null)),
+    clearEffectsOwed: jest.fn(() => Promise.resolve(true))
+  }
+  const effects = {
+    settleCapture: jest.fn(() => Promise.resolve()),
+    restoreHold: jest.fn(() => Promise.resolve()),
+    restoreOrphanDebit: jest.fn(() => Promise.resolve()),
+    reverseEffects: jest.fn(() => Promise.resolve())
+  }
+  const events = {
+    usageRecorded: jest.fn(() => Promise.resolve()),
+    holdReleased: jest.fn(() => Promise.resolve()),
+    usageReversed: jest.fn(() => Promise.resolve())
+  }
+  return {
+    deps: { ledger, effects, events } as unknown as OwedEffectsDeps,
+    ledger,
+    effects,
+    events
+  }
 }
 
 describe('settleOwed', () => {
@@ -47,7 +89,11 @@ describe('settleOwed', () => {
   /** A hold captured and then reversed before the sweep still owes its capture legs: the row reads `reversed` with no reversal link. */
   it('settles the capture legs of a row that was reversed meanwhile', async () => {
     const d = deps()
-    const owed: OwedEffects = { record: row({ status: 'reversed' }), reservedBilledNanoUsd: 25n, reservedTokens: 15 }
+    const owed: OwedEffects = {
+      record: row({ status: 'reversed' }),
+      reservedBilledNanoUsd: 25n,
+      reservedTokens: 15
+    }
     await settleOwed(d.deps, owed)
     expect(d.effects.settleCapture).toHaveBeenCalledWith(owed.record, 25n, 15, 10n, 7)
     expect(d.ledger.clearEffectsOwed).toHaveBeenCalledWith('r1')
@@ -65,7 +111,11 @@ describe('settleOwed', () => {
     const d = deps()
     await settleOwed(d.deps, { record: row({ status: 'released' }) })
     expect(d.effects.restoreHold).toHaveBeenCalledTimes(1)
-    expect(d.events.holdReleased).toHaveBeenCalledWith(expect.objectContaining({ id: 'r1' }), 'effects recovered by the settlement sweep', false)
+    expect(d.events.holdReleased).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'r1' }),
+      'effects recovered by the settlement sweep',
+      false
+    )
     expect(d.effects.settleCapture).not.toHaveBeenCalled()
     expect(d.ledger.clearEffectsOwed).toHaveBeenCalledTimes(1)
   })
@@ -92,8 +142,12 @@ describe('settleOwed', () => {
   it('finishes the annotation of a posted original, then the effects', async () => {
     const original = row({ id: 'orig', status: 'posted' })
     const d = deps(original)
-    await settleOwed(d.deps, { record: row({ id: 'comp', reversesRecordId: 'orig', status: 'posted' }) })
-    expect(d.ledger.transition).toHaveBeenCalledWith('orig', 'posted', 'reversed', { reversedByRecordId: 'comp' })
+    await settleOwed(d.deps, {
+      record: row({ id: 'comp', reversesRecordId: 'orig', status: 'posted' })
+    })
+    expect(d.ledger.transition).toHaveBeenCalledWith('orig', 'posted', 'reversed', {
+      reversedByRecordId: 'comp'
+    })
     expect(d.effects.reverseEffects).toHaveBeenCalledWith(original, expect.any(String))
     expect(d.events.usageReversed).toHaveBeenCalledWith(original, 'comp', expect.any(String))
     expect(d.ledger.clearEffectsOwed).toHaveBeenCalledWith('comp')
@@ -102,12 +156,25 @@ describe('settleOwed', () => {
   /** The reason the caller gave a reversal rides in the marker and is the one the refund, the budget leg and the event carry. */
   it('reverses with the reason the marker kept, and with a stated one when it kept none', async () => {
     const kept = deps(row({ id: 'orig', status: 'reversed' }))
-    await settleOwed(kept.deps, { record: row({ id: 'comp', reversesRecordId: 'orig' }), reason: 'customer-dispute' })
-    expect(kept.effects.reverseEffects).toHaveBeenCalledWith(expect.objectContaining({ id: 'orig' }), 'customer-dispute')
-    expect(kept.events.usageReversed).toHaveBeenCalledWith(expect.objectContaining({ id: 'orig' }), 'comp', 'customer-dispute')
+    await settleOwed(kept.deps, {
+      record: row({ id: 'comp', reversesRecordId: 'orig' }),
+      reason: 'customer-dispute'
+    })
+    expect(kept.effects.reverseEffects).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'orig' }),
+      'customer-dispute'
+    )
+    expect(kept.events.usageReversed).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'orig' }),
+      'comp',
+      'customer-dispute'
+    )
     const none = deps(row({ id: 'orig', status: 'reversed' }))
     await settleOwed(none.deps, { record: row({ id: 'comp', reversesRecordId: 'orig' }) })
-    expect(none.effects.reverseEffects).toHaveBeenCalledWith(expect.anything(), 'effects recovered by the settlement sweep')
+    expect(none.effects.reverseEffects).toHaveBeenCalledWith(
+      expect.anything(),
+      'effects recovered by the settlement sweep'
+    )
   })
 
   /** An original that was already annotated is not annotated again. */
@@ -150,7 +217,9 @@ describe('settleOwed', () => {
   it('does not clear the marker when an effect fails', async () => {
     const d = deps()
     d.effects.restoreHold.mockRejectedValueOnce(new Error('wallet down'))
-    await expect(settleOwed(d.deps, { record: row({ status: 'released' }) })).rejects.toThrow('wallet down')
+    await expect(settleOwed(d.deps, { record: row({ status: 'released' }) })).rejects.toThrow(
+      'wallet down'
+    )
     expect(d.ledger.clearEffectsOwed).not.toHaveBeenCalled()
   })
 })
@@ -161,9 +230,19 @@ describe('reverseAfterCapture', () => {
     const d = deps()
     const original = row({ id: 'orig', status: 'reversed' })
     const calls: string[] = []
-    d.ledger.findEffectsOwedFor.mockResolvedValueOnce({ record: original, reservedBilledNanoUsd: 25n, reservedTokens: 15 })
-    d.effects.settleCapture.mockImplementation(() => { calls.push('capture'); return Promise.resolve() })
-    d.effects.reverseEffects.mockImplementation(() => { calls.push('reverse'); return Promise.resolve() })
+    d.ledger.findEffectsOwedFor.mockResolvedValueOnce({
+      record: original,
+      reservedBilledNanoUsd: 25n,
+      reservedTokens: 15
+    })
+    d.effects.settleCapture.mockImplementation(() => {
+      calls.push('capture')
+      return Promise.resolve()
+    })
+    d.effects.reverseEffects.mockImplementation(() => {
+      calls.push('reverse')
+      return Promise.resolve()
+    })
     await reverseAfterCapture(d.deps, original, 'why')
     expect(calls).toEqual(['capture', 'reverse'])
     expect(d.effects.settleCapture).toHaveBeenCalledWith(original, 25n, 15, 10n, 7)
@@ -184,7 +263,9 @@ describe('reverseAfterCapture', () => {
     const d = deps()
     d.ledger.findEffectsOwedFor.mockResolvedValueOnce({ record: row({ id: 'orig' }) })
     d.effects.settleCapture.mockRejectedValueOnce(new Error('budget down'))
-    await expect(reverseAfterCapture(d.deps, row({ id: 'orig' }), 'why')).rejects.toThrow('budget down')
+    await expect(reverseAfterCapture(d.deps, row({ id: 'orig' }), 'why')).rejects.toThrow(
+      'budget down'
+    )
     expect(d.effects.reverseEffects).not.toHaveBeenCalled()
   })
 })
@@ -204,8 +285,14 @@ describe('reverseOrLeaveOwed', () => {
     d.effects.reverseEffects.mockRejectedValueOnce(new Error('wallet down'))
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     try {
-      await expect(reverseOrLeaveOwed(d.deps, new Logger('t'), row({ id: 'orig' }), 'why', 'comp')).resolves.toBeUndefined()
-      expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.reversalLegFailed.event, message: 'a leg of a reversal failed; its effects are left to the settlement sweep', recordId: 'comp' })
+      await expect(
+        reverseOrLeaveOwed(d.deps, new Logger('t'), row({ id: 'orig' }), 'why', 'comp')
+      ).resolves.toBeUndefined()
+      expect(warn).toHaveBeenCalledWith({
+        event: LOG_EVENTS.reversalLegFailed.event,
+        message: 'a leg of a reversal failed; its effects are left to the settlement sweep',
+        recordId: 'comp'
+      })
       expect(d.ledger.clearEffectsOwed).not.toHaveBeenCalled()
     } finally {
       warn.mockRestore()
@@ -221,10 +308,13 @@ describe('clearOwed', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     try {
       await expect(clearOwed(d.deps.ledger, new Logger('t'), 'r1')).resolves.toBeUndefined()
-      expect(warn).toHaveBeenCalledWith({ event: LOG_EVENTS.owedClearFailed.event, message: 'failed to clear the effects-owed marker of a row', recordId: 'r1' })
+      expect(warn).toHaveBeenCalledWith({
+        event: LOG_EVENTS.owedClearFailed.event,
+        message: 'failed to clear the effects-owed marker of a row',
+        recordId: 'r1'
+      })
     } finally {
       warn.mockRestore()
     }
   })
 })
-

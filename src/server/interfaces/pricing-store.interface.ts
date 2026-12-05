@@ -5,7 +5,13 @@
  * @layer server
  */
 
-import type { AiOperation, NewPriceVersion, PriceVersion, ProviderId, ServiceTier } from '../../shared'
+import type {
+  AiOperation,
+  NewPriceVersion,
+  PriceVersion,
+  ProviderId,
+  ServiceTier
+} from '../../shared'
 
 /** A distinct priced model tuple, returned by {@link IPricingStore.listModels}. */
 export interface PricedModel {
@@ -22,7 +28,7 @@ export interface IPricingStore {
     model: string,
     operation: AiOperation,
     serviceTier: ServiceTier,
-    at: Date,
+    at: Date
   ): Promise<PriceVersion | null>
   /** Close the current open row (`effectiveTo = now`) and insert the new open row. */
   upsertPrice(input: NewPriceVersion): Promise<PriceVersion>
@@ -40,7 +46,7 @@ export interface IPricingStore {
     provider: ProviderId,
     model: string,
     operation: AiOperation,
-    serviceTier?: ServiceTier,
+    serviceTier?: ServiceTier
   ): Promise<PriceVersion[]>
   /** All distinct (model, operation, serviceTier) for a provider — powers §6.6 prefix matching. */
   listModels(provider: ProviderId): Promise<PricedModel[]>

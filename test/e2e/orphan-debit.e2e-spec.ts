@@ -20,7 +20,7 @@ import {
   seedPrice,
   startPostgres,
   type Booted,
-  type PostgresFixture,
+  type PostgresFixture
 } from './harness'
 
 const ESTIMATE: HoldEstimate = {
@@ -28,7 +28,7 @@ const ESTIMATE: HoldEstimate = {
   model: 'gpt-5',
   operation: 'chat',
   inputTokens: 1000,
-  maxOutputTokens: 500,
+  maxOutputTokens: 500
 }
 const GRANT = 100_000_000n
 const GRACE = 300
@@ -51,7 +51,7 @@ beforeAll(async () => {
     amountNanoUsd: GRANT,
     effectiveAt: new Date(0),
     idempotencyKey: 'grant-other',
-    reason: 'e2e seed',
+    reason: 'e2e seed'
   })
 }, 180_000)
 
@@ -68,7 +68,7 @@ function sweeper(app: Booted, store: PostgresFixture['store'], later: number): O
     app.ledger,
     { graceSeconds: GRACE, retentionSeconds: RETENTION },
     () => new Date(Date.now() + later * 1_000),
-    (owed) => app.metering.settleOwedEffects(owed),
+    (owed) => app.metering.settleOwedEffects(owed)
   )
 }
 
@@ -76,7 +76,7 @@ function sweeper(app: Booted, store: PostgresFixture['store'], later: number): O
 async function orphan(app: Booted, key: string, tenantId = 'e2e'): Promise<void> {
   const spy = jest.spyOn(pg.store, 'append').mockRejectedValueOnce(new Error('connection reset'))
   await expect(
-    app.metering.hold(e2eContext({ idempotencyKey: key, tenantId }), ESTIMATE),
+    app.metering.hold(e2eContext({ idempotencyKey: key, tenantId }), ESTIMATE)
   ).rejects.toThrow('connection reset')
   spy.mockRestore()
 }
@@ -92,7 +92,7 @@ describe('the give-back of an orphan debit in PostgreSQL', () => {
     expect((await a.wallets.getBalance(E2E_WALLET)).nanoUsd < GRANT).toBe(true)
     await Promise.all([
       sweeper(a, pg.store, GRACE + 5).sweep(),
-      sweeper(b, pg.storeB, GRACE + 5).sweep(),
+      sweeper(b, pg.storeB, GRACE + 5).sweep()
     ])
     expect((await a.wallets.getBalance(E2E_WALLET)).nanoUsd).toBe(GRANT)
     expect(await refundsOf(E2E_WALLET)).toBe(1)
@@ -113,7 +113,7 @@ describe('the give-back of an orphan debit in PostgreSQL', () => {
   it('claims in the tenant of the wallet and leaves another tenant and the summaries alone', async () => {
     await a.metering.record({
       usage: e2eUsage(),
-      context: e2eContext({ idempotencyKey: 'settled-1' }),
+      context: e2eContext({ idempotencyKey: 'settled-1' })
     })
     const before = await a.report.summarize({ ...WINDOW, tenantId: 'e2e', groupBy: [] })
     await orphan(a, 'orphan-2', 'e2e-2')

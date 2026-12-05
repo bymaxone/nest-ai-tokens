@@ -28,7 +28,7 @@ function price(overrides: Partial<PriceVersion>): PriceVersion {
     effectiveFrom: new Date(0),
     effectiveTo: null,
     source: 'test',
-    ...overrides,
+    ...overrides
   }
 }
 
@@ -47,15 +47,22 @@ function usage(overrides: Partial<NormalizedUsage>): NormalizedUsage {
     audioOutTokens: 0,
     imageInTokens: 0,
     imageOutTokens: 0,
-    ...overrides,
+    ...overrides
   }
 }
 
 describe('computeCostNanoUsd', () => {
   /** The spec §7.1 worked example: 1,000 Opus input tokens at $5/M is $0.005. */
   it('computes the worked example exactly', () => {
-    const result = computeCostNanoUsd(usage({ inputTokens: 1000 }), price({ inputNanoUsdPerMillion: 5_000_000_000n }))
-    expect(result).toEqual({ totalNanoUsd: 5_000_000n, tokenNanoUsd: 5_000_000n, surchargeNanoUsd: 0n })
+    const result = computeCostNanoUsd(
+      usage({ inputTokens: 1000 }),
+      price({ inputNanoUsdPerMillion: 5_000_000_000n })
+    )
+    expect(result).toEqual({
+      totalNanoUsd: 5_000_000n,
+      tokenNanoUsd: 5_000_000n,
+      surchargeNanoUsd: 0n
+    })
   })
 
   /** Every token category contributes at its own rate. */
@@ -71,7 +78,7 @@ describe('computeCostNanoUsd', () => {
         audioInTokens: 1_000_000,
         audioOutTokens: 1_000_000,
         imageInTokens: 1_000_000,
-        imageOutTokens: 1_000_000,
+        imageOutTokens: 1_000_000
       }),
       price({
         inputNanoUsdPerMillion: 1n,
@@ -83,8 +90,8 @@ describe('computeCostNanoUsd', () => {
         audioInNanoUsdPerMillion: 7n,
         audioOutNanoUsdPerMillion: 8n,
         imageInNanoUsdPerMillion: 9n,
-        imageOutNanoUsdPerMillion: 10n,
-      }),
+        imageOutNanoUsdPerMillion: 10n
+      })
     )
     expect(result.tokenNanoUsd).toBe(1n + 2n + 3n + 4n + 5n + 6n + 7n + 8n + 9n + 10n)
   })
@@ -95,7 +102,7 @@ describe('computeCostNanoUsd', () => {
       outputNanoUsdPerMillion: 1_000_000n,
       tierThresholdTokens: 100,
       tierInputNanoUsdPerMillion: 3_000_000n,
-      tierOutputNanoUsdPerMillion: 3_000_000n,
+      tierOutputNanoUsdPerMillion: 3_000_000n
     })
 
     /** Below the threshold uses base rates. */
@@ -113,7 +120,9 @@ describe('computeCostNanoUsd', () => {
     /** Above the threshold switches the whole call to tier rates. */
     it('uses tier rates above the threshold', () => {
       const result = computeCostNanoUsd(usage({ inputTokens: 150, outputTokens: 10 }), tiered)
-      expect(result.tokenNanoUsd).toBe((150n * 3_000_000n) / 1_000_000n + (10n * 3_000_000n) / 1_000_000n)
+      expect(result.tokenNanoUsd).toBe(
+        (150n * 3_000_000n) / 1_000_000n + (10n * 3_000_000n) / 1_000_000n
+      )
     })
 
     /** The threshold counts ALL input-side categories, not just plain input. */
@@ -132,7 +141,10 @@ describe('computeCostNanoUsd', () => {
      * ArithmeticOperator mutants on the cache-write terms.
      */
     it('counts cache-write tokens toward the threshold', () => {
-      const result = computeCostNanoUsd(usage({ inputTokens: 50, cacheWrite5mTokens: 30, cacheWrite1hTokens: 30 }), tiered)
+      const result = computeCostNanoUsd(
+        usage({ inputTokens: 50, cacheWrite5mTokens: 30, cacheWrite1hTokens: 30 }),
+        tiered
+      )
       // totalInput = 50 + 30 + 30 = 110 > 100 → tier input rate applies to the 50 input tokens.
       expect(result.tokenNanoUsd).toBe((50n * 3_000_000n) / 1_000_000n)
     })
@@ -142,10 +154,12 @@ describe('computeCostNanoUsd', () => {
       const noTierRates = price({
         inputNanoUsdPerMillion: 2_000_000n,
         outputNanoUsdPerMillion: 2_000_000n,
-        tierThresholdTokens: 100,
+        tierThresholdTokens: 100
       })
       const result = computeCostNanoUsd(usage({ inputTokens: 150, outputTokens: 10 }), noTierRates)
-      expect(result.tokenNanoUsd).toBe((150n * 2_000_000n) / 1_000_000n + (10n * 2_000_000n) / 1_000_000n)
+      expect(result.tokenNanoUsd).toBe(
+        (150n * 2_000_000n) / 1_000_000n + (10n * 2_000_000n) / 1_000_000n
+      )
     })
   })
 
@@ -154,7 +168,7 @@ describe('computeCostNanoUsd', () => {
     it('bills units present in both maps', () => {
       const result = computeCostNanoUsd(
         usage({ serverToolUse: { web_search_requests: 2 } }),
-        price({ unitRates: { web_search_requests: 10_000_000n } }),
+        price({ unitRates: { web_search_requests: 10_000_000n } })
       )
       expect(result.surchargeNanoUsd).toBe(20_000_000n)
       expect(result.totalNanoUsd).toBe(20_000_000n)
@@ -164,20 +178,26 @@ describe('computeCostNanoUsd', () => {
     it('ignores a reported unit missing from unitRates', () => {
       const result = computeCostNanoUsd(
         usage({ serverToolUse: { unknown_unit: 5 } }),
-        price({ unitRates: { web_search_requests: 10_000_000n } }),
+        price({ unitRates: { web_search_requests: 10_000_000n } })
       )
       expect(result.surchargeNanoUsd).toBe(0n)
     })
 
     /** A priced unit not reported contributes nothing. */
     it('ignores a priced unit that was not reported', () => {
-      const result = computeCostNanoUsd(usage({}), price({ unitRates: { web_search_requests: 10_000_000n } }))
+      const result = computeCostNanoUsd(
+        usage({}),
+        price({ unitRates: { web_search_requests: 10_000_000n } })
+      )
       expect(result.surchargeNanoUsd).toBe(0n)
     })
 
     /** No unitRates at all leaves the surcharge at zero. */
     it('handles a missing unitRates map', () => {
-      const result = computeCostNanoUsd(usage({ serverToolUse: { web_search_requests: 2 } }), price({}))
+      const result = computeCostNanoUsd(
+        usage({ serverToolUse: { web_search_requests: 2 } }),
+        price({})
+      )
       expect(result.surchargeNanoUsd).toBe(0n)
     })
   })

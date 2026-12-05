@@ -7,9 +7,23 @@
 
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import type { HoldEstimate } from '@bymax-one/nest-ai-tokens'
-import { bootMeteringModule, e2eContext, grantWallet, seedPrice, startPostgres, type Booted, type PostgresFixture } from './harness'
+import {
+  bootMeteringModule,
+  e2eContext,
+  grantWallet,
+  seedPrice,
+  startPostgres,
+  type Booted,
+  type PostgresFixture
+} from './harness'
 
-const ESTIMATE: HoldEstimate = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 }
+const ESTIMATE: HoldEstimate = {
+  provider: 'openai',
+  model: 'gpt-5',
+  operation: 'chat',
+  inputTokens: 1000,
+  maxOutputTokens: 500
+}
 
 let pg: PostgresFixture
 let app: Booted
@@ -48,8 +62,12 @@ describe('ping against PostgreSQL', () => {
 
   /** A signal that is already aborted rejects with the typed store error. */
   it('rejects with the typed store error for a signal that is already aborted', async () => {
-    const error: unknown = await pg.store.ping(AbortSignal.abort()).catch((caught: unknown) => caught)
+    const error: unknown = await pg.store
+      .ping(AbortSignal.abort())
+      .catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(AiTokensException)
-    expect((error as AiTokensException).getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_STORE_ERROR' } })
+    expect((error as AiTokensException).getResponse()).toMatchObject({
+      error: { code: 'AI_TOKENS_STORE_ERROR' }
+    })
   })
 })

@@ -5,7 +5,18 @@
 
 import { debitEntry, grantEntry } from '../contracts/wallet-store.contract'
 import { defined } from '../fakes/defined'
-import { pg, useBoundaryFixture, FUTURE, REFUSED, freshRef, refundOf, bodyOf, allocationsOf, rawEntry, debited } from './wallet-refund-source-boundaries.kit'
+import {
+  pg,
+  useBoundaryFixture,
+  FUTURE,
+  REFUSED,
+  freshRef,
+  refundOf,
+  bodyOf,
+  allocationsOf,
+  rawEntry,
+  debited
+} from './wallet-refund-source-boundaries.kit'
 
 useBoundaryFixture()
 
@@ -17,8 +28,17 @@ describe('refund to source: the tenant boundary of every lookup', () => {
     const { grant, debit } = await debited(a, 100n, 'u-1')
     await pg.store.appendEntry(b, grantEntry({ idempotencyKey: 'seed' }))
     const walletB = defined(await pg.store.getWallet(b)).id
-    await rawEntry(walletB, { id: 'foreign-expiry', type: 'adjustment', amount: 0n, key: `expiry:${grant.id}` })
-    const refund = await pg.store.refundToSource(a, { entry: refundOf(100n, 'r1', 'u-1'), debitEntryId: debit.id, now: new Date() })
+    await rawEntry(walletB, {
+      id: 'foreign-expiry',
+      type: 'adjustment',
+      amount: 0n,
+      key: `expiry:${grant.id}`
+    })
+    const refund = await pg.store.refundToSource(a, {
+      entry: refundOf(100n, 'r1', 'u-1'),
+      debitEntryId: debit.id,
+      now: new Date()
+    })
     expect(await allocationsOf(refund.id)).toEqual({ [grant.id]: -100n })
     const kinds = (await pg.store.listEntries(a, { limit: 100 })).entries.map((entry) => entry.type)
     expect(kinds).not.toContain('expiry')
@@ -29,9 +49,19 @@ describe('refund to source: the tenant boundary of every lookup', () => {
   it('refuses an entry that is not a debit, naming why', async () => {
     const ref = freshRef()
     const { grant } = await debited(ref, 40n, 'u-1', 100n)
-    const adjustment = await pg.store.appendEntry(ref, { ...grantEntry({ idempotencyKey: 'neg' }), type: 'adjustment', amountNanoUsd: -50n })
+    const adjustment = await pg.store.appendEntry(ref, {
+      ...grantEntry({ idempotencyKey: 'neg' }),
+      type: 'adjustment',
+      amountNanoUsd: -50n
+    })
     for (const id of [grant.id, adjustment.id]) {
-      const body = await bodyOf(pg.store.refundToSource(ref, { entry: refundOf(10n, `r-${id}`, 'u-1'), debitEntryId: id, now: new Date() }))
+      const body = await bodyOf(
+        pg.store.refundToSource(ref, {
+          entry: refundOf(10n, `r-${id}`, 'u-1'),
+          debitEntryId: id,
+          now: new Date()
+        })
+      )
       expect(body).toContain(REFUSED)
       expect(body).toContain('the debit to restore is not a debit of this wallet')
     }
@@ -43,7 +73,13 @@ describe('refund to source: the tenant boundary of every lookup', () => {
     const b = freshRef()
     await debited(a, 100n, 'u-1')
     const other = await debited(b, 100n, 'u-1')
-    const body = await bodyOf(pg.store.refundToSource(a, { entry: refundOf(10n, 'r1', 'u-1'), debitEntryId: other.debit.id, now: new Date() }))
+    const body = await bodyOf(
+      pg.store.refundToSource(a, {
+        entry: refundOf(10n, 'r1', 'u-1'),
+        debitEntryId: other.debit.id,
+        now: new Date()
+      })
+    )
     expect(body).toContain('the debit to restore is not a debit of this wallet')
   })
 
@@ -53,7 +89,10 @@ describe('refund to source: the tenant boundary of every lookup', () => {
     const b = freshRef()
     const mine = await debited(a, 100n, 'shared')
     await debited(b, 100n, 'shared')
-    const refund = await pg.store.refundToSource(a, { entry: refundOf(100n, 'r1', 'shared'), now: new Date() })
+    const refund = await pg.store.refundToSource(a, {
+      entry: refundOf(100n, 'r1', 'shared'),
+      now: new Date()
+    })
     expect(refund.refundsEntryId).toBe(mine.debit.id)
   })
 
@@ -61,7 +100,9 @@ describe('refund to source: the tenant boundary of every lookup', () => {
   it('refuses a refund that names no debit by either handle', async () => {
     const ref = freshRef()
     await debited(ref, 100n, 'u-1')
-    const body = await bodyOf(pg.store.refundToSource(ref, { entry: refundOf(10n, 'r1'), now: new Date() }))
+    const body = await bodyOf(
+      pg.store.refundToSource(ref, { entry: refundOf(10n, 'r1'), now: new Date() })
+    )
     expect(body).toContain(REFUSED)
     expect(body).toContain('a source refund names a debit by id or by usageRecordId')
   })
@@ -73,7 +114,11 @@ describe('refund to source: the tenant boundary of every lookup', () => {
     const { debit } = await debited(a, 100n, 'shared')
     await pg.store.appendEntry(b, grantEntry({ idempotencyKey: 'seed', amountNanoUsd: 100n }))
     await pg.store.appendEntry(b, refundOf(40n, 'plain', 'shared'))
-    const refund = await pg.store.refundToSource(a, { entry: refundOf(100n, 'r1', 'shared'), debitEntryId: debit.id, now: new Date() })
+    const refund = await pg.store.refundToSource(a, {
+      entry: refundOf(100n, 'r1', 'shared'),
+      debitEntryId: debit.id,
+      now: new Date()
+    })
     expect(refund.amountNanoUsd).toBe(100n)
   })
 })
@@ -83,30 +128,86 @@ describe('refund to source: the room a debit has left', () => {
   it('counts only refunds among the entries linked to the debit', async () => {
     const ref = freshRef()
     const { walletId, debit } = await debited(ref, 100n, 'u-1')
-    await rawEntry(walletId, { id: 'linked-adjustment', type: 'adjustment', amount: 30n, key: 'linked-adjustment', refundsEntryId: debit.id })
-    const refund = await pg.store.refundToSource(ref, { entry: refundOf(100n, 'r1', 'u-1'), debitEntryId: debit.id, now: new Date() })
+    await rawEntry(walletId, {
+      id: 'linked-adjustment',
+      type: 'adjustment',
+      amount: 30n,
+      key: 'linked-adjustment',
+      refundsEntryId: debit.id
+    })
+    const refund = await pg.store.refundToSource(ref, {
+      entry: refundOf(100n, 'r1', 'u-1'),
+      debitEntryId: debit.id,
+      now: new Date()
+    })
     expect(refund.amountNanoUsd).toBe(100n)
   })
 
   /** A refund linked to another debit of the wallet does not take this debit's room. */
   it('counts only the refunds linked to this debit, not those of another debit', async () => {
     const ref = freshRef()
-    await pg.store.appendEntry(ref, grantEntry({ idempotencyKey: 'g', amountNanoUsd: 300n, expiresAt: FUTURE }))
-    const d1 = defined(await pg.store.conditionalDebit(ref, debitEntry(100n, { idempotencyKey: 'd1', usageRecordId: 'u-1' }), 0n))
-    const d2 = defined(await pg.store.conditionalDebit(ref, debitEntry(100n, { idempotencyKey: 'd2', usageRecordId: 'u-2' }), 0n))
-    await pg.store.refundToSource(ref, { entry: refundOf(60n, 'r2', 'u-2'), debitEntryId: d2.id, now: new Date() })
-    const refund = await pg.store.refundToSource(ref, { entry: refundOf(100n, 'r1', 'u-1'), debitEntryId: d1.id, now: new Date() })
+    await pg.store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'g', amountNanoUsd: 300n, expiresAt: FUTURE })
+    )
+    const d1 = defined(
+      await pg.store.conditionalDebit(
+        ref,
+        debitEntry(100n, { idempotencyKey: 'd1', usageRecordId: 'u-1' }),
+        0n
+      )
+    )
+    const d2 = defined(
+      await pg.store.conditionalDebit(
+        ref,
+        debitEntry(100n, { idempotencyKey: 'd2', usageRecordId: 'u-2' }),
+        0n
+      )
+    )
+    await pg.store.refundToSource(ref, {
+      entry: refundOf(60n, 'r2', 'u-2'),
+      debitEntryId: d2.id,
+      now: new Date()
+    })
+    const refund = await pg.store.refundToSource(ref, {
+      entry: refundOf(100n, 'r1', 'u-1'),
+      debitEntryId: d1.id,
+      now: new Date()
+    })
     expect(refund.amountNanoUsd).toBe(100n)
   })
 
   /** A refund of the other debit that burned the same grant is not what was restored to this debit's share of it. */
   it('restores a debit’s share of a grant by the refunds linked to it, not by every refund that touched the grant', async () => {
     const ref = freshRef()
-    const grant = await pg.store.appendEntry(ref, grantEntry({ idempotencyKey: 'g', amountNanoUsd: 200n, expiresAt: FUTURE }))
-    const d1 = defined(await pg.store.conditionalDebit(ref, debitEntry(100n, { idempotencyKey: 'd1', usageRecordId: 'u-1' }), 0n))
-    const d2 = defined(await pg.store.conditionalDebit(ref, debitEntry(100n, { idempotencyKey: 'd2', usageRecordId: 'u-2' }), 0n))
-    const other = await pg.store.refundToSource(ref, { entry: refundOf(60n, 'r2', 'u-2'), debitEntryId: d2.id, now: new Date() })
-    const mine = await pg.store.refundToSource(ref, { entry: refundOf(40n, 'r1', 'u-1'), debitEntryId: d1.id, now: new Date() })
+    const grant = await pg.store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'g', amountNanoUsd: 200n, expiresAt: FUTURE })
+    )
+    const d1 = defined(
+      await pg.store.conditionalDebit(
+        ref,
+        debitEntry(100n, { idempotencyKey: 'd1', usageRecordId: 'u-1' }),
+        0n
+      )
+    )
+    const d2 = defined(
+      await pg.store.conditionalDebit(
+        ref,
+        debitEntry(100n, { idempotencyKey: 'd2', usageRecordId: 'u-2' }),
+        0n
+      )
+    )
+    const other = await pg.store.refundToSource(ref, {
+      entry: refundOf(60n, 'r2', 'u-2'),
+      debitEntryId: d2.id,
+      now: new Date()
+    })
+    const mine = await pg.store.refundToSource(ref, {
+      entry: refundOf(40n, 'r1', 'u-1'),
+      debitEntryId: d1.id,
+      now: new Date()
+    })
     expect(await allocationsOf(other.id)).toEqual({ [grant.id]: -60n })
     expect(await allocationsOf(mine.id)).toEqual({ [grant.id]: -40n })
   })
@@ -118,13 +219,47 @@ describe('refund to source: the room a debit has left', () => {
   it('counts only the positive, non-activation adjustments of the usage id', async () => {
     const ref = freshRef()
     const { walletId, debit } = await debited(ref, 100n, 'u-1')
-    await rawEntry(walletId, { id: 'activation', type: 'adjustment', amount: 20n, key: 'activate:some-grant', usage: 'u-1' })
-    await rawEntry(walletId, { id: 'positive', type: 'adjustment', amount: 30n, key: 'positive', usage: 'u-1' })
-    await rawEntry(walletId, { id: 'negative', type: 'adjustment', amount: -30n, key: 'negative', usage: 'u-1' })
-    await rawEntry(walletId, { id: 'zero', type: 'adjustment', amount: 0n, key: 'zero', usage: 'u-1' })
-    const over = await bodyOf(pg.store.refundToSource(ref, { entry: refundOf(71n, 'over', 'u-1'), debitEntryId: debit.id, now: new Date() }))
+    await rawEntry(walletId, {
+      id: 'activation',
+      type: 'adjustment',
+      amount: 20n,
+      key: 'activate:some-grant',
+      usage: 'u-1'
+    })
+    await rawEntry(walletId, {
+      id: 'positive',
+      type: 'adjustment',
+      amount: 30n,
+      key: 'positive',
+      usage: 'u-1'
+    })
+    await rawEntry(walletId, {
+      id: 'negative',
+      type: 'adjustment',
+      amount: -30n,
+      key: 'negative',
+      usage: 'u-1'
+    })
+    await rawEntry(walletId, {
+      id: 'zero',
+      type: 'adjustment',
+      amount: 0n,
+      key: 'zero',
+      usage: 'u-1'
+    })
+    const over = await bodyOf(
+      pg.store.refundToSource(ref, {
+        entry: refundOf(71n, 'over', 'u-1'),
+        debitEntryId: debit.id,
+        now: new Date()
+      })
+    )
     expect(over).toContain('the refund is above what the debit has left to restore')
-    const exact = await pg.store.refundToSource(ref, { entry: refundOf(70n, 'exact', 'u-1'), debitEntryId: debit.id, now: new Date() })
+    const exact = await pg.store.refundToSource(ref, {
+      entry: refundOf(70n, 'exact', 'u-1'),
+      debitEntryId: debit.id,
+      now: new Date()
+    })
     expect(exact.amountNanoUsd).toBe(70n)
   })
 
@@ -133,7 +268,13 @@ describe('refund to source: the room a debit has left', () => {
     const ref = freshRef()
     const { debit } = await debited(ref, 100n, 'u-1')
     for (const amount of [0n, -5n]) {
-      const body = await bodyOf(pg.store.refundToSource(ref, { entry: refundOf(amount, `r${String(amount)}`, 'u-1'), debitEntryId: debit.id, now: new Date() }))
+      const body = await bodyOf(
+        pg.store.refundToSource(ref, {
+          entry: refundOf(amount, `r${String(amount)}`, 'u-1'),
+          debitEntryId: debit.id,
+          now: new Date()
+        })
+      )
       expect(body).toContain(REFUSED)
       expect(body).toContain('the refund is above what the debit has left to restore')
     }

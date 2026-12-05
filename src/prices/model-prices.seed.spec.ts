@@ -24,7 +24,7 @@ const RATE_FIELDS = [
   'audioInNanoUsdPerMillion',
   'audioOutNanoUsdPerMillion',
   'imageInNanoUsdPerMillion',
-  'imageOutNanoUsdPerMillion',
+  'imageOutNanoUsdPerMillion'
 ] as const
 
 /** The golden fixture of the pinned snapshot: one serialized row per line, regenerated deliberately. */
@@ -43,7 +43,7 @@ function serializeValue(value: unknown): unknown {
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>)
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([key, inner]) => [key, serializeValue(inner)]),
+        .map(([key, inner]) => [key, serializeValue(inner)])
     )
   }
   return value
@@ -57,9 +57,14 @@ describe('MODEL_PRICES_SEED', () => {
   it('matches the committed golden fixture row for row', () => {
     const actual = MODEL_PRICES_SEED.map(serializeRow)
     if (process.env.UPDATE_PRICES_GOLDEN === '1') {
-      writeFileSync(GOLDEN_PATH, `[\n${actual.map((row) => `  ${JSON.stringify(row)}`).join(',\n')}\n]\n`)
+      writeFileSync(
+        GOLDEN_PATH,
+        `[\n${actual.map((row) => `  ${JSON.stringify(row)}`).join(',\n')}\n]\n`
+      )
     }
-    expect(actual).toEqual(JSON.parse(readFileSync(GOLDEN_PATH, 'utf8')) as Record<string, unknown>[])
+    expect(actual).toEqual(
+      JSON.parse(readFileSync(GOLDEN_PATH, 'utf8')) as Record<string, unknown>[]
+    )
   })
 
   /** Every row conforms to the PriceVersion row shape with integer (bigint) rates. */
@@ -82,7 +87,7 @@ describe('MODEL_PRICES_SEED', () => {
   /** No two rows share the same (provider, model, operation, serviceTier) key. */
   it('has no duplicate resolution keys', () => {
     const keys = MODEL_PRICES_SEED.map(
-      (row) => `${row.provider}|${row.model}|${row.operation}|${row.serviceTier}`,
+      (row) => `${row.provider}|${row.model}|${row.operation}|${row.serviceTier}`
     )
     expect(new Set(keys).size).toBe(keys.length)
   })
@@ -105,7 +110,9 @@ describe('MODEL_PRICES_SEED', () => {
   /** The snapshot covers the mandated model families across every seeded provider. */
   it('covers the required model families', () => {
     const has = (provider: string, modelPrefix: string): boolean =>
-      MODEL_PRICES_SEED.some((row) => row.provider === provider && row.model.startsWith(modelPrefix))
+      MODEL_PRICES_SEED.some(
+        (row) => row.provider === provider && row.model.startsWith(modelPrefix)
+      )
     expect(has('openai', 'gpt-5')).toBe(true)
     expect(has('openai', 'text-embedding-3-small')).toBe(true)
     expect(has('openai', 'text-embedding-3-large')).toBe(true)
@@ -125,7 +132,10 @@ describe('MODEL_PRICES_SEED', () => {
   /** Anthropic cache rates follow the 0.1× / 1.25× / 2× of input multiples. */
   it('prices Anthropic cache tiers as multiples of input', () => {
     const opus = MODEL_PRICES_SEED.find(
-      (row) => row.provider === 'anthropic' && row.model === 'claude-opus-4' && row.serviceTier === 'standard',
+      (row) =>
+        row.provider === 'anthropic' &&
+        row.model === 'claude-opus-4' &&
+        row.serviceTier === 'standard'
     )
     expect(opus).toBeDefined()
     if (opus === undefined) return
@@ -137,7 +147,7 @@ describe('MODEL_PRICES_SEED', () => {
   /** Gemini rows carry the long-context tier threshold and rates. */
   it('includes Gemini long-context tier rows', () => {
     const geminiTiered = MODEL_PRICES_SEED.filter(
-      (row) => row.provider === 'gemini' && row.tierThresholdTokens !== undefined,
+      (row) => row.provider === 'gemini' && row.tierThresholdTokens !== undefined
     )
     expect(geminiTiered.length).toBeGreaterThanOrEqual(2)
     for (const row of geminiTiered) expect(row.tierThresholdTokens).toBe(200_000)
@@ -148,7 +158,7 @@ describe('MODEL_PRICES_SEED', () => {
     ...row,
     id: 'seed',
     effectiveFrom: new Date(0),
-    effectiveTo: null,
+    effectiveTo: null
   })
 
   /** A zeroed usage carrying only the given server-tool counts. */
@@ -166,7 +176,7 @@ describe('MODEL_PRICES_SEED', () => {
     audioOutTokens: 0,
     imageInTokens: 0,
     imageOutTokens: 0,
-    serverToolUse,
+    serverToolUse
   })
 
   /**
@@ -175,14 +185,19 @@ describe('MODEL_PRICES_SEED', () => {
    * engine end-to-end (the OpenAI `web_search_call` mismatch was unreachable).
    */
   it('bills every seeded web-search surcharge through computeCostNanoUsd', () => {
-    const seeded = MODEL_PRICES_SEED.filter((row) => row.unitRates?.web_search_requests !== undefined)
+    const seeded = MODEL_PRICES_SEED.filter(
+      (row) => row.unitRates?.web_search_requests !== undefined
+    )
     expect(seeded.some((row) => row.provider === 'openai')).toBe(true)
     expect(seeded.some((row) => row.provider === 'anthropic')).toBe(true)
     for (const row of seeded) {
       const rate = row.unitRates?.web_search_requests
       expect(rate).toBeDefined()
       if (rate === undefined) continue
-      const result = computeCostNanoUsd(usageWithTools({ web_search_requests: 3 }), toPriceVersion(row))
+      const result = computeCostNanoUsd(
+        usageWithTools({ web_search_requests: 3 }),
+        toPriceVersion(row)
+      )
       expect(result.surchargeNanoUsd).toBe(3n * rate)
       expect(result.totalNanoUsd).toBe(3n * rate)
     }

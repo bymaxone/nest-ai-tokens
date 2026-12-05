@@ -20,23 +20,43 @@ const foreign = (): Date => runInNewContext(`new Date('${ISO}')`) as Date
 
 describe('a date from another realm', () => {
   it('is a date to the brand check, as a Date of this realm and a subclass are', () => {
-    expect([local(), foreign(), new (class extends Date {})(ISO)].map(isDate)).toEqual([true, true, true])
+    expect([local(), foreign(), new (class extends Date {})(ISO)].map(isDate)).toEqual([
+      true,
+      true,
+      true
+    ])
   })
 
   it('is not one to the brand check when it only looks like one', () => {
-    expect([new Proxy(local(), {}), { getTime: () => 0 }, Object.assign({}, { [Symbol.toStringTag]: 'Date' }), null, undefined, 0, ISO].map(isDate)).toEqual([false, false, false, false, false, false, false])
+    expect(
+      [
+        new Proxy(local(), {}),
+        { getTime: () => 0 },
+        Object.assign({}, { [Symbol.toStringTag]: 'Date' }),
+        null,
+        undefined,
+        0,
+        ISO
+      ].map(isDate)
+    ).toEqual([false, false, false, false, false, false, false])
   })
 
   it('crosses the JSON boundary as the same ISO timestamp a local date does', () => {
-    expect(JSON.stringify(toJsonSafe({ anchorAt: foreign(), expiresAt: local() }))).toBe(`{"anchorAt":"${ISO}","expiresAt":"${ISO}"}`)
+    expect(JSON.stringify(toJsonSafe({ anchorAt: foreign(), expiresAt: local() }))).toBe(
+      `{"anchorAt":"${ISO}","expiresAt":"${ISO}"}`
+    )
   })
 
   it('hashes into the payload key as the same instant of a local date does', () => {
-    expect(deriveIdempotencyKey({ at: foreign(), n: 1n })).toBe(deriveIdempotencyKey({ at: local(), n: 1n }))
+    expect(deriveIdempotencyKey({ at: foreign(), n: 1n })).toBe(
+      deriveIdempotencyKey({ at: local(), n: 1n })
+    )
   })
 
   it('is bound by the SQL builder as a UTC timestamp, as a local date is', () => {
-    const [foreignStatement, localStatement] = [foreign(), local()].map((date) => sql`SELECT ${date}`)
+    const [foreignStatement, localStatement] = [foreign(), local()].map(
+      (date) => sql`SELECT ${date}`
+    )
     expect(foreignStatement?.text).toBe(localStatement?.text)
     expect(foreignStatement?.parameters).toEqual([ISO])
   })

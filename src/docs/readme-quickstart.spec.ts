@@ -58,7 +58,7 @@ function makeStore(): IAiTokensStore {
     commitReference: reject,
     dropReference: reject,
     getWindow: reject,
-    setWindowStart: reject,
+    setWindowStart: reject
   }
 }
 
@@ -67,14 +67,22 @@ const OPENAI_RESPONSE = {
   id: 'chatcmpl-1',
   object: 'chat.completion',
   model: 'gpt-5-mini',
-  choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'Squat 3x5.' } }],
-  usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 },
+  choices: [
+    { index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'Squat 3x5.' } }
+  ],
+  usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 }
 }
 
 /** The Quick Start service, with the provider client replaced by a stub that returns {@link OPENAI_RESPONSE}. */
 @Injectable()
 class WorkoutAiService {
-  readonly openai = { chat: { completions: { create: (): Promise<typeof OPENAI_RESPONSE> => Promise.resolve(OPENAI_RESPONSE) } } }
+  readonly openai = {
+    chat: {
+      completions: {
+        create: (): Promise<typeof OPENAI_RESPONSE> => Promise.resolve(OPENAI_RESPONSE)
+      }
+    }
+  }
 
   constructor(@Inject(MeteringService) private readonly metering: MeteringService) {}
 
@@ -87,21 +95,29 @@ class WorkoutAiService {
         tenantId,
         scope: { type: 'user', id: userId },
         feature: 'workout.generate',
-        idempotencyKey: deriveIdempotencyKey({ jobId }),
-      },
+        idempotencyKey: deriveIdempotencyKey({ jobId })
+      }
     })
     return res.choices[0]?.message.content
   }
 }
 
 /** Boot the Quick Start module over a fresh in-memory store. */
-async function bootQuickStart(): Promise<{ workout: WorkoutAiService; ledger: LedgerService; pricing: PricingService }> {
+async function bootQuickStart(): Promise<{
+  workout: WorkoutAiService
+  ledger: LedgerService
+  pricing: PricingService
+}> {
   const moduleRef = await Test.createTestingModule({
     imports: [BymaxAiTokensModule.forRoot({ store: makeStore() })],
-    providers: [WorkoutAiService],
+    providers: [WorkoutAiService]
   }).compile()
   await moduleRef.init()
-  return { workout: moduleRef.get(WorkoutAiService), ledger: moduleRef.get(LedgerService), pricing: moduleRef.get(PricingService) }
+  return {
+    workout: moduleRef.get(WorkoutAiService),
+    ledger: moduleRef.get(LedgerService),
+    pricing: moduleRef.get(PricingService)
+  }
 }
 
 describe('README Quick Start: record usage', () => {
@@ -126,7 +142,7 @@ describe('README Quick Start: record usage', () => {
       inputTokens: 1000,
       outputTokens: 500,
       rawCostNanoUsd: 1_250_000n,
-      priceMissing: false,
+      priceMissing: false
     })
   })
 
@@ -152,7 +168,7 @@ describe('README Quick Start: record usage', () => {
       serviceTier: 'standard',
       inputNanoUsdPerMillion: 2_000_000_000n,
       outputNanoUsdPerMillion: 10_000_000_000n,
-      effectiveFrom: new Date('2026-02-01T00:00:00.000Z'),
+      effectiveFrom: new Date('2026-02-01T00:00:00.000Z')
     })
 
     await expect(workout.generate('tenant-1', 'user-1', 'job-1')).resolves.toBe('Squat 3x5.')
@@ -172,17 +188,23 @@ class PrismaService {}
 class PrismaModule {}
 
 /** Boot the Quick Start module with wallets, budgets and the seeded prices, over the full in-memory store. */
-async function bootRegistered(strict = true): Promise<{ metering: MeteringService; wallets: WalletService }> {
+async function bootRegistered(
+  strict = true
+): Promise<{ metering: MeteringService; wallets: WalletService }> {
   const moduleRef = await Test.createTestingModule({
     imports: [
       BymaxAiTokensModule.forRoot({
         store: makeFullStore(),
         wallets: { creditRateNanoUsd: 5_000_000_000n },
         budgets: { defaultPolicy: 'block' },
-        scopeResolver: () => ({ tenantId: 'tenant-1', scope: { type: 'user', id: 'user-1' }, feature: 'workout.generate' }),
-        pricing: { seedFromSnapshot: true, strict },
-      }),
-    ],
+        scopeResolver: () => ({
+          tenantId: 'tenant-1',
+          scope: { type: 'user', id: 'user-1' },
+          feature: 'workout.generate'
+        }),
+        pricing: { seedFromSnapshot: true, strict }
+      })
+    ]
   }).compile()
   await moduleRef.init()
   return { metering: moduleRef.get(MeteringService), wallets: moduleRef.get(WalletService) }
@@ -190,7 +212,13 @@ async function bootRegistered(strict = true): Promise<{ metering: MeteringServic
 
 /** A request context for the default tenant and user; `over` replaces any field. */
 function requestContext(over: Partial<MeteringContext> = {}): MeteringContext {
-  return { tenantId: 'tenant-1', scope: { type: 'user', id: 'user-1' }, feature: 'workout.generate', idempotencyKey: 'key-1', ...over }
+  return {
+    tenantId: 'tenant-1',
+    scope: { type: 'user', id: 'user-1' },
+    feature: 'workout.generate',
+    idempotencyKey: 'key-1',
+    ...over
+  }
 }
 
 describe('README Quick Start: register the module', () => {
@@ -210,13 +238,19 @@ describe('README Quick Start: register the module', () => {
             wallets: { creditRateNanoUsd: 5_000_000_000n },
             budgets: { defaultPolicy: 'block', alertThresholds: [0.8, 1.0] },
             scopeResolver: (ctx: ExecutionContext) => {
-              const { user } = ctx.switchToHttp().getRequest<{ user: { tenantId: string; id: string } }>()
-              return { tenantId: user.tenantId, scope: { type: 'user' as const, id: user.id }, feature: 'workout.generate' }
+              const { user } = ctx
+                .switchToHttp()
+                .getRequest<{ user: { tenantId: string; id: string } }>()
+              return {
+                tenantId: user.tenantId,
+                scope: { type: 'user' as const, id: user.id },
+                feature: 'workout.generate'
+              }
             },
-            pricing: { seedFromSnapshot: true },
-          }),
-        }),
-      ],
+            pricing: { seedFromSnapshot: true }
+          })
+        })
+      ]
     }).compile()
 
     await expect(moduleRef.init()).resolves.toBeDefined()
@@ -226,28 +260,55 @@ describe('README Quick Start: register the module', () => {
   /** The factory above only stays the README's if the README still declares each option it uses. */
   it('declares in the README every option the booted module uses', () => {
     const readme = readFileSync(join(__dirname, '../../README.md'), 'utf8')
-    const section = readme.slice(readme.indexOf('### 2 — Register the module'), readme.indexOf('### 3 — Record usage'))
+    const section = readme.slice(
+      readme.indexOf('### 2 — Register the module'),
+      readme.indexOf('### 3 — Record usage')
+    )
 
-    for (const option of ['markup:', 'wallets:', 'budgets:', 'scopeResolver:', 'pricing:']) expect(section).toContain(option)
+    for (const option of ['markup:', 'wallets:', 'budgets:', 'scopeResolver:', 'pricing:'])
+      expect(section).toContain(option)
   })
 })
 
 describe('README behaviours around record(), holds and prices', () => {
-  const RESPONSE = { id: 'chatcmpl-1', model: 'gpt-5-mini', choices: [], usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 } }
-  const VERCEL_RESULT = { text: 'hi', usage: { inputTokens: 1000, outputTokens: 500, totalTokens: 1500 }, response: { modelId: 'gpt-5-mini' } }
+  const RESPONSE = {
+    id: 'chatcmpl-1',
+    model: 'gpt-5-mini',
+    choices: [],
+    usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 }
+  }
+  const VERCEL_RESULT = {
+    text: 'hi',
+    usage: { inputTokens: 1000, outputTokens: 500, totalTokens: 1500 },
+    response: { modelId: 'gpt-5-mini' }
+  }
 
   /** README section 3: a retry has to repeat `enforce`, and an omitted one counts as false. */
   it('replays a retry with the same enforce and refuses one with another', async () => {
     const { metering } = await bootRegistered()
-    const first = await metering.record({ usage: RESPONSE, preset: providerPresets.openaiChat, context: requestContext({ enforce: false }) })
+    const first = await metering.record({
+      usage: RESPONSE,
+      preset: providerPresets.openaiChat,
+      context: requestContext({ enforce: false })
+    })
 
-    const omitted = await metering.record({ usage: RESPONSE, preset: providerPresets.openaiChat, context: requestContext() })
+    const omitted = await metering.record({
+      usage: RESPONSE,
+      preset: providerPresets.openaiChat,
+      context: requestContext()
+    })
     const flipped = await metering
-      .record({ usage: RESPONSE, preset: providerPresets.openaiChat, context: requestContext({ enforce: true }) })
+      .record({
+        usage: RESPONSE,
+        preset: providerPresets.openaiChat,
+        context: requestContext({ enforce: true })
+      })
       .catch((error: unknown) => error)
 
     expect(omitted.id).toBe(first.id)
-    expect((flipped as AiTokensException).getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_IDEMPOTENCY_CONFLICT' } })
+    expect((flipped as AiTokensException).getResponse()).toMatchObject({
+      error: { code: 'AI_TOKENS_IDEMPOTENCY_CONFLICT' }
+    })
   })
 
   /** README Providers Matrix: record() with vercelAiSdk has no provider, a hold sized with it is `openai`. */
@@ -255,27 +316,59 @@ describe('README behaviours around record(), holds and prices', () => {
     const { metering, wallets } = await bootRegistered()
     await wallets.grant(
       { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'user-1' },
-      { amountNanoUsd: 50_000_000n, idempotencyKey: 'grant-1', reason: 'seed', effectiveAt: new Date(0) },
+      {
+        amountNanoUsd: 50_000_000n,
+        idempotencyKey: 'grant-1',
+        reason: 'seed',
+        effectiveAt: new Date(0)
+      }
     )
 
-    const hold = await metering.hold(requestContext({ idempotencyKey: 'hold-1', preset: providerPresets.vercelAiSdk, baseModel: 'gpt-5-mini' }), { tokens: 1500 })
-    const captured = await metering.capture(hold, requestContext(), VERCEL_RESULT, providerPresets.vercelAiSdk)
+    const hold = await metering.hold(
+      requestContext({
+        idempotencyKey: 'hold-1',
+        preset: providerPresets.vercelAiSdk,
+        baseModel: 'gpt-5-mini'
+      }),
+      { tokens: 1500 }
+    )
+    const captured = await metering.capture(
+      hold,
+      requestContext(),
+      VERCEL_RESULT,
+      providerPresets.vercelAiSdk
+    )
     const recorded = await metering
-      .record({ usage: VERCEL_RESULT, preset: providerPresets.vercelAiSdk, context: requestContext({ idempotencyKey: 'record-1' }) })
+      .record({
+        usage: VERCEL_RESULT,
+        preset: providerPresets.vercelAiSdk,
+        context: requestContext({ idempotencyKey: 'record-1' })
+      })
       .catch((error: unknown) => error)
 
     expect(captured).toMatchObject({ provider: 'openai', model: 'gpt-5-mini', status: 'posted' })
-    expect((recorded as AiTokensException).getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_PRICE_NOT_FOUND' } })
+    expect((recorded as AiTokensException).getResponse()).toMatchObject({
+      error: { code: 'AI_TOKENS_PRICE_NOT_FOUND' }
+    })
   })
 
   /** README Providers Matrix: a price row belongs to one provider id, so the same model id under another provider has none. */
-  it('does not price a model id from another provider\'s row', async () => {
+  it("does not price a model id from another provider's row", async () => {
     const { metering } = await bootRegistered()
 
     const refused = await metering
-      .record({ usage: RESPONSE, preset: providerPresets.openaiCompatible('together'), context: requestContext() })
+      .record({
+        usage: RESPONSE,
+        preset: providerPresets.openaiCompatible('together'),
+        context: requestContext()
+      })
       .catch((error: unknown) => error)
 
-    expect((refused as AiTokensException).getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_PRICE_NOT_FOUND', details: { provider: 'together', model: 'gpt-5-mini' } } })
+    expect((refused as AiTokensException).getResponse()).toMatchObject({
+      error: {
+        code: 'AI_TOKENS_PRICE_NOT_FOUND',
+        details: { provider: 'together', model: 'gpt-5-mini' }
+      }
+    })
   })
 })

@@ -15,12 +15,25 @@ describe('refund to source tie order', () => {
   it('gives the odd unit to the grant with the lower sequence, not the older timestamp', async () => {
     let clock = new Date('2030-01-02T00:00:00.000Z')
     const store = new InMemoryWalletStore({ now: () => clock })
-    const first = await store.appendEntry(REF, grantEntry({ idempotencyKey: 'g1', amountNanoUsd: 100n }))
+    const first = await store.appendEntry(
+      REF,
+      grantEntry({ idempotencyKey: 'g1', amountNanoUsd: 100n })
+    )
     clock = new Date('2030-01-01T00:00:00.000Z')
     await store.appendEntry(REF, grantEntry({ idempotencyKey: 'g2', amountNanoUsd: 100n }))
     clock = new Date('2030-01-03T00:00:00.000Z')
-    const debit = await store.conditionalDebit(REF, debitEntry(200n, { idempotencyKey: 'host-debit', usageRecordId: 'u-1' }), 0n)
-    const refund: NewWalletEntry = { ...grantEntry({ idempotencyKey: 'r1' }), type: 'refund', amountNanoUsd: 1n, usageRecordId: 'u-1', reason: 'tie' }
+    const debit = await store.conditionalDebit(
+      REF,
+      debitEntry(200n, { idempotencyKey: 'host-debit', usageRecordId: 'u-1' }),
+      0n
+    )
+    const refund: NewWalletEntry = {
+      ...grantEntry({ idempotencyKey: 'r1' }),
+      type: 'refund',
+      amountNanoUsd: 1n,
+      usageRecordId: 'u-1',
+      reason: 'tie'
+    }
 
     await store.refundToSource(REF, { entry: refund, debitEntryId: debit?.id ?? '', now: clock })
 

@@ -19,7 +19,18 @@ describe('budget.keys — composite key injectivity', () => {
   // shape in which a collision is possible at all.
 
   /** A budget id that embeds both delimiters, a whole key tail, and the expanded-year prefix. */
-  const ADVERSARIAL = ['x', 'x:', 'x|', 'x:cost', 'x:tokens', 'x:+0', 'x:+01', 'x:2026-06-15T00:00:00.000Z', 'x:2026-06-15T00:00:00.000Z:cost', 'x|2026-06-15T00:00:00.000Z']
+  const ADVERSARIAL = [
+    'x',
+    'x:',
+    'x|',
+    'x:cost',
+    'x:tokens',
+    'x:+0',
+    'x:+01',
+    'x:2026-06-15T00:00:00.000Z',
+    'x:2026-06-15T00:00:00.000Z:cost',
+    'x|2026-06-15T00:00:00.000Z'
+  ]
 
   /** A UTC midnight on 1 January of `year`, including years outside the 0000-9999 range. */
   function january(year: number): Date {
@@ -29,7 +40,13 @@ describe('budget.keys — composite key injectivity', () => {
     return at
   }
 
-  const WINDOWS = [new Date('2026-06-15T00:00:00.000Z'), new Date('2026-07-15T00:00:00.000Z'), january(0), january(10000), january(-1)]
+  const WINDOWS = [
+    new Date('2026-06-15T00:00:00.000Z'),
+    new Date('2026-07-15T00:00:00.000Z'),
+    january(0),
+    january(10000),
+    january(-1)
+  ]
 
   /** The dimension set the key is built from; a change here must reach these tests. */
   it('exposes exactly the three counter dimensions', () => {
@@ -39,12 +56,16 @@ describe('budget.keys — composite key injectivity', () => {
 
   /** LAYOUT: the dimension is last and the timestamp second-to-last. A reorder fails here. */
   it('composes the counter key as prefix, id, timestamp, then dimension', () => {
-    expect(counterKey('b1', new Date('2026-06-15T00:00:00.000Z'), 'cost')).toBe('ai_tokens:budget:b1:2026-06-15T00:00:00.000Z:cost')
+    expect(counterKey('b1', new Date('2026-06-15T00:00:00.000Z'), 'cost')).toBe(
+      'ai_tokens:budget:b1:2026-06-15T00:00:00.000Z:cost'
+    )
   })
 
   /** LAYOUT: the dedupe key is the id, a pipe, then the timestamp. A delimiter change fails here. */
   it('composes the window key as id, pipe, then timestamp', () => {
-    expect(windowKey('b1', new Date('2026-06-15T00:00:00.000Z'))).toBe('b1|2026-06-15T00:00:00.000Z')
+    expect(windowKey('b1', new Date('2026-06-15T00:00:00.000Z'))).toBe(
+      'b1|2026-06-15T00:00:00.000Z'
+    )
   })
 
   /** FACT 1: the dimension is whatever follows the last `:`, so no dimension may contain it. */
@@ -56,7 +77,9 @@ describe('budget.keys — composite key injectivity', () => {
 
   /** FACT 2, through the key: an in-range window contributes a 24-character tail segment. */
   it('gives every in-range window the same tail length in the key', () => {
-    const lengths = new Set([0, 1970, 2026, 9999].map((year) => counterKey('b1', january(year), 'cost').length))
+    const lengths = new Set(
+      [0, 1970, 2026, 9999].map((year) => counterKey('b1', january(year), 'cost').length)
+    )
     expect([...lengths]).toEqual([counterKey('b1', january(2026), 'cost').length])
   })
 
@@ -68,7 +91,9 @@ describe('budget.keys — composite key injectivity', () => {
     const expanded = counterKey('x', january(10000), 'cost')
     const inRange = counterKey('x:+0', january(0), 'cost')
     expect(expanded).toHaveLength(inRange.length)
-    const differing = Array.from({ length: expanded.length }, (_, index) => index).filter((index) => expanded.charAt(index) !== inRange.charAt(index))
+    const differing = Array.from({ length: expanded.length }, (_, index) => index).filter(
+      (index) => expanded.charAt(index) !== inRange.charAt(index)
+    )
     expect(differing).toHaveLength(1)
     expect(expanded.charAt(differing[0] ?? -1)).toBe('1')
     expect(inRange.charAt(differing[0] ?? -1)).toBe(':')

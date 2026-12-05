@@ -41,7 +41,7 @@ function input(over: Partial<LedgerAppendInput> = {}): LedgerAppendInput {
     isSystemCost: false,
     enforced: false,
     occurredAt: new Date('2026-06-01T00:00:00.000Z'),
-    ...over,
+    ...over
   }
 }
 
@@ -50,7 +50,10 @@ async function refusal(promise: Promise<unknown>): Promise<{ code: string; reaso
   const error = await promise.catch((caught: unknown) => caught)
   expect(error).toBeInstanceOf(AiTokensException)
   const body = (error as AiTokensException).getResponse() as AiTokensErrorResponse
-  return { code: body.error.code, reason: (body.error.details as { reason?: unknown } | undefined)?.reason }
+  return {
+    code: body.error.code,
+    reason: (body.error.details as { reason?: unknown } | undefined)?.reason
+  }
 }
 
 describe('LedgerService correlationId filter', () => {
@@ -90,8 +93,12 @@ describe('LedgerService correlationId filter', () => {
   it('refuses an id that is too long, holds a NUL or is not text', async () => {
     const service = await seed()
     expect(await service.query({ tenantId: 't1', correlationId: 'x'.repeat(256) })).toEqual([])
-    expect((await refusal(service.query({ tenantId: 't1', correlationId: 'x'.repeat(257) }))).reason).toBe('correlationId must be at most 256 characters')
-    expect((await refusal(service.sumCost({ tenantId: 't1', correlationId: 'a\u0000b' }))).reason).toBe('correlationId must not contain a NUL character')
+    expect(
+      (await refusal(service.query({ tenantId: 't1', correlationId: 'x'.repeat(257) }))).reason
+    ).toBe('correlationId must be at most 256 characters')
+    expect(
+      (await refusal(service.sumCost({ tenantId: 't1', correlationId: 'a\u0000b' }))).reason
+    ).toBe('correlationId must not contain a NUL character')
     const bad = { tenantId: 't1', correlationId: 5 } as unknown as { tenantId: string }
     expect((await refusal(service.query(bad))).reason).toBe('correlationId must be a string')
   })
@@ -116,8 +123,13 @@ describe('LedgerService.transition to reversed', () => {
     const service = new LedgerService(new InMemoryLedgerStore())
     const original = await service.append(input(), 'k1')
     const compensating = await service.reverse(original.id, 'refund')
-    const refused = await refusal(service.transition(compensating.id, 'posted', 'reversed', { reversedByRecordId: 'x' }))
-    expect(refused).toEqual({ code: 'AI_TOKENS_IDEMPOTENCY_CONFLICT', reason: 'cannot reverse a compensating record' })
+    const refused = await refusal(
+      service.transition(compensating.id, 'posted', 'reversed', { reversedByRecordId: 'x' })
+    )
+    expect(refused).toEqual({
+      code: 'AI_TOKENS_IDEMPOTENCY_CONFLICT',
+      reason: 'cannot reverse a compensating record'
+    })
     expect((await service.findById(compensating.id))?.status).toBe('posted')
   })
 
@@ -125,8 +137,12 @@ describe('LedgerService.transition to reversed', () => {
   it('annotates an ordinary posted record and answers null for a missing one', async () => {
     const service = new LedgerService(new InMemoryLedgerStore())
     const row = await service.append(input(), 'k1')
-    expect((await service.transition(row.id, 'posted', 'reversed', { reversedByRecordId: 'c1' }))?.status).toBe('reversed')
-    expect(await service.transition('missing', 'posted', 'reversed', { reversedByRecordId: 'c1' })).toBeNull()
+    expect(
+      (await service.transition(row.id, 'posted', 'reversed', { reversedByRecordId: 'c1' }))?.status
+    ).toBe('reversed')
+    expect(
+      await service.transition('missing', 'posted', 'reversed', { reversedByRecordId: 'c1' })
+    ).toBeNull()
   })
 
   /** A settlement and a release make the one store call, `transition`, and read no record. */

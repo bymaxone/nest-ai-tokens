@@ -24,7 +24,10 @@ export interface EmitterChannel {
  * @param enabled Whether the emitter channel is enabled (`events.emitter`).
  * @returns The channel, or `null` when unavailable.
  */
-export async function resolveEmitterChannel(moduleRef: ModuleRef, enabled: boolean): Promise<EmitterChannel | null> {
+export async function resolveEmitterChannel(
+  moduleRef: ModuleRef,
+  enabled: boolean
+): Promise<EmitterChannel | null> {
   if (!enabled) return null
   try {
     const emitterModule = await import('@nestjs/event-emitter')
@@ -32,7 +35,7 @@ export async function resolveEmitterChannel(moduleRef: ModuleRef, enabled: boole
     return {
       emit: (type: string, envelope: unknown): void => {
         emitter.emit(type, envelope)
-      },
+      }
     }
   } catch {
     return null

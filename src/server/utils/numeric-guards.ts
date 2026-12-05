@@ -27,7 +27,12 @@ export function isPositiveBigint(value: unknown): value is bigint {
 
 /** A bigint other than 0 that a `BIGINT` column holds, in either direction: an adjustment that moves money up or down. */
 export function isNonZeroBigint(value: unknown): value is bigint {
-  return typeof value === 'bigint' && value !== 0n && value <= MAX_STORED_BIGINT && value >= -MAX_STORED_BIGINT - 1n
+  return (
+    typeof value === 'bigint' &&
+    value !== 0n &&
+    value <= MAX_STORED_BIGINT &&
+    value >= -MAX_STORED_BIGINT - 1n
+  )
 }
 
 /** A number above 0 and at most 1: an alert threshold, the fraction of a limit at which it fires. */
@@ -43,7 +48,12 @@ export function isFraction(value: unknown): value is number {
 export function isValidDate(value: unknown): value is Date {
   if (!isDate(value)) return false
   try {
-    return Number.isFinite(value.getTime()) && Number.isFinite(Date.prototype.getTime.call(value)) && Number.isFinite(value.valueOf()) && typeof value.toISOString() === 'string'
+    return (
+      Number.isFinite(value.getTime()) &&
+      Number.isFinite(Date.prototype.getTime.call(value)) &&
+      Number.isFinite(value.valueOf()) &&
+      typeof value.toISOString() === 'string'
+    )
   } catch {
     return false
   }

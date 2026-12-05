@@ -16,7 +16,6 @@ import { PrismaAiTokensStore } from '@bymax-one/nest-ai-tokens/prisma'
 import { POSTGRES_IMAGE } from './images'
 import { shippedMigrationSql } from './migration-files'
 
-
 /**
  * Build a client for a Testcontainers database.
  *
@@ -75,7 +74,7 @@ function makeRecord(over: Partial<NewUsageRecord> = {}): NewUsageRecord {
     isSystemCost: false,
     enforced: false,
     occurredAt: new Date('2026-06-01T00:00:00.000Z'),
-    ...over,
+    ...over
   }
 }
 
@@ -110,7 +109,7 @@ describe('PrismaAiTokensStore (Testcontainers PostgreSQL)', () => {
     `
     expect(rows.map((r) => r.indexname).sort()).toEqual([
       'ai_model_prices_open_row_key',
-      'ai_usage_records_pending_createdAt_idx',
+      'ai_usage_records_pending_createdAt_idx'
     ])
   })
 
@@ -143,11 +142,21 @@ describe('PrismaAiTokensStore (Testcontainers PostgreSQL)', () => {
   it('flags a foreign key whose only index is partial', async () => {
     await prisma.$executeRawUnsafe('CREATE SCHEMA "zz_fk_scratch"')
     try {
-      await prisma.$executeRawUnsafe('CREATE TABLE "zz_fk_scratch"."parent" ("id" INTEGER PRIMARY KEY)')
-      await prisma.$executeRawUnsafe('CREATE TABLE "zz_fk_scratch"."child" ("parentId" INTEGER REFERENCES "zz_fk_scratch"."parent" ("id"))')
-      await prisma.$executeRawUnsafe('CREATE INDEX "child_partial_idx" ON "zz_fk_scratch"."child" ("parentId") WHERE "parentId" > 0')
-      expect(await foreignKeysWithoutIndex('zz_fk_scratch')).toEqual(['zz_fk_scratch.child.child_parentId_fkey'])
-      await prisma.$executeRawUnsafe('CREATE INDEX "child_full_idx" ON "zz_fk_scratch"."child" ("parentId")')
+      await prisma.$executeRawUnsafe(
+        'CREATE TABLE "zz_fk_scratch"."parent" ("id" INTEGER PRIMARY KEY)'
+      )
+      await prisma.$executeRawUnsafe(
+        'CREATE TABLE "zz_fk_scratch"."child" ("parentId" INTEGER REFERENCES "zz_fk_scratch"."parent" ("id"))'
+      )
+      await prisma.$executeRawUnsafe(
+        'CREATE INDEX "child_partial_idx" ON "zz_fk_scratch"."child" ("parentId") WHERE "parentId" > 0'
+      )
+      expect(await foreignKeysWithoutIndex('zz_fk_scratch')).toEqual([
+        'zz_fk_scratch.child.child_parentId_fkey'
+      ])
+      await prisma.$executeRawUnsafe(
+        'CREATE INDEX "child_full_idx" ON "zz_fk_scratch"."child" ("parentId")'
+      )
       expect(await foreignKeysWithoutIndex('zz_fk_scratch')).toEqual([])
     } finally {
       await prisma.$executeRawUnsafe('DROP SCHEMA "zz_fk_scratch" CASCADE')
@@ -164,17 +173,22 @@ describe('PrismaAiTokensStore (Testcontainers PostgreSQL)', () => {
     const replay = await store.append(makeRecord({ idempotencyKey: 'append-1' }), 'hash-A')
     expect(replay.id).toBe(first.id)
 
-    await expect(store.append(makeRecord({ idempotencyKey: 'append-1' }), 'hash-B')).rejects.toMatchObject({
-      isAiTokensLedgerConflict: true,
+    await expect(
+      store.append(makeRecord({ idempotencyKey: 'append-1' }), 'hash-B')
+    ).rejects.toMatchObject({
+      isAiTokensLedgerConflict: true
     })
   })
 
   /** Two connections racing the same pending → posted transition: exactly one wins. */
   it('lets exactly one connection win a transition race', async () => {
-    const hold = await store.append(makeRecord({ idempotencyKey: 'race-1', status: 'pending' }), 'hash-hold')
+    const hold = await store.append(
+      makeRecord({ idempotencyKey: 'race-1', status: 'pending' }),
+      'hash-hold'
+    )
     const results = await Promise.all([
       store.transition(hold.id, 'pending', 'posted', { billedCostNanoUsd: 1n }),
-      storeB.transition(hold.id, 'pending', 'posted', { billedCostNanoUsd: 2n }),
+      storeB.transition(hold.id, 'pending', 'posted', { billedCostNanoUsd: 2n })
     ])
     expect(results.filter((r) => r === null)).toHaveLength(1)
     expect(results.filter((r) => r !== null)).toHaveLength(1)
@@ -182,18 +196,26 @@ describe('PrismaAiTokensStore (Testcontainers PostgreSQL)', () => {
 
   /** pending → released persists a legal audit annotation (matching the service contract). */
   it('persists a legal annotation on a release', async () => {
-    const hold = await store.append(makeRecord({ idempotencyKey: 'release-1', status: 'pending' }), 'hash-rel')
-    const released = await store.transition(hold.id, 'pending', 'released', { correlationId: 'corr-release' })
+    const hold = await store.append(
+      makeRecord({ idempotencyKey: 'release-1', status: 'pending' }),
+      'hash-rel'
+    )
+    const released = await store.transition(hold.id, 'pending', 'released', {
+      correlationId: 'corr-release'
+    })
     expect(released?.status).toBe('released')
     expect(released?.correlationId).toBe('corr-release')
   })
 
   /** A settlement patch that targets an immutable identity column is rejected, never silently dropped. */
   it('rejects an out-of-whitelist key on a settlement', async () => {
-    const hold = await store.append(makeRecord({ idempotencyKey: 'reject-posted', status: 'pending' }), 'hash-rp')
-    await expect(store.transition(hold.id, 'pending', 'posted', { tenantId: 'hijacked' })).rejects.toBeInstanceOf(
-      AiTokensException,
+    const hold = await store.append(
+      makeRecord({ idempotencyKey: 'reject-posted', status: 'pending' }),
+      'hash-rp'
     )
+    await expect(
+      store.transition(hold.id, 'pending', 'posted', { tenantId: 'hijacked' })
+    ).rejects.toBeInstanceOf(AiTokensException)
     const untouched = await store.findById(hold.id)
     expect(untouched?.status).toBe('pending')
     expect(untouched?.tenantId).toBe('t1')
@@ -201,20 +223,28 @@ describe('PrismaAiTokensStore (Testcontainers PostgreSQL)', () => {
 
   /** An amount patch on a release is rejected (a void never rewrites amounts). */
   it('rejects an amount patch on a release', async () => {
-    const hold = await store.append(makeRecord({ idempotencyKey: 'reject-released', status: 'pending' }), 'hash-rr')
-    await expect(store.transition(hold.id, 'pending', 'released', { billedCostNanoUsd: 1n })).rejects.toBeInstanceOf(
-      AiTokensException,
+    const hold = await store.append(
+      makeRecord({ idempotencyKey: 'reject-released', status: 'pending' }),
+      'hash-rr'
     )
+    await expect(
+      store.transition(hold.id, 'pending', 'released', { billedCostNanoUsd: 1n })
+    ).rejects.toBeInstanceOf(AiTokensException)
     const untouched = await store.findById(hold.id)
     expect(untouched?.status).toBe('pending')
   })
 
   /** Concurrent effective-dated upserts keep exactly one open row for the key. */
   it('keeps one open price row under concurrent upserts', async () => {
-    const base = { provider: 'openai', model: 'race-model', operation: 'chat' as const, serviceTier: 'standard' as const }
+    const base = {
+      provider: 'openai',
+      model: 'race-model',
+      operation: 'chat' as const,
+      serviceTier: 'standard' as const
+    }
     await Promise.all([
       store.upsertPrice({ ...base, inputNanoUsdPerMillion: 100n }),
-      storeB.upsertPrice({ ...base, inputNanoUsdPerMillion: 200n }),
+      storeB.upsertPrice({ ...base, inputNanoUsdPerMillion: 200n })
     ])
     const open = await prisma.$queryRaw<{ count: bigint }[]>`
       SELECT COUNT(*)::bigint AS count FROM "ai_model_prices"
@@ -241,9 +271,15 @@ describe('PrismaAiTokensStore (Testcontainers PostgreSQL)', () => {
       serviceTier: 'standard',
       inputNanoUsdPerMillion: 3_000_000_000n,
       unitRates: { web_search_requests: 10_000_000n },
-      effectiveFrom: new Date('2020-01-01T00:00:00.000Z'),
+      effectiveFrom: new Date('2020-01-01T00:00:00.000Z')
     })
-    const rate = await store.resolveRate('anthropic', 'claude', 'chat', 'standard', new Date('2026-06-01T00:00:00.000Z'))
+    const rate = await store.resolveRate(
+      'anthropic',
+      'claude',
+      'chat',
+      'standard',
+      new Date('2026-06-01T00:00:00.000Z')
+    )
     expect(rate?.unitRates).toEqual({ web_search_requests: 10_000_000n })
     expect(rate?.inputNanoUsdPerMillion).toBe(3_000_000_000n)
   })
@@ -251,8 +287,14 @@ describe('PrismaAiTokensStore (Testcontainers PostgreSQL)', () => {
   /** sumCost aggregates posted + reversed rows into exact bigint totals. */
   it('aggregates sumCost over the filtered rows', async () => {
     const tenantId = 'sum-tenant'
-    await store.append(makeRecord({ tenantId, idempotencyKey: 's1', rawCostNanoUsd: 100n, billedCostNanoUsd: 400n }), 'h1')
-    await store.append(makeRecord({ tenantId, idempotencyKey: 's2', rawCostNanoUsd: 30n, billedCostNanoUsd: 120n }), 'h2')
+    await store.append(
+      makeRecord({ tenantId, idempotencyKey: 's1', rawCostNanoUsd: 100n, billedCostNanoUsd: 400n }),
+      'h1'
+    )
+    await store.append(
+      makeRecord({ tenantId, idempotencyKey: 's2', rawCostNanoUsd: 30n, billedCostNanoUsd: 120n }),
+      'h2'
+    )
     const summary = await store.sumCost({ tenantId, status: ['posted', 'reversed'] })
     expect(summary.rawCostNanoUsd).toBe(130n)
     expect(summary.billedCostNanoUsd).toBe(520n)
@@ -277,7 +319,11 @@ describe('PrismaAiTokensStore (Testcontainers PostgreSQL)', () => {
     const on = new LedgerService(store, { ledger: { hashChain: true } })
     const first = await on.append(makeRecord({ tenantId: 'mixed-t', inputTokens: 3 }), 'm3')
     await on.append(makeRecord({ tenantId: 'mixed-t', inputTokens: 4 }), 'm4')
-    expect(await on.verifyChain('mixed-t')).toEqual({ valid: true, unchainedCount: 2, chainStartsAtRecordId: first.id })
+    expect(await on.verifyChain('mixed-t')).toEqual({
+      valid: true,
+      unchainedCount: 2,
+      chainStartsAtRecordId: first.id
+    })
   })
 
   /** A hold created before a record that settled first still verifies: the chain follows its links, not the creation order. */
@@ -286,7 +332,11 @@ describe('PrismaAiTokensStore (Testcontainers PostgreSQL)', () => {
     const hold = await service.append(makeRecord({ tenantId: 'order-t', status: 'pending' }), 'o1')
     const quick = await service.append(makeRecord({ tenantId: 'order-t', inputTokens: 7 }), 'o2')
     await service.transition(hold.id, 'pending', 'posted', { billedCostNanoUsd: 5n })
-    expect(await service.verifyChain('order-t')).toEqual({ valid: true, unchainedCount: 0, chainStartsAtRecordId: quick.id })
+    expect(await service.verifyChain('order-t')).toEqual({
+      valid: true,
+      unchainedCount: 0,
+      chainStartsAtRecordId: quick.id
+    })
   })
 
   /** The hold links to the record that settled before it and the next record links to the hold: a linear chain, so no fork is reported. */
@@ -296,6 +346,10 @@ describe('PrismaAiTokensStore (Testcontainers PostgreSQL)', () => {
     const quick = await service.append(makeRecord({ tenantId: 'share-t', inputTokens: 7 }), 's2')
     await service.transition(hold.id, 'pending', 'posted', { billedCostNanoUsd: 5n })
     await service.append(makeRecord({ tenantId: 'share-t', inputTokens: 8 }), 's3')
-    expect(await service.verifyChain('share-t')).toEqual({ valid: true, unchainedCount: 0, chainStartsAtRecordId: quick.id })
+    expect(await service.verifyChain('share-t')).toEqual({
+      valid: true,
+      unchainedCount: 0,
+      chainStartsAtRecordId: quick.id
+    })
   })
 })

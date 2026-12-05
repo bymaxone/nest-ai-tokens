@@ -8,7 +8,15 @@
 
 import type { AiTokensErrorResponse } from '@bymax-one/nest-ai-tokens/shared'
 import type { AiTokensException } from '@bymax-one/nest-ai-tokens'
-import { bootMeteringModule, e2eContext, e2eUsage, seedPrice, startPostgres, type Booted, type PostgresFixture } from './harness'
+import {
+  bootMeteringModule,
+  e2eContext,
+  e2eUsage,
+  seedPrice,
+  startPostgres,
+  type Booted,
+  type PostgresFixture
+} from './harness'
 
 /** Read the typed error code from a thrown `AiTokensException`. */
 function codeOf(error: unknown): string {
@@ -44,9 +52,11 @@ describe('E2E — idempotent retry (§8.4)', () => {
 
   /** Same key with a changed payload is a 409 conflict. */
   it('rejects a changed payload under the same key', async () => {
-    const context = e2eContext({ idempotencyKey: "retry-2" })
+    const context = e2eContext({ idempotencyKey: 'retry-2' })
     await app.metering.record({ usage: e2eUsage(), context })
-    const error = await app.metering.record({ usage: e2eUsage({ inputTokens: 2000 }), context }).catch((e: unknown) => e)
+    const error = await app.metering
+      .record({ usage: e2eUsage({ inputTokens: 2000 }), context })
+      .catch((e: unknown) => e)
     expect(codeOf(error)).toBe('AI_TOKENS_IDEMPOTENCY_CONFLICT')
     expect((error as AiTokensException).getStatus()).toBe(409)
   })

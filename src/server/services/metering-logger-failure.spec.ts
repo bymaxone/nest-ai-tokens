@@ -17,7 +17,11 @@ import { MarkupResolver } from './markup.resolver'
 import { MeteringService } from './metering.service'
 import { PricingService } from './pricing.service'
 
-const CONTEXT: MeteringContext = { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply' }
+const CONTEXT: MeteringContext = {
+  tenantId: 'tenant-1',
+  scope: { type: 'user', id: 'u1' },
+  feature: 'chat.reply'
+}
 
 const USAGE: NormalizedUsage = {
   provider: 'openai',
@@ -32,7 +36,7 @@ const USAGE: NormalizedUsage = {
   audioInTokens: 0,
   audioOutTokens: 0,
   imageInTokens: 0,
-  imageOutTokens: 0,
+  imageOutTokens: 0
 }
 
 describe('MeteringService.record with a host logger that throws', () => {
@@ -49,19 +53,33 @@ describe('MeteringService.record with a host logger that throws', () => {
       holds: { ttlSeconds: 60, reaperIntervalSeconds: 300 },
       wallets: { enabled: false },
       budgets: { enabled: false },
-      events: { emitter: true, sink: { deliver: () => Promise.reject(new Error('webhook down')) } },
+      events: { emitter: true, sink: { deliver: () => Promise.reject(new Error('webhook down')) } }
     } as unknown as ResolvedAiTokensOptions
     const emitter = {
       emit: (): never => {
         throw new Error('listener boom')
-      },
+      }
     }
     const dispatcher = new EventDispatcher({ get: () => emitter } as unknown as ModuleRef, options)
     await dispatcher.onModuleInit()
     const ledgerStore = new InMemoryLedgerStore()
     const pricingStore = new InMemoryPricingStore()
-    await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
-    const service = new MeteringService(new LedgerService(ledgerStore, options), new PricingService(options, pricingStore), new MarkupResolver(options), options, createMeteringEventHooks(dispatcher))
+    await pricingStore.upsertPrice({
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      serviceTier: 'standard',
+      inputNanoUsdPerMillion: 1_250_000_000n,
+      outputNanoUsdPerMillion: 10_000_000_000n,
+      effectiveFrom: new Date(0)
+    })
+    const service = new MeteringService(
+      new LedgerService(ledgerStore, options),
+      new PricingService(options, pricingStore),
+      new MarkupResolver(options),
+      options,
+      createMeteringEventHooks(dispatcher)
+    )
 
     const result = await service.record({ usage: USAGE, context: CONTEXT })
 

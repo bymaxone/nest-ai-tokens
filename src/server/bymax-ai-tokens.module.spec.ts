@@ -9,7 +9,12 @@ import { applyMarkup, computeCostNanoUsd, normalizeOpenAiChatUsage } from '../sh
 import type { AiTokensEvent } from '../shared'
 import { makeFullStore } from '../../test/fakes/full-store'
 import { InMemoryPricingStore } from '../../test/fakes/in-memory-pricing-store'
-import { ExportConsumer, ExportConsumerModule, makeLiveStore, makeStore } from '../../test/fakes/module-fixtures'
+import {
+  ExportConsumer,
+  ExportConsumerModule,
+  makeLiveStore,
+  makeStore
+} from '../../test/fakes/module-fixtures'
 import {
   BYMAX_AI_TOKENS_BUDGET_COUNTER,
   BYMAX_AI_TOKENS_BUDGET_STORE,
@@ -17,7 +22,7 @@ import {
   BYMAX_AI_TOKENS_OPTIONS,
   BYMAX_AI_TOKENS_PRICING_STORE,
   BYMAX_AI_TOKENS_TELEMETRY,
-  BYMAX_AI_TOKENS_WALLET_STORE,
+  BYMAX_AI_TOKENS_WALLET_STORE
 } from './bymax-ai-tokens.constants'
 import { BymaxAiTokensModule } from './bymax-ai-tokens.module'
 import type { ResolvedAiTokensOptions } from './config'
@@ -26,23 +31,32 @@ import { withoutRealmGuard } from './utils/prototype-guard'
 import { BudgetGuard, Meter, RequireBudget } from './enforcement'
 import { HoldReaper } from './enforcement/hold-reaper'
 
-import { BudgetService, LedgerService, MeteringService, PricingService, UsageReportService, WalletService } from './services'
+import {
+  BudgetService,
+  LedgerService,
+  MeteringService,
+  PricingService,
+  UsageReportService,
+  WalletService
+} from './services'
 import { defined } from '../../test/fakes/defined'
-
 
 const ORPHAN_WALLET = { tenantId: 't1', ownerType: 'user', ownerId: 'u1' } as const
 
 type ModuleRef = Awaited<ReturnType<ReturnType<typeof Test.createTestingModule>['compile']>>
 
 /** Gives the wallet a price to be charged at and a balance to be charged from. */
-async function seedPriceAndGrant(moduleRef: ModuleRef, wallet: typeof ORPHAN_WALLET): Promise<void> {
+async function seedPriceAndGrant(
+  moduleRef: ModuleRef,
+  wallet: typeof ORPHAN_WALLET
+): Promise<void> {
   await moduleRef.get(PricingService).upsertPrice({
     provider: 'openai',
     model: 'gpt-5',
     operation: 'chat',
     inputNanoUsdPerMillion: 1_250_000_000n,
     outputNanoUsdPerMillion: 10_000_000_000n,
-    effectiveFrom: new Date(0),
+    effectiveFrom: new Date(0)
   })
   await moduleRef
     .get(WalletService)
@@ -56,9 +70,15 @@ function holdThatLosesItsRow(moduleRef: ModuleRef): Promise<unknown> {
       tenantId: 't1',
       scope: { type: 'user', id: 'u1' },
       feature: 'f',
-      idempotencyKey: 'orphan',
+      idempotencyKey: 'orphan'
     },
-    { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 },
+    {
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      inputTokens: 1000,
+      maxOutputTokens: 500
+    }
   )
 }
 
@@ -66,7 +86,9 @@ describe('BymaxAiTokensModule', () => {
   /** A bare store boots the module with PricingService but no wallet/budget ports. */
   it('boots with only a store and gates wallet/budget ports', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRoot({ store: makeStore(), pricing: { seedFromSnapshot: false } })],
+      imports: [
+        BymaxAiTokensModule.forRoot({ store: makeStore(), pricing: { seedFromSnapshot: false } })
+      ]
     }).compile()
     expect(moduleRef.get(PricingService)).toBeInstanceOf(PricingService)
     expect(() => {
@@ -77,7 +99,9 @@ describe('BymaxAiTokensModule', () => {
   /** The ledger and metering services are provided (wiring the Ledger/Markup/Metering factories). */
   it('provides the ledger and metering services', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRoot({ store: makeStore(), pricing: { seedFromSnapshot: false } })],
+      imports: [
+        BymaxAiTokensModule.forRoot({ store: makeStore(), pricing: { seedFromSnapshot: false } })
+      ]
     }).compile()
     expect(moduleRef.get(LedgerService)).toBeInstanceOf(LedgerService)
     expect(moduleRef.get(MeteringService)).toBeInstanceOf(MeteringService)
@@ -90,7 +114,9 @@ describe('BymaxAiTokensModule', () => {
    */
   it('provides the hold reaper', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRoot({ store: makeStore(), pricing: { seedFromSnapshot: false } })],
+      imports: [
+        BymaxAiTokensModule.forRoot({ store: makeStore(), pricing: { seedFromSnapshot: false } })
+      ]
     }).compile()
     expect(moduleRef.get(HoldReaper)).toBeInstanceOf(HoldReaper)
   })
@@ -107,19 +133,19 @@ describe('BymaxAiTokensModule', () => {
           store,
           wallets: {},
           pricing: { seedFromSnapshot: false },
-          holds: { ttlSeconds: 60, reaperIntervalSeconds: 3_600 },
-        }),
-      ],
+          holds: { ttlSeconds: 60, reaperIntervalSeconds: 3_600 }
+        })
+      ]
     }).compile()
     await seedPriceAndGrant(moduleRef, ORPHAN_WALLET)
     jest.spyOn(store, 'append').mockRejectedValueOnce(new Error('connection reset'))
     await expect(holdThatLosesItsRow(moduleRef)).rejects.toThrow('connection reset')
     expect(
-      (await moduleRef.get(WalletService).getBalance(ORPHAN_WALLET)).nanoUsd < 10_000_000_000n,
+      (await moduleRef.get(WalletService).getBalance(ORPHAN_WALLET)).nanoUsd < 10_000_000_000n
     ).toBe(true)
     jest.useFakeTimers({
       now: Date.now() + 400_000,
-      doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+      doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask']
     })
     try {
       // A fake-timer library replaces the global Date, which the guard counts, so the guard is off while the fake clock runs.
@@ -128,7 +154,7 @@ describe('BymaxAiTokensModule', () => {
       jest.useRealTimers()
     }
     expect((await moduleRef.get(WalletService).getBalance(ORPHAN_WALLET)).nanoUsd).toBe(
-      10_000_000_000n,
+      10_000_000_000n
     )
   })
 
@@ -147,10 +173,10 @@ describe('BymaxAiTokensModule', () => {
           wallets: {},
           budgets: {},
           scopeResolver: () => ({ tenantId: 't', scope: { type: 'user', id: 'u' }, feature: 'f' }),
-          pricing: { seedFromSnapshot: false },
+          pricing: { seedFromSnapshot: false }
         }),
-        ExportConsumerModule,
-      ],
+        ExportConsumerModule
+      ]
     }).compile()
     const consumer = moduleRef.get(ExportConsumer)
     expect(consumer.metering).toBeInstanceOf(MeteringService)
@@ -168,7 +194,7 @@ describe('BymaxAiTokensModule', () => {
       deliver: (event: AiTokensEvent): Promise<void> => {
         delivered.push(event)
         return Promise.resolve()
-      },
+      }
     }
     const store = makeLiveStore()
     const moduleRef = await Test.createTestingModule({
@@ -177,9 +203,9 @@ describe('BymaxAiTokensModule', () => {
           store,
           markup: 4,
           pricing: { seedFromSnapshot: false },
-          events: { emitter: false, sink },
-        }),
-      ],
+          events: { emitter: false, sink }
+        })
+      ]
     }).compile()
     await moduleRef.init()
 
@@ -189,20 +215,25 @@ describe('BymaxAiTokensModule', () => {
       operation: 'chat',
       inputNanoUsdPerMillion: 1_250_000_000n,
       outputNanoUsdPerMillion: 10_000_000_000n,
-      effectiveFrom: new Date(0),
+      effectiveFrom: new Date(0)
     })
 
     const record = await moduleRef.get(MeteringService).record({
       usage: { model: 'gpt-5', usage: { prompt_tokens: 1000, completion_tokens: 500 } },
       preset: providerPresets.openaiChat,
-      context: { tenantId: 't1', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply', idempotencyKey: 'k1' },
+      context: {
+        tenantId: 't1',
+        scope: { type: 'user', id: 'u1' },
+        feature: 'chat.reply',
+        idempotencyKey: 'k1'
+      }
     })
 
     expect(record.billedCostNanoUsd).toBe(25_000_000n)
     const event = delivered.find((e) => e.type === 'ai_tokens.usage.recorded')
     expect(event).toMatchObject({
       tenantId: 't1',
-      data: { usageRecordId: record.id, billedCostNanoUsd: '25000000', enforced: false },
+      data: { usageRecordId: record.id, billedCostNanoUsd: '25000000', enforced: false }
     })
   })
 
@@ -216,9 +247,9 @@ describe('BymaxAiTokensModule', () => {
           wallets: {},
           budgets: {},
           scopeResolver: () => ({ tenantId: 't', scope: { type: 'user', id: 'u' }, feature: 'f' }),
-          pricing: { seedFromSnapshot: false },
-        }),
-      ],
+          pricing: { seedFromSnapshot: false }
+        })
+      ]
     }).compile()
     expect(moduleRef.get(BYMAX_AI_TOKENS_WALLET_STORE)).toBe(store)
     expect(moduleRef.get(BYMAX_AI_TOKENS_BUDGET_STORE)).toBe(store)
@@ -231,7 +262,9 @@ describe('BymaxAiTokensModule', () => {
   /** The guard the module builds carries the pricing service, so its settle preflight runs on a host that takes the guard from the module. */
   it('builds a guard that refuses a model-less estimate under strict pricing before any hold', async () => {
     class Handler {
-      run(): void { /* Never called: only the function itself is read. */ }
+      run(): void {
+        /* Never called: only the function itself is read. */
+      }
     }
     const descriptor = defined(Object.getOwnPropertyDescriptor(Handler.prototype, 'run'))
     RequireBudget({ estimate: { tokens: 3000 } })(Handler.prototype, 'run', descriptor)
@@ -243,13 +276,17 @@ describe('BymaxAiTokensModule', () => {
           wallets: {},
           budgets: {},
           scopeResolver: () => ({ tenantId: 't', scope: { type: 'user', id: 'u' }, feature: 'f' }),
-          pricing: { seedFromSnapshot: true },
-        }),
-      ],
+          pricing: { seedFromSnapshot: true }
+        })
+      ]
     }).compile()
-    const executionContext = new ExecutionContextHost([{}], Handler, Reflect.get(Handler.prototype, 'run'))
+    const executionContext = new ExecutionContextHost(
+      [{}],
+      Handler,
+      Reflect.get(Handler.prototype, 'run')
+    )
     await expect(moduleRef.get(BudgetGuard).canActivate(executionContext)).rejects.toMatchObject({
-      response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } },
+      response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } }
     })
   })
 
@@ -263,9 +300,9 @@ describe('BymaxAiTokensModule', () => {
           store: makeStore(),
           pricing: { seedFromSnapshot: false },
           telemetry: { sink },
-          content: { store: contentStore },
-        }),
-      ],
+          content: { store: contentStore }
+        })
+      ]
     }).compile()
     expect(moduleRef.get(BYMAX_AI_TOKENS_TELEMETRY)).toBe(sink)
     expect(moduleRef.get(BYMAX_AI_TOKENS_CONTENT_STORE)).toBe(contentStore)
@@ -279,34 +316,51 @@ describe('BymaxAiTokensModule', () => {
       model: 'override-model',
       operation: 'chat',
       inputNanoUsdPerMillion: 7n,
-      effectiveFrom: new Date(0),
+      effectiveFrom: new Date(0)
     })
     const moduleRef = await Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRoot({ store: makeStore(), pricing: { seedFromSnapshot: false } })],
+      imports: [
+        BymaxAiTokensModule.forRoot({ store: makeStore(), pricing: { seedFromSnapshot: false } })
+      ]
     })
       .overrideProvider(BYMAX_AI_TOKENS_PRICING_STORE)
       .useValue(override)
       .compile()
     const pricing = moduleRef.get(PricingService)
-    const rate = await pricing.resolveRate({ provider: 'openai', model: 'override-model', operation: 'chat', at: new Date() })
+    const rate = await pricing.resolveRate({
+      provider: 'openai',
+      model: 'override-model',
+      operation: 'chat',
+      at: new Date()
+    })
     expect(rate?.inputNanoUsdPerMillion).toBe(7n)
   })
 
   /** The report service is wired with an audit hook that fires on export. */
   it('wires the report service audit hook', async () => {
     const delivered: AiTokensEvent[] = []
-    const sink = { deliver: (event: AiTokensEvent): Promise<void> => (delivered.push(event), Promise.resolve()) }
+    const sink = {
+      deliver: (event: AiTokensEvent): Promise<void> => (delivered.push(event), Promise.resolve())
+    }
     const moduleRef = await Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRoot({ store: makeLiveStore(), pricing: { seedFromSnapshot: false }, events: { emitter: false, sink } })],
+      imports: [
+        BymaxAiTokensModule.forRoot({
+          store: makeLiveStore(),
+          pricing: { seedFromSnapshot: false },
+          events: { emitter: false, sink }
+        })
+      ]
     }).compile()
-    await moduleRef.get(UsageReportService).export({ tenantId: 't1', from: new Date(0), to: new Date() }, 'json')
+    await moduleRef
+      .get(UsageReportService)
+      .export({ tenantId: 't1', from: new Date(0), to: new Date() }, 'json')
     expect(delivered.some((e) => e.type === 'ai_tokens.audit')).toBe(true)
   })
 
   /** onModuleInit seeds the price registry from the snapshot. */
   it('seeds the price registry on module init', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRoot({ store: makeStore() })],
+      imports: [BymaxAiTokensModule.forRoot({ store: makeStore() })]
     }).compile()
     await moduleRef.init()
     const pricing = moduleRef.get(PricingService)
@@ -319,7 +373,7 @@ describe('BymaxAiTokensModule', () => {
     expect(providerPresets.openaiChat).toEqual({
       provider: 'openai',
       normalizer: normalizeOpenAiChatUsage,
-      ratingMode: 'rate-table',
+      ratingMode: 'rate-table'
     })
     expect(providerPresets.azureOpenai.provider).toBe('openai')
     expect(providerPresets.vertex.provider).toBe('gemini')
@@ -328,7 +382,10 @@ describe('BymaxAiTokensModule', () => {
     const compatible = providerPresets.openaiCompatible('deepseek')
     expect(compatible.provider).toBe('deepseek')
     expect(compatible.ratingMode).toBe('rate-table')
-    expect(compatible.normalizer({ model: 'm', usage: { prompt_tokens: 1, completion_tokens: 1 } }).provider).toBe('deepseek')
+    expect(
+      compatible.normalizer({ model: 'm', usage: { prompt_tokens: 1, completion_tokens: 1 } })
+        .provider
+    ).toBe('deepseek')
   })
 
   /**
@@ -342,7 +399,9 @@ describe('BymaxAiTokensModule', () => {
   it('rates a raw OpenAI usage payload end-to-end', async () => {
     const store = makeStore()
     const moduleRef = await Test.createTestingModule({
-      imports: [BymaxAiTokensModule.forRoot({ store, markup: 4.0, pricing: { seedFromSnapshot: false } })],
+      imports: [
+        BymaxAiTokensModule.forRoot({ store, markup: 4.0, pricing: { seedFromSnapshot: false } })
+      ]
     }).compile()
     const pricing = moduleRef.get(PricingService)
     await pricing.upsertPrice({
@@ -354,7 +413,7 @@ describe('BymaxAiTokensModule', () => {
       outputNanoUsdPerMillion: 10_000_000_000n,
       cacheReadNanoUsdPerMillion: 125_000_000n,
       reasoningNanoUsdPerMillion: 10_000_000_000n,
-      effectiveFrom: new Date(0),
+      effectiveFrom: new Date(0)
     })
 
     const usage = normalizeOpenAiChatUsage({
@@ -363,10 +422,15 @@ describe('BymaxAiTokensModule', () => {
         prompt_tokens: 1000,
         completion_tokens: 500,
         prompt_tokens_details: { cached_tokens: 200 },
-        completion_tokens_details: { reasoning_tokens: 100 },
-      },
+        completion_tokens_details: { reasoning_tokens: 100 }
+      }
     })
-    const rate = await pricing.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'chat', at: new Date() })
+    const rate = await pricing.resolveRate({
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      at: new Date()
+    })
     if (rate === null) throw new Error('expected a resolved rate for gpt-5')
     const rawCostNanoUsd = computeCostNanoUsd(usage, rate).totalNanoUsd
     const options = moduleRef.get<ResolvedAiTokensOptions>(BYMAX_AI_TOKENS_OPTIONS)

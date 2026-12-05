@@ -25,8 +25,8 @@ describe('perMillion', () => {
         fc.bigInt({ min: 0n, max: 1_000_000_000_000n }),
         (tokens, rate) => {
           expect(perMillion(tokens, rate)).toBe((BigInt(tokens) * rate) / 1_000_000n)
-        },
-      ),
+        }
+      )
     )
   })
 })
@@ -53,7 +53,7 @@ describe('floatUsdToNanoUsd', () => {
     'throws on the non-finite input %p',
     (value) => {
       expect(() => floatUsdToNanoUsd(value)).toThrow(RangeError)
-    },
+    }
   )
 
   /** Kills CE mutation on the non-finite guard (CE→true would always throw; CE→false would never throw). */
@@ -73,7 +73,7 @@ describe('floatUsdToNanoUsd', () => {
     fc.assert(
       fc.property(fc.integer({ min: 0, max: 999_999_999 }), (microDollars) => {
         expect(floatUsdToNanoUsd(microDollars / 1e6)).toBe(BigInt(microDollars) * 1000n)
-      }),
+      })
     )
   })
 })
@@ -98,7 +98,7 @@ describe('formatNanoUsd', () => {
   it('applies an FX rate and non-USD currency', () => {
     // 1 USD = 5 BRL → $0.005 = 0.025 BRL.
     expect(formatNanoUsd(5_000_000n, { currency: 'BRL', fxRateNano: 5_000_000_000n })).toBe(
-      '0.025000 BRL',
+      '0.025000 BRL'
     )
   })
 
@@ -125,7 +125,7 @@ describe('formatNanoUsd', () => {
     'throws a RangeError on the invalid decimals %p',
     (decimals) => {
       expect(() => formatNanoUsd(1_500_000n, { decimals })).toThrow(RangeError)
-    },
+    }
   )
 
   /** Kills CE mutations on the bounds check: < 0 must throw; > 9 must throw; 0 and 9 must pass. */
@@ -170,9 +170,10 @@ describe('formatNanoUsd', () => {
       fc.property(fc.bigInt({ min: 0n, max: 10n ** 18n }), (nano) => {
         const rendered = formatNanoUsd(nano, { decimals: 9 }).slice(1)
         const [integerText, fractionText] = rendered.split('.')
-        const reconstructed = BigInt(integerText ?? '0') * 1_000_000_000n + BigInt(fractionText ?? '0')
+        const reconstructed =
+          BigInt(integerText ?? '0') * 1_000_000_000n + BigInt(fractionText ?? '0')
         expect(reconstructed).toBe(nano)
-      }),
+      })
     )
   })
 })

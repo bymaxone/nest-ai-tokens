@@ -123,14 +123,21 @@ export function newVisit(): Visit {
  * @returns The copy.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the value when it cannot be read, contains itself, is a Proxy that lists no key, is nested too deep, is too long or is too large.
  */
-export function readDeep(value: unknown, name: string, depth: number, limit = MAX_NESTING, visit = newVisit()): unknown {
+export function readDeep(
+  value: unknown,
+  name: string,
+  depth: number,
+  limit = MAX_NESTING,
+  visit = newVisit()
+): unknown {
   visit.visits += 1
   if (visit.visits > MAX_VISITS) throw refused(`${name} could not be read`)
   if (typeof value !== 'object' || value === null || ArrayBuffer.isView(value)) return value
   if (visit.path.has(value)) throw refused(`${name} could not be read`)
   if (isDate(value)) return value
   visit.containers += 1
-  if (visit.containers > MAX_CONTAINERS || depth >= limit) throw refused(`${name} could not be read`)
+  if (visit.containers > MAX_CONTAINERS || depth >= limit)
+    throw refused(`${name} could not be read`)
   visit.path.add(value)
   try {
     if (Array.isArray(value)) return readList(value, name, depth, limit, visit)
@@ -141,19 +148,55 @@ export function readDeep(value: unknown, name: string, depth: number, limit = MA
 }
 
 /** The copy of a list: its length is read once, then each element in index order. */
-function readList(value: unknown[], name: string, depth: number, limit: number, visit: Visit): unknown[] {
+function readList(
+  value: unknown[],
+  name: string,
+  depth: number,
+  limit: number,
+  visit: Visit
+): unknown[] {
   const length = readField(value, 'length', name)
-  if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0 || length > MAX_LIST_LENGTH) throw refused(`${name} could not be read`)
-  return Array.from({ length }, (_, index) => readDeep(readField(value, String(index), `${name}[${String(index)}]`), `${name}[${String(index)}]`, depth + 1, limit, visit))
+  if (
+    typeof length !== 'number' ||
+    !Number.isSafeInteger(length) ||
+    length < 0 ||
+    length > MAX_LIST_LENGTH
+  )
+    throw refused(`${name} could not be read`)
+  return Array.from({ length }, (_, index) =>
+    readDeep(
+      readField(value, String(index), `${name}[${String(index)}]`),
+      `${name}[${String(index)}]`,
+      depth + 1,
+      limit,
+      visit
+    )
+  )
 }
 
 /** The copy of an object: its keys are listed once, then each field is read in key order. */
-function readRecord(value: object, name: string, depth: number, limit: number, visit: Visit): Record<string, unknown> {
+function readRecord(
+  value: object,
+  name: string,
+  depth: number,
+  limit: number,
+  visit: Visit
+): Record<string, unknown> {
   const keys = keysOf(value, name)
-  if (keys.length > MAX_LIST_LENGTH || (keys.length === 0 && types.isProxy(value) && !isView(value))) throw refused(`${name} could not be read`)
+  if (
+    keys.length > MAX_LIST_LENGTH ||
+    (keys.length === 0 && types.isProxy(value) && !isView(value))
+  )
+    throw refused(`${name} could not be read`)
   const copy = Object.create(null) as Record<string, unknown>
   for (const key of keys) {
-    copy[key] = readDeep(readField(value, key, `${name}.${labelOf(key)}`), `${name}.${labelOf(key)}`, depth + 1, limit, visit)
+    copy[key] = readDeep(
+      readField(value, key, `${name}.${labelOf(key)}`),
+      `${name}.${labelOf(key)}`,
+      depth + 1,
+      limit,
+      visit
+    )
   }
   return copy
 }
@@ -170,7 +213,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * @param value What the caller passed.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when it is not an object.
  */
-export function assertObject(name: string, value: unknown): asserts value is Record<string, unknown> {
+export function assertObject(
+  name: string,
+  value: unknown
+): asserts value is Record<string, unknown> {
   if (!isPlainObject(value)) throw refused(`${name} must be an object`)
 }
 
@@ -194,7 +240,10 @@ export function assertText(name: string, value: unknown): asserts value is strin
  * @param value What the caller passed, or `undefined`.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when it is given and is not a string.
  */
-export function assertOptionalText(name: string, value: unknown): asserts value is string | undefined {
+export function assertOptionalText(
+  name: string,
+  value: unknown
+): asserts value is string | undefined {
   if (value !== undefined) assertText(name, value)
 }
 
@@ -205,8 +254,12 @@ export function assertOptionalText(name: string, value: unknown): asserts value 
  * @param value What the caller passed, or `undefined`.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when it is given and is not a bigint from 0 to 2^63 - 1.
  */
-export function assertOptionalAmount(name: string, value: unknown): asserts value is bigint | undefined {
-  if (value !== undefined && !isNonNegativeBigint(value)) throw refused(`${name} must be a bigint from 0 to 9223372036854775807`)
+export function assertOptionalAmount(
+  name: string,
+  value: unknown
+): asserts value is bigint | undefined {
+  if (value !== undefined && !isNonNegativeBigint(value))
+    throw refused(`${name} must be a bigint from 0 to 9223372036854775807`)
 }
 
 /**
@@ -226,7 +279,8 @@ export function assertTexts(values: Readonly<Record<string, unknown>>): void {
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when it is not a non-empty string.
  */
 export function assertTenant(tenantId: unknown): asserts tenantId is string {
-  if (typeof tenantId !== 'string' || tenantId === '') throw refused('tenantId must be a non-empty string')
+  if (typeof tenantId !== 'string' || tenantId === '')
+    throw refused('tenantId must be a non-empty string')
   assertText('tenantId', tenantId)
 }
 
@@ -250,7 +304,8 @@ export function assertBudgetShape(value: Record<string, unknown>): void {
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when it is not an array or an element is not a string.
  */
 export function assertTextList(name: string, value: unknown): asserts value is string[] {
-  if (!Array.isArray(value) || !(value as unknown[]).every((item) => typeof item === 'string')) throw refused(`${name} must be a list of strings`)
+  if (!Array.isArray(value) || !(value as unknown[]).every((item) => typeof item === 'string'))
+    throw refused(`${name} must be a list of strings`)
 }
 
 /**
@@ -282,7 +337,10 @@ export function assertCount(name: string, value: unknown): asserts value is numb
  * @param value What the caller passed, or `undefined`.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when it is given and is not a count.
  */
-export function assertOptionalCount(name: string, value: unknown): asserts value is number | undefined {
+export function assertOptionalCount(
+  name: string,
+  value: unknown
+): asserts value is number | undefined {
   if (value !== undefined) assertCount(name, value)
 }
 
@@ -327,7 +385,8 @@ const SCOPE_TYPES: Record<MeteringScope['type'], true> = { ...OWNER_TYPES, key: 
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` for any other type.
  */
 export function assertOwnerType(ownerType: string): void {
-  if (!Object.hasOwn(OWNER_TYPES, ownerType)) throw refused('wallet.ownerType must be one of tenant, team or user')
+  if (!Object.hasOwn(OWNER_TYPES, ownerType))
+    throw refused('wallet.ownerType must be one of tenant, team or user')
 }
 
 /**
@@ -339,11 +398,18 @@ export function assertOwnerType(ownerType: string): void {
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` for any other type.
  */
 export function assertScopeType(name: string, type: string): void {
-  if (!Object.hasOwn(SCOPE_TYPES, type)) throw refused(`${name}.type must be one of tenant, team, user or key`)
+  if (!Object.hasOwn(SCOPE_TYPES, type))
+    throw refused(`${name}.type must be one of tenant, team, user or key`)
 }
 
 /** The optional text fields of a metering context. */
-const CONTEXT_TEXT_FIELDS = ['requestedBy', 'baseModel', 'idempotencyKey', 'correlationId', 'systemCostCategory'] as const
+const CONTEXT_TEXT_FIELDS = [
+  'requestedBy',
+  'baseModel',
+  'idempotencyKey',
+  'correlationId',
+  'systemCostCategory'
+] as const
 
 /**
  * Throw unless `value` names who pays for a metered call: a `tenantId` that is a string and a `scope` that is a scope.
@@ -382,7 +448,9 @@ function assertUnitCounts(value: unknown): void {
   assertObject('context.extraUnits', value)
   for (const [unit, count] of Object.entries(value)) {
     if (isCount(count)) continue
-    throw new AiTokensException('AI_TOKENS_USAGE_MALFORMED', undefined, { reason: `context.extraUnits.${labelOf(unit)} must be a whole number from 0 to the largest safe integer` })
+    throw new AiTokensException('AI_TOKENS_USAGE_MALFORMED', undefined, {
+      reason: `context.extraUnits.${labelOf(unit)} must be a whole number from 0 to the largest safe integer`
+    })
   }
 }
 

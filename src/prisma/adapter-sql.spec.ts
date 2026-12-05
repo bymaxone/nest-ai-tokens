@@ -18,7 +18,13 @@
 import { Prisma } from '@prisma/client'
 
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
-import { PG_UNIQUE_VIOLATION, isUniqueViolation, priceLockKey, rethrowAsStoreError, storeError } from './adapter-sql'
+import {
+  PG_UNIQUE_VIOLATION,
+  isUniqueViolation,
+  priceLockKey,
+  rethrowAsStoreError,
+  storeError
+} from './adapter-sql'
 
 /**
  * Build a known-request error with an arbitrary `meta`, as a driver would.
@@ -31,7 +37,7 @@ function knownError(code: string, meta?: unknown): Prisma.PrismaClientKnownReque
   return new Prisma.PrismaClientKnownRequestError('failed', {
     code,
     clientVersion: 'test',
-    ...(meta === undefined ? {} : { meta: meta as Record<string, unknown> }),
+    ...(meta === undefined ? {} : { meta: meta as Record<string, unknown> })
   })
 }
 
@@ -55,9 +61,9 @@ describe('isUniqueViolation', () => {
         cause: {
           originalCode: PG_UNIQUE_VIOLATION,
           originalMessage: 'duplicate key value violates unique constraint "t_pkey"',
-          kind: 'UniqueConstraintViolation',
-        },
-      },
+          kind: 'UniqueConstraintViolation'
+        }
+      }
     }
     expect(isUniqueViolation(knownError('P2010', meta))).toBe(true)
   })
@@ -84,12 +90,12 @@ describe('isUniqueViolation', () => {
     [
       'a different driver adapter failure',
       knownError('P2010', {
-        driverAdapterError: { cause: { originalCode: '23503', kind: 'ForeignKeyViolation' } },
-      }),
+        driverAdapterError: { cause: { originalCode: '23503', kind: 'ForeignKeyViolation' } }
+      })
     ],
     ['a raw-query failure carrying no meta', knownError('P2010')],
     ['an empty driverAdapterError', knownError('P2010', { driverAdapterError: {} })],
-    ['an unrelated Prisma code', knownError('P1001')],
+    ['an unrelated Prisma code', knownError('P1001')]
   ])('rejects %s', (_label, error) => {
     expect(isUniqueViolation(error)).toBe(false)
   })
@@ -98,18 +104,30 @@ describe('isUniqueViolation', () => {
     ['a plain Error', new Error('boom')],
     ['a string', 'boom'],
     ['null', null],
-    ['undefined', undefined],
+    ['undefined', undefined]
   ])('rejects %s, which no driver produced', (_label, error) => {
     expect(isUniqueViolation(error)).toBe(false)
   })
 })
 
-describe('error recognition without Prisma\'s classes', () => {
+describe("error recognition without Prisma's classes", () => {
   /** An error object from another copy of Prisma, or built by hand, is recognised by its name and code, not by its class. */
   it('recognises a known-request error that is not an instance of the class', () => {
     expect(isUniqueViolation({ name: 'PrismaClientKnownRequestError', code: 'P2002' })).toBe(true)
-    expect(isUniqueViolation({ name: 'PrismaClientKnownRequestError', code: 'P2010', meta: { code: PG_UNIQUE_VIOLATION } })).toBe(true)
-    expect(isUniqueViolation({ name: 'PrismaClientKnownRequestError', code: 'P2010', meta: { driverAdapterError: { cause: { kind: 'UniqueConstraintViolation' } } } })).toBe(true)
+    expect(
+      isUniqueViolation({
+        name: 'PrismaClientKnownRequestError',
+        code: 'P2010',
+        meta: { code: PG_UNIQUE_VIOLATION }
+      })
+    ).toBe(true)
+    expect(
+      isUniqueViolation({
+        name: 'PrismaClientKnownRequestError',
+        code: 'P2010',
+        meta: { driverAdapterError: { cause: { kind: 'UniqueConstraintViolation' } } }
+      })
+    ).toBe(true)
   })
 
   /** A different name, or a code that is not a string, is not Prisma's error, whatever else it carries. */
@@ -117,17 +135,23 @@ describe('error recognition without Prisma\'s classes', () => {
     ['another name with the same code', { name: 'DriverError', code: 'P2002' }],
     ['no name', { code: 'P2002' }],
     ['a numeric code', { name: 'PrismaClientKnownRequestError', code: 2002 }],
-    ['a numeric code with a unique-violation meta', { name: 'PrismaClientKnownRequestError', code: 2010, meta: { code: PG_UNIQUE_VIOLATION } }],
+    [
+      'a numeric code with a unique-violation meta',
+      { name: 'PrismaClientKnownRequestError', code: 2010, meta: { code: PG_UNIQUE_VIOLATION } }
+    ],
     ['no code', { name: 'PrismaClientKnownRequestError' }],
-    ['a native driver error', Object.assign(new Error('duplicate'), { code: PG_UNIQUE_VIOLATION })],
+    ['a native driver error', Object.assign(new Error('duplicate'), { code: PG_UNIQUE_VIOLATION })]
   ])('does not recognise %s', (_label, error) => {
     expect(isUniqueViolation(error)).toBe(false)
   })
 
   /** The store error carries the code of an object recognised that way, and none for another. */
   it('puts the code of a recognised error in the body and leaves out any other', () => {
-    const body = (error: unknown): { error: { details: Record<string, unknown> } } => storeError(error).getResponse() as { error: { details: Record<string, unknown> } }
-    expect(body({ name: 'PrismaClientKnownRequestError', code: 'P2010' }).error.details).toEqual({ code: 'P2010' })
+    const body = (error: unknown): { error: { details: Record<string, unknown> } } =>
+      storeError(error).getResponse() as { error: { details: Record<string, unknown> } }
+    expect(body({ name: 'PrismaClientKnownRequestError', code: 'P2010' }).error.details).toEqual({
+      code: 'P2010'
+    })
     expect(body({ name: 'Other', code: 'P2010' }).error.details).toEqual({})
     expect(body({ name: 'PrismaClientKnownRequestError', code: 2010 }).error.details).toEqual({})
   })
@@ -136,7 +160,9 @@ describe('error recognition without Prisma\'s classes', () => {
 describe('priceLockKey', () => {
   /** Two tuples whose joined text is equal must still lock separately. */
   it('keeps provider and model apart when one contains the delimiter', () => {
-    expect(priceLockKey('a|b', 'c', 'chat', 'standard')).not.toBe(priceLockKey('a', 'b|c', 'chat', 'standard'))
+    expect(priceLockKey('a|b', 'c', 'chat', 'standard')).not.toBe(
+      priceLockKey('a', 'b|c', 'chat', 'standard')
+    )
   })
 
   /** The key is a function of the whole tuple, so any differing field changes it. */
@@ -154,12 +180,16 @@ describe('storeError', () => {
     const driver = knownError('P2010')
     const error = storeError(driver)
     expect(error.cause).toBe(driver)
-    expect(error.getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_STORE_ERROR', details: { code: 'P2010' } } })
+    expect(error.getResponse()).toMatchObject({
+      error: { code: 'AI_TOKENS_STORE_ERROR', details: { code: 'P2010' } }
+    })
   })
 
   /** An error that carries no Prisma code leaves the code out of the body, rather than setting it to undefined. */
   it('leaves the code out of the body when the error has none', () => {
-    const body = storeError(new Error('boom')).getResponse() as { error: { details: Record<string, unknown> } }
+    const body = storeError(new Error('boom')).getResponse() as {
+      error: { details: Record<string, unknown> }
+    }
     expect('code' in body.error.details).toBe(false)
   })
 
@@ -169,7 +199,9 @@ describe('storeError', () => {
     const error = storeError(driver)
     expect(error.getStatus()).toBe(503)
     expect(error.cause).toBe(driver)
-    expect(error.getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_STORE_UNAVAILABLE', details: { code: 'ECONNREFUSED' } } })
+    expect(error.getResponse()).toMatchObject({
+      error: { code: 'AI_TOKENS_STORE_UNAVAILABLE', details: { code: 'ECONNREFUSED' } }
+    })
   })
 
   /** A statement defect stays a store error answering 500. */
@@ -196,9 +228,13 @@ describe('rethrowAsStoreError', () => {
   /** A rejected read, passed through the handler, rejects with the typed store error and keeps the driver error as cause. */
   it('turns a rejected promise into the typed store error with the driver error as cause', async () => {
     const driver = knownError('P2010')
-    const outcome = await Promise.reject(driver).catch(rethrowAsStoreError).catch((error: unknown) => error)
+    const outcome = await Promise.reject(driver)
+      .catch(rethrowAsStoreError)
+      .catch((error: unknown) => error)
     expect(outcome).toBeInstanceOf(AiTokensException)
     expect((outcome as AiTokensException).cause).toBe(driver)
-    expect((outcome as AiTokensException).getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_STORE_ERROR', details: { code: 'P2010' } } })
+    expect((outcome as AiTokensException).getResponse()).toMatchObject({
+      error: { code: 'AI_TOKENS_STORE_ERROR', details: { code: 'P2010' } }
+    })
   })
 })

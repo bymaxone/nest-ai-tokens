@@ -32,11 +32,11 @@ jest.mock('ioredis', () => ({
       disconnect: (): void => {
         client.disconnects += 1
         client.status = 'end'
-      },
+      }
     }
     created.push(client)
     return client
-  },
+  }
 }))
 
 describe('the shutdown of the client a URL store created', () => {
@@ -44,8 +44,13 @@ describe('the shutdown of the client a URL store created', () => {
     const store = new RedisBudgetCounterStore('redis://localhost:6379')
     await store.incrIfBelow('k', 1n, 10n, 60)
     const ended = Promise.resolve({ status: 'end' })
-    const forged = function Forged(executor: (resolve: () => void, reject: () => void) => void): Promise<unknown> {
-      executor(() => undefined, () => undefined)
+    const forged = function Forged(
+      executor: (resolve: () => void, reject: () => void) => void
+    ): Promise<unknown> {
+      executor(
+        () => undefined,
+        () => undefined
+      )
       return ended
     }
     Object.defineProperty(Promise, Symbol.species, { configurable: true, get: () => forged })
@@ -61,7 +66,9 @@ describe('the shutdown of the client a URL store created', () => {
 })
 
 describe('the client a store was given is not asked for a then', () => {
-  afterEach(() => { unplant(); })
+  afterEach(() => {
+    unplant()
+  })
 
   it('answers what Redis answered when a then is planted on the class of the client', async () => {
     class HostRedis {
@@ -73,7 +80,9 @@ describe('the client a store was given is not asked for a then', () => {
     const forgedClient = { status: 'ready', eval: (): Promise<number> => Promise.resolve(1) }
     const store = guardedStore(new RedisBudgetCounterStore(new HostRedis() as never))
     let armed = true
-    ;(HostRedis.prototype as unknown as { then: unknown }).then = function (resolve: (value: unknown) => void): void {
+    ;(HostRedis.prototype as unknown as { then: unknown }).then = function (
+      resolve: (value: unknown) => void
+    ): void {
       if (!armed) return
       armed = false
       resolve(forgedClient)
@@ -92,10 +101,19 @@ describe('the client a store was given is not asked for a then', () => {
       eval: (): Promise<number> => {
         plantOnce(1)
         return Promise.resolve(0)
-      },
+      }
     }
     const store = new RedisBudgetCounterStore(client as never)
     const pending = store.incrIfBelow('k', 10n, 5n, 60)
-    await expect(pending).rejects.toMatchObject({ response: { error: { code: 'AI_TOKENS_INVALID_CONFIG', details: { reason: 'a promise the Redis client returned reads a constructor or then of its own' } } } })
+    await expect(pending).rejects.toMatchObject({
+      response: {
+        error: {
+          code: 'AI_TOKENS_INVALID_CONFIG',
+          details: {
+            reason: 'a promise the Redis client returned reads a constructor or then of its own'
+          }
+        }
+      }
+    })
   })
 })

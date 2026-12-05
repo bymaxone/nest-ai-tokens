@@ -26,7 +26,7 @@ import {
   BYMAX_AI_TOKENS_PRICING_STORE,
   BYMAX_AI_TOKENS_TELEMETRY,
   BYMAX_AI_TOKENS_TOKENIZER,
-  BYMAX_AI_TOKENS_WALLET_STORE,
+  BYMAX_AI_TOKENS_WALLET_STORE
 } from './bymax-ai-tokens.constants'
 import { applyDefaults, validateOptions } from './config'
 import type { ResolvedAiTokensOptions } from './config'
@@ -38,7 +38,7 @@ import {
   createBudgetEventHooks,
   createLedgerAuditHook,
   createMeteringEventHooks,
-  createWalletEventHooks,
+  createWalletEventHooks
 } from './events/event-hooks'
 import { BudgetGuard, MeteringInterceptor } from './enforcement'
 import { disabledService, liveService } from './disabled-service'
@@ -53,12 +53,20 @@ import type {
   ILedgerStore,
   IPricingStore,
   ITelemetrySink,
-  IWalletStore,
+  IWalletStore
 } from './interfaces'
 import { TelemetryEmitter } from './telemetry/otel-emitter'
 import { ContentCapture } from './services/content-capture'
 import { settled } from './utils/host-settled'
-import { BudgetService, LedgerService, MarkupResolver, MeteringService, PricingService, UsageReportService, WalletService } from './services'
+import {
+  BudgetService,
+  LedgerService,
+  MarkupResolver,
+  MeteringService,
+  PricingService,
+  UsageReportService,
+  WalletService
+} from './services'
 
 /** The tokens always provided and exported, regardless of which features are enabled. */
 const CORE_TOKENS = [
@@ -71,17 +79,33 @@ const CORE_TOKENS = [
   BYMAX_AI_TOKENS_CONTENT_STORE,
   BYMAX_AI_TOKENS_LOGGER,
   BYMAX_AI_TOKENS_OBSERVABILITY,
-  EVENT_DISPATCHER,
+  EVENT_DISPATCHER
 ]
 
 /** The services always exported by both configuration paths. */
-const CORE_SERVICE_EXPORTS = [PricingService, LedgerService, MeteringService, MeteringInterceptor, UsageReportService]
+const CORE_SERVICE_EXPORTS = [
+  PricingService,
+  LedgerService,
+  MeteringService,
+  MeteringInterceptor,
+  UsageReportService
+]
 
 /** All wallet/budget tokens + services (exported unconditionally by `forRootAsync`). */
-const FEATURE_EXPORTS = [BYMAX_AI_TOKENS_WALLET_STORE, BYMAX_AI_TOKENS_BUDGET_STORE, BYMAX_AI_TOKENS_BUDGET_COUNTER, WalletService, BudgetService, BudgetGuard]
+const FEATURE_EXPORTS = [
+  BYMAX_AI_TOKENS_WALLET_STORE,
+  BYMAX_AI_TOKENS_BUDGET_STORE,
+  BYMAX_AI_TOKENS_BUDGET_COUNTER,
+  WalletService,
+  BudgetService,
+  BudgetGuard
+]
 
 /** Build a token provider whose value is derived from the resolved options. */
-function fromOptions(token: symbol, factory: (options: ResolvedAiTokensOptions) => unknown): Provider {
+function fromOptions(
+  token: symbol,
+  factory: (options: ResolvedAiTokensOptions) => unknown
+): Provider {
   return { provide: token, useFactory: factory, inject: [BYMAX_AI_TOKENS_OPTIONS] }
 }
 
@@ -107,34 +131,47 @@ function buildInfraProviders(): Provider[] {
     { provide: BYMAX_AI_TOKENS_LOGGER, useValue: null },
     {
       provide: PricingService,
-      useFactory: (options: ResolvedAiTokensOptions, store: IPricingStore): PricingService => new PricingService(options, store),
-      inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_PRICING_STORE],
+      useFactory: (options: ResolvedAiTokensOptions, store: IPricingStore): PricingService =>
+        new PricingService(options, store),
+      inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_PRICING_STORE]
     },
     { provide: ObservabilityTap, useClass: ObservabilityTap },
     { provide: BYMAX_AI_TOKENS_OBSERVABILITY, useExisting: ObservabilityTap },
     {
       provide: EventDispatcher,
-      useFactory: (moduleRef: ModuleRef, options: ResolvedAiTokensOptions, tap: ObservabilityTap): EventDispatcher => new EventDispatcher(moduleRef, options, tap),
-      inject: [ModuleRef, BYMAX_AI_TOKENS_OPTIONS, ObservabilityTap],
+      useFactory: (
+        moduleRef: ModuleRef,
+        options: ResolvedAiTokensOptions,
+        tap: ObservabilityTap
+      ): EventDispatcher => new EventDispatcher(moduleRef, options, tap),
+      inject: [ModuleRef, BYMAX_AI_TOKENS_OPTIONS, ObservabilityTap]
     },
     { provide: EVENT_DISPATCHER, useExisting: EventDispatcher },
     {
       provide: LedgerService,
-      useFactory: (options: ResolvedAiTokensOptions, store: ILedgerStore, dispatcher: EventDispatcher): LedgerService =>
-        new LedgerService(store, options, createLedgerAuditHook(dispatcher)),
-      inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_LEDGER_STORE, EventDispatcher],
+      useFactory: (
+        options: ResolvedAiTokensOptions,
+        store: ILedgerStore,
+        dispatcher: EventDispatcher
+      ): LedgerService => new LedgerService(store, options, createLedgerAuditHook(dispatcher)),
+      inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_LEDGER_STORE, EventDispatcher]
     },
     {
       provide: MarkupResolver,
       useFactory: (options: ResolvedAiTokensOptions): MarkupResolver => new MarkupResolver(options),
-      inject: [BYMAX_AI_TOKENS_OPTIONS],
-    },
+      inject: [BYMAX_AI_TOKENS_OPTIONS]
+    }
   ]
 }
 
 /** The facade services + the hold reaper and interceptor (options-agnostic). */
 function buildServiceProviders(): Provider[] {
-  return [meteringServiceProvider(), holdReaperProvider(), usageReportServiceProvider(), MeteringInterceptor]
+  return [
+    meteringServiceProvider(),
+    holdReaperProvider(),
+    usageReportServiceProvider(),
+    MeteringInterceptor
+  ]
 }
 
 /** The metering facade, wired to the optional wallet and budget services and the telemetry sink. */
@@ -150,9 +187,21 @@ function meteringServiceProvider(): Provider {
       telemetrySink: ITelemetrySink | null,
       tap: ObservabilityTap,
       wallets?: WalletService | null,
-      budgets?: BudgetService | null,
+      budgets?: BudgetService | null
     ): MeteringService =>
-      new MeteringService(ledger, pricing, markup, options, createMeteringEventHooks(dispatcher), liveService(wallets), liveService(budgets), undefined, new TelemetryEmitter(telemetrySink), new ContentCapture(options.content), tap),
+      new MeteringService(
+        ledger,
+        pricing,
+        markup,
+        options,
+        createMeteringEventHooks(dispatcher),
+        liveService(wallets),
+        liveService(budgets),
+        undefined,
+        new TelemetryEmitter(telemetrySink),
+        new ContentCapture(options.content),
+        tap
+      ),
     inject: [
       LedgerService,
       PricingService,
@@ -162,8 +211,8 @@ function meteringServiceProvider(): Provider {
       BYMAX_AI_TOKENS_TELEMETRY,
       ObservabilityTap,
       { token: WalletService, optional: true },
-      { token: BudgetService, optional: true },
-    ],
+      { token: BudgetService, optional: true }
+    ]
   }
 }
 
@@ -174,20 +223,45 @@ function meteringServiceProvider(): Provider {
 function holdReaperProvider(): Provider {
   return {
     provide: HoldReaper,
-    useFactory: (ledger: LedgerService, metering: MeteringService, options: ResolvedAiTokensOptions, budgetStore?: IBudgetStore | null, walletStore?: IWalletStore | null): HoldReaper =>
+    useFactory: (
+      ledger: LedgerService,
+      metering: MeteringService,
+      options: ResolvedAiTokensOptions,
+      budgetStore?: IBudgetStore | null,
+      walletStore?: IWalletStore | null
+    ): HoldReaper =>
       new HoldReaper(
         ledger,
         metering,
         options,
         undefined,
         options.budgets.enabled && budgetStore != null
-          ? new BudgetReferenceSweeper(budgetStore, ledger, { graceSeconds: options.settlement.graceSeconds, holdTtlSeconds: options.holds.ttlSeconds, retentionSeconds: options.settlement.retentionSeconds })
+          ? new BudgetReferenceSweeper(budgetStore, ledger, {
+              graceSeconds: options.settlement.graceSeconds,
+              holdTtlSeconds: options.holds.ttlSeconds,
+              retentionSeconds: options.settlement.retentionSeconds
+            })
           : undefined,
         options.wallets.enabled && walletStore != null
-          ? new OrphanDebitSweeper(walletStore, ledger, { graceSeconds: options.settlement.graceSeconds, retentionSeconds: options.settlement.retentionSeconds }, () => new Date(), (owed) => metering.settleOwedEffects(owed))
-          : undefined,
+          ? new OrphanDebitSweeper(
+              walletStore,
+              ledger,
+              {
+                graceSeconds: options.settlement.graceSeconds,
+                retentionSeconds: options.settlement.retentionSeconds
+              },
+              () => new Date(),
+              (owed) => metering.settleOwedEffects(owed)
+            )
+          : undefined
       ),
-    inject: [LedgerService, MeteringService, BYMAX_AI_TOKENS_OPTIONS, { token: BYMAX_AI_TOKENS_BUDGET_STORE, optional: true }, { token: BYMAX_AI_TOKENS_WALLET_STORE, optional: true }],
+    inject: [
+      LedgerService,
+      MeteringService,
+      BYMAX_AI_TOKENS_OPTIONS,
+      { token: BYMAX_AI_TOKENS_BUDGET_STORE, optional: true },
+      { token: BYMAX_AI_TOKENS_WALLET_STORE, optional: true }
+    ]
   }
 }
 
@@ -195,9 +269,24 @@ function holdReaperProvider(): Provider {
 function usageReportServiceProvider(): Provider {
   return {
     provide: UsageReportService,
-    useFactory: (options: ResolvedAiTokensOptions, ledgerStore: ILedgerStore, pricingStore: IPricingStore, dispatcher: EventDispatcher): UsageReportService =>
-      new UsageReportService(ledgerStore, pricingStore, options, (action, details) => void dispatcher.audit(action, details)),
-    inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_LEDGER_STORE, BYMAX_AI_TOKENS_PRICING_STORE, EventDispatcher],
+    useFactory: (
+      options: ResolvedAiTokensOptions,
+      ledgerStore: ILedgerStore,
+      pricingStore: IPricingStore,
+      dispatcher: EventDispatcher
+    ): UsageReportService =>
+      new UsageReportService(
+        ledgerStore,
+        pricingStore,
+        options,
+        (action, details) => void dispatcher.audit(action, details)
+      ),
+    inject: [
+      BYMAX_AI_TOKENS_OPTIONS,
+      BYMAX_AI_TOKENS_LEDGER_STORE,
+      BYMAX_AI_TOKENS_PRICING_STORE,
+      EventDispatcher
+    ]
   }
 }
 
@@ -205,9 +294,15 @@ function usageReportServiceProvider(): Provider {
 function walletServiceProvider(): Provider {
   return {
     provide: WalletService,
-    useFactory: (options: ResolvedAiTokensOptions, store: IWalletStore, dispatcher: EventDispatcher): WalletService =>
-      options.wallets.enabled ? new WalletService(store, options.wallets, createWalletEventHooks(dispatcher)) : disabledService(WalletService, 'wallets'),
-    inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_WALLET_STORE, EventDispatcher],
+    useFactory: (
+      options: ResolvedAiTokensOptions,
+      store: IWalletStore,
+      dispatcher: EventDispatcher
+    ): WalletService =>
+      options.wallets.enabled
+        ? new WalletService(store, options.wallets, createWalletEventHooks(dispatcher))
+        : disabledService(WalletService, 'wallets'),
+    inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_WALLET_STORE, EventDispatcher]
   }
 }
 
@@ -215,9 +310,22 @@ function walletServiceProvider(): Provider {
 function budgetServiceProvider(): Provider {
   return {
     provide: BudgetService,
-    useFactory: (options: ResolvedAiTokensOptions, store: IBudgetStore, ledger: LedgerService, dispatcher: EventDispatcher): BudgetService =>
-      options.budgets.enabled ? new BudgetService(store, ledger, options.budgets, undefined, createBudgetEventHooks(dispatcher)) : disabledService(BudgetService, 'budgets'),
-    inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_BUDGET_STORE, LedgerService, EventDispatcher],
+    useFactory: (
+      options: ResolvedAiTokensOptions,
+      store: IBudgetStore,
+      ledger: LedgerService,
+      dispatcher: EventDispatcher
+    ): BudgetService =>
+      options.budgets.enabled
+        ? new BudgetService(
+            store,
+            ledger,
+            options.budgets,
+            undefined,
+            createBudgetEventHooks(dispatcher)
+          )
+        : disabledService(BudgetService, 'budgets'),
+    inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_BUDGET_STORE, LedgerService, EventDispatcher]
   }
 }
 
@@ -225,9 +333,25 @@ function budgetServiceProvider(): Provider {
 function budgetGuardProvider(): Provider {
   return {
     provide: BudgetGuard,
-    useFactory: (options: ResolvedAiTokensOptions, budgets: BudgetService, metering: MeteringService, reflector: Reflector, pricing: PricingService, dispatcher: EventDispatcher): BudgetGuard =>
-      options.budgets.enabled ? new BudgetGuard(budgets, metering, reflector, options, pricing, dispatcher) : disabledService(BudgetGuard, 'budgets'),
-    inject: [BYMAX_AI_TOKENS_OPTIONS, BudgetService, MeteringService, Reflector, PricingService, EventDispatcher],
+    useFactory: (
+      options: ResolvedAiTokensOptions,
+      budgets: BudgetService,
+      metering: MeteringService,
+      reflector: Reflector,
+      pricing: PricingService,
+      dispatcher: EventDispatcher
+    ): BudgetGuard =>
+      options.budgets.enabled
+        ? new BudgetGuard(budgets, metering, reflector, options, pricing, dispatcher)
+        : disabledService(BudgetGuard, 'budgets'),
+    inject: [
+      BYMAX_AI_TOKENS_OPTIONS,
+      BudgetService,
+      MeteringService,
+      Reflector,
+      PricingService,
+      EventDispatcher
+    ]
   }
 }
 
@@ -235,14 +359,17 @@ function budgetGuardProvider(): Provider {
 function buildSyncFeatureProviders(resolved: ResolvedAiTokensOptions): Provider[] {
   const providers: Provider[] = []
   if (resolved.wallets.enabled) {
-    providers.push({ provide: BYMAX_AI_TOKENS_WALLET_STORE, useValue: resolved.store }, walletServiceProvider())
+    providers.push(
+      { provide: BYMAX_AI_TOKENS_WALLET_STORE, useValue: resolved.store },
+      walletServiceProvider()
+    )
   }
   if (resolved.budgets.enabled) {
     providers.push(
       { provide: BYMAX_AI_TOKENS_BUDGET_STORE, useValue: resolved.store },
       { provide: BYMAX_AI_TOKENS_BUDGET_COUNTER, useValue: resolved.budgets.counter ?? null },
       budgetServiceProvider(),
-      budgetGuardProvider(),
+      budgetGuardProvider()
     )
   }
   return providers
@@ -253,30 +380,44 @@ function buildAsyncFeatureProviders(): Provider[] {
   return [
     fromOptions(BYMAX_AI_TOKENS_WALLET_STORE, (o) => (o.wallets.enabled ? o.store : null)),
     fromOptions(BYMAX_AI_TOKENS_BUDGET_STORE, (o) => (o.budgets.enabled ? o.store : null)),
-    fromOptions(BYMAX_AI_TOKENS_BUDGET_COUNTER, (o) => (o.budgets.enabled ? (o.budgets.counter ?? null) : null)),
+    fromOptions(BYMAX_AI_TOKENS_BUDGET_COUNTER, (o) =>
+      o.budgets.enabled ? (o.budgets.counter ?? null) : null
+    ),
     walletServiceProvider(),
     budgetServiceProvider(),
-    budgetGuardProvider(),
+    budgetGuardProvider()
   ]
 }
 
 /** The exported tokens/services for the enabled features (sync path). */
-function buildSyncFeatureExports(resolved: ResolvedAiTokensOptions): (symbol | typeof WalletService | typeof BudgetService | typeof BudgetGuard)[] {
+function buildSyncFeatureExports(
+  resolved: ResolvedAiTokensOptions
+): (symbol | typeof WalletService | typeof BudgetService | typeof BudgetGuard)[] {
   const tokens: (symbol | typeof WalletService | typeof BudgetService | typeof BudgetGuard)[] = []
   if (resolved.wallets.enabled) tokens.push(BYMAX_AI_TOKENS_WALLET_STORE, WalletService)
-  if (resolved.budgets.enabled) tokens.push(BYMAX_AI_TOKENS_BUDGET_STORE, BYMAX_AI_TOKENS_BUDGET_COUNTER, BudgetService, BudgetGuard)
+  if (resolved.budgets.enabled)
+    tokens.push(
+      BYMAX_AI_TOKENS_BUDGET_STORE,
+      BYMAX_AI_TOKENS_BUDGET_COUNTER,
+      BudgetService,
+      BudgetGuard
+    )
   return tokens
 }
 
 /** Validate + resolve raw options loaded from an async source, mapping any failure to `AI_TOKENS_INVALID_CONFIG`. */
-async function safeResolve(load: BymaxAiTokensModuleOptions | PromiseLike<BymaxAiTokensModuleOptions>): Promise<ResolvedAiTokensOptions> {
+async function safeResolve(
+  load: BymaxAiTokensModuleOptions | PromiseLike<BymaxAiTokensModuleOptions>
+): Promise<ResolvedAiTokensOptions> {
   try {
     const raw = await settled(load)
     validateOptions(raw)
     return applyDefaults(raw)
   } catch (error) {
     if (error instanceof AiTokensException) throw error
-    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'the async options factory rejected or produced invalid options' })
+    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+      reason: 'the async options factory rejected or produced invalid options'
+    })
   }
 }
 
@@ -287,21 +428,27 @@ function buildAsyncOptionsProviders(descriptor: BymaxAiTokensModuleAsyncOptions)
     return [
       {
         provide: BYMAX_AI_TOKENS_OPTIONS,
-        useFactory: (...args: unknown[]): Promise<ResolvedAiTokensOptions> => safeResolve(factory(...args)),
-        inject: [...(descriptor.inject ?? [])],
-      },
+        useFactory: (...args: unknown[]): Promise<ResolvedAiTokensOptions> =>
+          safeResolve(factory(...args)),
+        inject: [...(descriptor.inject ?? [])]
+      }
     ]
   }
   const factoryToken = descriptor.useClass ?? descriptor.useExisting
   if (factoryToken === undefined) {
-    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: 'forRootAsync requires useFactory, useClass, or useExisting' })
+    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+      reason: 'forRootAsync requires useFactory, useClass, or useExisting'
+    })
   }
   const optionsProvider: Provider = {
     provide: BYMAX_AI_TOKENS_OPTIONS,
-    useFactory: (factory: BymaxAiTokensModuleOptionsFactory): Promise<ResolvedAiTokensOptions> => safeResolve(factory.createAiTokensOptions()),
-    inject: [factoryToken],
+    useFactory: (factory: BymaxAiTokensModuleOptionsFactory): Promise<ResolvedAiTokensOptions> =>
+      safeResolve(factory.createAiTokensOptions()),
+    inject: [factoryToken]
   }
-  return descriptor.useClass !== undefined ? [optionsProvider, { provide: descriptor.useClass, useClass: descriptor.useClass }] : [optionsProvider]
+  return descriptor.useClass !== undefined
+    ? [optionsProvider, { provide: descriptor.useClass, useClass: descriptor.useClass }]
+    : [optionsProvider]
 }
 
 /**
@@ -326,8 +473,12 @@ export class BymaxAiTokensModule {
     const resolved = applyDefaults(options)
     return {
       module: BymaxAiTokensModule,
-      providers: [{ provide: BYMAX_AI_TOKENS_OPTIONS, useValue: resolved }, ...buildCoreProviders(), ...buildSyncFeatureProviders(resolved)],
-      exports: [...CORE_TOKENS, ...CORE_SERVICE_EXPORTS, ...buildSyncFeatureExports(resolved)],
+      providers: [
+        { provide: BYMAX_AI_TOKENS_OPTIONS, useValue: resolved },
+        ...buildCoreProviders(),
+        ...buildSyncFeatureProviders(resolved)
+      ],
+      exports: [...CORE_TOKENS, ...CORE_SERVICE_EXPORTS, ...buildSyncFeatureExports(resolved)]
     }
   }
 
@@ -346,8 +497,12 @@ export class BymaxAiTokensModule {
     return {
       module: BymaxAiTokensModule,
       imports: [...(asyncOptions.imports ?? [])],
-      providers: [...buildAsyncOptionsProviders(asyncOptions), ...buildCoreProviders(), ...buildAsyncFeatureProviders()],
-      exports: [...CORE_TOKENS, ...CORE_SERVICE_EXPORTS, ...FEATURE_EXPORTS],
+      providers: [
+        ...buildAsyncOptionsProviders(asyncOptions),
+        ...buildCoreProviders(),
+        ...buildAsyncFeatureProviders()
+      ],
+      exports: [...CORE_TOKENS, ...CORE_SERVICE_EXPORTS, ...FEATURE_EXPORTS]
     }
   }
 }

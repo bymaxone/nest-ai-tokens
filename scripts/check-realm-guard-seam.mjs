@@ -30,14 +30,19 @@ const files = filesUnder(join(ROOT, 'dist'), ['.mjs', '.cjs', '.d.ts', '.d.cts']
 const leaks = []
 for (const file of files) {
   const text = readFileSync(file, 'utf8')
-  for (const name of SEAM) if (new RegExp(`\\b${name}\\b`).test(text)) leaks.push(`${name} in ${relative(ROOT, file)}`)
+  for (const name of SEAM)
+    if (new RegExp(`\\b${name}\\b`).test(text)) leaks.push(`${name} in ${relative(ROOT, file)}`)
 }
 const patterns = Object.keys(PKG.exports ?? {}).filter((key) => key.includes('*'))
 if (patterns.length > 0) leaks.push(`the exports map opens a pattern: ${patterns.join(', ')}`)
 if (files.length === 0) leaks.push('no built file to check: run `pnpm build` first')
 
 if (leaks.length > 0) {
-  console.error(`✖ The realm guard seam is reachable from the package:\n${leaks.map((leak) => `  - ${leak}`).join('\n')}`)
+  console.error(
+    `✖ The realm guard seam is reachable from the package:\n${leaks.map((leak) => `  - ${leak}`).join('\n')}`
+  )
   process.exit(1)
 }
-console.log(`✔ The realm guard seam (${SEAM.length} names) is absent from ${files.length} built files, and the exports map opens no pattern.`)
+console.log(
+  `✔ The realm guard seam (${SEAM.length} names) is absent from ${files.length} built files, and the exports map opens no pattern.`
+)

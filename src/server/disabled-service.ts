@@ -28,23 +28,26 @@ const DISABLED = Symbol('bymax.ai-tokens.disabled-service')
  */
 export function disabledService<Service extends object>(
   service: abstract new (...args: never[]) => Service,
-  block: 'wallets' | 'budgets',
+  block: 'wallets' | 'budgets'
 ): Service {
   const fail = (): never => {
     throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
-      reason: `${block} not configured: set options.${block} to enable ${service.name}`,
+      reason: `${block} not configured: set options.${block} to enable ${service.name}`
     })
   }
   const standIn = Object.create(service.prototype as object) as Service
   for (const name of Object.getOwnPropertyNames(service.prototype)) {
-    if (name !== 'constructor') Object.defineProperty(standIn, name, descriptor({ value: fail, enumerable: false }))
+    if (name !== 'constructor')
+      Object.defineProperty(standIn, name, descriptor({ value: fail, enumerable: false }))
   }
   Object.defineProperty(standIn, DISABLED, descriptor({ value: true, enumerable: false }))
   return standIn
 }
 
 /** `null` for a stand-in or an absent service, the service itself otherwise. */
-export function liveService<Service extends object>(service: Service | null | undefined): Service | null {
+export function liveService<Service extends object>(
+  service: Service | null | undefined
+): Service | null {
   if (service === null || service === undefined) return null
   return (service as Record<symbol, unknown>)[DISABLED] === true ? null : service
 }

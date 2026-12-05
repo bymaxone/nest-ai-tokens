@@ -13,7 +13,7 @@ import {
   normalized,
   seedGpt5,
   upsertBudget,
-  ESTIMATE_A,
+  ESTIMATE_A
 } from '../../../test/fakes/metering-enforce-replay-fixtures'
 import { defined } from '../../../test/fakes/defined'
 import type { NormalizedUsage } from '../../shared'
@@ -36,7 +36,10 @@ describe('record({ enforce: true }) retries', () => {
       return append(...args)
     })
 
-    const record = await built.service.record({ usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-slow' }) })
+    const record = await built.service.record({
+      usage: normalized(),
+      context: context({ enforce: true, idempotencyKey: 'k-slow' })
+    })
 
     const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
     expect(defined(status).spent.nanoUsd).toBe(record.billedCostNanoUsd)
@@ -51,7 +54,10 @@ describe('record({ enforce: true }) retries', () => {
     const built = build({ budgets: true })
     await seedGpt5(built.pricingStore)
     await upsertBudget(built, { limitNanoUsd: 1_000_000_000n })
-    const input = { usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-twin' }) }
+    const input = {
+      usage: normalized(),
+      context: context({ enforce: true, idempotencyKey: 'k-twin' })
+    }
     const winner = await built.service.record(input)
     jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce(null)
     await new Promise((resolve) => setTimeout(resolve, 5))
@@ -62,15 +68,26 @@ describe('record({ enforce: true }) retries', () => {
     const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
     expect(defined(status).spent.nanoUsd).toBe(winner.billedCostNanoUsd)
     expect(defined(status).spent.count).toBe(1)
-    await defined(built.budgets).release(context(), { nanoUsd: winner.billedCostNanoUsd, tokens: winner.totalTokens, count: 1 }, winner.occurredAt, 'record:k-twin')
-    expect(defined((await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0]).spent.count).toBe(0)
+    await defined(built.budgets).release(
+      context(),
+      { nanoUsd: winner.billedCostNanoUsd, tokens: winner.totalTokens, count: 1 },
+      winner.occurredAt,
+      'record:k-twin'
+    )
+    expect(
+      defined((await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' }))[0])
+        .spent.count
+    ).toBe(0)
   })
 
   it('leaves the winner budget consumption alone when the loser meets its row and no wallet is bound', async () => {
     const built = build({ budgets: true })
     await seedGpt5(built.pricingStore)
     await upsertBudget(built, { limitNanoUsd: 1_000_000_000n })
-    const input = { usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-b2' }) }
+    const input = {
+      usage: normalized(),
+      context: context({ enforce: true, idempotencyKey: 'k-b2' })
+    }
     const winner = await built.service.record(input)
     jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce(null)
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('connection reset'))
@@ -88,7 +105,10 @@ describe('record({ enforce: true }) retries', () => {
     await seedGpt5(built.pricingStore)
     await grant(built, 10_000_000_000n)
     await upsertBudget(built, { limitNanoUsd: 1_000_000_000n })
-    const input = { usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-11' }) }
+    const input = {
+      usage: normalized(),
+      context: context({ enforce: true, idempotencyKey: 'k-11' })
+    }
     const winner = await built.service.record(input)
     // The loser misses the winner's row at the replay lookup, then its own append fails for a reason that is not the key.
     jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce(null)
@@ -107,20 +127,32 @@ describe('record({ enforce: true }) retries', () => {
    * wallet to share. Each row is a winner that holds none, so the loser's debit was its own and must be refunded.
    */
   it.each<{ name: string; winner: Partial<MeteringContext>; usage: Partial<NormalizedUsage> }>([
-    { name: 'a winner that paid another payer', winner: { scope: { type: 'user', id: 'u2' } }, usage: {} },
+    {
+      name: 'a winner that paid another payer',
+      winner: { scope: { type: 'user', id: 'u2' } },
+      usage: {}
+    },
     { name: 'a winner that was not enforced', winner: { enforce: false }, usage: {} },
     { name: 'a winner that is a system cost', winner: { isSystemCost: true }, usage: {} },
-    { name: 'a winner that cost nothing', winner: {}, usage: { inputTokens: 0, outputTokens: 0 } },
+    { name: 'a winner that cost nothing', winner: {}, usage: { inputTokens: 0, outputTokens: 0 } }
   ])('refunds the debit of a losing enforced call against $name', async ({ winner, usage }) => {
     const built = build({ wallets: true })
     await seedGpt5(built.pricingStore)
     await grant(built, 10_000_000_000n, 'u1')
     await grant(built, 10_000_000_000n, 'u2')
-    await built.service.record({ usage: normalized(usage), context: context({ enforce: true, idempotencyKey: 'k-12', ...winner }) })
+    await built.service.record({
+      usage: normalized(usage),
+      context: context({ enforce: true, idempotencyKey: 'k-12', ...winner })
+    })
     // The loser pays from the default wallet, misses the winner's row at the replay lookup and loses the append.
     jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce(null)
 
-    await expect(built.service.record({ usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-12' }) })).rejects.toThrow()
+    await expect(
+      built.service.record({
+        usage: normalized(),
+        context: context({ enforce: true, idempotencyKey: 'k-12' })
+      })
+    ).rejects.toThrow()
 
     expect(await balance(built)).toBe(10_000_000_000n)
   })
@@ -132,13 +164,23 @@ describe('record({ enforce: true }) retries', () => {
     await upsertBudget(built, { limitNanoUsd: 1_000_000_000n })
     const call = context({ enforce: true, idempotencyKey: 'k-instant' })
     const first = new Date()
-    const winner = await built.service.record({ usage: normalized(), context: call, occurredAt: first })
+    const winner = await built.service.record({
+      usage: normalized(),
+      context: call,
+      occurredAt: first
+    })
     const delta = { nanoUsd: winner.billedCostNanoUsd, tokens: winner.totalTokens, count: 1 }
     await defined(built.budgets).release(context(), delta, winner.occurredAt, 'record:k-instant')
     jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce(null)
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('connection reset'))
 
-    await expect(built.service.record({ usage: normalized(), context: call, occurredAt: new Date(first.getTime() + 1) })).rejects.toThrow('connection reset')
+    await expect(
+      built.service.record({
+        usage: normalized(),
+        context: call,
+        occurredAt: new Date(first.getTime() + 1)
+      })
+    ).rejects.toThrow('connection reset')
 
     const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
     expect(defined(status).spent.count).toBe(0)
@@ -154,7 +196,9 @@ describe('record({ enforce: true }) retries', () => {
       throw new Error('timed out after commit')
     })
 
-    await expect(built.service.record({ usage: normalized(), context: context({ enforce: true }) })).rejects.toThrow('timed out after commit')
+    await expect(
+      built.service.record({ usage: normalized(), context: context({ enforce: true }) })
+    ).rejects.toThrow('timed out after commit')
 
     const [row] = await built.ledgerStore.query({ tenantId: 'tenant-1' })
     expect(row).toBeDefined()
@@ -173,7 +217,9 @@ describe('record({ enforce: true }) retries', () => {
 
     expect(second.id).not.toBe(first.id)
     expect(second.idempotencyKey).not.toBe(first.idempotencyKey)
-    expect(await balance(built)).toBe(10_000_000_000n - first.billedCostNanoUsd - second.billedCostNanoUsd)
+    expect(await balance(built)).toBe(
+      10_000_000_000n - first.billedCostNanoUsd - second.billedCostNanoUsd
+    )
     const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
     expect(defined(status).spent.nanoUsd).toBe(first.billedCostNanoUsd + second.billedCostNanoUsd)
   })
@@ -188,7 +234,12 @@ describe('record({ enforce: true }) retries', () => {
     // A record with the same key misses the pending hold at the replay lookup and loses the append.
     jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce(null)
 
-    await expect(built.service.record({ usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-15' }) })).rejects.toThrow()
+    await expect(
+      built.service.record({
+        usage: normalized(),
+        context: context({ enforce: true, idempotencyKey: 'k-15' })
+      })
+    ).rejects.toThrow()
 
     expect(await balance(built)).toBe(afterHold)
     await built.service.release(hold, context(), 'test')
@@ -201,15 +252,31 @@ describe('record({ enforce: true }) retries', () => {
     await seedGpt5(built.pricingStore)
     await grant(built, 10_000_000_000n, 'u1')
     await grant(built, 10_000_000_000n, 'u2')
-    await built.service.record({ usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-17' }), occurredAt: instant })
+    await built.service.record({
+      usage: normalized(),
+      context: context({ enforce: true, idempotencyKey: 'k-17' }),
+      occurredAt: instant
+    })
     jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce(null)
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('connection reset'))
 
     await expect(
-      built.service.record({ usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-17', scope: { type: 'user', id: 'u2' } }), occurredAt: instant }),
+      built.service.record({
+        usage: normalized(),
+        context: context({
+          enforce: true,
+          idempotencyKey: 'k-17',
+          scope: { type: 'user', id: 'u2' }
+        }),
+        occurredAt: instant
+      })
     ).rejects.toThrow('connection reset')
 
-    const u2 = await defined(built.wallets).getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u2' })
+    const u2 = await defined(built.wallets).getBalance({
+      tenantId: 'tenant-1',
+      ownerType: 'user',
+      ownerId: 'u2'
+    })
     expect(u2.nanoUsd).toBe(10_000_000_000n)
   })
 
@@ -218,9 +285,17 @@ describe('record({ enforce: true }) retries', () => {
     await seedGpt5(built.pricingStore)
     await upsertBudget(built, { limitNanoUsd: 1_000_000_000n })
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('connection reset'))
-    jest.spyOn(built.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('still down'))
+    jest
+      .spyOn(built.ledgerStore, 'findByIdempotencyKey')
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('still down'))
 
-    await expect(built.service.record({ usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-10' }) })).rejects.toThrow('connection reset')
+    await expect(
+      built.service.record({
+        usage: normalized(),
+        context: context({ enforce: true, idempotencyKey: 'k-10' })
+      })
+    ).rejects.toThrow('connection reset')
 
     const [status] = await defined(built.budgets).status('tenant-1', { type: 'user', id: 'u1' })
     expect(defined(status).spent.nanoUsd).toBeGreaterThan(0n)
@@ -232,7 +307,9 @@ describe('record({ enforce: true }) retries', () => {
     await grant(built, 10_000_000_000n)
     jest.spyOn(built.ledgerStore, 'append').mockRejectedValueOnce(new Error('connection reset'))
 
-    await expect(built.service.record({ usage: normalized(), context: context({ idempotencyKey: 'k-6' }) })).rejects.toThrow('connection reset')
+    await expect(
+      built.service.record({ usage: normalized(), context: context({ idempotencyKey: 'k-6' }) })
+    ).rejects.toThrow('connection reset')
 
     expect(await balance(built)).toBe(10_000_000_000n)
   })
@@ -241,7 +318,10 @@ describe('record({ enforce: true }) retries', () => {
     const built = build({ wallets: true })
     await seedGpt5(built.pricingStore)
     await grant(built, 10_000_000_000n)
-    const input = { usage: normalized(), context: context({ enforce: true, idempotencyKey: 'k-7' }) }
+    const input = {
+      usage: normalized(),
+      context: context({ enforce: true, idempotencyKey: 'k-7' })
+    }
     const winner = await built.service.record(input)
     // The loser passes the replay lookup before the winner's row exists, then meets it at the append.
     const lookup = jest.spyOn(built.ledgerStore, 'findByIdempotencyKey')

@@ -21,7 +21,7 @@ import type {
   UsageRecord,
   UsageStatus,
   Wallet,
-  WalletEntry,
+  WalletEntry
 } from '../shared'
 import type { OpenGrant, WalletEntryFilter } from '../server'
 // By package specifier, not by relative path: entry points are separate
@@ -126,7 +126,10 @@ export interface PriceRow {
 }
 
 /** Rebuild a scope from its two columns, or `undefined` when absent. */
-export function scopeOf(type: string | null, id: string | null): { type: 'tenant' | 'team' | 'user' | 'key'; id: string } | undefined {
+export function scopeOf(
+  type: string | null,
+  id: string | null
+): { type: 'tenant' | 'team' | 'user' | 'key'; id: string } | undefined {
   if (type === null || id === null) return undefined
   return { type: type as 'tenant' | 'team' | 'user' | 'key', id }
 }
@@ -187,7 +190,7 @@ export function mapUsageRow(row: UsageRow): UsageRecord {
     ...(row.hash !== null ? { hash: row.hash } : {}),
     occurredAt: row.occurredAt,
     createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    updatedAt: row.updatedAt
   })
 }
 
@@ -224,13 +227,17 @@ export function mapPriceRow(row: PriceRow): PriceVersion {
     imageInNanoUsdPerMillion: row.imageInNanoUsdPerMillion,
     imageOutNanoUsdPerMillion: row.imageOutNanoUsdPerMillion,
     ...(row.tierThresholdTokens !== null ? { tierThresholdTokens: row.tierThresholdTokens } : {}),
-    ...(row.tierInputNanoUsdPerMillion !== null ? { tierInputNanoUsdPerMillion: row.tierInputNanoUsdPerMillion } : {}),
-    ...(row.tierOutputNanoUsdPerMillion !== null ? { tierOutputNanoUsdPerMillion: row.tierOutputNanoUsdPerMillion } : {}),
+    ...(row.tierInputNanoUsdPerMillion !== null
+      ? { tierInputNanoUsdPerMillion: row.tierInputNanoUsdPerMillion }
+      : {}),
+    ...(row.tierOutputNanoUsdPerMillion !== null
+      ? { tierOutputNanoUsdPerMillion: row.tierOutputNanoUsdPerMillion }
+      : {}),
     ...(row.unitRates !== null ? { unitRates: parseUnitRates(row.unitRates) } : {}),
     currency: 'USD',
     effectiveFrom: row.effectiveFrom,
     effectiveTo: row.effectiveTo,
-    source: row.source,
+    source: row.source
   })
 }
 
@@ -239,7 +246,12 @@ export function mapPriceRow(row: PriceRow): PriceVersion {
  * encoded as a JSON array element: a `|` inside either cannot move the boundary between them, and
  * two different tuples never share a key.
  */
-export function priceLockKey(provider: string, model: string, operation: string, serviceTier: string): string {
+export function priceLockKey(
+  provider: string,
+  model: string,
+  operation: string,
+  serviceTier: string
+): string {
   return jsonText([provider, model, operation, serviceTier])
 }
 
@@ -304,7 +316,10 @@ export function isUniqueViolation(error: unknown): boolean {
 export function storeError(error: unknown): AiTokensException {
   if (error instanceof AiTokensException) return error
   const code = isKnownRequestError(error) && isCodeShaped(error.code) ? error.code : undefined
-  return attachCause(new AiTokensException(storeFailureCode(error), undefined, code === undefined ? {} : { code }), error)
+  return attachCause(
+    new AiTokensException(storeFailureCode(error), undefined, code === undefined ? {} : { code }),
+    error
+  )
 }
 
 /**
@@ -326,7 +341,8 @@ export function rethrowAsStoreError(error: unknown): never {
  */
 export async function awaitStatement<T>(pending: PromiseLike<T>): Promise<T> {
   try {
-    if (refusesPromise(pending, true, types.isProxy)) throw new Error('a promise a statement returned reads a constructor or then of its own')
+    if (refusesPromise(pending, true, types.isProxy))
+      throw new Error('a promise a statement returned reads a constructor or then of its own')
     return await pending
   } catch (error) {
     return rethrowAsStoreError(error)
@@ -335,35 +351,75 @@ export async function awaitStatement<T>(pending: PromiseLike<T>): Promise<T> {
 
 /** The ordered column list for a price insert. */
 export const PRICE_COLUMNS = [
-  'id', 'provider', 'model', 'operation', 'serviceTier', 'inputNanoUsdPerMillion', 'outputNanoUsdPerMillion',
-  'cacheReadNanoUsdPerMillion', 'cacheWrite5mNanoUsdPerMillion', 'cacheWrite1hNanoUsdPerMillion',
-  'reasoningNanoUsdPerMillion', 'audioInNanoUsdPerMillion', 'audioOutNanoUsdPerMillion', 'imageInNanoUsdPerMillion',
-  'imageOutNanoUsdPerMillion', 'tierThresholdTokens', 'tierInputNanoUsdPerMillion', 'tierOutputNanoUsdPerMillion',
-  'unitRates', 'currency', 'effectiveFrom', 'effectiveTo', 'source',
+  'id',
+  'provider',
+  'model',
+  'operation',
+  'serviceTier',
+  'inputNanoUsdPerMillion',
+  'outputNanoUsdPerMillion',
+  'cacheReadNanoUsdPerMillion',
+  'cacheWrite5mNanoUsdPerMillion',
+  'cacheWrite1hNanoUsdPerMillion',
+  'reasoningNanoUsdPerMillion',
+  'audioInNanoUsdPerMillion',
+  'audioOutNanoUsdPerMillion',
+  'imageInNanoUsdPerMillion',
+  'imageOutNanoUsdPerMillion',
+  'tierThresholdTokens',
+  'tierInputNanoUsdPerMillion',
+  'tierOutputNanoUsdPerMillion',
+  'unitRates',
+  'currency',
+  'effectiveFrom',
+  'effectiveTo',
+  'source'
 ] as const
 
 /** The identifier list for a price insert (trusted constants). */
 export const PRICE_COLUMNS_SQL = identifiers(PRICE_COLUMNS)
 
 /** Build the ordered value fragments for a price insert (aligned with {@link PRICE_COLUMNS}). */
-export function priceValues(input: NewPriceVersion, serviceTier: ServiceTier, effectiveFrom: Date): Sql[] {
+export function priceValues(
+  input: NewPriceVersion,
+  serviceTier: ServiceTier,
+  effectiveFrom: Date
+): Sql[] {
   const unitRates =
     input.unitRates === undefined ? sql`NULL` : sql`${serializeUnitRates(input.unitRates)}::jsonb`
   return [
-    sql`${randomUUID()}`, sql`${input.provider}`, sql`${input.model}`, sql`${input.operation}`,
-    sql`${serviceTier}`, sql`${input.inputNanoUsdPerMillion ?? 0n}`, sql`${input.outputNanoUsdPerMillion ?? 0n}`,
-    sql`${input.cacheReadNanoUsdPerMillion ?? 0n}`, sql`${input.cacheWrite5mNanoUsdPerMillion ?? 0n}`,
-    sql`${input.cacheWrite1hNanoUsdPerMillion ?? 0n}`, sql`${input.reasoningNanoUsdPerMillion ?? 0n}`,
-    sql`${input.audioInNanoUsdPerMillion ?? 0n}`, sql`${input.audioOutNanoUsdPerMillion ?? 0n}`,
-    sql`${input.imageInNanoUsdPerMillion ?? 0n}`, sql`${input.imageOutNanoUsdPerMillion ?? 0n}`,
-    sql`${input.tierThresholdTokens ?? null}`, sql`${input.tierInputNanoUsdPerMillion ?? null}`,
-    sql`${input.tierOutputNanoUsdPerMillion ?? null}`, unitRates, sql`${'USD'}`,
-    sql`${effectiveFrom}`, sql`${null}`, sql`${input.source ?? 'snapshot'}`,
+    sql`${randomUUID()}`,
+    sql`${input.provider}`,
+    sql`${input.model}`,
+    sql`${input.operation}`,
+    sql`${serviceTier}`,
+    sql`${input.inputNanoUsdPerMillion ?? 0n}`,
+    sql`${input.outputNanoUsdPerMillion ?? 0n}`,
+    sql`${input.cacheReadNanoUsdPerMillion ?? 0n}`,
+    sql`${input.cacheWrite5mNanoUsdPerMillion ?? 0n}`,
+    sql`${input.cacheWrite1hNanoUsdPerMillion ?? 0n}`,
+    sql`${input.reasoningNanoUsdPerMillion ?? 0n}`,
+    sql`${input.audioInNanoUsdPerMillion ?? 0n}`,
+    sql`${input.audioOutNanoUsdPerMillion ?? 0n}`,
+    sql`${input.imageInNanoUsdPerMillion ?? 0n}`,
+    sql`${input.imageOutNanoUsdPerMillion ?? 0n}`,
+    sql`${input.tierThresholdTokens ?? null}`,
+    sql`${input.tierInputNanoUsdPerMillion ?? null}`,
+    sql`${input.tierOutputNanoUsdPerMillion ?? null}`,
+    unitRates,
+    sql`${'USD'}`,
+    sql`${effectiveFrom}`,
+    sql`${null}`,
+    sql`${input.source ?? 'snapshot'}`
   ]
 }
 
 /** Inserts a price row and returns it. */
-export function insertPriceSql(input: NewPriceVersion, serviceTier: ServiceTier, effectiveFrom: Date): Sql {
+export function insertPriceSql(
+  input: NewPriceVersion,
+  serviceTier: ServiceTier,
+  effectiveFrom: Date
+): Sql {
   return sql`
         INSERT INTO "ai_model_prices" (${PRICE_COLUMNS_SQL}) VALUES (${join(priceValues(input, serviceTier, effectiveFrom))})
         RETURNING *
@@ -386,17 +442,21 @@ export function statusAssignments(
   to: UsageStatus,
   patch: Partial<UsageRecord> | undefined,
   prevHash: string | null,
-  hash: string | null,
+  hash: string | null
 ): Sql {
   const parts: Sql[] = [sql`"status" = ${to}`, sql`"updatedAt" = ${DB_NOW_SQL}`]
   if (patch !== undefined) {
     for (const [key, value] of Object.entries(patch)) {
       if (!isLegalTransitionPatchKey(from, to, key)) {
         throw new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, {
-          reason: `${from} → ${to} may not patch "${key}"`,
+          reason: `${from} → ${to} may not patch "${key}"`
         })
       }
-      parts.push(key === 'extraUnits' ? sql`${identifier(key)} = ${jsonText(value)}::jsonb` : sql`${identifier(key)} = ${value}`)
+      parts.push(
+        key === 'extraUnits'
+          ? sql`${identifier(key)} = ${jsonText(value)}::jsonb`
+          : sql`${identifier(key)} = ${value}`
+      )
     }
   }
   if (hash !== null) {
@@ -405,13 +465,15 @@ export function statusAssignments(
   return join(parts, ', ')
 }
 
-
 /** Build the parameterized `WHERE` clause for a ledger filter (identifiers are constants). */
 export function buildWhere(filter: LedgerFilter): Sql {
   const parts: Sql[] = [sql`"tenantId" = ${filter.tenantId}`]
-  if (filter.scope !== undefined) parts.push(sql`"scopeType" = ${filter.scope.type} AND "scopeId" = ${filter.scope.id}`)
+  if (filter.scope !== undefined)
+    parts.push(sql`"scopeType" = ${filter.scope.type} AND "scopeId" = ${filter.scope.id}`)
   if (filter.beneficiary !== undefined) {
-    parts.push(sql`"beneficiaryType" = ${filter.beneficiary.type} AND "beneficiaryId" = ${filter.beneficiary.id}`)
+    parts.push(
+      sql`"beneficiaryType" = ${filter.beneficiary.type} AND "beneficiaryId" = ${filter.beneficiary.id}`
+    )
   }
   if (filter.feature !== undefined) parts.push(sql`"feature" = ${filter.feature}`)
   if (filter.features !== undefined) parts.push(sql`"feature" = ANY(${filter.features}::text[])`)
@@ -421,7 +483,8 @@ export function buildWhere(filter: LedgerFilter): Sql {
   if (filter.serviceTier !== undefined) parts.push(sql`"serviceTier" = ${filter.serviceTier}`)
   if (filter.tags !== undefined) parts.push(sql`"tags" @> ${filter.tags}::text[]`)
   if (filter.isSystemCost !== undefined) parts.push(sql`"isSystemCost" = ${filter.isSystemCost}`)
-  if (filter.systemCostCategory !== undefined) parts.push(sql`"systemCostCategory" = ${filter.systemCostCategory}`)
+  if (filter.systemCostCategory !== undefined)
+    parts.push(sql`"systemCostCategory" = ${filter.systemCostCategory}`)
   if (filter.correlationId !== undefined) parts.push(sql`"correlationId" = ${filter.correlationId}`)
   if (filter.status !== undefined) parts.push(sql`"status" = ANY(${filter.status}::text[])`)
   if (filter.enforcedOnly === true) parts.push(sql`"enforced" = true`)
@@ -523,7 +586,7 @@ export function mapWalletRow(row: WalletRow): Wallet {
     ownerId: row.ownerId,
     balanceNanoUsd: row.balanceNanoUsd,
     createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    updatedAt: row.updatedAt
   }
 }
 
@@ -542,8 +605,12 @@ export function mapWalletEntryRow(row: WalletEntryRow): WalletEntry {
     ...(row.reason !== null ? { reason: row.reason } : {}),
     createdAt: row.createdAt,
     ...(row.seq !== null && row.seq !== undefined ? { seq: row.seq } : {}),
-    ...(row.balanceAfterNanoUsd !== null && row.balanceAfterNanoUsd !== undefined ? { balanceAfterNanoUsd: row.balanceAfterNanoUsd } : {}),
-    ...(row.refundsEntryId !== null && row.refundsEntryId !== undefined ? { refundsEntryId: row.refundsEntryId } : {}),
+    ...(row.balanceAfterNanoUsd !== null && row.balanceAfterNanoUsd !== undefined
+      ? { balanceAfterNanoUsd: row.balanceAfterNanoUsd }
+      : {}),
+    ...(row.refundsEntryId !== null && row.refundsEntryId !== undefined
+      ? { refundsEntryId: row.refundsEntryId }
+      : {})
   })
 }
 
@@ -566,7 +633,9 @@ export function walletAutoCreatable(entry: NewWalletEntry): boolean {
  */
 export function walletBalanceDelta(entry: WalletEntry): bigint {
   if (entry.type !== 'grant') return entry.amountNanoUsd
-  const spendable = entry.effectiveAt <= entry.createdAt && (entry.expiresAt === undefined || entry.expiresAt > entry.createdAt)
+  const spendable =
+    entry.effectiveAt <= entry.createdAt &&
+    (entry.expiresAt === undefined || entry.expiresAt > entry.createdAt)
   return spendable ? entry.amountNanoUsd : 0n
 }
 
@@ -575,7 +644,9 @@ export function walletBalanceDelta(entry: WalletEntry): bigint {
  * the earlier of that and the instant `createdAt` is stamped with, so that the entry is never due after it was appended.
  */
 export function effectiveAtSql(entry: NewWalletEntry, defaulted: boolean): Sql {
-  return defaulted ? sql`LEAST(${entry.effectiveAt}::timestamp, ${DB_STORED_NOW_SQL})` : sql`${entry.effectiveAt}`
+  return defaulted
+    ? sql`LEAST(${entry.effectiveAt}::timestamp, ${DB_STORED_NOW_SQL})`
+    : sql`${entry.effectiveAt}`
 }
 
 /**
@@ -583,7 +654,10 @@ export function effectiveAtSql(entry: NewWalletEntry, defaulted: boolean): Sql {
  * clock, which adds nothing now and is credited by its activation. The same rule as {@link walletBalanceDelta}, judged on the clock the row's `createdAt` is
  * written with, so that the balance an entry carries after it agrees with the balance the store then writes.
  */
-export function entryDeltaSql(entry: NewWalletEntry, effectiveAt: Sql = sql`${entry.effectiveAt}`): Sql {
+export function entryDeltaSql(
+  entry: NewWalletEntry,
+  effectiveAt: Sql = sql`${entry.effectiveAt}`
+): Sql {
   if (entry.type !== 'grant') return sql`${entry.amountNanoUsd}::bigint`
   return sql`(CASE WHEN ${effectiveAt}::timestamp <= ${DB_STORED_NOW_SQL} AND (${entry.expiresAt ?? null}::timestamp IS NULL OR ${entry.expiresAt ?? null}::timestamp > ${DB_STORED_NOW_SQL}) THEN ${entry.amountNanoUsd}::bigint ELSE 0::bigint END)`
 }
@@ -596,7 +670,11 @@ export function entryDeltaSql(entry: NewWalletEntry, effectiveAt: Sql = sql`${en
  * spuriously conflict; this mirrors the ledger payload hash, which excludes generated
  * timestamps. Both wallet stores use this same field set so their replay semantics agree.
  */
-export function walletEntryMatches(row: WalletEntryRow, entry: NewWalletEntry, source = false): boolean {
+export function walletEntryMatches(
+  row: WalletEntryRow,
+  entry: NewWalletEntry,
+  source = false
+): boolean {
   return (
     // A refund to its source and a plain refund of the same key are different calls whatever their fields say: the stored row's own link says which it was.
     ((row.refundsEntryId ?? null) !== null) === source &&
@@ -640,6 +718,6 @@ export {
   GRANT_REMAINING_JOINED_SQL,
   SIGNED_BALANCE_SQL,
   spendableBalanceSql,
-  pendingGrantsSql,
+  pendingGrantsSql
 } from './adapter-sql-fragments'
 export { USAGE_COLUMNS, USAGE_COLUMNS_SQL, usageValues } from './adapter-sql-usage-values'

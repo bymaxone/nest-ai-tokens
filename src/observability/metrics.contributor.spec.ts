@@ -6,12 +6,29 @@
 
 import { Logger } from '@nestjs/common'
 import { Counter, Registry } from 'prom-client'
-import type { AiTokensEvent, IEventSink, ILedgerStore, IObservabilityTap } from '@bymax-one/nest-ai-tokens'
-import { AiTokensMetrics, CONSUMPTION_OUTCOMES, HOLDS_COUNT_CACHE_MS, HOLDS_COUNT_TIMEOUT_MS, RECORDED_IDS_REMEMBERED } from './metrics.contributor'
+import type {
+  AiTokensEvent,
+  IEventSink,
+  ILedgerStore,
+  IObservabilityTap
+} from '@bymax-one/nest-ai-tokens'
+import {
+  AiTokensMetrics,
+  CONSUMPTION_OUTCOMES,
+  HOLDS_COUNT_CACHE_MS,
+  HOLDS_COUNT_TIMEOUT_MS,
+  RECORDED_IDS_REMEMBERED
+} from './metrics.contributor'
 
 /** An event as a sink receives it. */
 function event(type: AiTokensEvent['type'], data: Record<string, unknown>): AiTokensEvent {
-  return { id: 'e1', type, occurredAt: new Date(0).toISOString(), tenantId: 't1', data } as unknown as AiTokensEvent
+  return {
+    id: 'e1',
+    type,
+    occurredAt: new Date(0).toISOString(),
+    tenantId: 't1',
+    data
+  } as unknown as AiTokensEvent
 }
 
 /** A tap that keeps the sinks added to it. */
@@ -40,7 +57,15 @@ function storeWith(countActiveHolds?: () => Promise<unknown>): ILedgerStore {
 }
 
 /** Register the metrics over a fresh registry and tap; `deliver` pushes one event through the tap's sinks. */
-function setup(store: ILedgerStore = storeWith(), now: () => number = () => 0): { registry: Registry; tap: FakeTap; deliver: (e: AiTokensEvent) => Promise<void>; metrics: AiTokensMetrics } {
+function setup(
+  store: ILedgerStore = storeWith(),
+  now: () => number = () => 0
+): {
+  registry: Registry
+  tap: FakeTap
+  deliver: (e: AiTokensEvent) => Promise<void>
+  metrics: AiTokensMetrics
+} {
   const registry = new Registry()
   const tap = new FakeTap()
   const metrics = new AiTokensMetrics(tap, store, now)
@@ -52,18 +77,51 @@ function setup(store: ILedgerStore = storeWith(), now: () => number = () => 0): 
 }
 
 /** The value of one sample, or `undefined` when the scrape has none. */
-async function sample(registry: Registry, name: string, labels?: Record<string, string>): Promise<number | undefined> {
+async function sample(
+  registry: Registry,
+  name: string,
+  labels?: Record<string, string>
+): Promise<number | undefined> {
   const metric = (await registry.getMetricsAsJSON()).find((each) => each.name === name)
   const values = (metric?.values ?? []) as { value: number; labels: Record<string, string> }[]
-  return values.find((each) => labels === undefined || each.labels.outcome === labels.outcome)?.value
+  return values.find((each) => labels === undefined || each.labels.outcome === labels.outcome)
+    ?.value
 }
 
 /** The warning lines of the subpath, in the order the four failures above raise them. */
 const PINNED_WARNINGS = [
-      { context: 'AiTokensObservability', line: { event: 'AI_TOKENS_OBS_HOLDS_GAUGE_UNSUPPORTED', message: 'ai_tokens.observability.holds_gauge_unsupported the store has no countActiveHolds, so the holds gauge is not registered' } },
-      { context: 'AiTokensObservability', line: { event: 'AI_TOKENS_OBS_HOLDS_GAUGE_UNSUPPORTED', message: 'ai_tokens.observability.holds_gauge_unsupported the store has no countActiveHolds, so the holds gauge is not registered' } },
-      { context: 'AiTokensObservability', line: { event: 'AI_TOKENS_OBS_METRIC_RECORD_FAILED', message: 'ai_tokens.observability.metric_record_failed a metric could not be recorded from an event' } },
-      { context: 'AiTokensObservability', line: { event: 'AI_TOKENS_OBS_HOLDS_COUNT_FAILED', message: 'ai_tokens.observability.holds_count_failed the active holds could not be counted; the gauge reports nothing' } }
+  {
+    context: 'AiTokensObservability',
+    line: {
+      event: 'AI_TOKENS_OBS_HOLDS_GAUGE_UNSUPPORTED',
+      message:
+        'ai_tokens.observability.holds_gauge_unsupported the store has no countActiveHolds, so the holds gauge is not registered'
+    }
+  },
+  {
+    context: 'AiTokensObservability',
+    line: {
+      event: 'AI_TOKENS_OBS_HOLDS_GAUGE_UNSUPPORTED',
+      message:
+        'ai_tokens.observability.holds_gauge_unsupported the store has no countActiveHolds, so the holds gauge is not registered'
+    }
+  },
+  {
+    context: 'AiTokensObservability',
+    line: {
+      event: 'AI_TOKENS_OBS_METRIC_RECORD_FAILED',
+      message:
+        'ai_tokens.observability.metric_record_failed a metric could not be recorded from an event'
+    }
+  },
+  {
+    context: 'AiTokensObservability',
+    line: {
+      event: 'AI_TOKENS_OBS_HOLDS_COUNT_FAILED',
+      message:
+        'ai_tokens.observability.holds_count_failed the active holds could not be counted; the gauge reports nothing'
+    }
+  }
 ]
 
 describe('AiTokensMetrics', () => {
@@ -80,7 +138,9 @@ describe('AiTokensMetrics', () => {
     const { registry, deliver } = setup()
     await deliver(event('ai_tokens.budget.exceeded', { policy: 'allow' }))
     await deliver(event('ai_tokens.budget.exceeded', { policy: 'block' }))
-    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'blocked' })).toBe(1)
+    expect(
+      await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'blocked' })
+    ).toBe(1)
   })
 
   /** A throttle is its own outcome, and no other policy is counted as one. */
@@ -91,16 +151,26 @@ describe('AiTokensMetrics', () => {
   ])('counts a budget exceeded with policy %s as %s throttled', async (policy, expected) => {
     const { registry, deliver } = setup()
     await deliver(event('ai_tokens.budget.exceeded', { policy }))
-    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'throttled' })).toBe(expected)
+    expect(
+      await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'throttled' })
+    ).toBe(expected)
   })
 
   /** A debit refused for lack of credit is its own outcome and moves no other one. */
   it('counts a wallet insufficient event as insufficient_funds only', async () => {
     const { registry, deliver } = setup()
-    await deliver(event('ai_tokens.wallet.insufficient', { balanceNanoUsd: 0n, requestedNanoUsd: 5n }))
-    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'insufficient_funds' })).toBe(1)
+    await deliver(
+      event('ai_tokens.wallet.insufficient', { balanceNanoUsd: 0n, requestedNanoUsd: 5n })
+    )
+    expect(
+      await sample(registry, 'bymax_ai_tokens_consumptions_total', {
+        outcome: 'insufficient_funds'
+      })
+    ).toBe(1)
     for (const other of ['ok', 'blocked', 'error', 'throttled']) {
-      expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: other })).toBe(0)
+      expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: other })).toBe(
+        0
+      )
     }
   })
 
@@ -108,14 +178,18 @@ describe('AiTokensMetrics', () => {
   it('counts a guard refusal once as blocked', async () => {
     const { registry, deliver } = setup()
     await deliver(event('ai_tokens.budget.exceeded', { policy: 'block', dimension: 'cost' }))
-    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'blocked' })).toBe(1)
+    expect(
+      await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'blocked' })
+    ).toBe(1)
   })
 
   /** A settlement failure is an error. */
   it('counts a settle failure as error', async () => {
     const { registry, deliver } = setup()
     await deliver(event('ai_tokens.settle.failed', {}))
-    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'error' })).toBe(1)
+    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'error' })).toBe(
+      1
+    )
   })
 
   /** Only an expired release is a reaped hold. */
@@ -138,16 +212,27 @@ describe('AiTokensMetrics', () => {
   it('exposes only the closed outcome values, each from the first scrape', async () => {
     const { registry, deliver } = setup()
     await deliver(event('ai_tokens.usage.recorded', { billedCostNanoUsd: '1' }))
-    const metric = (await registry.getMetricsAsJSON()).find((each) => each.name === 'bymax_ai_tokens_consumptions_total')
-    const outcomes = (metric?.values as { labels: Record<string, string> }[]).map((each) => each.labels.outcome).sort()
+    const metric = (await registry.getMetricsAsJSON()).find(
+      (each) => each.name === 'bymax_ai_tokens_consumptions_total'
+    )
+    const outcomes = (metric?.values as { labels: Record<string, string> }[])
+      .map((each) => each.labels.outcome)
+      .sort()
     expect(outcomes).toEqual([...CONSUMPTION_OUTCOMES].sort())
-    for (const each of metric?.values as { labels: Record<string, string> }[]) expect(Object.keys(each.labels)).toEqual(['outcome'])
+    for (const each of metric?.values as { labels: Record<string, string> }[])
+      expect(Object.keys(each.labels)).toEqual(['outcome'])
   })
 
   /** A tenant, a scope or an id never becomes a label or a sample name. */
   it('carries no tenant, scope or id in any sample', async () => {
     const { registry, deliver } = setup()
-    await deliver(event('ai_tokens.usage.recorded', { billedCostNanoUsd: '1', feature: 'secret-feature', usageRecordId: 'rec-secret' }))
+    await deliver(
+      event('ai_tokens.usage.recorded', {
+        billedCostNanoUsd: '1',
+        feature: 'secret-feature',
+        usageRecordId: 'rec-secret'
+      })
+    )
     const text = await registry.metrics()
     expect(text).not.toMatch(/secret|t1|u1/)
   })
@@ -156,8 +241,12 @@ describe('AiTokensMetrics', () => {
   it('contains a failure while recording a metric', async () => {
     const { registry, deliver } = setup()
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
-    await expect(deliver(event('ai_tokens.usage.recorded', { billedCostNanoUsd: 'not-a-number' }))).resolves.toBeUndefined()
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'AI_TOKENS_OBS_METRIC_RECORD_FAILED' }))
+    await expect(
+      deliver(event('ai_tokens.usage.recorded', { billedCostNanoUsd: 'not-a-number' }))
+    ).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'AI_TOKENS_OBS_METRIC_RECORD_FAILED' })
+    )
     expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'ok' })).toBe(1)
     warn.mockRestore()
   })
@@ -181,7 +270,9 @@ describe('AiTokensMetrics', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const { registry } = setup(storeWith(() => Promise.reject(new Error('db-host-marker refused'))))
     expect(await sample(registry, 'bymax_ai_tokens_holds_active')).toBeUndefined()
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'AI_TOKENS_OBS_HOLDS_COUNT_FAILED' }))
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'AI_TOKENS_OBS_HOLDS_COUNT_FAILED' })
+    )
     expect(JSON.stringify(warn.mock.calls)).not.toContain('db-host-marker')
     warn.mockRestore()
   })
@@ -206,7 +297,12 @@ describe('AiTokensMetrics', () => {
     let settle: (value: number) => void = () => undefined
     const count = jest
       .fn<Promise<number>, []>(() => Promise.resolve(7))
-      .mockImplementationOnce(() => new Promise<number>((resolve) => { settle = resolve }))
+      .mockImplementationOnce(
+        () =>
+          new Promise<number>((resolve) => {
+            settle = resolve
+          })
+      )
     const { registry } = setup(storeWith(count), () => at)
     const first = sample(registry, 'bymax_ai_tokens_holds_active')
     await jest.advanceTimersByTimeAsync(HOLDS_COUNT_TIMEOUT_MS)
@@ -230,7 +326,9 @@ describe('AiTokensMetrics', () => {
   it('queries again after a count that throws synchronously', async () => {
     let at = 1_000_000
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
-    const count = jest.fn((): Promise<number> => { throw new Error('sync') })
+    const count = jest.fn((): Promise<number> => {
+      throw new Error('sync')
+    })
     const { registry } = setup(storeWith(count), () => at)
     await sample(registry, 'bymax_ai_tokens_holds_active')
     at = 1_000_000 + HOLDS_COUNT_CACHE_MS
@@ -243,9 +341,13 @@ describe('AiTokensMetrics', () => {
   it('registers no holds gauge for a store without countActiveHolds, with one warning', async () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const { registry } = setup(storeWith())
-    expect((await registry.getMetricsAsJSON()).map((each) => each.name)).not.toContain('bymax_ai_tokens_holds_active')
+    expect((await registry.getMetricsAsJSON()).map((each) => each.name)).not.toContain(
+      'bymax_ai_tokens_holds_active'
+    )
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'AI_TOKENS_OBS_HOLDS_GAUGE_UNSUPPORTED' }))
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'AI_TOKENS_OBS_HOLDS_GAUGE_UNSUPPORTED' })
+    )
     warn.mockRestore()
   })
 
@@ -264,8 +366,20 @@ describe('AiTokensMetrics', () => {
   /** A system cost is a consumption that is observed, but it adds no spend. */
   it('counts a system cost as ok and adds no spend', async () => {
     const { registry, deliver } = setup()
-    await deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'r1', billedCostNanoUsd: '700', isSystemCost: true }))
-    await deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'r2', billedCostNanoUsd: '300', isSystemCost: false }))
+    await deliver(
+      event('ai_tokens.usage.recorded', {
+        usageRecordId: 'r1',
+        billedCostNanoUsd: '700',
+        isSystemCost: true
+      })
+    )
+    await deliver(
+      event('ai_tokens.usage.recorded', {
+        usageRecordId: 'r2',
+        billedCostNanoUsd: '300',
+        isSystemCost: false
+      })
+    )
     expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'ok' })).toBe(2)
     expect(await sample(registry, 'bymax_ai_tokens_spend_nano_usd_total')).toBe(300)
   })
@@ -273,9 +387,15 @@ describe('AiTokensMetrics', () => {
   /** The settlement sweep emits the usage of a row again; that usage is counted once. */
   it('counts a usage once when its event is emitted again', async () => {
     const { registry, deliver } = setup()
-    await deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'r1', billedCostNanoUsd: '100' }))
-    await deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'r1', billedCostNanoUsd: '100' }))
-    await deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'r2', billedCostNanoUsd: '50' }))
+    await deliver(
+      event('ai_tokens.usage.recorded', { usageRecordId: 'r1', billedCostNanoUsd: '100' })
+    )
+    await deliver(
+      event('ai_tokens.usage.recorded', { usageRecordId: 'r1', billedCostNanoUsd: '100' })
+    )
+    await deliver(
+      event('ai_tokens.usage.recorded', { usageRecordId: 'r2', billedCostNanoUsd: '50' })
+    )
     expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'ok' })).toBe(2)
     expect(await sample(registry, 'bymax_ai_tokens_spend_nano_usd_total')).toBe(150)
   })
@@ -283,19 +403,46 @@ describe('AiTokensMetrics', () => {
   /** What is remembered is bounded: past the bound the oldest id is forgotten, the newest is not. */
   it('remembers a bounded number of usage ids', async () => {
     const { registry, deliver } = setup()
-    for (let index = 0; index <= RECORDED_IDS_REMEMBERED; index += 1) await deliver(event('ai_tokens.usage.recorded', { usageRecordId: `r${String(index)}`, billedCostNanoUsd: '1' }))
-    await deliver(event('ai_tokens.usage.recorded', { usageRecordId: `r${String(RECORDED_IDS_REMEMBERED)}`, billedCostNanoUsd: '1' }))
-    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'ok' })).toBe(RECORDED_IDS_REMEMBERED + 1)
-    await deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'r0', billedCostNanoUsd: '1' }))
-    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'ok' })).toBe(RECORDED_IDS_REMEMBERED + 2)
+    for (let index = 0; index <= RECORDED_IDS_REMEMBERED; index += 1)
+      await deliver(
+        event('ai_tokens.usage.recorded', {
+          usageRecordId: `r${String(index)}`,
+          billedCostNanoUsd: '1'
+        })
+      )
+    await deliver(
+      event('ai_tokens.usage.recorded', {
+        usageRecordId: `r${String(RECORDED_IDS_REMEMBERED)}`,
+        billedCostNanoUsd: '1'
+      })
+    )
+    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'ok' })).toBe(
+      RECORDED_IDS_REMEMBERED + 1
+    )
+    await deliver(
+      event('ai_tokens.usage.recorded', { usageRecordId: 'r0', billedCostNanoUsd: '1' })
+    )
+    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'ok' })).toBe(
+      RECORDED_IDS_REMEMBERED + 2
+    )
   })
 
   /** The bound is inclusive: exactly as many ids as the bound are all still remembered, and the one after it forgets the oldest only. */
   it('still remembers the oldest id while the count equals the bound', async () => {
     const { registry, deliver } = setup()
-    for (let index = 0; index < RECORDED_IDS_REMEMBERED; index += 1) await deliver(event('ai_tokens.usage.recorded', { usageRecordId: `r${String(index)}`, billedCostNanoUsd: '1' }))
-    await deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'r0', billedCostNanoUsd: '1' }))
-    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'ok' })).toBe(RECORDED_IDS_REMEMBERED)
+    for (let index = 0; index < RECORDED_IDS_REMEMBERED; index += 1)
+      await deliver(
+        event('ai_tokens.usage.recorded', {
+          usageRecordId: `r${String(index)}`,
+          billedCostNanoUsd: '1'
+        })
+      )
+    await deliver(
+      event('ai_tokens.usage.recorded', { usageRecordId: 'r0', billedCostNanoUsd: '1' })
+    )
+    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'ok' })).toBe(
+      RECORDED_IDS_REMEMBERED
+    )
   })
 
   /** A count a store returns as a bigint or a numeric string is read; one that is not a count is refused, and the scrape still answers. */
@@ -317,20 +464,31 @@ describe('AiTokensMetrics', () => {
     ['several digits', '12', 12],
     ['null', null, undefined],
     ['an object', { count: 5 }, undefined]
-  ])('reads %s from the store as a count without failing the scrape', async (_name, returned, expected) => {
-    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
-    const { registry } = setup(storeWith(() => Promise.resolve(returned)))
-    await expect(registry.metrics()).resolves.toEqual(expect.any(String))
-    expect(await sample(registry, 'bymax_ai_tokens_holds_active')).toBe(expected)
-    if (expected === undefined) expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'AI_TOKENS_OBS_HOLDS_COUNT_FAILED' }))
-    else expect(warn).not.toHaveBeenCalled()
-    warn.mockRestore()
-  })
+  ])(
+    'reads %s from the store as a count without failing the scrape',
+    async (_name, returned, expected) => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+      const { registry } = setup(storeWith(() => Promise.resolve(returned)))
+      await expect(registry.metrics()).resolves.toEqual(expect.any(String))
+      expect(await sample(registry, 'bymax_ai_tokens_holds_active')).toBe(expected)
+      if (expected === undefined)
+        expect(warn).toHaveBeenCalledWith(
+          expect.objectContaining({ event: 'AI_TOKENS_OBS_HOLDS_COUNT_FAILED' })
+        )
+      else expect(warn).not.toHaveBeenCalled()
+      warn.mockRestore()
+    }
+  )
 
   /** Scrapes that overlap a read share it. */
   it('runs one count for scrapes that overlap', async () => {
     let finish: (value: number) => void = () => undefined
-    const count = jest.fn(() => new Promise<number>((resolve) => { finish = resolve }))
+    const count = jest.fn(
+      () =>
+        new Promise<number>((resolve) => {
+          finish = resolve
+        })
+    )
     const { registry } = setup(storeWith(count))
     const first = sample(registry, 'bymax_ai_tokens_holds_active')
     const second = sample(registry, 'bymax_ai_tokens_holds_active')
@@ -382,7 +540,9 @@ describe('AiTokensMetrics', () => {
     warn.mockClear()
     await deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'z', billedCostNanoUsd: '0' }))
     expect(warn).not.toHaveBeenCalled()
-    await deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'n', billedCostNanoUsd: '-5' }))
+    await deliver(
+      event('ai_tokens.usage.recorded', { usageRecordId: 'n', billedCostNanoUsd: '-5' })
+    )
     expect(warn).toHaveBeenCalledTimes(1)
     expect(await sample(registry, 'bymax_ai_tokens_spend_nano_usd_total')).toBe(0)
     expect(inc).not.toHaveBeenCalledWith(-5)
@@ -398,7 +558,9 @@ describe('AiTokensMetrics', () => {
   ])('counts a budget exceeded with policy %s as %s blocked', async (policy, expected) => {
     const { registry, deliver } = setup()
     await deliver(event('ai_tokens.budget.exceeded', { policy }))
-    expect(await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'blocked' })).toBe(expected)
+    expect(
+      await sample(registry, 'bymax_ai_tokens_consumptions_total', { outcome: 'blocked' })
+    ).toBe(expected)
   })
 
   /** Only a hold the reaper released because it expired is a reaped hold. */
@@ -415,12 +577,17 @@ describe('AiTokensMetrics', () => {
   /** Every log line carries the closed code, the tagged library text and the subpath's logger context. */
   it('writes its warnings under its own context with the pinned text', async () => {
     const lines: { context: unknown; line: unknown }[] = []
-    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(function (this: Logger, line: unknown) {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(function (
+      this: Logger,
+      line: unknown
+    ) {
       lines.push({ context: (this as unknown as { context?: unknown }).context, line })
     })
     const none = setup()
     none.metrics.registerMetrics(new Registry())
-    await none.deliver(event('ai_tokens.usage.recorded', { usageRecordId: 'bad', billedCostNanoUsd: 'x' }))
+    await none.deliver(
+      event('ai_tokens.usage.recorded', { usageRecordId: 'bad', billedCostNanoUsd: 'x' })
+    )
     const failing = setup(storeWith(() => Promise.reject(new Error('down'))))
     await failing.registry.metrics()
     expect(lines).toEqual(PINNED_WARNINGS)

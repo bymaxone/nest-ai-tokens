@@ -12,8 +12,16 @@
 import type { BudgetLimits, IBudgetStore } from '@bymax-one/nest-ai-tokens'
 import type { BudgetKit } from './budget-store.contract.kit'
 import { delta, seedBudget } from './budget-store.contract.kit'
-import { budgetStoreCases5, budgetStoreCases6, budgetStoreCases7 } from './budget-store.contract.part2'
-import { budgetStoreCases8, budgetStoreCases9, budgetStoreCases10 } from './budget-store.contract.part3'
+import {
+  budgetStoreCases5,
+  budgetStoreCases6,
+  budgetStoreCases7
+} from './budget-store.contract.part2'
+import {
+  budgetStoreCases8,
+  budgetStoreCases9,
+  budgetStoreCases10
+} from './budget-store.contract.part3'
 
 export { delta }
 
@@ -23,7 +31,10 @@ export { delta }
  * @param label A human-readable store name for the describe block.
  * @param make Produces a fresh store per test.
  */
-export function runBudgetStoreContract(label: string, make: () => Promise<IBudgetStore> | IBudgetStore): void {
+export function runBudgetStoreContract(
+  label: string,
+  make: () => Promise<IBudgetStore> | IBudgetStore
+): void {
   const kit: BudgetKit = { make, windowStart: new Date('2026-06-01T00:00:00.000Z') }
 
   describe(`IBudgetStore contract — ${label}`, () => {
@@ -55,13 +66,12 @@ function budgetStoreCases1a(kit: BudgetKit): void {
     const limits: BudgetLimits = { nanoUsd: 100n }
     const [a, b] = await Promise.all([
       store.conditionalConsume('b1', windowStart, delta(80n), limits),
-      store.conditionalConsume('b1', windowStart, delta(80n), limits),
+      store.conditionalConsume('b1', windowStart, delta(80n), limits)
     ])
     expect([a, b].filter((ok) => ok)).toHaveLength(1)
     const window = await store.getWindow('b1', windowStart)
     expect(window?.spentNanoUsd).toBe(80n)
   })
-
 }
 
 function budgetStoreCases1b(kit: BudgetKit): void {
@@ -71,8 +81,12 @@ function budgetStoreCases1b(kit: BudgetKit): void {
     const store = await make()
     await seedBudget(store, 'cost')
     expect(await store.getWindow('cost', windowStart)).toBeNull()
-    expect(await store.conditionalConsume('cost', windowStart, delta(100n), { nanoUsd: 100n })).toBe(true)
-    expect(await store.conditionalConsume('cost', windowStart, delta(1n), { nanoUsd: 100n })).toBe(false)
+    expect(
+      await store.conditionalConsume('cost', windowStart, delta(100n), { nanoUsd: 100n })
+    ).toBe(true)
+    expect(await store.conditionalConsume('cost', windowStart, delta(1n), { nanoUsd: 100n })).toBe(
+      false
+    )
     expect((await store.getWindow('cost', windowStart))?.spentNanoUsd).toBe(100n)
   })
 
@@ -80,16 +94,24 @@ function budgetStoreCases1b(kit: BudgetKit): void {
   it('enforces the token dimension boundary', async () => {
     const store = await make()
     await seedBudget(store, 'tok')
-    expect(await store.conditionalConsume('tok', windowStart, delta(0n, 100), { tokens: 100 })).toBe(true)
-    expect(await store.conditionalConsume('tok', windowStart, delta(0n, 1), { tokens: 100 })).toBe(false)
+    expect(
+      await store.conditionalConsume('tok', windowStart, delta(0n, 100), { tokens: 100 })
+    ).toBe(true)
+    expect(await store.conditionalConsume('tok', windowStart, delta(0n, 1), { tokens: 100 })).toBe(
+      false
+    )
   })
 
   /** The count dimension blocks independently. */
   it('enforces the count dimension boundary', async () => {
     const store = await make()
     await seedBudget(store, 'cnt')
-    expect(await store.conditionalConsume('cnt', windowStart, delta(0n, 0, 2), { count: 2 })).toBe(true)
-    expect(await store.conditionalConsume('cnt', windowStart, delta(0n, 0, 1), { count: 2 })).toBe(false)
+    expect(await store.conditionalConsume('cnt', windowStart, delta(0n, 0, 2), { count: 2 })).toBe(
+      true
+    )
+    expect(await store.conditionalConsume('cnt', windowStart, delta(0n, 0, 1), { count: 2 })).toBe(
+      false
+    )
   })
 }
 
@@ -100,7 +122,10 @@ function budgetStoreCases2(kit: BudgetKit): void {
   it('moves nothing when any single dimension is over', async () => {
     const store = await make()
     await seedBudget(store, 'multi')
-    const ok = await store.conditionalConsume('multi', windowStart, delta(10n, 60), { nanoUsd: 100n, tokens: 50 })
+    const ok = await store.conditionalConsume('multi', windowStart, delta(10n, 60), {
+      nanoUsd: 100n,
+      tokens: 50
+    })
     expect(ok).toBe(false)
     const window = await store.getWindow('multi', windowStart)
     expect(window?.spentNanoUsd ?? 0n).toBe(0n)
@@ -128,13 +153,20 @@ function budgetStoreCases3(kit: BudgetKit): void {
 async function expectStrangerLocked(
   store: IBudgetStore,
   stranger: { tenantId: string; id: string },
-  windowStart: Date,
+  windowStart: Date
 ): Promise<void> {
   expect(await store.findBudgetById(stranger)).toBeNull()
   await store.remove(stranger)
   await store.setWindowStart(stranger, windowStart)
   await expect(
-    store.upsert({ id: 'owned', tenantId: 'other-tenant', scope: { type: 'tenant', id: 'other-tenant' }, window: 'day', softThresholds: [], policy: 'allow' }),
+    store.upsert({
+      id: 'owned',
+      tenantId: 'other-tenant',
+      scope: { type: 'tenant', id: 'other-tenant' },
+      window: 'day',
+      softThresholds: [],
+      policy: 'allow'
+    })
   ).rejects.toThrow()
 }
 
@@ -171,12 +203,22 @@ function budgetStoreCases3b(kit: BudgetKit): void {
     const store = await make()
     await seedBudget(store, 'once')
     const consumed = { key: 'consume-key', budgetId: 'once', attempt: 'a' }
-    expect(await store.consumeWindowOnce(consumed, windowStart, delta(10n, 4, 1), { nanoUsd: 100n })).toBe('applied')
-    expect(await store.consumeWindowOnce({ ...consumed, attempt: 'b' }, windowStart, delta(10n, 4, 1), { nanoUsd: 100n })).toBe('replayed')
+    expect(
+      await store.consumeWindowOnce(consumed, windowStart, delta(10n, 4, 1), { nanoUsd: 100n })
+    ).toBe('applied')
+    expect(
+      await store.consumeWindowOnce({ ...consumed, attempt: 'b' }, windowStart, delta(10n, 4, 1), {
+        nanoUsd: 100n
+      })
+    ).toBe('replayed')
     const adjusted = { key: 'adjust-key', budgetId: 'once', attempt: 'row' }
     expect(await store.adjustWindowOnce(adjusted, windowStart, delta(5n, 1, 0))).toBe('applied')
     expect(await store.adjustWindowOnce(adjusted, windowStart, delta(5n, 1, 0))).toBe('replayed')
-    expect(await store.getWindow('once', windowStart)).toEqual({ spentNanoUsd: 15n, spentTokens: 5, spentCount: 1 })
+    expect(await store.getWindow('once', windowStart)).toEqual({
+      spentNanoUsd: 15n,
+      spentTokens: 5,
+      spentCount: 1
+    })
   })
 }
 
@@ -189,7 +231,14 @@ function budgetStoreCases4(kit: BudgetKit): void {
 /** Eight attempts consume one application at once. */
 function raceEightAttempts(store: IBudgetStore, windowStart: Date): Promise<string[]> {
   return Promise.all(
-    Array.from({ length: 8 }, (_, i) => store.consumeWindowOnce({ key: 'race-key', budgetId: 'race', attempt: `attempt-${i.toString()}` }, windowStart, delta(10n), { nanoUsd: 1_000n })),
+    Array.from({ length: 8 }, (_, i) =>
+      store.consumeWindowOnce(
+        { key: 'race-key', budgetId: 'race', attempt: `attempt-${i.toString()}` },
+        windowStart,
+        delta(10n),
+        { nanoUsd: 1_000n }
+      )
+    )
   )
 }
 
@@ -205,7 +254,11 @@ function budgetStoreCases4a(kit: BudgetKit): void {
     const outcomes = await raceEightAttempts(store, windowStart)
     expect(outcomes.filter((outcome) => outcome === 'applied')).toHaveLength(1)
     expect(outcomes.filter((outcome) => outcome === 'replayed')).toHaveLength(7)
-    expect(await store.getWindow('race', windowStart)).toEqual({ spentNanoUsd: 10n, spentTokens: 0, spentCount: 0 })
+    expect(await store.getWindow('race', windowStart)).toEqual({
+      spentNanoUsd: 10n,
+      spentTokens: 0,
+      spentCount: 0
+    })
   })
 }
 
@@ -220,10 +273,18 @@ function budgetStoreCases4b(kit: BudgetKit): void {
     await seedBudget(store, 'refused')
     await store.adjustWindow('refused', windowStart, delta(95n))
     const reference = { key: 'later', budgetId: 'refused', attempt: 'a' }
-    expect(await store.consumeWindowOnce(reference, windowStart, delta(10n), { nanoUsd: 100n })).toBe('refused')
+    expect(
+      await store.consumeWindowOnce(reference, windowStart, delta(10n), { nanoUsd: 100n })
+    ).toBe('refused')
     expect(await store.dropReference(reference)).toBe('absent')
     await store.adjustWindow('refused', windowStart, delta(-50n))
-    expect(await store.consumeWindowOnce(reference, windowStart, delta(10n), { nanoUsd: 100n })).toBe('applied')
-    expect(await store.getWindow('refused', windowStart)).toEqual({ spentNanoUsd: 55n, spentTokens: 0, spentCount: 0 })
+    expect(
+      await store.consumeWindowOnce(reference, windowStart, delta(10n), { nanoUsd: 100n })
+    ).toBe('applied')
+    expect(await store.getWindow('refused', windowStart)).toEqual({
+      spentNanoUsd: 55n,
+      spentTokens: 0,
+      spentCount: 0
+    })
   })
 }

@@ -66,7 +66,7 @@ export function record(over: Partial<UsageRecord> = {}): UsageRecord {
     occurredAt: now(),
     createdAt: now(),
     updatedAt: now(),
-    ...over,
+    ...over
   }
 }
 
@@ -75,7 +75,7 @@ export const BUDGET_OPTIONS = {
   enabled: true as const,
   defaultPolicy: 'block' as const,
   alertThresholds: [0.8, 1] as const,
-  failClosed: false,
+  failClosed: false
 }
 
 /** Shared resolved-options shape for wallet service construction. */
@@ -83,18 +83,21 @@ export const WALLET_OPTIONS = {
   enabled: true as const,
   creditRateNanoUsd: 1_000_000_000n,
   overdraftNanoUsd: 0n,
-  burnOrder: 'expiry' as const,
+  burnOrder: 'expiry' as const
 }
 
 /** Resolved options stub used to build BudgetService (only the budget slice is needed). */
-export const OPTIONS_WITH_WALLETS: Pick<ResolvedAiTokensOptions, 'ledger' | 'pricing' | 'holds' | 'ratingMode' | 'markup' | 'wallets' | 'budgets'> = {
+export const OPTIONS_WITH_WALLETS: Pick<
+  ResolvedAiTokensOptions,
+  'ledger' | 'pricing' | 'holds' | 'ratingMode' | 'markup' | 'wallets' | 'budgets'
+> = {
   ratingMode: 'rate-table',
   markup: 1,
   ledger: { hashChain: false },
   pricing: { strict: false, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} },
   holds: { ttlSeconds: 3_600, reaperIntervalSeconds: 300 },
   wallets: WALLET_OPTIONS,
-  budgets: BUDGET_OPTIONS,
+  budgets: BUDGET_OPTIONS
 }
 
 /** Build a WalletService backed by an in-memory store. */
@@ -116,6 +119,6 @@ export function buildBudgetService(): { service: BudgetService; store: InMemoryB
 export async function grantToUser(wallets: WalletService, amount = 25_000_000_000n): Promise<void> {
   await wallets.grant(
     { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
-    { amountNanoUsd: amount, idempotencyKey: 'seed-grant', reason: 'test seed' },
+    { amountNanoUsd: amount, idempotencyKey: 'seed-grant', reason: 'test seed' }
   )
 }

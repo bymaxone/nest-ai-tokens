@@ -19,7 +19,7 @@ export class BudgetSignals {
 
   constructor(
     private readonly events: BudgetEventHooks,
-    private readonly now: () => Date,
+    private readonly now: () => Date
   ) {}
 
   /** Emit each soft threshold crossed by this delta, once per window (per-instance dedupe). */
@@ -27,7 +27,7 @@ export class BudgetSignals {
     context: MeteringContext,
     located: LocatedWindow,
     before: BudgetWindowSpend,
-    after: BudgetWindowSpend,
+    after: BudgetWindowSpend
   ): Promise<void> {
     const key = windowKey(located.budget.id, located.windowStart)
     const fractionBefore = usedFraction(before, located.limits)
@@ -48,7 +48,7 @@ export class BudgetSignals {
     located: LocatedWindow,
     threshold: number,
     fraction: number,
-    after: BudgetWindowSpend,
+    after: BudgetWindowSpend
   ): void | Promise<void> {
     return this.events.thresholdCrossed(context.tenantId, located.budget.scope, {
       budgetId: located.budget.id,
@@ -57,12 +57,16 @@ export class BudgetSignals {
       limit: limitSnapshot(located.limits),
       spent: spendSnapshot(after),
       remaining: remainingSnapshot(located.limits, after),
-      resetsAt: located.windowEnd,
+      resetsAt: located.windowEnd
     })
   }
 
   /** Emit `projected_exceeded` once per window when the burn rate projects crossing before reset. */
-  private async signalProjection(context: MeteringContext, located: LocatedWindow, fraction: number): Promise<void> {
+  private async signalProjection(
+    context: MeteringContext,
+    located: LocatedWindow,
+    fraction: number
+  ): Promise<void> {
     if (located.windowEnd === null || fraction <= 0 || fraction >= 1) return
     const key = windowKey(located.budget.id, located.windowStart)
     if (this.projected.has(key)) return
@@ -75,7 +79,7 @@ export class BudgetSignals {
       budgetId: located.budget.id,
       projectedAt,
       usedFraction: fraction,
-      resetsAt: located.windowEnd,
+      resetsAt: located.windowEnd
     })
   }
 }

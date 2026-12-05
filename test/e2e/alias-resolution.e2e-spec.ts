@@ -6,7 +6,15 @@
  * @layer test
  */
 
-import { bootMeteringModule, e2eContext, e2eUsage, seedPrice, startPostgres, type Booted, type PostgresFixture } from './harness'
+import {
+  bootMeteringModule,
+  e2eContext,
+  e2eUsage,
+  seedPrice,
+  startPostgres,
+  type Booted,
+  type PostgresFixture
+} from './harness'
 
 let pg: PostgresFixture
 let app: Booted
@@ -27,7 +35,7 @@ describe('E2E — model alias/deployment resolution (§6.6)', () => {
   it('rates a dated snapshot against the base model price', async () => {
     const record = await app.metering.record({
       usage: e2eUsage({ model: 'gpt-5.2-2026-03-14', inputTokens: 1000, outputTokens: 500 }),
-      context: e2eContext({ idempotencyKey: 'alias-1' }),
+      context: e2eContext({ idempotencyKey: 'alias-1' })
     })
     expect(record.priceMissing).toBe(false)
     expect(record.rawCostNanoUsd).toBe(6_250_000n) // 1000×1.25/M + 500×10/M
@@ -37,7 +45,7 @@ describe('E2E — model alias/deployment resolution (§6.6)', () => {
   it('rates an Azure deployment via baseModel', async () => {
     const record = await app.metering.record({
       usage: e2eUsage({ model: 'my-azure-deployment', inputTokens: 1000, outputTokens: 500 }),
-      context: e2eContext({ idempotencyKey: 'alias-2', baseModel: 'gpt-5.2' }),
+      context: e2eContext({ idempotencyKey: 'alias-2', baseModel: 'gpt-5.2' })
     })
     expect(record.priceMissing).toBe(false)
     expect(record.requestedModel).toBe('gpt-5.2')

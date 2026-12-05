@@ -17,7 +17,10 @@ export function defined<T>(value: T): NonNullable<T> {
 }
 
 /** True when `target` carries the optional member `name`. */
-function carries<T extends object, K extends keyof T>(target: T, name: K): target is T & Required<Pick<T, K>> {
+function carries<T extends object, K extends keyof T>(
+  target: T,
+  name: K
+): target is T & Required<Pick<T, K>> {
   return target[name] !== undefined
 }
 
@@ -30,7 +33,10 @@ function carries<T extends object, K extends keyof T>(target: T, name: K): targe
  * @returns The same object.
  * @throws Error when the store does not implement the method.
  */
-export function implementing<T extends object, K extends keyof T>(target: T, name: K): T & Required<Pick<T, K>> {
+export function implementing<T extends object, K extends keyof T>(
+  target: T,
+  name: K
+): T & Required<Pick<T, K>> {
   if (!carries(target, name)) throw new Error(`the store does not implement ${String(name)}`)
   return target
 }

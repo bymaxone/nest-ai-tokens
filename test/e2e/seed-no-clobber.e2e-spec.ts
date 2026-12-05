@@ -46,7 +46,7 @@ describe('E2E — a later boot leaves price history alone (§6.4)', () => {
   /** A rate the host set is the open row before a restart and still is after it. */
   it('keeps a host price override as the open row across a boot', async () => {
     const seeded = MODEL_PRICES_SEED.find(
-      (row) => row.model === 'gpt-5' && row.serviceTier === 'standard',
+      (row) => row.model === 'gpt-5' && row.serviceTier === 'standard'
     )
     if (seeded === undefined) throw new Error('seed row for gpt-5 not found')
     const host = await bootMeteringModule({ store: pg.store, seedFromSnapshot: true })
@@ -55,7 +55,7 @@ describe('E2E — a later boot leaves price history alone (§6.4)', () => {
       ...seeded,
       inputNanoUsdPerMillion: 999n,
       effectiveFrom: overrideFrom,
-      source: 'host',
+      source: 'host'
     })
     await host.close()
     const before = await priceCounts()
@@ -65,7 +65,7 @@ describe('E2E — a later boot leaves price history alone (§6.4)', () => {
       provider: 'openai',
       model: 'gpt-5',
       operation: 'chat',
-      at: new Date(),
+      at: new Date()
     })
     const history = await restarted.pricing.getPriceHistory('openai', 'gpt-5', 'chat', 'standard')
     await restarted.close()
@@ -75,7 +75,7 @@ describe('E2E — a later boot leaves price history alone (§6.4)', () => {
       after,
       open: history
         .filter((h) => h.effectiveTo === null)
-        .map((h) => [h.source, h.inputNanoUsdPerMillion, h.effectiveFrom]),
+        .map((h) => [h.source, h.inputNanoUsdPerMillion, h.effectiveFrom])
     })
     expect(rate?.inputNanoUsdPerMillion).toBe(999n)
     expect(history.filter((h) => h.effectiveTo === null)).toHaveLength(1)

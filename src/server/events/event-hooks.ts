@@ -23,9 +23,14 @@ import type {
   WalletDepletedEventData,
   WalletGrantedEventData,
   WalletInsufficientEventData,
-  WalletRef,
+  WalletRef
 } from '../../shared'
-import type { BudgetEventHooks, LedgerAuditHook, MeteringEventHooks, WalletEventHooks } from '../services'
+import type {
+  BudgetEventHooks,
+  LedgerAuditHook,
+  MeteringEventHooks,
+  WalletEventHooks
+} from '../services'
 import type { EventDispatcher } from './event-dispatcher'
 
 /** Map a wallet owner reference to the metering scope its events carry. */
@@ -47,7 +52,7 @@ export function createMeteringEventHooks(dispatcher: EventDispatcher): MeteringE
         rawCostNanoUsd: record.rawCostNanoUsd,
         billedCostNanoUsd: record.billedCostNanoUsd,
         enforced: record.enforced,
-        isSystemCost: record.isSystemCost,
+        isSystemCost: record.isSystemCost
       }
       return dispatcher.emit('ai_tokens.usage.recorded', record.tenantId, record.scope, data)
     },
@@ -57,7 +62,7 @@ export function createMeteringEventHooks(dispatcher: EventDispatcher): MeteringE
         model: record.model,
         operation: record.operation,
         serviceTier: record.serviceTier,
-        usageRecordId: record.id,
+        usageRecordId: record.id
       }
       return dispatcher.emit('ai_tokens.price.missing', record.tenantId, record.scope, data)
     },
@@ -65,13 +70,21 @@ export function createMeteringEventHooks(dispatcher: EventDispatcher): MeteringE
       const data: HoldReleasedEventData = { holdId: record.id, reason, expired }
       return dispatcher.emit('ai_tokens.hold.released', record.tenantId, record.scope, data)
     },
-    usageReversed: (original: UsageRecord, reversalRecordId: string, reason: string): Promise<void> => {
+    usageReversed: (
+      original: UsageRecord,
+      reversalRecordId: string,
+      reason: string
+    ): Promise<void> => {
       const data: UsageReversedEventData = { usageRecordId: original.id, reversalRecordId, reason }
       return dispatcher.emit('ai_tokens.usage.reversed', original.tenantId, original.scope, data)
     },
-    settleFailed: (tenantId: string, scope: MeteringScope, data: SettleFailedEventData): Promise<void> =>
-      dispatcher.emit('ai_tokens.settle.failed', tenantId, scope, data),
-    audit: (action: string, details: Record<string, unknown>): Promise<void> => dispatcher.audit(action, details),
+    settleFailed: (
+      tenantId: string,
+      scope: MeteringScope,
+      data: SettleFailedEventData
+    ): Promise<void> => dispatcher.emit('ai_tokens.settle.failed', tenantId, scope, data),
+    audit: (action: string, details: Record<string, unknown>): Promise<void> =>
+      dispatcher.audit(action, details)
   }
 }
 
@@ -91,19 +104,32 @@ export function createWalletEventHooks(dispatcher: EventDispatcher): WalletEvent
       dispatcher.emit('ai_tokens.wallet.depleted', ref.tenantId, scopeOfWallet(ref), data),
     insufficient: (ref: WalletRef, data: WalletInsufficientEventData): Promise<void> =>
       dispatcher.emit('ai_tokens.wallet.insufficient', ref.tenantId, scopeOfWallet(ref), data),
-    audit: (action: string, details: Record<string, unknown>): Promise<void> => dispatcher.audit(action, details),
+    audit: (action: string, details: Record<string, unknown>): Promise<void> =>
+      dispatcher.audit(action, details)
   }
 }
 
 /** Build the budget event hooks that fan threshold/exceeded/projection/audit events through the dispatcher. */
 export function createBudgetEventHooks(dispatcher: EventDispatcher): BudgetEventHooks {
   return {
-    thresholdCrossed: (tenantId: string, scope: MeteringScope, data: BudgetThresholdCrossedEventData): Promise<void> =>
+    thresholdCrossed: (
+      tenantId: string,
+      scope: MeteringScope,
+      data: BudgetThresholdCrossedEventData
+    ): Promise<void> =>
       dispatcher.emit('ai_tokens.budget.threshold_crossed', tenantId, scope, data),
-    exceeded: (tenantId: string, scope: MeteringScope, data: BudgetExceededEventData): Promise<void> =>
-      dispatcher.emit('ai_tokens.budget.exceeded', tenantId, scope, data),
-    projectedExceeded: (tenantId: string, scope: MeteringScope, data: BudgetProjectedExceededEventData): Promise<void> =>
+    exceeded: (
+      tenantId: string,
+      scope: MeteringScope,
+      data: BudgetExceededEventData
+    ): Promise<void> => dispatcher.emit('ai_tokens.budget.exceeded', tenantId, scope, data),
+    projectedExceeded: (
+      tenantId: string,
+      scope: MeteringScope,
+      data: BudgetProjectedExceededEventData
+    ): Promise<void> =>
       dispatcher.emit('ai_tokens.budget.projected_exceeded', tenantId, scope, data),
-    audit: (action: string, details: Record<string, unknown>): Promise<void> => dispatcher.audit(action, details),
+    audit: (action: string, details: Record<string, unknown>): Promise<void> =>
+      dispatcher.audit(action, details)
   }
 }

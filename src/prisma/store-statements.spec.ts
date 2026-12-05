@@ -11,10 +11,14 @@ import {
   existingPriceSql,
   priceHistorySql,
   resolveRateSql,
-  usageQuerySql,
+  usageQuerySql
 } from './ledger-statements'
 import { sql } from './sql'
-import { reconcileWalletSql, walletEntriesCountSql, walletEntriesPageSql } from './wallet-statements'
+import {
+  reconcileWalletSql,
+  walletEntriesCountSql,
+  walletEntriesPageSql
+} from './wallet-statements'
 
 const T1 = new Date('2026-01-01T00:00:00.000Z')
 const PRICE = { provider: 'openai', model: 'm', operation: 'chat' } as const
@@ -22,7 +26,9 @@ const PRICE = { provider: 'openai', model: 'm', operation: 'chat' } as const
 describe('the ledger and price statements', () => {
   /** A page carries a bound only for the bounds the caller gave. */
   it('binds the limit and the offset of the usage page only when the filter has them', () => {
-    expect(usageQuerySql({ tenantId: 't1', limit: 5, offset: 10 }).values).toEqual(expect.arrayContaining([5, 10]))
+    expect(usageQuerySql({ tenantId: 't1', limit: 5, offset: 10 }).values).toEqual(
+      expect.arrayContaining([5, 10])
+    )
     expect(usageQuerySql({ tenantId: 't1' }).text).not.toContain('LIMIT')
     expect(usageQuerySql({ tenantId: 't1' }).text).not.toContain('OFFSET')
     expect(usageQuerySql({ tenantId: 't1', limit: 5 }).text).toContain('LIMIT')
@@ -35,7 +41,12 @@ describe('the ledger and price statements', () => {
   /** The totals are one aggregate over the filtered records. */
   it('sums the cost of the filtered records in one statement', () => {
     const query = costSummarySql({ tenantId: 't1' })
-    for (const column of ['rawCostNanoUsd', 'billedCostNanoUsd', 'surchargeNanoUsd', 'totalTokens']) {
+    for (const column of [
+      'rawCostNanoUsd',
+      'billedCostNanoUsd',
+      'surchargeNanoUsd',
+      'totalTokens'
+    ]) {
       expect(query.text).toContain(`COALESCE(SUM("${column}"), 0)::bigint`)
     }
     expect(query.text).toContain('COUNT(*)::int AS "records"')
@@ -51,13 +62,24 @@ describe('the ledger and price statements', () => {
 
   /** Closing and probing a price tuple name the same four key columns. */
   it('names the whole price tuple when it closes the open row and when it looks for one', () => {
-    expect(closeOpenPriceSql(PRICE, 'standard', T1).values).toEqual([T1, 'openai', 'm', 'chat', 'standard'])
+    expect(closeOpenPriceSql(PRICE, 'standard', T1).values).toEqual([
+      T1,
+      'openai',
+      'm',
+      'chat',
+      'standard'
+    ])
     expect(existingPriceSql(PRICE, 'standard').values).toEqual(['openai', 'm', 'chat', 'standard'])
   })
 
   /** The tier narrows the history only when it is given. */
   it('narrows the price history to a tier only when one is given', () => {
-    expect(priceHistorySql('openai', 'm', 'chat', 'batch').values).toEqual(['openai', 'm', 'chat', 'batch'])
+    expect(priceHistorySql('openai', 'm', 'chat', 'batch').values).toEqual([
+      'openai',
+      'm',
+      'chat',
+      'batch'
+    ])
     expect(priceHistorySql('openai', 'm', 'chat').values).toEqual(['openai', 'm', 'chat'])
     expect(priceHistorySql('openai', 'm', 'chat', 'batch').text).toContain('AND "serviceTier" = ')
     expect(priceHistorySql('openai', 'm', 'chat').text).not.toContain('"serviceTier"')
@@ -92,19 +114,41 @@ describe('the wallet entry page and reconcile statements', () => {
 })
 
 describe('the balance breakdown', () => {
-  const total: BreakdownRow = { kind: 'total', id: null, remaining: null, priority: null, expiresAt: null, reason: null, total: 10n }
-  const bucket: BreakdownRow = { kind: 'bucket', id: 'g1', remaining: 4n, priority: 2, expiresAt: T1, reason: 'promo', total: null }
+  const total: BreakdownRow = {
+    kind: 'total',
+    id: null,
+    remaining: null,
+    priority: null,
+    expiresAt: null,
+    reason: null,
+    total: 10n
+  }
+  const bucket: BreakdownRow = {
+    kind: 'bucket',
+    id: 'g1',
+    remaining: 4n,
+    priority: 2,
+    expiresAt: T1,
+    reason: 'promo',
+    total: null
+  }
 
   /** What the buckets do not hold is the unallocated part, and a bucket carries its optional fields only when set. */
   it('reports the buckets and the unallocated part of the total', () => {
-    expect(breakdownOf(T1, [total, bucket, { ...bucket, id: null, remaining: null, priority: null, expiresAt: null, reason: null }])).toEqual({
+    expect(
+      breakdownOf(T1, [
+        total,
+        bucket,
+        { ...bucket, id: null, remaining: null, priority: null, expiresAt: null, reason: null }
+      ])
+    ).toEqual({
       asOf: T1,
       nanoUsd: 10n,
       unallocatedNanoUsd: 6n,
       buckets: [
         { grantEntryId: 'g1', remainingNanoUsd: 4n, priority: 2, expiresAt: T1, reason: 'promo' },
-        { grantEntryId: '', remainingNanoUsd: 0n, priority: 0 },
-      ],
+        { grantEntryId: '', remainingNanoUsd: 0n, priority: 0 }
+      ]
     })
   })
 
@@ -115,6 +159,11 @@ describe('the balance breakdown', () => {
 
   /** Without a total row the balance is zero. */
   it('reports a zero balance when the statement returned no total row', () => {
-    expect(breakdownOf(T1, [])).toEqual({ asOf: T1, nanoUsd: 0n, unallocatedNanoUsd: 0n, buckets: [] })
+    expect(breakdownOf(T1, [])).toEqual({
+      asOf: T1,
+      nanoUsd: 0n,
+      unallocatedNanoUsd: 0n,
+      buckets: []
+    })
   })
 })

@@ -22,18 +22,28 @@ const HOSTILE: Readonly<Record<string, () => unknown>> = {
   string: () => SENTINEL,
   symbol: () => Symbol(SENTINEL),
   function: () => Object.assign(() => 1, { toString: () => SENTINEL }),
-  toStringObj: () => ({ toString: () => SENTINEL, toJSON: () => SENTINEL, valueOf: () => SENTINEL }),
+  toStringObj: () => ({
+    toString: () => SENTINEL,
+    toJSON: () => SENTINEL,
+    valueOf: () => SENTINEL
+  }),
   array: () => [SENTINEL, { a: SENTINEL }],
-  getterObj: () => ({ get a() { return SENTINEL }, toString: () => SENTINEL }),
+  getterObj: () => ({
+    get a() {
+      return SENTINEL
+    },
+    toString: () => SENTINEL
+  }),
   date: () => Object.assign(new Date(Number.NaN), { note: SENTINEL, toString: () => SENTINEL }),
-  bigint: () => 7777777777777777777n,
+  bigint: () => 7777777777777777777n
 }
 
 /** The digits of the hostile bigint, which a message could carry in place of the sentinel. */
 const DIGITS = '7777777777777777777'
 
 /** A plain object: not an array, a date or null, so its fields are arguments too. */
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date)
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date)
 
 /** The paths of every argument and of the fields of every object argument, two levels deep, not into a provider preset. */
 function pathsOf(args: unknown[]): (string | number)[][] {
@@ -43,7 +53,8 @@ function pathsOf(args: unknown[]): (string | number)[][] {
     if (!isObject(arg)) return
     for (const [name, inner] of Object.entries(arg)) {
       out.push([index, name])
-      if (isObject(inner) && name !== 'preset') for (const deeper of Object.keys(inner)) out.push([index, name, deeper])
+      if (isObject(inner) && name !== 'preset')
+        for (const deeper of Object.keys(inner)) out.push([index, name, deeper])
     }
   })
   return out
@@ -60,7 +71,11 @@ function setAt(args: unknown[], path: (string | number)[], value: unknown): void
 function show(read: () => unknown): string {
   try {
     const value = read()
-    return typeof value === 'string' ? value : JSON.stringify(value, (_key, inner: unknown) => (typeof inner === 'bigint' ? inner.toString() : inner))
+    return typeof value === 'string'
+      ? value
+      : JSON.stringify(value, (_key, inner: unknown) =>
+          typeof inner === 'bigint' ? inner.toString() : inner
+        )
   } catch {
     return ''
   }
@@ -71,19 +86,59 @@ const carries = (text: string): boolean => text.includes(SENTINEL) || text.inclu
 /** What went wrong with one outcome: a raw failure, or a surface that repeats the value; `undefined` when it is fine. */
 function problemWith(error: unknown, hostile: string): string | undefined {
   if (error === undefined) return undefined
-  if (!(error instanceof AiTokensException)) return `raw ${error instanceof Error ? error.name : typeof error}`
-  const surfaces = { message: show(() => error.message), stack: show(() => error.stack), string: show(() => String(error)), inspected: show(() => inspect(error, { depth: 0 })) }
+  if (!(error instanceof AiTokensException))
+    return `raw ${error instanceof Error ? error.name : typeof error}`
+  const surfaces = {
+    message: show(() => error.message),
+    stack: show(() => error.stack),
+    string: show(() => String(error)),
+    inspected: show(() => inspect(error, { depth: 0 }))
+  }
   const leaked = Object.entries(surfaces).find(([, text]) => carries(text))
   if (leaked !== undefined) return `repeats the value in its ${leaked[0]}`
   // The details of a typed error may carry a string the caller holds as an identifier, and nothing else.
   const published = show(() => error.getResponse())
   // The amount a caller asked a wallet to debit is part of the documented details of the refusal for funds it does not have.
   if (hostile === 'bigint' && published.includes('AI_TOKENS_INSUFFICIENT_CREDITS')) return undefined
-  return hostile !== 'string' && carries(published) ? 'repeats the value in its response' : undefined
+  return hostile !== 'string' && carries(published)
+    ? 'repeats the value in its response'
+    : undefined
 }
 
 describe('every public method, given an argument of the wrong kind', () => {
-  const names = ['metering.hold', 'metering.hold(amount)', 'metering.record', 'metering.estimateCost', 'metering.getStatus', 'metering.reverse', 'metering.capture', 'metering.release', 'wallets.getBalance', 'wallets.grant', 'wallets.debit', 'wallets.refund', 'wallets.adjust', 'wallets.settleAdjustment', 'wallets.getEntries', 'wallets.reconcile', 'budgets.upsertBudget', 'budgets.rotateWindow', 'budgets.reconcileWindow', 'budgets.list', 'budgets.status', 'budgets.removeBudget', 'ledger.findById', 'ledger.findByIdempotencyKey', 'ledger.query', 'ledger.sumCost', 'ledger.verifyChain', 'reports.summarize', 'pricing.resolveRate', 'pricing.upsertPrice', 'pricing.getPriceHistory']
+  const names = [
+    'metering.hold',
+    'metering.hold(amount)',
+    'metering.record',
+    'metering.estimateCost',
+    'metering.getStatus',
+    'metering.reverse',
+    'metering.capture',
+    'metering.release',
+    'wallets.getBalance',
+    'wallets.grant',
+    'wallets.debit',
+    'wallets.refund',
+    'wallets.adjust',
+    'wallets.settleAdjustment',
+    'wallets.getEntries',
+    'wallets.reconcile',
+    'budgets.upsertBudget',
+    'budgets.rotateWindow',
+    'budgets.reconcileWindow',
+    'budgets.list',
+    'budgets.status',
+    'budgets.removeBudget',
+    'ledger.findById',
+    'ledger.findByIdempotencyKey',
+    'ledger.query',
+    'ledger.sumCost',
+    'ledger.verifyChain',
+    'reports.summarize',
+    'pricing.resolveRate',
+    'pricing.upsertPrice',
+    'pricing.getPriceHistory'
+  ]
 
   it('has a call for every method the matrix names', async () => {
     expect(Object.keys((await rig()).calls).sort()).toEqual([...names].sort())
@@ -95,29 +150,36 @@ describe('every public method, given an argument of the wrong kind', () => {
     try {
       await def.run(await def.base())
     } catch (error) {
-      throw new Error(`${name}: ${error instanceof AiTokensException ? JSON.stringify(error.getResponse()) : String(error)}`)
+      throw new Error(
+        `${name}: ${error instanceof AiTokensException ? JSON.stringify(error.getResponse()) : String(error)}`
+      )
     }
   })
 
-  it.each(names)('%s fails with a typed error that repeats no value, or accepts it', async (name) => {
-    const { calls } = await rig()
-    const def = calls[name]
-    if (def === undefined) throw new Error(`no call named ${name}`)
-    const problems: string[] = []
-    for (const path of pathsOf(await def.base())) {
-      for (const [hostile, make] of Object.entries(HOSTILE)) {
-        const args = await def.base()
-        setAt(args, path, make())
-        let error: unknown
-        try {
-          await def.run(args)
-        } catch (thrown) {
-          error = thrown
+  it.each(names)(
+    '%s fails with a typed error that repeats no value, or accepts it',
+    async (name) => {
+      const { calls } = await rig()
+      const def = calls[name]
+      if (def === undefined) throw new Error(`no call named ${name}`)
+      const problems: string[] = []
+      for (const path of pathsOf(await def.base())) {
+        for (const [hostile, make] of Object.entries(HOSTILE)) {
+          const args = await def.base()
+          setAt(args, path, make())
+          let error: unknown
+          try {
+            await def.run(args)
+          } catch (thrown) {
+            error = thrown
+          }
+          const problem = problemWith(error, hostile)
+          if (problem !== undefined)
+            problems.push(`${name} argument ${path.join('.')} as ${hostile}: ${problem}`)
         }
-        const problem = problemWith(error, hostile)
-        if (problem !== undefined) problems.push(`${name} argument ${path.join('.')} as ${hostile}: ${problem}`)
       }
+      if (problems.length > 0)
+        throw new Error(`${String(problems.length)} problems:\n${problems.join('\n')}`)
     }
-    if (problems.length > 0) throw new Error(`${String(problems.length)} problems:\n${problems.join('\n')}`)
-  })
+  )
 })

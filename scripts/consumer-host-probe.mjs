@@ -195,22 +195,34 @@ export function prepareHostProbe(rootDir, consumerDir) {
 
   // The README controller, compiled the way a host compiles it: `tsc` with decorator metadata on.
   const compiled = ts.transpileModule(readmeStepSource(rootDir), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, emitDecoratorMetadata: true },
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      experimentalDecorators: true,
+      emitDecoratorMetadata: true
+    }
   })
   writeFileSync(join(hostDir, 'snippet.js'), compiled.outputText)
   writeFileSync(join(hostDir, 'ai.service.js'), aiService)
 
   // The fake store is the one the unit suites use. It reaches into `src`, so it is bundled whole; the host never sees those copies.
   esbuild.buildSync({
-    stdin: { contents: "export { makeFullStore } from './test/fakes/full-store'", resolveDir: rootDir, loader: 'ts' },
+    stdin: {
+      contents: "export { makeFullStore } from './test/fakes/full-store'",
+      resolveDir: rootDir,
+      loader: 'ts'
+    },
     bundle: true,
     platform: 'node',
     format: 'cjs',
     target: 'node20',
     outfile: join(hostDir, 'store.cjs'),
-    alias: { '@bymax-one/nest-ai-tokens/shared': join(rootDir, 'src/shared/index.ts'), '@bymax-one/nest-ai-tokens': join(rootDir, 'src/server/index.ts') },
+    alias: {
+      '@bymax-one/nest-ai-tokens/shared': join(rootDir, 'src/shared/index.ts'),
+      '@bymax-one/nest-ai-tokens': join(rootDir, 'src/server/index.ts')
+    },
     external: ['@nestjs/*', 'rxjs', 'reflect-metadata'],
-    logLevel: 'silent',
+    logLevel: 'silent'
   })
   writeFileSync(join(hostDir, 'driver.js'), driver)
   return { command: 'node', args: ['driver.js'], cwd: hostDir }

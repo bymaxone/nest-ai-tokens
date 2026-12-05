@@ -11,7 +11,10 @@ import { AiTokensMetrics } from './metrics.contributor'
 import { loadOtel, OtelOperationTracer } from './otel.tracer'
 
 /** The observability add-on of the library. */
-@Module({ providers: [AiTokensMetrics, AiTokensHealthIndicator], exports: [AiTokensMetrics, AiTokensHealthIndicator] })
+@Module({
+  providers: [AiTokensMetrics, AiTokensHealthIndicator],
+  exports: [AiTokensMetrics, AiTokensHealthIndicator]
+})
 export class AiTokensObservabilityModule implements OnModuleInit, OnModuleDestroy {
   private removeTracer: (() => void) | undefined
 

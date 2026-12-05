@@ -37,7 +37,7 @@ describe('resolveEmitterChannel', () => {
     const moduleRef = {
       get: jest.fn(() => {
         throw new Error('EventEmitter2 not found')
-      }),
+      })
     } as unknown as ModuleRef
     expect(await resolveEmitterChannel(moduleRef, true)).toBeNull()
   })

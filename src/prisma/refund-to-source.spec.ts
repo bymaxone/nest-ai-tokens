@@ -24,7 +24,14 @@ const mocked = jest.mocked(writes)
 const splitMock = jest.mocked(split)
 const NOW = new Date('2026-01-01T00:00:00.000Z')
 const REF = { tenantId: 't1', ownerType: 'user', ownerId: 'u1' } as const
-const ENTRY: NewWalletEntry = { walletId: 'w1', type: 'refund', amountNanoUsd: 50n, priority: 0, effectiveAt: NOW, idempotencyKey: 'refund:1' }
+const ENTRY: NewWalletEntry = {
+  walletId: 'w1',
+  type: 'refund',
+  amountNanoUsd: 50n,
+  priority: 0,
+  effectiveAt: NOW,
+  idempotencyKey: 'refund:1'
+}
 
 /** An executor over a typed raw client whose one statement, the lookup of a prior entry with the key, answers `prior`. */
 function executor(prior: WalletEntryRow[]): { tx: SqlExecutor; queries: string[] } {
@@ -53,17 +60,28 @@ function row(over: Partial<WalletEntryRow> = {}): WalletEntryRow {
     reason: null,
     createdAt: NOW,
     refundsEntryId: 'd1',
-    ...over,
+    ...over
   }
 }
 
 function debit(idempotencyKey = 'caller:1'): WalletEntry {
-  return { id: 'd1', walletId: 'w1', type: 'debit', amountNanoUsd: -100n, priority: 0, effectiveAt: NOW, idempotencyKey, createdAt: NOW }
+  return {
+    id: 'd1',
+    walletId: 'w1',
+    type: 'debit',
+    amountNanoUsd: -100n,
+    priority: 0,
+    effectiveAt: NOW,
+    idempotencyKey,
+    createdAt: NOW
+  }
 }
 
 beforeEach(() => {
   jest.resetAllMocks()
-  splitMock.splitByWeights.mockImplementation(jest.requireActual<typeof split>('./refund-split').splitByWeights)
+  splitMock.splitByWeights.mockImplementation(
+    jest.requireActual<typeof split>('./refund-split').splitByWeights
+  )
   mocked.getWalletWithin.mockResolvedValue({ id: 'w1' } as never)
   mocked.lockedBalance.mockResolvedValue(1000n)
   mocked.sourceDebit.mockResolvedValue(debit())
@@ -76,7 +94,9 @@ describe('refundWithin: the wallet and the replay', () => {
   /** A wallet that does not exist cannot take a refund, and nothing is read from it. */
   it('refuses a missing wallet before locking anything', async () => {
     mocked.getWalletWithin.mockResolvedValue(undefined)
-    await expect(refundWithin(executor([]).tx, REF, ENTRY, undefined, NOW)).rejects.toBeInstanceOf(WalletMissingError)
+    await expect(refundWithin(executor([]).tx, REF, ENTRY, undefined, NOW)).rejects.toBeInstanceOf(
+      WalletMissingError
+    )
     expect(mocked.lockedBalance).not.toHaveBeenCalled()
   })
 
@@ -92,22 +112,30 @@ describe('refundWithin: the wallet and the replay', () => {
 
   /** A retry that names the debit the stored refund restored is still a replay. */
   it('answers a replay that names the same debit', async () => {
-    await expect(refundWithin(executor([row()]).tx, REF, ENTRY, 'd1', NOW)).resolves.toMatchObject({ id: 'r1' })
+    await expect(refundWithin(executor([row()]).tx, REF, ENTRY, 'd1', NOW)).resolves.toMatchObject({
+      id: 'r1'
+    })
   })
 
   /** A retry that names another debit is a different call under the same key. */
   it('refuses a replay that names another debit', async () => {
-    await expect(refundWithin(executor([row()]).tx, REF, ENTRY, 'd2', NOW)).rejects.toBeInstanceOf(LedgerIdempotencyConflict)
+    await expect(refundWithin(executor([row()]).tx, REF, ENTRY, 'd2', NOW)).rejects.toBeInstanceOf(
+      LedgerIdempotencyConflict
+    )
   })
 
   /** A plain refund stored under the key is not a refund to a source. */
   it('refuses a key a plain refund already holds', async () => {
-    await expect(refundWithin(executor([row({ refundsEntryId: null })]).tx, REF, ENTRY, undefined, NOW)).rejects.toBeInstanceOf(LedgerIdempotencyConflict)
+    await expect(
+      refundWithin(executor([row({ refundsEntryId: null })]).tx, REF, ENTRY, undefined, NOW)
+    ).rejects.toBeInstanceOf(LedgerIdempotencyConflict)
   })
 
   /** The stored fields must match the entry; a different amount under the key is a conflict. */
   it('refuses a stored row whose fields differ', async () => {
-    await expect(refundWithin(executor([row({ amountNanoUsd: 7n })]).tx, REF, ENTRY, undefined, NOW)).rejects.toBeInstanceOf(LedgerIdempotencyConflict)
+    await expect(
+      refundWithin(executor([row({ amountNanoUsd: 7n })]).tx, REF, ENTRY, undefined, NOW)
+    ).rejects.toBeInstanceOf(LedgerIdempotencyConflict)
   })
 })
 
@@ -115,9 +143,13 @@ describe('refundWithin: the source', () => {
   /** A debit the library wrote for a hold or a record is settled by the library, never refunded to its source. */
   it.each(['hold:a', 'record:a'])('refuses the debit %s the library wrote itself', async (key) => {
     mocked.sourceDebit.mockResolvedValue(debit(key))
-    const error = await refundWithin(executor([]).tx, REF, ENTRY, undefined, NOW).catch((caught: unknown) => caught)
+    const error = await refundWithin(executor([]).tx, REF, ENTRY, undefined, NOW).catch(
+      (caught: unknown) => caught
+    )
     expect(error).toBeInstanceOf(AiTokensException)
-    expect((error as AiTokensException).getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_INVALID_CONFIG' } })
+    expect((error as AiTokensException).getResponse()).toMatchObject({
+      error: { code: 'AI_TOKENS_INVALID_CONFIG' }
+    })
     expect(JSON.stringify((error as AiTokensException).getResponse())).toContain('wrote itself')
     expect(mocked.insertWalletEntry).not.toHaveBeenCalled()
   })
@@ -126,7 +158,12 @@ describe('refundWithin: the source', () => {
   it('asks what the debit can still restore for the amount of the entry', async () => {
     await refundWithin(executor([]).tx, REF, ENTRY, 'd1', NOW)
     expect(mocked.sourceDebit).toHaveBeenCalledWith(expect.anything(), 'w1', ENTRY, 'd1')
-    expect(mocked.restorableOf).toHaveBeenCalledWith(expect.anything(), 'w1', expect.objectContaining({ id: 'd1' }), 50n)
+    expect(mocked.restorableOf).toHaveBeenCalledWith(
+      expect.anything(),
+      'w1',
+      expect.objectContaining({ id: 'd1' }),
+      50n
+    )
   })
 })
 
@@ -139,7 +176,13 @@ describe('refundWithin: the restoring entry', () => {
     ])
     const stored = await refundWithin(executor([]).tx, REF, ENTRY, undefined, NOW)
     expect(stored.id).toBe('new1')
-    expect(mocked.insertWalletEntry).toHaveBeenCalledWith(expect.anything(), 'w1', ENTRY, expect.objectContaining({ values: [1050n] }), 'd1')
+    expect(mocked.insertWalletEntry).toHaveBeenCalledWith(
+      expect.anything(),
+      'w1',
+      ENTRY,
+      expect.objectContaining({ values: [1050n] }),
+      'd1'
+    )
     expect(mocked.insertAllocations).toHaveBeenCalledWith(expect.anything(), 'new1', [
       { grantEntryId: 'g1', amountNanoUsd: -30n },
       { grantEntryId: 'g2', amountNanoUsd: -15n }
@@ -149,7 +192,10 @@ describe('refundWithin: the restoring entry', () => {
       expect.anything(),
       'w1',
       'new1',
-      [expect.objectContaining({ grantEntryId: 'g1', part: 30n }), expect.objectContaining({ grantEntryId: 'g2', part: 15n })],
+      [
+        expect.objectContaining({ grantEntryId: 'g1', part: 30n }),
+        expect.objectContaining({ grantEntryId: 'g2', part: 15n })
+      ],
       1050n,
       NOW
     )
@@ -162,7 +208,9 @@ describe('refundWithin: the restoring entry', () => {
       { grantEntryId: 'g2', amountNanoUsd: 40n, restored: 10n, priority: 1, expiresAt: null }
     ])
     await refundWithin(executor([]).tx, REF, { ...ENTRY, amountNanoUsd: 1n }, undefined, NOW)
-    expect(mocked.insertAllocations).toHaveBeenCalledWith(expect.anything(), 'new1', [{ grantEntryId: 'g1', amountNanoUsd: -1n }])
+    expect(mocked.insertAllocations).toHaveBeenCalledWith(expect.anything(), 'new1', [
+      { grantEntryId: 'g1', amountNanoUsd: -1n }
+    ])
   })
 
   /**
@@ -177,21 +225,34 @@ describe('refundWithin: the restoring entry', () => {
       { grantEntryId: 'g2', amountNanoUsd: 40n, restored: 10n, priority: 1, expiresAt: null }
     ])
     await refundWithin(executor([]).tx, REF, ENTRY, undefined, NOW)
-    expect(mocked.insertAllocations).toHaveBeenCalledWith(expect.anything(), 'new1', [{ grantEntryId: 'g1', amountNanoUsd: -30n }])
+    expect(mocked.insertAllocations).toHaveBeenCalledWith(expect.anything(), 'new1', [
+      { grantEntryId: 'g1', amountNanoUsd: -30n }
+    ])
   })
 
   /** One funded grant and the unfunded slot after it: the grant takes the share the weights give it. */
   it('gives a single funded grant its whole share', async () => {
-    mocked.fundedAllocations.mockResolvedValue([{ grantEntryId: 'g1', amountNanoUsd: 40n, restored: 0n, priority: 0, expiresAt: null }])
+    mocked.fundedAllocations.mockResolvedValue([
+      { grantEntryId: 'g1', amountNanoUsd: 40n, restored: 0n, priority: 0, expiresAt: null }
+    ])
     mocked.restorableOf.mockResolvedValue({ available: 50n })
     await refundWithin(executor([]).tx, REF, ENTRY, undefined, NOW)
-    expect(mocked.insertAllocations).toHaveBeenCalledWith(expect.anything(), 'new1', [{ grantEntryId: 'g1', amountNanoUsd: -40n }])
+    expect(mocked.insertAllocations).toHaveBeenCalledWith(expect.anything(), 'new1', [
+      { grantEntryId: 'g1', amountNanoUsd: -40n }
+    ])
   })
 
   /** A debit with no funded grant is restored to the balance alone. */
   it('writes no allocation when no grant was burned', async () => {
     await refundWithin(executor([]).tx, REF, ENTRY, undefined, NOW)
     expect(mocked.insertAllocations).toHaveBeenCalledWith(expect.anything(), 'new1', [])
-    expect(mocked.expireRestoredParts).toHaveBeenCalledWith(expect.anything(), 'w1', 'new1', [], 1050n, NOW)
+    expect(mocked.expireRestoredParts).toHaveBeenCalledWith(
+      expect.anything(),
+      'w1',
+      'new1',
+      [],
+      1050n,
+      NOW
+    )
   })
 })

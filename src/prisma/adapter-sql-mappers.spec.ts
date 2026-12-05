@@ -9,9 +9,34 @@
 
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import type { NewWalletEntry, WalletEntry } from '../shared'
-import { WalletMissingError, firstOrThrow, isWalletMissing, mapOpenGrantRow, mapPriceRow, mapUsageRow, mapWalletEntryRow, mapWalletRow, parseUnitRates, scopeOf, serializeUnitRates, walletAutoCreatable, walletBalanceDelta, walletEntryMatches, type WalletRow } from './adapter-sql'
+import {
+  WalletMissingError,
+  firstOrThrow,
+  isWalletMissing,
+  mapOpenGrantRow,
+  mapPriceRow,
+  mapUsageRow,
+  mapWalletEntryRow,
+  mapWalletRow,
+  parseUnitRates,
+  scopeOf,
+  serializeUnitRates,
+  walletAutoCreatable,
+  walletBalanceDelta,
+  walletEntryMatches,
+  type WalletRow
+} from './adapter-sql'
 import { mapBudgetRow, mapBudgetWindowRow, parseWindow, serializeWindow } from './budget-rows'
-import { T0, T1, T2, usageRow, bareUsageRow, priceRow, entryRow, budgetRow } from '../../test/fakes/prisma-rows'
+import {
+  T0,
+  T1,
+  T2,
+  usageRow,
+  bareUsageRow,
+  priceRow,
+  entryRow,
+  budgetRow
+} from '../../test/fakes/prisma-rows'
 
 describe('scopeOf', () => {
   /** A scope needs both columns; either one null means the scope is absent. */
@@ -36,7 +61,7 @@ const MAPPED_IDENTITY = {
   operation: 'chat',
   serviceTier: 'standard',
   feature: 'chat.reply',
-  tags: ['a', 'b'],
+  tags: ['a', 'b']
 }
 
 /** The counts, costs, status, links and timestamps `usageRow()` maps to; the markup is a number. */
@@ -73,7 +98,7 @@ const MAPPED_LEDGER = {
   hash: 'hash',
   occurredAt: T0,
   createdAt: T1,
-  updatedAt: T2,
+  updatedAt: T2
 }
 
 describe('mapUsageRow', () => {
@@ -95,7 +120,19 @@ describe('mapUsageRow', () => {
   /** A null column is an absent field, not a field set to null. */
   it('leaves out the fields whose columns are null', () => {
     const record = mapUsageRow(bareUsageRow())
-    for (const key of ['beneficiary', 'requestedBy', 'requestedModel', 'extraUnits', 'reversedByRecordId', 'reversesRecordId', 'correlationId', 'requestId', 'systemCostCategory', 'prevHash', 'hash']) {
+    for (const key of [
+      'beneficiary',
+      'requestedBy',
+      'requestedModel',
+      'extraUnits',
+      'reversedByRecordId',
+      'reversesRecordId',
+      'correlationId',
+      'requestId',
+      'systemCostCategory',
+      'prevHash',
+      'hash'
+    ]) {
       expect(key in record).toBe(false)
     }
     expect(record.priceVersionId).toBeNull()
@@ -112,10 +149,25 @@ describe('mapUsageRow', () => {
     ['requestId', { requestId: 'q' }],
     ['systemCostCategory', { systemCostCategory: 'cat' }],
     ['prevHash', { prevHash: 'p' }],
-    ['hash', { hash: 'h' }],
+    ['hash', { hash: 'h' }]
   ] as const)('keeps %s alone when only it is present', (key, patch) => {
     const record = mapUsageRow({ ...bareUsageRow(), ...patch })
-    expect(Object.keys(record).filter((k) => ['requestedBy', 'requestedModel', 'extraUnits', 'reversedByRecordId', 'reversesRecordId', 'correlationId', 'requestId', 'systemCostCategory', 'prevHash', 'hash'].includes(k))).toEqual([key])
+    expect(
+      Object.keys(record).filter((k) =>
+        [
+          'requestedBy',
+          'requestedModel',
+          'extraUnits',
+          'reversedByRecordId',
+          'reversesRecordId',
+          'correlationId',
+          'requestId',
+          'systemCostCategory',
+          'prevHash',
+          'hash'
+        ].includes(k)
+      )
+    ).toEqual([key])
   })
 })
 
@@ -124,7 +176,10 @@ describe('unit rates', () => {
   it('serializes bigint rates to decimal strings and parses them back', () => {
     const json = serializeUnitRates({ image: 5n, web_search_requests: 10_000_000_000_000n })
     expect(JSON.parse(json)).toEqual({ image: '5', web_search_requests: '10000000000000' })
-    expect(parseUnitRates({ image: '5', web_search_requests: '10000000000000' })).toEqual({ image: 5n, web_search_requests: 10_000_000_000_000n })
+    expect(parseUnitRates({ image: '5', web_search_requests: '10000000000000' })).toEqual({
+      image: 5n,
+      web_search_requests: 10_000_000_000_000n
+    })
     expect(serializeUnitRates({})).toBe('{}')
   })
 })
@@ -155,20 +210,42 @@ describe('mapPriceRow', () => {
       currency: 'USD',
       effectiveFrom: T0,
       effectiveTo: T1,
-      source: 'manual',
+      source: 'manual'
     })
   })
 
   /** A null tier or unit-rate column is an absent field; each one is judged on its own. */
   it('leaves out the tier and unit-rate fields whose columns are null, each on its own', () => {
-    const bare = { tierThresholdTokens: null, tierInputNanoUsdPerMillion: null, tierOutputNanoUsdPerMillion: null, unitRates: null, effectiveTo: null }
+    const bare = {
+      tierThresholdTokens: null,
+      tierInputNanoUsdPerMillion: null,
+      tierOutputNanoUsdPerMillion: null,
+      unitRates: null,
+      effectiveTo: null
+    }
     const none = mapPriceRow(priceRow(bare))
     expect(Object.keys(none).filter((k) => /^(?:tier|unitRates)/.test(k))).toEqual([])
     expect(none.effectiveTo).toBeNull()
-    expect(Object.keys(mapPriceRow(priceRow({ ...bare, tierThresholdTokens: 5 }))).filter((k) => /^(?:tier|unitRates)/.test(k))).toEqual(['tierThresholdTokens'])
-    expect(Object.keys(mapPriceRow(priceRow({ ...bare, tierInputNanoUsdPerMillion: 5n }))).filter((k) => /^(?:tier|unitRates)/.test(k))).toEqual(['tierInputNanoUsdPerMillion'])
-    expect(Object.keys(mapPriceRow(priceRow({ ...bare, tierOutputNanoUsdPerMillion: 5n }))).filter((k) => /^(?:tier|unitRates)/.test(k))).toEqual(['tierOutputNanoUsdPerMillion'])
-    expect(Object.keys(mapPriceRow(priceRow({ ...bare, unitRates: { a: '1' } }))).filter((k) => /^(?:tier|unitRates)/.test(k))).toEqual(['unitRates'])
+    expect(
+      Object.keys(mapPriceRow(priceRow({ ...bare, tierThresholdTokens: 5 }))).filter((k) =>
+        /^(?:tier|unitRates)/.test(k)
+      )
+    ).toEqual(['tierThresholdTokens'])
+    expect(
+      Object.keys(mapPriceRow(priceRow({ ...bare, tierInputNanoUsdPerMillion: 5n }))).filter((k) =>
+        /^(?:tier|unitRates)/.test(k)
+      )
+    ).toEqual(['tierInputNanoUsdPerMillion'])
+    expect(
+      Object.keys(mapPriceRow(priceRow({ ...bare, tierOutputNanoUsdPerMillion: 5n }))).filter((k) =>
+        /^(?:tier|unitRates)/.test(k)
+      )
+    ).toEqual(['tierOutputNanoUsdPerMillion'])
+    expect(
+      Object.keys(mapPriceRow(priceRow({ ...bare, unitRates: { a: '1' } }))).filter((k) =>
+        /^(?:tier|unitRates)/.test(k)
+      )
+    ).toEqual(['unitRates'])
   })
 })
 
@@ -180,7 +257,9 @@ describe('firstOrThrow', () => {
     try {
       firstOrThrow([])
     } catch (error) {
-      expect((error as AiTokensException).getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_STORE_ERROR' } })
+      expect((error as AiTokensException).getResponse()).toMatchObject({
+        error: { code: 'AI_TOKENS_STORE_ERROR' }
+      })
     }
   })
 })
@@ -205,7 +284,15 @@ describe('wallet missing signal', () => {
 describe('wallet mappers', () => {
   /** A wallet row maps field for field. */
   it('maps a wallet row', () => {
-    const row: WalletRow = { id: 'w1', tenantId: 't1', ownerType: 'user', ownerId: 'u1', balanceNanoUsd: 7n, createdAt: T0, updatedAt: T1 }
+    const row: WalletRow = {
+      id: 'w1',
+      tenantId: 't1',
+      ownerType: 'user',
+      ownerId: 'u1',
+      balanceNanoUsd: 7n,
+      createdAt: T0,
+      updatedAt: T1
+    }
     expect(mapWalletRow(row)).toEqual(row)
   })
 
@@ -222,41 +309,82 @@ describe('wallet mappers', () => {
       usageRecordId: 'rec-1',
       idempotencyKey: 'k1',
       reason: 'welcome',
-      createdAt: T1,
+      createdAt: T1
     })
     const bare = { expiresAt: null, usageRecordId: null, reason: null }
-    expect(Object.keys(mapWalletEntryRow(entryRow(bare))).sort()).toEqual(['amountNanoUsd', 'createdAt', 'effectiveAt', 'id', 'idempotencyKey', 'priority', 'type', 'walletId'])
+    expect(Object.keys(mapWalletEntryRow(entryRow(bare))).sort()).toEqual([
+      'amountNanoUsd',
+      'createdAt',
+      'effectiveAt',
+      'id',
+      'idempotencyKey',
+      'priority',
+      'type',
+      'walletId'
+    ])
     expect('expiresAt' in mapWalletEntryRow(entryRow({ ...bare, expiresAt: T2 }))).toBe(true)
-    expect('usageRecordId' in mapWalletEntryRow(entryRow({ ...bare, usageRecordId: 'r' }))).toBe(true)
+    expect('usageRecordId' in mapWalletEntryRow(entryRow({ ...bare, usageRecordId: 'r' }))).toBe(
+      true
+    )
     expect('reason' in mapWalletEntryRow(entryRow({ ...bare, reason: 'x' }))).toBe(true)
-    expect('expiresAt' in mapWalletEntryRow(entryRow({ ...bare, usageRecordId: 'r', reason: 'x' }))).toBe(false)
+    expect(
+      'expiresAt' in mapWalletEntryRow(entryRow({ ...bare, usageRecordId: 'r', reason: 'x' }))
+    ).toBe(false)
   })
 
   /** The order columns and the link map when present, each judged on its own, and are absent when null or not selected. */
   it('maps the sequence, the balance after and the refund link only when they are set', () => {
-    const mapped = mapWalletEntryRow(entryRow({ seq: 4n, balanceAfterNanoUsd: 9n, refundsEntryId: 'd1' }))
+    const mapped = mapWalletEntryRow(
+      entryRow({ seq: 4n, balanceAfterNanoUsd: 9n, refundsEntryId: 'd1' })
+    )
     expect([mapped.seq, mapped.balanceAfterNanoUsd, mapped.refundsEntryId]).toEqual([4n, 9n, 'd1'])
-    const unselected = entryRow({ seq: undefined as never, balanceAfterNanoUsd: undefined as never, refundsEntryId: undefined as never })
-    for (const row of [entryRow(), entryRow({ seq: null, balanceAfterNanoUsd: null, refundsEntryId: null }), unselected]) {
+    const unselected = entryRow({
+      seq: undefined as never,
+      balanceAfterNanoUsd: undefined as never,
+      refundsEntryId: undefined as never
+    })
+    for (const row of [
+      entryRow(),
+      entryRow({ seq: null, balanceAfterNanoUsd: null, refundsEntryId: null }),
+      unselected
+    ]) {
       const bare = mapWalletEntryRow(row)
-      expect(['seq' in bare, 'balanceAfterNanoUsd' in bare, 'refundsEntryId' in bare]).toEqual([false, false, false])
+      expect(['seq' in bare, 'balanceAfterNanoUsd' in bare, 'refundsEntryId' in bare]).toEqual([
+        false,
+        false,
+        false
+      ])
     }
     expect('seq' in mapWalletEntryRow(entryRow({ seq: 1n }))).toBe(true)
-    expect('balanceAfterNanoUsd' in mapWalletEntryRow(entryRow({ balanceAfterNanoUsd: 1n }))).toBe(true)
+    expect('balanceAfterNanoUsd' in mapWalletEntryRow(entryRow({ balanceAfterNanoUsd: 1n }))).toBe(
+      true
+    )
     expect('refundsEntryId' in mapWalletEntryRow(entryRow({ refundsEntryId: 'x' }))).toBe(true)
-    expect('seq' in mapWalletEntryRow(entryRow({ balanceAfterNanoUsd: 1n, refundsEntryId: 'x' }))).toBe(false)
+    expect(
+      'seq' in mapWalletEntryRow(entryRow({ balanceAfterNanoUsd: 1n, refundsEntryId: 'x' }))
+    ).toBe(false)
   })
 
   /** An open grant carries the remaining value as `remainingNanoUsd`. */
   it('maps an open grant with its remainder', () => {
-    expect(mapOpenGrantRow({ ...entryRow(), remaining: 40n })).toMatchObject({ id: 'e1', remainingNanoUsd: 40n })
+    expect(mapOpenGrantRow({ ...entryRow(), remaining: 40n })).toMatchObject({
+      id: 'e1',
+      remainingNanoUsd: 40n
+    })
   })
 })
 
 describe('walletAutoCreatable', () => {
   /** A grant, or a positive adjustment, may create the wallet; nothing else does. */
   it('creates a wallet for a grant or a positive adjustment only', () => {
-    const entry = (type: NewWalletEntry['type'], amountNanoUsd: bigint): NewWalletEntry => ({ walletId: 'w1', type, amountNanoUsd, priority: 0, effectiveAt: T0, idempotencyKey: 'k' })
+    const entry = (type: NewWalletEntry['type'], amountNanoUsd: bigint): NewWalletEntry => ({
+      walletId: 'w1',
+      type,
+      amountNanoUsd,
+      priority: 0,
+      effectiveAt: T0,
+      idempotencyKey: 'k'
+    })
     expect(walletAutoCreatable(entry('grant', 0n))).toBe(true)
     expect(walletAutoCreatable(entry('adjustment', 1n))).toBe(true)
     expect(walletAutoCreatable(entry('adjustment', 0n))).toBe(false)
@@ -276,14 +404,16 @@ describe('walletBalanceDelta', () => {
     effectiveAt: T0,
     idempotencyKey: 'k',
     createdAt: T1,
-    ...over,
+    ...over
   })
 
   /** Every entry but a grant contributes its signed amount. */
   it('returns the signed amount of an entry that is not a grant', () => {
     expect(walletBalanceDelta(entry({ type: 'debit', amountNanoUsd: -5n }))).toBe(-5n)
     // The grant rule does not apply to it: a debit judged as a grant would not be due yet, nor would an expired one.
-    expect(walletBalanceDelta(entry({ type: 'debit', amountNanoUsd: -5n, effectiveAt: T2 }))).toBe(-5n)
+    expect(walletBalanceDelta(entry({ type: 'debit', amountNanoUsd: -5n, effectiveAt: T2 }))).toBe(
+      -5n
+    )
     expect(walletBalanceDelta(entry({ type: 'refund', amountNanoUsd: 7n, expiresAt: T0 }))).toBe(7n)
   })
 
@@ -307,7 +437,17 @@ describe('walletEntryMatches', () => {
   beforeAll(() => {
     row = entryRow()
   })
-  const same: NewWalletEntry = { walletId: 'w1', type: 'grant', amountNanoUsd: 100n, priority: 2, effectiveAt: new Date('2030-01-01T00:00:00.000Z'), expiresAt: T2, usageRecordId: 'rec-1', reason: 'welcome', idempotencyKey: 'k1' }
+  const same: NewWalletEntry = {
+    walletId: 'w1',
+    type: 'grant',
+    amountNanoUsd: 100n,
+    priority: 2,
+    effectiveAt: new Date('2030-01-01T00:00:00.000Z'),
+    expiresAt: T2,
+    usageRecordId: 'rec-1',
+    reason: 'welcome',
+    idempotencyKey: 'k1'
+  }
 
   /** A replay matches on the business payload; `effectiveAt` is not part of it. */
   it('matches an entry with the same payload whatever its effectiveAt', () => {
@@ -321,7 +461,7 @@ describe('walletEntryMatches', () => {
     ['priority', { priority: 3 }],
     ['expiry', { expiresAt: T1 }],
     ['usage link', { usageRecordId: 'rec-2' }],
-    ['reason', { reason: 'other' }],
+    ['reason', { reason: 'other' }]
   ])('does not match when the %s differs', (_label, patch) => {
     expect(walletEntryMatches(row, { ...same, ...patch })).toBe(false)
   })
@@ -375,14 +515,29 @@ describe('mapBudgetRow', () => {
       expiresAt: T1,
       softThresholds: [0.8, 1],
       policy: 'block',
-      createdAt: T0,
+      createdAt: T0
     })
   })
 
   /** A null limit, an empty feature list and a null anchor or expiry are absent fields, each judged on its own. */
   it('leaves out null limits, the empty feature list, and a null anchor or expiry', () => {
-    const bare = { features: [], limitNanoUsd: null, limitTokens: null, limitCount: null, anchorAt: null, expiresAt: null }
-    expect(Object.keys(mapBudgetRow(budgetRow(bare))).sort()).toEqual(['createdAt', 'id', 'policy', 'scope', 'softThresholds', 'tenantId', 'window'])
+    const bare = {
+      features: [],
+      limitNanoUsd: null,
+      limitTokens: null,
+      limitCount: null,
+      anchorAt: null,
+      expiresAt: null
+    }
+    expect(Object.keys(mapBudgetRow(budgetRow(bare))).sort()).toEqual([
+      'createdAt',
+      'id',
+      'policy',
+      'scope',
+      'softThresholds',
+      'tenantId',
+      'window'
+    ])
     expect('features' in mapBudgetRow(budgetRow({ ...bare, features: ['x'] }))).toBe(true)
     expect(mapBudgetRow(budgetRow({ ...bare, limitNanoUsd: 0n })).limitNanoUsd).toBe(0n)
     expect(mapBudgetRow(budgetRow({ ...bare, limitTokens: 0n })).limitTokens).toBe(0)
@@ -395,10 +550,20 @@ describe('mapBudgetRow', () => {
 describe('mapBudgetWindowRow', () => {
   /** Tokens come back as numbers; cost stays a bigint. */
   it('maps the spend of a window', () => {
-    expect(mapBudgetWindowRow({ id: 'w', budgetId: 'b1', windowStart: T0, spentNanoUsd: 5n, spentTokens: 9n, spentCount: 2, updatedAt: T1 })).toEqual({
+    expect(
+      mapBudgetWindowRow({
+        id: 'w',
+        budgetId: 'b1',
+        windowStart: T0,
+        spentNanoUsd: 5n,
+        spentTokens: 9n,
+        spentCount: 2,
+        updatedAt: T1
+      })
+    ).toEqual({
       spentNanoUsd: 5n,
       spentTokens: 9,
-      spentCount: 2,
+      spentCount: 2
     })
   })
 })

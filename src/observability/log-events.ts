@@ -31,7 +31,11 @@ export const METRIC_RECORD_FAILED: ObservabilityLogEvent = {
 }
 
 /** Every observability event, for the spec that holds them in step with the catalog. */
-export const OBSERVABILITY_LOG_EVENTS: readonly ObservabilityLogEvent[] = [HOLDS_GAUGE_UNSUPPORTED, HOLDS_COUNT_FAILED, METRIC_RECORD_FAILED]
+export const OBSERVABILITY_LOG_EVENTS: readonly ObservabilityLogEvent[] = [
+  HOLDS_GAUGE_UNSUPPORTED,
+  HOLDS_COUNT_FAILED,
+  METRIC_RECORD_FAILED
+]
 
 /**
  * Write one observability event as a warn object message: closed code, library text, no host string. The logger is the host's and can

@@ -17,7 +17,14 @@ import type { ResolvedAiTokensOptions } from '../config'
 import { AiTokensException } from '../errors'
 import type { Hold, MeteringContext } from '../interfaces'
 import { LOG_EVENTS } from '../utils/log-events'
-import { BudgetService, LedgerService, MarkupResolver, MeteringService, PricingService, WalletService } from '../services'
+import {
+  BudgetService,
+  LedgerService,
+  MarkupResolver,
+  MeteringService,
+  PricingService,
+  WalletService
+} from '../services'
 import type { MeteringEventHooks } from '../services'
 import type { RequestAiTokens } from './budget.guard'
 import { Meter } from './decorators'
@@ -26,13 +33,37 @@ import { MeteringInterceptor } from './metering.interceptor'
 
 const SECRET = 'host error text that must stay out of the log'
 const WALLET = { tenantId: 'tenant-1', ownerType: 'user' as const, ownerId: 'u1' }
-const CONTEXT: MeteringContext = { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply' }
-const ESTIMATE = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 } as const
+const CONTEXT: MeteringContext = {
+  tenantId: 'tenant-1',
+  scope: { type: 'user', id: 'u1' },
+  feature: 'chat.reply'
+}
+const ESTIMATE = {
+  provider: 'openai',
+  model: 'gpt-5',
+  operation: 'chat',
+  inputTokens: 1000,
+  maxOutputTokens: 500
+} as const
 const FUNDED = 100_000_000n
 
 /** A complete normalized usage (1000-in / 500-out gpt-5 chat). */
 function normalized(): NormalizedUsage {
-  return { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, reasoningTokens: 0, audioInTokens: 0, audioOutTokens: 0, imageInTokens: 0, imageOutTokens: 0 }
+  return {
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    inputTokens: 1000,
+    outputTokens: 500,
+    cacheReadTokens: 0,
+    cacheWrite5mTokens: 0,
+    cacheWrite1hTokens: 0,
+    reasoningTokens: 0,
+    audioInTokens: 0,
+    audioOutTokens: 0,
+    imageInTokens: 0,
+    imageOutTokens: 0
+  }
 }
 
 class Fixture {
@@ -70,8 +101,13 @@ function fixtureOptions(): ResolvedAiTokensOptions {
     pricing: { strict: false, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} },
     holds: { ttlSeconds: 3_600, reaperIntervalSeconds: 300 },
     settlement: { enabled: false },
-    wallets: { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' },
-    budgets: { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true },
+    wallets: {
+      enabled: true,
+      creditRateNanoUsd: 1_000_000_000n,
+      overdraftNanoUsd: 0n,
+      burnOrder: 'expiry'
+    },
+    budgets: { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true }
   } as unknown as ResolvedAiTokensOptions
 }
 
@@ -83,13 +119,21 @@ function mockEvents(): Record<keyof MeteringEventHooks, jest.Mock> {
     holdReleased: jest.fn(() => Promise.resolve()),
     usageReversed: jest.fn(() => Promise.resolve()),
     settleFailed: jest.fn(() => Promise.resolve()),
-    audit: jest.fn(() => Promise.resolve()),
+    audit: jest.fn(() => Promise.resolve())
   }
 }
 
 /** Price gpt-5. */
 async function seedPrice(pricingStore: InMemoryPricingStore): Promise<void> {
-  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+  await pricingStore.upsertPrice({
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    serviceTier: 'standard',
+    inputNanoUsdPerMillion: 1_250_000_000n,
+    outputNanoUsdPerMillion: 10_000_000_000n,
+    effectiveFrom: new Date(0)
+  })
 }
 
 /** A funded metering stack over in-memory stores, with recording event hooks and a movable clock for the reaper. */
@@ -103,12 +147,27 @@ async function setup(): Promise<Stack> {
   await seedPrice(pricingStore)
   const wallets = new WalletService(new InMemoryWalletStore({ now }), options.wallets as never)
   await wallets.grant(WALLET, { amountNanoUsd: FUNDED, idempotencyKey: 'g1', reason: 'seed' })
-  const budgets = new BudgetService(new InMemoryBudgetStore({ now }), ledger, options.budgets as never, now)
-  const metering = new MeteringService(ledger, new PricingService(options, pricingStore), new MarkupResolver(options), options, events, wallets, budgets, now)
+  const budgets = new BudgetService(
+    new InMemoryBudgetStore({ now }),
+    ledger,
+    options.budgets as never,
+    now
+  )
+  const metering = new MeteringService(
+    ledger,
+    new PricingService(options, pricingStore),
+    new MarkupResolver(options),
+    options,
+    events,
+    wallets,
+    budgets,
+    now
+  )
   const interceptor = new MeteringInterceptor(new Reflector(), metering, {})
   const reaper = new HoldReaper(ledger, metering, options, now)
   const balance = async (): Promise<bigint> => (await wallets.getBalance(WALLET)).nanoUsd
-  const statusOf = async (hold: Hold): Promise<string | undefined> => (await ledger.findById(hold.id))?.status
+  const statusOf = async (hold: Hold): Promise<string | undefined> =>
+    (await ledger.findById(hold.id))?.status
   const expire = (): void => {
     offsetMs = 3_601_000
   }
@@ -116,9 +175,22 @@ async function setup(): Promise<Stack> {
 }
 
 /** Run the interceptor over a held request and return what the caller sees. */
-async function run(interceptor: MeteringInterceptor, hold: Hold | undefined, handler: CallHandler, target: () => unknown = Reflect.get(fixture, 'metered'), response: unknown = {}, given: MeteringContext = CONTEXT): Promise<unknown> {
-  const request: { aiTokens?: RequestAiTokens } = { aiTokens: { status: [], context: given, ...(hold !== undefined ? { hold } : {}) } }
-  const context = { getHandler: () => target, getClass: () => Fixture, switchToHttp: () => ({ getRequest: () => request, getResponse: () => response }) } as unknown as ExecutionContext
+async function run(
+  interceptor: MeteringInterceptor,
+  hold: Hold | undefined,
+  handler: CallHandler,
+  target: () => unknown = Reflect.get(fixture, 'metered'),
+  response: unknown = {},
+  given: MeteringContext = CONTEXT
+): Promise<unknown> {
+  const request: { aiTokens?: RequestAiTokens } = {
+    aiTokens: { status: [], context: given, ...(hold !== undefined ? { hold } : {}) }
+  }
+  const context = {
+    getHandler: () => target,
+    getClass: () => Fixture,
+    switchToHttp: () => ({ getRequest: () => request, getResponse: () => response })
+  } as unknown as ExecutionContext
   return lastValueFrom(interceptor.intercept(context, handler)).catch((error: unknown) => error)
 }
 
@@ -135,7 +207,11 @@ describe('MeteringInterceptor when settling fails after the handler returned', (
     const hold = await built.metering.hold(CONTEXT, ESTIMATE)
     const boom = new Error('handler exploded')
     expect(await run(built.interceptor, hold, throwing(boom))).toBe(boom)
-    expect(built.events.holdReleased).toHaveBeenCalledWith(expect.anything(), 'handler threw', false)
+    expect(built.events.holdReleased).toHaveBeenCalledWith(
+      expect.anything(),
+      'handler threw',
+      false
+    )
     expect(built.events.settleFailed).not.toHaveBeenCalled()
     expect(await built.balance()).toBe(FUNDED)
   })
@@ -150,7 +226,13 @@ describe('MeteringInterceptor when settling fails after the handler returned', (
     expect(await built.statusOf(hold)).toBe('pending')
     expect(await built.balance()).toBe(reserved)
     expect(built.events.holdReleased).not.toHaveBeenCalled()
-    expect(built.events.settleFailed.mock.calls).toEqual([['tenant-1', CONTEXT.scope, { holdId: hold.id, errorCode: 'AI_TOKENS_USAGE_MALFORMED', where: 'interceptor' }]])
+    expect(built.events.settleFailed.mock.calls).toEqual([
+      [
+        'tenant-1',
+        CONTEXT.scope,
+        { holdId: hold.id, errorCode: 'AI_TOKENS_USAGE_MALFORMED', where: 'interceptor' }
+      ]
+    ])
   })
 
   /** A store failure is treated the same, propagates as the same instance, and no message text reaches the event or the log. */
@@ -162,17 +244,29 @@ describe('MeteringInterceptor when settling fails after the handler returned', (
     expect(await run(built.interceptor, hold, returning({ usage: normalized() }))).toBe(failure)
     expect(await built.statusOf(hold)).toBe('pending')
     expect(built.events.holdReleased).not.toHaveBeenCalled()
-    expect(built.events.settleFailed.mock.calls).toEqual([['tenant-1', CONTEXT.scope, { holdId: hold.id, errorCode: 'ECONNRESET', where: 'interceptor' }]])
-    expect(JSON.stringify(jest.mocked(Reflect.get(Logger.prototype, 'warn')).mock.calls)).not.toContain(SECRET)
+    expect(built.events.settleFailed.mock.calls).toEqual([
+      [
+        'tenant-1',
+        CONTEXT.scope,
+        { holdId: hold.id, errorCode: 'ECONNRESET', where: 'interceptor' }
+      ]
+    ])
+    expect(
+      JSON.stringify(jest.mocked(Reflect.get(Logger.prototype, 'warn')).mock.calls)
+    ).not.toContain(SECRET)
   })
 
   /** An error with no code-shaped code is announced without one. */
   it('omits the error code when the failure has none of the shape of one', async () => {
     const built = await setup()
     const hold = await built.metering.hold(CONTEXT, ESTIMATE)
-    jest.spyOn(built.ledger, 'transition').mockRejectedValueOnce(Object.assign(new Error('x'), { code: SECRET }))
+    jest
+      .spyOn(built.ledger, 'transition')
+      .mockRejectedValueOnce(Object.assign(new Error('x'), { code: SECRET }))
     await run(built.interceptor, hold, returning({ usage: normalized() }))
-    expect(built.events.settleFailed.mock.calls).toEqual([['tenant-1', CONTEXT.scope, { holdId: hold.id, where: 'interceptor' }]])
+    expect(built.events.settleFailed.mock.calls).toEqual([
+      ['tenant-1', CONTEXT.scope, { holdId: hold.id, where: 'interceptor' }]
+    ])
   })
 
   /** When the row cannot be read back either, the failure is still announced. */
@@ -192,9 +286,17 @@ describe('MeteringInterceptor when settling fails after the handler returned', (
     const response = {
       setHeader: (): never => {
         throw boom
-      },
+      }
     }
-    expect(await run(built.interceptor, hold, returning({ usage: normalized() }), Reflect.get(fixture, 'withHeaders'), response)).toBe(boom)
+    expect(
+      await run(
+        built.interceptor,
+        hold,
+        returning({ usage: normalized() }),
+        Reflect.get(fixture, 'withHeaders'),
+        response
+      )
+    ).toBe(boom)
     expect(await built.statusOf(hold)).toBe('posted')
     expect(built.events.settleFailed).not.toHaveBeenCalled()
     expect(built.events.holdReleased).not.toHaveBeenCalled()
@@ -213,21 +315,32 @@ describe('MeteringInterceptor when settling fails after the handler returned', (
   /** Without a hold the served usage is announced all the same, with no hold id; the error reaches the caller unchanged. */
   it.each<[string, unknown, string]>([
     ['usable usage is missing', { nothing: true }, 'AI_TOKENS_USAGE_MALFORMED'],
-    ['the usage cannot be normalized', { usage: { not: 'usable' } }, 'AI_TOKENS_UNKNOWN_PROVIDER'],
+    ['the usage cannot be normalized', { usage: { not: 'usable' } }, 'AI_TOKENS_UNKNOWN_PROVIDER']
   ])('announces a failed record() with no hold when %s', async (_name, result, errorCode) => {
     const built = await setup()
-    expect(await run(built.interceptor, undefined, returning(result))).toMatchObject({ response: { error: { code: errorCode } } })
-    expect(built.events.settleFailed.mock.calls).toEqual([['tenant-1', CONTEXT.scope, { errorCode, where: 'interceptor' }]])
+    expect(await run(built.interceptor, undefined, returning(result))).toMatchObject({
+      response: { error: { code: errorCode } }
+    })
+    expect(built.events.settleFailed.mock.calls).toEqual([
+      ['tenant-1', CONTEXT.scope, { errorCode, where: 'interceptor' }]
+    ])
   })
 
   /** A context that names no payer is refused before the handler runs, so there is no served usage to announce. */
   it.each<[string, Record<string, unknown>]>([
     ['no tenant', { scope: CONTEXT.scope, feature: 'chat.reply' }],
-    ['no scope', { tenantId: 'tenant-1', feature: 'chat.reply' }],
+    ['no scope', { tenantId: 'tenant-1', feature: 'chat.reply' }]
   ])('refuses a context with %s before the handler runs', async (_name, context) => {
     const built = await setup()
     const handler = jest.fn(() => of({ usage: normalized() }))
-    const error = await run(built.interceptor, undefined, { handle: handler }, Reflect.get(fixture, 'metered'), {}, context as unknown as MeteringContext)
+    const error = await run(
+      built.interceptor,
+      undefined,
+      { handle: handler },
+      Reflect.get(fixture, 'metered'),
+      {},
+      context as unknown as MeteringContext
+    )
     expect(error).toMatchObject({ response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } } })
     expect(handler).not.toHaveBeenCalled()
     expect(built.events.settleFailed).not.toHaveBeenCalled()
@@ -237,12 +350,21 @@ describe('MeteringInterceptor when settling fails after the handler returned', (
   /** A failure reported for a context that names no payer cannot be announced for anyone: it is only logged. */
   it.each<[string, Record<string, unknown>]>([
     ['no tenant', { scope: CONTEXT.scope, feature: 'chat.reply' }],
-    ['no scope', { tenantId: 'tenant-1', feature: 'chat.reply' }],
+    ['no scope', { tenantId: 'tenant-1', feature: 'chat.reply' }]
   ])('emits no event for a reported failure with %s', async (_name, context) => {
     const built = await setup()
-    await built.metering.reportSettleFailure(undefined, context as unknown as MeteringContext, new Error('x'))
+    await built.metering.reportSettleFailure(
+      undefined,
+      context as unknown as MeteringContext,
+      new Error('x')
+    )
     expect(built.events.settleFailed).not.toHaveBeenCalled()
-    expect(Reflect.get(Logger.prototype, 'warn')).toHaveBeenCalledWith({ error: 'name=Error', event: LOG_EVENTS.settleFailed.event, message: 'ai_tokens.settle.failed a metered call was not settled', where: 'interceptor' })
+    expect(Reflect.get(Logger.prototype, 'warn')).toHaveBeenCalledWith({
+      error: 'name=Error',
+      event: LOG_EVENTS.settleFailed.event,
+      message: 'ai_tokens.settle.failed a metered call was not settled',
+      where: 'interceptor'
+    })
     const [logged] = (Reflect.get(Logger.prototype, 'warn') as jest.Mock<void, [object]>).mock.calls
     expect(Object.keys(logged?.[0] ?? {}).sort()).toEqual(['error', 'event', 'message', 'where'])
   })
@@ -256,7 +378,9 @@ describe('MeteringInterceptor when settling fails after the handler returned', (
       await append(...args)
       throw failure
     })
-    expect(await run(built.interceptor, undefined, returning({ usage: normalized() }))).toBe(failure)
+    expect(await run(built.interceptor, undefined, returning({ usage: normalized() }))).toBe(
+      failure
+    )
     expect(built.events.settleFailed).not.toHaveBeenCalled()
   })
 
@@ -264,8 +388,20 @@ describe('MeteringInterceptor when settling fails after the handler returned', (
   it('announces nothing with no hold when setting a header fails', async () => {
     const built = await setup()
     const failure = new Error('headers already sent')
-    const response = { setHeader: (): never => { throw failure } }
-    expect(await run(built.interceptor, undefined, returning({ usage: normalized() }), Reflect.get(fixture, 'withHeaders'), response)).toBe(failure)
+    const response = {
+      setHeader: (): never => {
+        throw failure
+      }
+    }
+    expect(
+      await run(
+        built.interceptor,
+        undefined,
+        returning({ usage: normalized() }),
+        Reflect.get(fixture, 'withHeaders'),
+        response
+      )
+    ).toBe(failure)
     expect(built.events.settleFailed).not.toHaveBeenCalled()
   })
 
@@ -274,48 +410,101 @@ describe('MeteringInterceptor when settling fails after the handler returned', (
     const built = await setup()
     const context = { ...CONTEXT, correlationId: 'req-7' }
     const hold = held ? await built.metering.hold(context, ESTIMATE) : undefined
-    await run(built.interceptor, hold, returning({ nothing: true }), Reflect.get(fixture, 'metered'), {}, context)
-    expect((built.events.settleFailed.mock.calls[0] as unknown[])[2]).toMatchObject({ correlationId: 'req-7' })
+    await run(
+      built.interceptor,
+      hold,
+      returning({ nothing: true }),
+      Reflect.get(fixture, 'metered'),
+      {},
+      context
+    )
+    expect((built.events.settleFailed.mock.calls[0] as unknown[])[2]).toMatchObject({
+      correlationId: 'req-7'
+    })
   })
 
   /** The payload declares a string: a numeric id, which `record()` refuses, is left out of the event it caused. */
   it('takes no correlation id that is not a string', async () => {
     const built = await setup()
     const context = { ...CONTEXT, correlationId: 7 } as unknown as MeteringContext
-    await run(built.interceptor, undefined, returning({ usage: normalized() }), Reflect.get(fixture, 'metered'), {}, context)
-    expect(built.events.settleFailed.mock.calls).toEqual([['tenant-1', CONTEXT.scope, { errorCode: 'AI_TOKENS_INVALID_CONFIG', where: 'interceptor' }]])
+    await run(
+      built.interceptor,
+      undefined,
+      returning({ usage: normalized() }),
+      Reflect.get(fixture, 'metered'),
+      {},
+      context
+    )
+    expect(built.events.settleFailed.mock.calls).toEqual([
+      ['tenant-1', CONTEXT.scope, { errorCode: 'AI_TOKENS_INVALID_CONFIG', where: 'interceptor' }]
+    ])
   })
 
   it('takes no correlation id from Object.prototype', async () => {
     const built = await setup()
-    Object.defineProperty(Object.prototype, 'correlationId', { value: 'planted', configurable: true, writable: true, enumerable: false })
+    Object.defineProperty(Object.prototype, 'correlationId', {
+      value: 'planted',
+      configurable: true,
+      writable: true,
+      enumerable: false
+    })
     try {
       await run(built.interceptor, undefined, returning({ nothing: true }))
     } finally {
       Reflect.deleteProperty(Object.prototype, 'correlationId')
     }
-    expect((built.events.settleFailed.mock.calls[0] as unknown[])[2]).toEqual({ errorCode: 'AI_TOKENS_USAGE_MALFORMED', where: 'interceptor' })
+    expect((built.events.settleFailed.mock.calls[0] as unknown[])[2]).toEqual({
+      errorCode: 'AI_TOKENS_USAGE_MALFORMED',
+      where: 'interceptor'
+    })
   })
 
   /** A thrown value that is no Error, and an error whose code cannot be read, are announced without a code. */
   it.each<[string, unknown]>([
     ['a string', 'ECONNRESET'],
-    ['an error whose code getter throws', Object.defineProperty(new Error('x'), 'code', { get: (): never => { throw new Error('unreadable') } })],
+    [
+      'an error whose code getter throws',
+      Object.defineProperty(new Error('x'), 'code', {
+        get: (): never => {
+          throw new Error('unreadable')
+        }
+      })
+    ]
   ])('announces %s without an error code', async (_name, thrown) => {
     const built = await setup()
     const hold = await built.metering.hold(CONTEXT, ESTIMATE)
     jest.spyOn(built.ledger, 'transition').mockRejectedValueOnce(thrown)
     expect(await run(built.interceptor, hold, returning({ usage: normalized() }))).toBe(thrown)
-    expect(built.events.settleFailed.mock.calls).toEqual([['tenant-1', CONTEXT.scope, { holdId: hold.id, where: 'interceptor' }]])
+    expect(built.events.settleFailed.mock.calls).toEqual([
+      ['tenant-1', CONTEXT.scope, { holdId: hold.id, where: 'interceptor' }]
+    ])
   })
 
   /** A service wired without event hooks takes the same path and rejects nothing. */
   it('reports a settle failure with no event hooks wired', async () => {
-    const options = { ratingMode: 'rate-table', ledger: { hashChain: false }, pricing: { strict: false, cacheTtlMs: 0, modelAliases: {} } } as unknown as ResolvedAiTokensOptions
+    const options = {
+      ratingMode: 'rate-table',
+      ledger: { hashChain: false },
+      pricing: { strict: false, cacheTtlMs: 0, modelAliases: {} }
+    } as unknown as ResolvedAiTokensOptions
     const ledger = new LedgerService(new InMemoryLedgerStore(), options)
-    const metering = new MeteringService(ledger, new PricingService(options, new InMemoryPricingStore()), new MarkupResolver({ ...options, markup: 1 }), options)
-    const hold: Hold = { id: 'absent', tenantId: 'tenant-1', scope: CONTEXT.scope, estimatedTokens: 1, estimatedCostNanoUsd: 1n, expiresAt: new Date() }
-    await expect(metering.reportSettleFailure(hold, CONTEXT, new Error('x'))).resolves.toBeUndefined()
+    const metering = new MeteringService(
+      ledger,
+      new PricingService(options, new InMemoryPricingStore()),
+      new MarkupResolver({ ...options, markup: 1 }),
+      options
+    )
+    const hold: Hold = {
+      id: 'absent',
+      tenantId: 'tenant-1',
+      scope: CONTEXT.scope,
+      estimatedTokens: 1,
+      estimatedCostNanoUsd: 1n,
+      expiresAt: new Date()
+    }
+    await expect(
+      metering.reportSettleFailure(hold, CONTEXT, new Error('x'))
+    ).resolves.toBeUndefined()
   })
 
   /** The reaper takes the pending hold after its TTL, with its own reason, and the reservation returns. */

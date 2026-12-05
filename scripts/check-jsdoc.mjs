@@ -26,7 +26,11 @@ function* walkTs(dir) {
     const full = join(dir, entry)
     if (statSync(full).isDirectory()) {
       yield* walkTs(full)
-    } else if (entry.endsWith('.ts') && !entry.endsWith('.spec.ts') && !entry.endsWith('.spec-d.ts')) {
+    } else if (
+      entry.endsWith('.ts') &&
+      !entry.endsWith('.spec.ts') &&
+      !entry.endsWith('.spec-d.ts')
+    ) {
       yield full
     }
   }
@@ -47,14 +51,25 @@ function* walkTs(dir) {
  *   export enum Foo
  *   export default class / export default function
  */
-const EXPORT_DECL = /^export\s+(abstract\s+)?(default\s+)?(class|function|const|interface|type|enum)\s+[\w$]/
+const EXPORT_DECL =
+  /^export\s+(abstract\s+)?(default\s+)?(class|function|const|interface|type|enum)\s+[\w$]/
 
 /** Determine whether the line at `idx` (0-based) is preceded by a JSDoc block. */
 function hasPrecedingJsdoc(lines, idx) {
   // Walk backwards skipping blank lines and decorator lines (@Injectable, @Injectable(), etc.)
   let i = idx - 1
-  while (i >= 0 && (lines[i].trim() === '' || /^\s*@[\w(]/.test(lines[i]))) {
-    i--
+  while (i >= 0) {
+    if (lines[i].trim() === '' || /^\s*@[\w(]/.test(lines[i])) {
+      i--
+    } else if (/^\}?\)/.test(lines[i])) {
+      // A decorator whose arguments span lines ends in a closing bracket at column 0: jump to its `@` line.
+      let j = i - 1
+      while (j >= 0 && (lines[j].trim() === '' || /^\s/.test(lines[j]))) j--
+      if (j < 0 || !/^@[\w]/.test(lines[j])) break
+      i = j - 1
+    } else {
+      break
+    }
   }
   if (i < 0) return false
   const prev = lines[i].trim()

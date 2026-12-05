@@ -25,7 +25,7 @@ import {
   removeBudgetWindowsSql,
   resetWindowSql,
   staleReferencesSql,
-  windowSql,
+  windowSql
 } from './budget-statements'
 import { DB_NOW_SQL } from './adapter-sql'
 
@@ -49,8 +49,33 @@ describe('window statements', () => {
     const statement = consumeWindowSql('b1', WINDOW, DELTA, { nanoUsd: 100n, tokens: 50, count: 3 })
     expect(statement.text).toContain('"spentNanoUsd" + $')
     expect(statement.text).toContain('RETURNING "id"')
-    expect(statement.values).toEqual([10n, 4n, 1, 'b1', WINDOW, 100n, 10n, 100n, 50n, 4n, 50n, 3, 1, 3])
-    expect(consumeWindowSql('b1', WINDOW, DELTA, {}).values.slice(5)).toEqual([null, 10n, null, null, 4n, null, null, 1, null])
+    expect(statement.values).toEqual([
+      10n,
+      4n,
+      1,
+      'b1',
+      WINDOW,
+      100n,
+      10n,
+      100n,
+      50n,
+      4n,
+      50n,
+      3,
+      1,
+      3
+    ])
+    expect(consumeWindowSql('b1', WINDOW, DELTA, {}).values.slice(5)).toEqual([
+      null,
+      10n,
+      null,
+      null,
+      4n,
+      null,
+      null,
+      1,
+      null
+    ])
   })
 
   /** A signed move floors each dimension at zero and stamps the update on the database clock. */
@@ -78,7 +103,9 @@ describe('application statements', () => {
   /** An application is read with its row locked, so a take, a commit and a drop of it never interleave. */
   it('reads an application with its row locked', () => {
     const statement = lockApplicationSql(APPLICATION)
-    expect(statement.text).toContain('SELECT "windowStart", "spentNanoUsd", "spentTokens", "spentCount", "unappliedAt"')
+    expect(statement.text).toContain(
+      'SELECT "windowStart", "spentNanoUsd", "spentTokens", "spentCount", "unappliedAt"'
+    )
     expect(statement.text).toContain('FROM "ai_budget_applications"')
     expect(statement.text).toContain('FOR UPDATE')
     expect(statement.values).toEqual(['k1', 'b1'])
@@ -123,7 +150,9 @@ describe('application statements', () => {
     const statement = unapplySql(APPLICATION)
     expect(statement.text).toContain('UPDATE "ai_budget_applications" SET "unappliedAt"')
     expect(statement.text).toContain('"unappliedAt" IS NULL')
-    expect(statement.text).toContain('RETURNING "windowStart", "spentNanoUsd", "spentTokens", "spentCount"')
+    expect(statement.text).toContain(
+      'RETURNING "windowStart", "spentNanoUsd", "spentTokens", "spentCount"'
+    )
     expect(statement.values).toEqual(['k1', 'b1'])
   })
 })
@@ -134,20 +163,32 @@ describe('stale references and pruning statements', () => {
     ['attempt', 'r."attempt" <> $2', ['row']],
     ['retained', 'r."attempt" = $2', ['row']],
     // The length is cast: Prisma 6 binds a JavaScript number as a bigint, and `left(text, bigint)` does not exist.
-    ['held', 'r."attempt" = $2 AND left(r."key", $3::int) = $4', ['row', 8, 'reserve:']],
-  ] as const)('lists the %s references older than a bound, oldest first', (selection, condition, bound) => {
-    const statement = staleReferencesSql({ selection, olderThan: BEFORE, limit: 25 })
-    expect(statement.text).toContain(`r."createdAt" < ($1::timestamptz AT TIME ZONE 'UTC')`)
-    expect(statement.text).toContain(condition)
-    expect(statement.text).toContain('JOIN "ai_budgets" b ON b."id" = r."budgetId"')
-    expect(statement.text).toContain('ORDER BY r."createdAt" ASC, r."key" COLLATE "C" ASC, r."budgetId" COLLATE "C" ASC, r."attempt" COLLATE "C" ASC')
-    expect(statement.text).toContain('AND TRUE')
-    expect(statement.values).toEqual([BEFORE, ...bound, 25])
-  })
+    ['held', 'r."attempt" = $2 AND left(r."key", $3::int) = $4', ['row', 8, 'reserve:']]
+  ] as const)(
+    'lists the %s references older than a bound, oldest first',
+    (selection, condition, bound) => {
+      const statement = staleReferencesSql({ selection, olderThan: BEFORE, limit: 25 })
+      expect(statement.text).toContain(`r."createdAt" < ($1::timestamptz AT TIME ZONE 'UTC')`)
+      expect(statement.text).toContain(condition)
+      expect(statement.text).toContain('JOIN "ai_budgets" b ON b."id" = r."budgetId"')
+      expect(statement.text).toContain(
+        'ORDER BY r."createdAt" ASC, r."key" COLLATE "C" ASC, r."budgetId" COLLATE "C" ASC, r."attempt" COLLATE "C" ASC'
+      )
+      expect(statement.text).toContain('AND TRUE')
+      expect(statement.values).toEqual([BEFORE, ...bound, 25])
+    }
+  )
 
   it('continues after the last reference of the previous page, comparing the whole ordering key in byte order', () => {
-    const statement = staleReferencesSql({ selection: 'attempt', olderThan: BEFORE, limit: 5, after: { createdAt: WINDOW, key: 'k', budgetId: 'b', attempt: 'a' } })
-    expect(statement.text).toContain(`(r."createdAt", r."key" COLLATE "C", r."budgetId" COLLATE "C", r."attempt" COLLATE "C") > (($3::timestamptz AT TIME ZONE 'UTC'), $4::text COLLATE "C", $5::text COLLATE "C", $6::text COLLATE "C")`)
+    const statement = staleReferencesSql({
+      selection: 'attempt',
+      olderThan: BEFORE,
+      limit: 5,
+      after: { createdAt: WINDOW, key: 'k', budgetId: 'b', attempt: 'a' }
+    })
+    expect(statement.text).toContain(
+      `(r."createdAt", r."key" COLLATE "C", r."budgetId" COLLATE "C", r."attempt" COLLATE "C") > (($3::timestamptz AT TIME ZONE 'UTC'), $4::text COLLATE "C", $5::text COLLATE "C", $6::text COLLATE "C")`
+    )
     expect(statement.text).not.toContain('AND TRUE')
     expect(statement.values).toEqual([BEFORE, 'row', WINDOW, 'k', 'b', 'a', 5])
   })
@@ -196,7 +237,9 @@ describe('budget row statements', () => {
   it('finds one budget of a tenant, the budgets that match a scope, and one window', () => {
     expect(findBudgetSql('b1', 't1').text).toContain('"tenantId" = $2 LIMIT 1')
     const matching = matchingBudgetsSql('t1', { type: 'user', id: 'u1' }, BEFORE)
-    expect(matching.text).toContain(`"scopeType" = 'tenant' OR ("scopeType" = $2 AND "scopeId" = $3)`)
+    expect(matching.text).toContain(
+      `"scopeType" = 'tenant' OR ("scopeType" = $2 AND "scopeId" = $3)`
+    )
     expect(matching.values).toEqual(['t1', 'user', 'u1', BEFORE])
     expect(windowSql('b1', WINDOW).values).toEqual(['b1', WINDOW])
   })

@@ -37,19 +37,36 @@ export function mapBudgetRow(row: BudgetRow): Budget {
     ...(row.expiresAt !== null ? { expiresAt: row.expiresAt } : {}),
     softThresholds: row.softThresholds,
     policy: row.policy as Budget['policy'],
-    createdAt: row.createdAt,
+    createdAt: row.createdAt
   })
 }
 
 /** Convert a `BudgetWindowRow` to a {@link BudgetWindowSpend}. */
 export function mapBudgetWindowRow(row: BudgetWindowRow): BudgetWindowSpend {
-  return { spentNanoUsd: row.spentNanoUsd, spentTokens: Number(row.spentTokens), spentCount: row.spentCount }
+  return {
+    spentNanoUsd: row.spentNanoUsd,
+    spentTokens: Number(row.spentTokens),
+    spentCount: row.spentCount
+  }
 }
 
 /** The ordered column list for a budget insert (identifiers are trusted constants). */
 export const BUDGET_COLUMNS = [
-  'id', 'tenantId', 'scopeType', 'scopeId', 'features', 'limitNanoUsd', 'limitTokens', 'limitCount',
-  'window', 'anchorAt', 'expiresAt', 'softThresholds', 'policy', 'createdAt', 'updatedAt',
+  'id',
+  'tenantId',
+  'scopeType',
+  'scopeId',
+  'features',
+  'limitNanoUsd',
+  'limitTokens',
+  'limitCount',
+  'window',
+  'anchorAt',
+  'expiresAt',
+  'softThresholds',
+  'policy',
+  'createdAt',
+  'updatedAt'
 ] as const
 
 /** The identifier list for a budget insert. */
@@ -61,14 +78,26 @@ export function tokenLimitSql(limit: number | undefined): bigint | null {
 }
 
 /** Build the ordered value fragments for a budget insert (aligned with {@link BUDGET_COLUMNS}). */
-export function budgetValues(id: string, input: Omit<Budget, 'id' | 'createdAt'> & { createdAt?: Date }): Sql[] {
+export function budgetValues(
+  id: string,
+  input: Omit<Budget, 'id' | 'createdAt'> & { createdAt?: Date }
+): Sql[] {
   return [
-    sql`${id}`, sql`${input.tenantId}`, sql`${input.scope.type}`, sql`${input.scope.id}`,
-    sql`${input.features ?? []}::text[]`, sql`${input.limitNanoUsd ?? null}`,
-    sql`${tokenLimitSql(input.limitTokens)}`, sql`${input.limitCount ?? null}`,
-    sql`${serializeWindow(input.window)}`, sql`${input.anchorAt ?? null}`, sql`${input.expiresAt ?? null}`,
-    sql`${jsonText(input.softThresholds)}::jsonb`, sql`${input.policy}`,
-    input.createdAt === undefined ? DB_NOW_SQL : sql`${input.createdAt}`, DB_NOW_SQL,
+    sql`${id}`,
+    sql`${input.tenantId}`,
+    sql`${input.scope.type}`,
+    sql`${input.scope.id}`,
+    sql`${input.features ?? []}::text[]`,
+    sql`${input.limitNanoUsd ?? null}`,
+    sql`${tokenLimitSql(input.limitTokens)}`,
+    sql`${input.limitCount ?? null}`,
+    sql`${serializeWindow(input.window)}`,
+    sql`${input.anchorAt ?? null}`,
+    sql`${input.expiresAt ?? null}`,
+    sql`${jsonText(input.softThresholds)}::jsonb`,
+    sql`${input.policy}`,
+    input.createdAt === undefined ? DB_NOW_SQL : sql`${input.createdAt}`,
+    DB_NOW_SQL
   ]
 }
 
@@ -76,19 +105,28 @@ export function budgetValues(id: string, input: Omit<Budget, 'id' | 'createdAt'>
 export function budgetUpdateAssignments(input: Omit<Budget, 'id' | 'createdAt'>): Sql {
   return join(
     [
-      sql`"scopeType" = ${input.scope.type}`, sql`"scopeId" = ${input.scope.id}`,
-      sql`"features" = ${input.features ?? []}::text[]`, sql`"limitNanoUsd" = ${input.limitNanoUsd ?? null}`,
-      sql`"limitTokens" = ${tokenLimitSql(input.limitTokens)}`, sql`"limitCount" = ${input.limitCount ?? null}`,
-      sql`"window" = ${serializeWindow(input.window)}`, sql`"anchorAt" = ${input.anchorAt ?? null}`,
-      sql`"expiresAt" = ${input.expiresAt ?? null}`, sql`"softThresholds" = ${jsonText(input.softThresholds)}::jsonb`,
-      sql`"policy" = ${input.policy}`, sql`"updatedAt" = ${DB_NOW_SQL}`,
+      sql`"scopeType" = ${input.scope.type}`,
+      sql`"scopeId" = ${input.scope.id}`,
+      sql`"features" = ${input.features ?? []}::text[]`,
+      sql`"limitNanoUsd" = ${input.limitNanoUsd ?? null}`,
+      sql`"limitTokens" = ${tokenLimitSql(input.limitTokens)}`,
+      sql`"limitCount" = ${input.limitCount ?? null}`,
+      sql`"window" = ${serializeWindow(input.window)}`,
+      sql`"anchorAt" = ${input.anchorAt ?? null}`,
+      sql`"expiresAt" = ${input.expiresAt ?? null}`,
+      sql`"softThresholds" = ${jsonText(input.softThresholds)}::jsonb`,
+      sql`"policy" = ${input.policy}`,
+      sql`"updatedAt" = ${DB_NOW_SQL}`
     ],
-    ', ',
+    ', '
   )
 }
 
 /** The insert of a budget that takes over the row of the same id when it belongs to the same tenant. */
-export function upsertBudgetSql(id: string, input: Omit<Budget, 'id' | 'createdAt'> & { createdAt?: Date }): Sql {
+export function upsertBudgetSql(
+  id: string,
+  input: Omit<Budget, 'id' | 'createdAt'> & { createdAt?: Date }
+): Sql {
   return sql`
       INSERT INTO "ai_budgets" (${BUDGET_COLUMNS_SQL}) VALUES (${join(budgetValues(id, input))})
       ON CONFLICT ("id") DO UPDATE SET ${budgetUpdateAssignments(input)} WHERE "ai_budgets"."tenantId" = EXCLUDED."tenantId" RETURNING *

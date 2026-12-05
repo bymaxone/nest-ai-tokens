@@ -23,7 +23,7 @@ export class LedgerIdempotencyConflict extends Error {
    */
   constructor(
     readonly tenantId: string,
-    readonly idempotencyKey: string,
+    readonly idempotencyKey: string
   ) {
     super('Ledger idempotency-key payload mismatch')
     this.name = 'LedgerIdempotencyConflict'

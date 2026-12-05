@@ -32,7 +32,7 @@ export function buildGenAiAttributes(record: UsageRecord): Record<string, string
     'gen_ai.operation.name': record.operation,
     'gen_ai.request.service_tier': record.serviceTier,
     'gen_ai.usage.input_tokens': record.inputTokens,
-    'gen_ai.usage.output_tokens': record.outputTokens,
+    'gen_ai.usage.output_tokens': record.outputTokens
   }
 }
 
@@ -51,7 +51,10 @@ export class TelemetryEmitter {
   recordUsage(record: UsageRecord): void {
     if (this.sink === null) return
     const sink = this.sink
-    absorbHostMethod(this.logger, LOG_EVENTS.telemetrySinkFailed, sink, 'recordUsage', [buildGenAiAttributes(record), record])
+    absorbHostMethod(this.logger, LOG_EVENTS.telemetrySinkFailed, sink, 'recordUsage', [
+      buildGenAiAttributes(record),
+      record
+    ])
   }
 
   /**
@@ -63,6 +66,13 @@ export class TelemetryEmitter {
    */
   recordDuration(record: UsageRecord, milliseconds: number): void {
     if (this.sink === null) return
-    absorbHostMethod(this.logger, LOG_EVENTS.telemetrySinkFailed, this.sink, 'recordDuration', [buildGenAiAttributes(record), milliseconds], true)
+    absorbHostMethod(
+      this.logger,
+      LOG_EVENTS.telemetrySinkFailed,
+      this.sink,
+      'recordDuration',
+      [buildGenAiAttributes(record), milliseconds],
+      true
+    )
   }
 }

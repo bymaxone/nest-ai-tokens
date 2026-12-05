@@ -26,8 +26,16 @@ function freshRef(): WalletRef {
 }
 
 /** The service on an application clock `skewMs` away from this machine's, which the database container shares. */
-function walletsAt(skewMs: number, burnOrder: 'expiry' | 'priority' | 'fifo' = 'expiry'): WalletService {
-  const options = { enabled: true as const, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder }
+function walletsAt(
+  skewMs: number,
+  burnOrder: 'expiry' | 'priority' | 'fifo' = 'expiry'
+): WalletService {
+  const options = {
+    enabled: true as const,
+    creditRateNanoUsd: 1_000_000_000n,
+    overdraftNanoUsd: 0n,
+    burnOrder
+  }
   return new WalletService(pg.store, options, undefined, () => new Date(Date.now() + skewMs))
 }
 
@@ -40,13 +48,17 @@ describe.each([
   ['2 s ahead of', 2_000],
   ['2 s behind', -2_000],
   ['60 s ahead of', 60_000],
-  ['60 s behind', -60_000],
+  ['60 s behind', -60_000]
 ])('an application clock %s the database', (_label, skew) => {
   /** The balance the entry carries and the stored one hold the grant, with no activation entry, and a debit spends it. */
   it('credits a grant with no effectiveAt as it is appended', async () => {
     const wallets = walletsAt(skew)
     const ref = freshRef()
-    const entry = await wallets.grant(ref, { amountNanoUsd: 100n, idempotencyKey: 'g', reason: 'allowance' })
+    const entry = await wallets.grant(ref, {
+      amountNanoUsd: 100n,
+      idempotencyKey: 'g',
+      reason: 'allowance'
+    })
     expect(entry.balanceAfterNanoUsd).toBe(100n)
     expect(entry.effectiveAt.getTime()).toBeLessThanOrEqual(entry.createdAt.getTime())
     expect((await wallets.getBalance(ref)).nanoUsd).toBe(100n)
@@ -61,7 +73,15 @@ describe.each([
     const wallets = walletsAt(skew, 'fifo')
     const ref = freshRef()
     await wallets.grant(ref, { amountNanoUsd: 1n, idempotencyKey: 'first', reason: 'allowance' })
-    await Promise.all([1, 2, 3, 4, 5].map((n) => wallets.grant(ref, { amountNanoUsd: 10n, idempotencyKey: `g${String(n)}`, reason: 'allowance' })))
+    await Promise.all(
+      [1, 2, 3, 4, 5].map((n) =>
+        wallets.grant(ref, {
+          amountNanoUsd: 10n,
+          idempotencyKey: `g${String(n)}`,
+          reason: 'allowance'
+        })
+      )
+    )
     const rows = await entriesOf(ref)
     expect(rows.map((row) => row.seq)).toEqual([1n, 2n, 3n, 4n, 5n, 6n])
     expect(rows.map((row) => row.balanceAfterNanoUsd)).toEqual([1n, 11n, 21n, 31n, 41n, 51n])
@@ -74,8 +94,16 @@ describe.each([
   it('replays the same grant for the same key', async () => {
     const wallets = walletsAt(skew)
     const ref = freshRef()
-    const first = await wallets.grant(ref, { amountNanoUsd: 100n, idempotencyKey: 'g', reason: 'allowance' })
-    const again = await wallets.grant(ref, { amountNanoUsd: 100n, idempotencyKey: 'g', reason: 'allowance' })
+    const first = await wallets.grant(ref, {
+      amountNanoUsd: 100n,
+      idempotencyKey: 'g',
+      reason: 'allowance'
+    })
+    const again = await wallets.grant(ref, {
+      amountNanoUsd: 100n,
+      idempotencyKey: 'g',
+      reason: 'allowance'
+    })
     expect(again.id).toBe(first.id)
     expect((await wallets.getBalance(ref)).nanoUsd).toBe(100n)
   })
@@ -87,23 +115,40 @@ describe('an effectiveAt the host gives', () => {
     const wallets = walletsAt(2_000)
     const ref = freshRef()
     const effectiveAt = new Date(Date.now() + 7_000)
-    const entry = await wallets.grant(ref, { amountNanoUsd: 100n, idempotencyKey: 'g', reason: 'allowance', effectiveAt })
+    const entry = await wallets.grant(ref, {
+      amountNanoUsd: 100n,
+      idempotencyKey: 'g',
+      reason: 'allowance',
+      effectiveAt
+    })
     expect(entry.effectiveAt).toEqual(effectiveAt)
     expect(entry.balanceAfterNanoUsd).toBe(0n)
-    await expect(wallets.debit(ref, { amountNanoUsd: 40n, idempotencyKey: 'd', reason: 'use' })).rejects.toThrow()
+    await expect(
+      wallets.debit(ref, { amountNanoUsd: 40n, idempotencyKey: 'd', reason: 'use' })
+    ).rejects.toThrow()
   })
 
   describe.each([
     ['database clock behind', 60_000],
-    ['database clock ahead', -60_000],
+    ['database clock ahead', -60_000]
   ])('an instant equal to the application clock, with the %s it', (_label, skew) => {
     /** The given instant is the application's present, so the store keeps the earlier of it and its own clock: the grant is due as it is appended. */
     it('is stored as the earlier of the two clocks and credited at append', async () => {
       const given = new Date(Date.now() + skew)
-      const options = { enabled: true as const, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' as const }
+      const options = {
+        enabled: true as const,
+        creditRateNanoUsd: 1_000_000_000n,
+        overdraftNanoUsd: 0n,
+        burnOrder: 'expiry' as const
+      }
       const wallets = new WalletService(pg.store, options, undefined, () => given)
       const ref = freshRef()
-      const entry = await wallets.grant(ref, { amountNanoUsd: 100n, idempotencyKey: 'g', reason: 'allowance', effectiveAt: given })
+      const entry = await wallets.grant(ref, {
+        amountNanoUsd: 100n,
+        idempotencyKey: 'g',
+        reason: 'allowance',
+        effectiveAt: given
+      })
       expect(entry.effectiveAt.getTime()).toBeLessThanOrEqual(given.getTime())
       expect(entry.effectiveAt.getTime()).toBeLessThanOrEqual(entry.createdAt.getTime())
       // The database clock is behind the given instant when skew is positive: its earlier time is kept; otherwise the given instant is.
@@ -119,11 +164,20 @@ describe('a store that takes no append options', () => {
   it('stores the instant of the service clock', async () => {
     const append = pg.store.appendEntry.bind(pg.store)
     const store = Object.assign(Object.create(pg.store) as typeof pg.store, {
-      appendEntry: (...[ref, entry, allocations]: Parameters<typeof append>) => append(ref, entry, allocations),
+      appendEntry: (...[ref, entry, allocations]: Parameters<typeof append>) =>
+        append(ref, entry, allocations)
     })
-    const options = { enabled: true as const, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' as const }
+    const options = {
+      enabled: true as const,
+      creditRateNanoUsd: 1_000_000_000n,
+      overdraftNanoUsd: 0n,
+      burnOrder: 'expiry' as const
+    }
     const ahead = new Date(Date.now() + 60_000)
-    const entry = await new WalletService(store, options, undefined, () => ahead).grant(freshRef(), { amountNanoUsd: 100n, idempotencyKey: 'g', reason: 'allowance' })
+    const entry = await new WalletService(store, options, undefined, () => ahead).grant(
+      freshRef(),
+      { amountNanoUsd: 100n, idempotencyKey: 'g', reason: 'allowance' }
+    )
     expect(entry.effectiveAt).toEqual(ahead)
     expect(entry.balanceAfterNanoUsd).toBe(0n)
   })

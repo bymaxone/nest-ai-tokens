@@ -17,6 +17,10 @@ import { descriptor } from '../utils/descriptor'
  * @returns `error`, for use in a `throw` expression.
  */
 export function attachCause<T extends Error>(error: T, cause: unknown): T {
-  Object.defineProperty(error, 'cause', descriptor({ value: cause, enumerable: false, configurable: true, writable: true }))
+  Object.defineProperty(
+    error,
+    'cause',
+    descriptor({ value: cause, enumerable: false, configurable: true, writable: true })
+  )
   return error
 }

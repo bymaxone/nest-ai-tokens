@@ -28,9 +28,14 @@ describe('BudgetGuard resolved by Nest from a host controller', () => {
         { provide: BudgetService, useValue: {} },
         { provide: MeteringService, useValue: {} },
         { provide: PricingService, useValue: {} },
-        { provide: BYMAX_AI_TOKENS_OPTIONS, useValue: { scopeResolver: () => ({ tenantId: 't', scope: { type: 'user', id: 'u' }, feature: 'f' }) } },
-        Reflector,
-      ],
+        {
+          provide: BYMAX_AI_TOKENS_OPTIONS,
+          useValue: {
+            scopeResolver: () => ({ tenantId: 't', scope: { type: 'user', id: 'u' }, feature: 'f' })
+          }
+        },
+        Reflector
+      ]
     }).compile()
     expect(module.get(ProbeController)).toBeInstanceOf(ProbeController)
     await module.close()

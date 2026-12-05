@@ -36,7 +36,7 @@ export async function assertSettlePriceable(
   context: MeteringContext & { preset?: ProviderPreset },
   settlePreset: ProviderPreset | undefined,
   pricing: PricingService | undefined,
-  options: Partial<Pick<ResolvedAiTokensOptions, 'ratingMode' | 'pricing'>>,
+  options: Partial<Pick<ResolvedAiTokensOptions, 'ratingMode' | 'pricing'>>
 ): Promise<void> {
   if ('provider' in estimate || pricing === undefined || options.pricing?.strict !== true) return
   if ((settlePreset?.ratingMode ?? options.ratingMode) !== 'rate-table') return
@@ -46,13 +46,18 @@ export async function assertSettlePriceable(
       model: context.baseModel ?? 'unspecified',
       operation: 'chat',
       serviceTier: context.serviceTier ?? 'standard',
-      at: new Date(),
+      at: new Date()
     })
   } catch (error) {
-    if (!(error instanceof AiTokensException) || (error.getResponse() as { error: { code: string } }).error.code !== 'AI_TOKENS_PRICE_NOT_FOUND') throw error
+    if (
+      !(error instanceof AiTokensException) ||
+      (error.getResponse() as { error: { code: string } }).error.code !==
+        'AI_TOKENS_PRICE_NOT_FOUND'
+    )
+      throw error
     throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
       reason:
-        'the settle of a { tokens } or { amountNanoUsd } estimate prices the model context.baseModel for the preset provider, and the price list has none for it; set baseModel to a model listed for it, or give the estimate its provider and model',
+        'the settle of a { tokens } or { amountNanoUsd } estimate prices the model context.baseModel for the preset provider, and the price list has none for it; set baseModel to a model listed for it, or give the estimate its provider and model'
     })
   }
 }

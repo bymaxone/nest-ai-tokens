@@ -17,8 +17,15 @@ import { RESERVED_KEY_HELD_MESSAGE, RESERVED_KEY_HELD_REASON } from '../server/u
  */
 export function reservedKeyHeld(walletId: string, key: string, grantId: string): AiTokensException {
   return attachCause(
-    setErrorMessage(new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason: RESERVED_KEY_HELD_REASON }), RESERVED_KEY_HELD_MESSAGE),
-    new Error(`wallet ${walletId}: the reserved key ${key} of grant ${grantId} is held by an entry the store did not write`),
+    setErrorMessage(
+      new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+        reason: RESERVED_KEY_HELD_REASON
+      }),
+      RESERVED_KEY_HELD_MESSAGE
+    ),
+    new Error(
+      `wallet ${walletId}: the reserved key ${key} of grant ${grantId} is held by an entry the store did not write`
+    )
   )
 }
 

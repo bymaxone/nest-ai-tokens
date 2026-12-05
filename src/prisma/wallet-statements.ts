@@ -8,11 +8,25 @@
 
 import type { WalletDebit, WalletDebitQuery } from '../server'
 import type { WalletEntryFilter } from '../server'
-import { CREDITED_SQL, DB_NOW_SQL, GRANT_REMAINING_JOINED_SQL, GRANT_REMAINING_JOIN_SQL, clockSql, mapWalletEntryRow, spendableBalanceSql, walletEntryOrderSql, type WalletEntryRow } from './adapter-sql'
+import {
+  CREDITED_SQL,
+  DB_NOW_SQL,
+  GRANT_REMAINING_JOINED_SQL,
+  GRANT_REMAINING_JOIN_SQL,
+  clockSql,
+  mapWalletEntryRow,
+  spendableBalanceSql,
+  walletEntryOrderSql,
+  type WalletEntryRow
+} from './adapter-sql'
 import { empty, sql, type Sql } from './sql'
 
 /** The open-grants query (credited, remaining > 0, effective and not expired at `now`) ordered per burn order. */
-export function openGrantsSql(walletId: string, order: 'expiry' | 'priority' | 'fifo', now?: Date): Sql {
+export function openGrantsSql(
+  walletId: string,
+  order: 'expiry' | 'priority' | 'fifo',
+  now?: Date
+): Sql {
   const orderBy =
     order === 'priority'
       ? sql`g."priority" ASC, g."createdAt" ASC, g."id" ASC`
@@ -39,9 +53,14 @@ export interface WalletDebitRow extends WalletEntryRow {
 /** The debits created inside the bounds whose key starts with one of the prefixes, oldest first, after the cursor. */
 export function walletDebitsSql(query: WalletDebitQuery): Sql {
   // The length is cast: Prisma 6 binds a JavaScript number as bigint, and `left(text, bigint)` does not exist.
-  const keyed = query.keyPrefixes.map((prefix) => sql`left(e."idempotencyKey", ${prefix.length}::int) = ${prefix}`).reduce((all, one) => sql`${all} OR ${one}`, sql`FALSE`)
+  const keyed = query.keyPrefixes
+    .map((prefix) => sql`left(e."idempotencyKey", ${prefix.length}::int) = ${prefix}`)
+    .reduce((all, one) => sql`${all} OR ${one}`, sql`FALSE`)
   const newer = query.newerThan === undefined ? sql`TRUE` : sql`e."createdAt" >= ${query.newerThan}`
-  const after = query.after === undefined ? sql`TRUE` : sql`(e."createdAt", e."id" COLLATE "C") > (${query.after.createdAt}, ${query.after.id}::text COLLATE "C")`
+  const after =
+    query.after === undefined
+      ? sql`TRUE`
+      : sql`(e."createdAt", e."id" COLLATE "C") > (${query.after.createdAt}, ${query.after.id}::text COLLATE "C")`
   return sql`
     SELECT e.*, w."tenantId" AS "walletTenantId", w."ownerType" AS "walletOwnerType", w."ownerId" AS "walletOwnerId"
     FROM "ai_wallet_entries" e JOIN "ai_wallets" w ON w."id" = e."walletId"
@@ -53,7 +72,14 @@ export function walletDebitsSql(query: WalletDebitQuery): Sql {
 
 /** A row of the debit listing as the debit with its wallet. */
 export function mapWalletDebitRow(row: WalletDebitRow): WalletDebit {
-  return { ref: { tenantId: row.walletTenantId, ownerType: row.walletOwnerType as WalletDebit['ref']['ownerType'], ownerId: row.walletOwnerId }, entry: mapWalletEntryRow(row) }
+  return {
+    ref: {
+      tenantId: row.walletTenantId,
+      ownerType: row.walletOwnerType as WalletDebit['ref']['ownerType'],
+      ownerId: row.walletOwnerId
+    },
+    entry: mapWalletEntryRow(row)
+  }
 }
 
 /** One page of a wallet's entries under the condition `where`, ordered and bounded per the filter. */

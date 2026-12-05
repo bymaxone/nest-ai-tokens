@@ -24,9 +24,14 @@ import { fileURLToPath } from 'node:url'
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), '..')
 const tarball = process.env['PACKAGE_TARBALL']
 // `PACKAGE_TARBALL` names the tarball a release gate has already packed: its bundles are read, not `dist/`.
-const unpacked = process.argv[2] === undefined && tarball !== undefined && tarball !== '' ? mkdtempSync(join(tmpdir(), 'bundle-classes-')) : undefined
-if (unpacked !== undefined) execFileSync('tar', ['-xzf', tarball, '-C', unpacked, '--strip-components=1', 'package/dist'])
-const distDir = process.argv[2] ?? (unpacked === undefined ? join(rootDir, 'dist') : join(unpacked, 'dist'))
+const unpacked =
+  process.argv[2] === undefined && tarball !== undefined && tarball !== ''
+    ? mkdtempSync(join(tmpdir(), 'bundle-classes-'))
+    : undefined
+if (unpacked !== undefined)
+  execFileSync('tar', ['-xzf', tarball, '-C', unpacked, '--strip-components=1', 'package/dist'])
+const distDir =
+  process.argv[2] ?? (unpacked === undefined ? join(rootDir, 'dist') : join(unpacked, 'dist'))
 
 /**
  * The classes each secondary bundle owns. `LedgerIdempotencyConflict` and `WalletMissingError` are signals
@@ -40,12 +45,22 @@ const OWNED = {
   // consume back inside its transaction: both stay inside this bundle, so nothing checks `instanceof` against them.
   // `ProxyRefusedError` is what the argument copy raises for a Proxy: the store boundary turns it into a typed store
   // error before it leaves this bundle, so nothing checks `instanceof` against it.
-  prisma: ['BudgetApplications', 'LedgerIdempotencyConflict', 'PrismaAiTokensStore', 'ProxyRefusedError', 'RefusedByLimit', 'Sql', 'SqlClient', 'SqlExecutor', 'WalletMissingError'],
+  prisma: [
+    'BudgetApplications',
+    'LedgerIdempotencyConflict',
+    'PrismaAiTokensStore',
+    'ProxyRefusedError',
+    'RefusedByLimit',
+    'Sql',
+    'SqlClient',
+    'SqlExecutor',
+    'WalletMissingError'
+  ],
   // `CounterStoreError` is what the store rejects a failed command with: the root bundle does not export it, and a host
   // reads its `code`.
   redis: ['CounterStoreError', 'CounterValueOutOfRangeError', 'RedisBudgetCounterStore'],
   shared: [],
-  prices: [],
+  prices: []
 }
 
 /** The names of the classes a bundle defines, from `class X`, `var X = class` and `X = class` forms. */
@@ -72,19 +87,19 @@ for (const [entry, owned] of Object.entries(OWNED)) {
     const missing = owned.filter((name) => !defined.includes(name))
     if (copies.length > 0) {
       console.error(
-        `  ✗ ${entry}/index.${extension} defines ${copies.join(', ')}, which it does not own: a relative import copied it into the bundle`,
+        `  ✗ ${entry}/index.${extension} defines ${copies.join(', ')}, which it does not own: a relative import copied it into the bundle`
       )
       failed = true
     }
     if (missing.length > 0) {
       console.error(
-        `  ✗ ${entry}/index.${extension} no longer defines ${missing.join(', ')}: update the list in this script if that is intended`,
+        `  ✗ ${entry}/index.${extension} no longer defines ${missing.join(', ')}: update the list in this script if that is intended`
       )
       failed = true
     }
     if (copies.length === 0 && missing.length === 0)
       console.log(
-        `  ✓ ${entry}/index.${extension}: ${defined.length === 0 ? 'no classes' : defined.join(', ')}`,
+        `  ✓ ${entry}/index.${extension}: ${defined.length === 0 ? 'no classes' : defined.join(', ')}`
       )
   }
 }

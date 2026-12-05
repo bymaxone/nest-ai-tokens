@@ -6,7 +6,13 @@
  * @layer server
  */
 
-import type { MeteringScope, ProviderPreset, RatingMode, ServiceTier, UsageRecord } from '../../shared'
+import type {
+  MeteringScope,
+  ProviderPreset,
+  RatingMode,
+  ServiceTier,
+  UsageRecord
+} from '../../shared'
 
 /** Everything the metering path needs about one call. */
 export interface MeteringContext {

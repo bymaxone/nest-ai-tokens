@@ -13,7 +13,12 @@ import { makeFullStore } from '../../../test/fakes/full-store'
 
 /** Plant `value` as `key` on `Object.prototype`, run `run`, and remove it, whatever `run` does. */
 function planted<T>(key: string, value: unknown, run: () => T): T {
-  Object.defineProperty(Object.prototype, key, { value, configurable: true, writable: true, enumerable: false })
+  Object.defineProperty(Object.prototype, key, {
+    value,
+    configurable: true,
+    writable: true,
+    enumerable: false
+  })
   try {
     return run()
   } finally {
@@ -31,14 +36,37 @@ function storeWithout(name: string): IAiTokensStore {
 }
 
 describe('the methods a host object is validated for', () => {
-  it.each(['append', 'resolveRate', 'findEffectsOwed', 'findEffectsOwedFor', 'clearEffectsOwed'])('refuses a store with no %s although a function of that name is planted on Object.prototype', (name) => {
-    const options = { store: storeWithout(name), scopeResolver } as BymaxAiTokensModuleOptions
-    expect(() => { planted(name, () => Promise.resolve(), () => { validateOptions(options); }); }).toThrow()
-  })
+  it.each(['append', 'resolveRate', 'findEffectsOwed', 'findEffectsOwedFor', 'clearEffectsOwed'])(
+    'refuses a store with no %s although a function of that name is planted on Object.prototype',
+    (name) => {
+      const options = { store: storeWithout(name), scopeResolver } as BymaxAiTokensModuleOptions
+      expect(() => {
+        planted(
+          name,
+          () => Promise.resolve(),
+          () => {
+            validateOptions(options)
+          }
+        )
+      }).toThrow()
+    }
+  )
 
   it('refuses a markup policy with no resolve although resolve is planted on Object.prototype', () => {
-    const options = { store: makeFullStore(), scopeResolver, markup: {} } as unknown as BymaxAiTokensModuleOptions
-    expect(() => { planted('resolve', () => 1, () => { validateOptions(options); }); }).toThrow()
+    const options = {
+      store: makeFullStore(),
+      scopeResolver,
+      markup: {}
+    } as unknown as BymaxAiTokensModuleOptions
+    expect(() => {
+      planted(
+        'resolve',
+        () => 1,
+        () => {
+          validateOptions(options)
+        }
+      )
+    }).toThrow()
   })
 
   /** A method the host's class defines still counts. */
@@ -46,8 +74,11 @@ describe('the methods a host object is validated for', () => {
     class Store {
       readonly kind = 'class-defined store'
     }
-    for (const [name, fn] of Object.entries(makeFullStore())) Object.defineProperty(Store.prototype, name, { value: fn })
-    expect(() => { validateOptions({ store: new Store() as unknown as IAiTokensStore, scopeResolver }); }).not.toThrow()
+    for (const [name, fn] of Object.entries(makeFullStore()))
+      Object.defineProperty(Store.prototype, name, { value: fn })
+    expect(() => {
+      validateOptions({ store: new Store() as unknown as IAiTokensStore, scopeResolver })
+    }).not.toThrow()
   })
 })
 
@@ -72,7 +103,13 @@ describe('the method of a host sink that is called', () => {
       }
     }
     absorbHostMethod(logger, LOG_EVENTS.telemetrySinkFailed, new Sink(), 'recordUsage', [])
-    absorbHostMethod(logger, LOG_EVENTS.telemetrySinkFailed, { recordUsage: () => calls.push('own') }, 'recordUsage', [])
+    absorbHostMethod(
+      logger,
+      LOG_EVENTS.telemetrySinkFailed,
+      { recordUsage: () => calls.push('own') },
+      'recordUsage',
+      []
+    )
     expect(calls).toEqual(['class', 'own'])
   })
 })

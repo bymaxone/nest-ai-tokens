@@ -19,11 +19,24 @@ describe('BudgetService — a throttled budget announces budget.exceeded', () =>
   /** No `onThrottle` configured: the event is still the only machine-readable signal the host gets. */
   it('emits policy throttle with the failing dimension when no callback is configured', async () => {
     const { service, exceeded } = makeService()
-    const budget = await service.upsertBudget(budgetInput({ limitNanoUsd: 10n, policy: 'throttle' }))
+    const budget = await service.upsertBudget(
+      budgetInput({ limitNanoUsd: 10n, policy: 'throttle' })
+    )
     await service.consume(context(), delta(50n))
     expect(exceeded).toHaveLength(1)
-    expect(exceeded[0]).toMatchObject({ budgetId: budget.id, policy: 'throttle', dimension: 'cost' })
-    expect(Object.keys(exceeded[0] as object).sort()).toEqual(['budgetId', 'dimension', 'limit', 'policy', 'resetsAt', 'spent'])
+    expect(exceeded[0]).toMatchObject({
+      budgetId: budget.id,
+      policy: 'throttle',
+      dimension: 'cost'
+    })
+    expect(Object.keys(exceeded[0] as object).sort()).toEqual([
+      'budgetId',
+      'dimension',
+      'limit',
+      'policy',
+      'resetsAt',
+      'spent'
+    ])
   })
 
   /** With a callback the event is emitted too, and the callback still runs. */
@@ -59,9 +72,20 @@ describe('BudgetService — a throttled budget announces budget.exceeded', () =>
     const service = new BudgetService(
       new InMemoryBudgetStore({ now: () => NOW }),
       new LedgerService(new InMemoryLedgerStore()),
-      { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true, onThrottle },
+      {
+        enabled: true,
+        defaultPolicy: 'block',
+        alertThresholds: [0.8, 1],
+        failClosed: true,
+        onThrottle
+      },
       () => NOW,
-      { thresholdCrossed: noop, exceeded: () => Promise.reject(new Error('sink down')), projectedExceeded: noop, audit: noop }
+      {
+        thresholdCrossed: noop,
+        exceeded: () => Promise.reject(new Error('sink down')),
+        projectedExceeded: noop,
+        audit: noop
+      }
     )
     await service.upsertBudget(budgetInput({ limitNanoUsd: 10n, policy: 'throttle' }))
     await expect(service.consume(context(), delta(50n))).resolves.toBeUndefined()
@@ -78,7 +102,13 @@ describe('BudgetService — the throttle event names the tenant', () => {
       new LedgerService(new InMemoryLedgerStore()),
       { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true },
       () => NOW,
-      { thresholdCrossed: noop, exceeded: (tenantId, _scope, data): void => void calls.push({ tenantId, policy: data.policy }), projectedExceeded: noop, audit: noop }
+      {
+        thresholdCrossed: noop,
+        exceeded: (tenantId, _scope, data): void =>
+          void calls.push({ tenantId, policy: data.policy }),
+        projectedExceeded: noop,
+        audit: noop
+      }
     )
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     await service.upsertBudget(budgetInput({ limitNanoUsd: 10n, policy: 'throttle' }))

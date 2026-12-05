@@ -22,7 +22,12 @@ import { filterList, appendTo, mapList } from '../../shared/utils/native-promise
 import { AiTokensException } from '../errors'
 import { logEvent } from '../utils/log-event'
 import { LOG_EVENTS } from '../utils/log-events'
-import { assertBudgetShape, assertObject, assertTenant, assertTexts } from '../utils/argument-guards'
+import {
+  assertBudgetShape,
+  assertObject,
+  assertTenant,
+  assertTexts
+} from '../utils/argument-guards'
 import { lookupScope, readDate, readOptionalDate, withReadDates } from '../utils/date-guards'
 import { UPSERT_BUDGET_FIELDS } from '../utils/input-fields'
 import { effectivePolicy, isBudgetPolicy } from '../utils/enum-guards'
@@ -33,11 +38,25 @@ import type {
   BudgetKey,
   BudgetWindowSpend,
   IBudgetStore,
-  MeteringContext,
+  MeteringContext
 } from '../interfaces'
-import { addSpend, budgetInput, budgetRow, buildStatus, featureMatches, limitsOf, negate } from './budget-math'
+import {
+  addSpend,
+  budgetInput,
+  budgetRow,
+  buildStatus,
+  featureMatches,
+  limitsOf,
+  negate
+} from './budget-math'
 import { COMMITTED_REFERENCE } from '../utils/budget-references'
-import { keyNamesAnotherCall, keyedOf, referenceOf, type CounterIncrement, type Keyed } from './budget-keyed'
+import {
+  keyNamesAnotherCall,
+  keyedOf,
+  referenceOf,
+  type CounterIncrement,
+  type Keyed
+} from './budget-keyed'
 import { adjustCounter, decrCounters, decrementCounters } from './budget-counters'
 import type { LocatedWindow } from './budget-counters'
 import { BudgetSignals } from './budget-signals'
@@ -101,7 +120,7 @@ export class BudgetService {
     private readonly ledger: LedgerService,
     private readonly options: BudgetServiceOptions,
     private readonly now: () => Date = (): Date => new Date(),
-    private readonly events: BudgetEventHooks = NOOP_BUDGET_HOOKS,
+    private readonly events: BudgetEventHooks = NOOP_BUDGET_HOOKS
   ) {
     this.store = guardedStore(store)
     this.signals = new BudgetSignals(events, () => this.now())
@@ -125,16 +144,28 @@ export class BudgetService {
     this.assertLimits(input)
     assertWindowKind(input.window)
     const given: unknown = input.policy
-    if (given !== undefined && given !== null && !isBudgetPolicy(given)) throw invalid('policy must be one of block, throttle or allow')
+    if (given !== undefined && given !== null && !isBudgetPolicy(given))
+      throw invalid('policy must be one of block, throttle or allow')
     const softThresholds = input.softThresholds ?? [...this.options.alertThresholds]
-    if (!Array.isArray(softThresholds) || !(softThresholds as unknown[]).every(isFraction)) throw invalid('softThresholds must be a list of numbers within (0, 1]')
+    if (!Array.isArray(softThresholds) || !(softThresholds as unknown[]).every(isFraction))
+      throw invalid('softThresholds must be a list of numbers within (0, 1]')
     if (input.id !== undefined) {
       const existing = await this.store.findBudgetById({ tenantId: input.tenantId, id: input.id })
       if (existing !== null && existing.tenantId !== input.tenantId) throw unavailableBudgetId()
     }
-    const budget = await this.store.upsert(budgetInput({ ...input, softThresholds, policy: input.policy ?? this.options.defaultPolicy, createdAt: this.now() }))
+    const budget = await this.store.upsert(
+      budgetInput({
+        ...input,
+        softThresholds,
+        policy: input.policy ?? this.options.defaultPolicy,
+        createdAt: this.now()
+      })
+    )
     if (budget.tenantId !== input.tenantId) throw unavailableBudgetId()
-    await this.events.audit('ai_tokens.budget.upserted', { tenantId: budget.tenantId, budgetId: budget.id })
+    await this.events.audit('ai_tokens.budget.upserted', {
+      tenantId: budget.tenantId,
+      budgetId: budget.id
+    })
     return budget
   }
 
@@ -186,15 +217,27 @@ export class BudgetService {
     await this.store.setWindowStart({ tenantId, id: budgetId }, windowStart)
     const counter = this.options.counter
     if (counter !== undefined) {
-      for (const dimension of counterDimensions({ nanoUsd: 1n, tokens: 1, count: 1 }, limitsOf(budget))) {
+      for (const dimension of counterDimensions(
+        { nanoUsd: 1n, tokens: 1, count: 1 },
+        limitsOf(budget)
+      )) {
         try {
           await counter.reset(counterKey(budgetId, windowStart, dimension.name))
         } catch {
-          logEvent(this.logger, LOG_EVENTS.budgetCounterResetFailed, 'failed to reset a budget counter', { budgetId })
+          logEvent(
+            this.logger,
+            LOG_EVENTS.budgetCounterResetFailed,
+            'failed to reset a budget counter',
+            { budgetId }
+          )
         }
       }
     }
-    await this.events.audit('ai_tokens.budget.rotated', { tenantId: budget.tenantId, budgetId, windowStart: start.toISOString() })
+    await this.events.audit('ai_tokens.budget.rotated', {
+      tenantId: budget.tenantId,
+      budgetId,
+      windowStart: start.toISOString()
+    })
   }
 
   /**
@@ -214,11 +257,18 @@ export class BudgetService {
    *   movement is held by a ledger row (the committed reference).
    * @throws {AiTokensException} `AI_TOKENS_BUDGET_EXCEEDED` (402, cost) or `AI_TOKENS_QUOTA_EXCEEDED` (429, tokens/count) when a `'block'` budget is exhausted.
    */
-  async consume(context: MeteringContext, delta: BudgetDelta, at?: Date, key?: string, attempt?: string): Promise<void> {
+  async consume(
+    context: MeteringContext,
+    delta: BudgetDelta,
+    at?: Date,
+    key?: string,
+    attempt?: string
+  ): Promise<void> {
     const windows = await this.matchingWindows(context.tenantId, context.scope, context.feature, at)
     const consumed: Consumed[] = []
     for (const located of windows) {
-      const before = (await this.store.getWindow(located.budget.id, located.windowStart)) ?? ZERO_SPEND
+      const before =
+        (await this.store.getWindow(located.budget.id, located.windowStart)) ?? ZERO_SPEND
       await this.applyConsumption(context, located, delta, before, consumed, keyedOf(key, attempt))
     }
   }
@@ -236,7 +286,13 @@ export class BudgetService {
    *   (one that predates keys) is released by `delta` once, under a key of its own, when `attempt` is the committed reference.
    * @param attempt The attempt whose reference is dropped; omitted, the committed reference of the ledger row.
    */
-  async release(context: MeteringContext, delta: BudgetDelta, at?: Date, key?: string, attempt?: string): Promise<void> {
+  async release(
+    context: MeteringContext,
+    delta: BudgetDelta,
+    at?: Date,
+    key?: string,
+    attempt?: string
+  ): Promise<void> {
     const windows = await this.matchingWindows(context.tenantId, context.scope, context.feature, at)
     const counter = this.options.counter
     const keyed = keyedOf(key, attempt)
@@ -246,7 +302,13 @@ export class BudgetService {
         if (outcome === 'unapplied') await decrementCounters(this.logger, counter, delta, located)
         if (outcome !== 'absent' || keyed.attempt !== COMMITTED_REFERENCE) continue
       }
-      await this.adjustWindowOf(located, negate(delta), keyed === undefined ? undefined : { key: `release:${keyed.key}`, attempt: COMMITTED_REFERENCE })
+      await this.adjustWindowOf(
+        located,
+        negate(delta),
+        keyed === undefined
+          ? undefined
+          : { key: `release:${keyed.key}`, attempt: COMMITTED_REFERENCE }
+      )
     }
   }
 
@@ -261,12 +323,21 @@ export class BudgetService {
    * @param key The key the call consumed under.
    * @param attempt The attempt that consumed.
    */
-  async commit(context: MeteringContext, delta: BudgetDelta, at: Date, key: string, attempt: string): Promise<void> {
+  async commit(
+    context: MeteringContext,
+    delta: BudgetDelta,
+    at: Date,
+    key: string,
+    attempt: string
+  ): Promise<void> {
     const windows = await this.matchingWindows(context.tenantId, context.scope, context.feature, at)
     for (const located of windows) {
-      const outcome = await this.store.commitReference(referenceOf({ key, attempt }, located.budget.id))
+      const outcome = await this.store.commitReference(
+        referenceOf({ key, attempt }, located.budget.id)
+      )
       // The sweeper that reclaimed the reference moved the window and no counter, so the counter still holds the movement: only the window takes it again.
-      if (outcome === 'gone') await this.adjustWindowOf(located, delta, { key, attempt: COMMITTED_REFERENCE }, false)
+      if (outcome === 'gone')
+        await this.adjustWindowOf(located, delta, { key, attempt: COMMITTED_REFERENCE }, false)
     }
   }
 
@@ -283,18 +354,39 @@ export class BudgetService {
    *   `occurredAt`, so a settlement after a window boundary adjusts the window the hold consumed.
    * @param key What causes the adjustment (a settlement of one record): each window moves once however many times it runs.
    */
-  async adjust(context: MeteringContext, delta: BudgetDelta, at?: Date, key?: string): Promise<void> {
+  async adjust(
+    context: MeteringContext,
+    delta: BudgetDelta,
+    at?: Date,
+    key?: string
+  ): Promise<void> {
     const windows = await this.matchingWindows(context.tenantId, context.scope, context.feature, at)
-    for (const located of windows) await this.adjustWindowOf(located, delta, key === undefined ? undefined : { key, attempt: COMMITTED_REFERENCE })
+    for (const located of windows)
+      await this.adjustWindowOf(
+        located,
+        delta,
+        key === undefined ? undefined : { key, attempt: COMMITTED_REFERENCE }
+      )
   }
 
   /** Move one budget window by a signed delta, once per application when keyed, and keep its live counter in step unless `moveCounter` is false. */
-  private async adjustWindowOf(located: LocatedWindow, delta: BudgetDelta, keyed?: Keyed, moveCounter = true): Promise<void> {
+  private async adjustWindowOf(
+    located: LocatedWindow,
+    delta: BudgetDelta,
+    keyed?: Keyed,
+    moveCounter = true
+  ): Promise<void> {
     const counter = this.options.counter
-    const before = (await this.store.getWindow(located.budget.id, located.windowStart)) ?? ZERO_SPEND
-    if (keyed === undefined) await this.store.adjustWindow(located.budget.id, located.windowStart, delta)
+    const before =
+      (await this.store.getWindow(located.budget.id, located.windowStart)) ?? ZERO_SPEND
+    if (keyed === undefined)
+      await this.store.adjustWindow(located.budget.id, located.windowStart, delta)
     else {
-      const outcome = await this.store.adjustWindowOnce(referenceOf(keyed, located.budget.id), located.windowStart, delta)
+      const outcome = await this.store.adjustWindowOnce(
+        referenceOf(keyed, located.budget.id),
+        located.windowStart,
+        delta
+      )
       if (outcome === 'mismatch') throw keyNamesAnotherCall()
       if (outcome === 'replayed') return
     }
@@ -336,7 +428,7 @@ export class BudgetService {
     await this.store.adjustWindow(budgetId, windowStart, {
       nanoUsd: computed.spentNanoUsd - current.spentNanoUsd,
       tokens: computed.spentTokens - current.spentTokens,
-      count: computed.spentCount - current.spentCount,
+      count: computed.spentCount - current.spentCount
     })
   }
 
@@ -370,7 +462,7 @@ export class BudgetService {
     delta: BudgetDelta,
     before: BudgetWindowSpend,
     consumed: Consumed[],
-    keyed?: Keyed,
+    keyed?: Keyed
   ): Promise<void> {
     let increments: CounterIncrement[] = []
     let replayed: boolean
@@ -390,16 +482,26 @@ export class BudgetService {
     // Every budget this attempt holds a reference on is kept for the rollback of a later budget's block, which drops only these references.
     consumed.push({ located, delta, increments, keyed })
     // A replayed application moved nothing, so there is no new spend to signal.
-    if (!replayed) await this.signals.signalThresholds(context, located, before, addSpend(before, delta))
+    if (!replayed)
+      await this.signals.signalThresholds(context, located, before, addSpend(before, delta))
   }
 
   /** Record the spend of a non-blocking budget; whether this application had already moved the window. */
-  private async adjustForConsume(located: LocatedWindow, delta: BudgetDelta, keyed: Keyed | undefined, consumed: Consumed[]): Promise<boolean> {
+  private async adjustForConsume(
+    located: LocatedWindow,
+    delta: BudgetDelta,
+    keyed: Keyed | undefined,
+    consumed: Consumed[]
+  ): Promise<boolean> {
     if (keyed === undefined) {
       await this.store.adjustWindow(located.budget.id, located.windowStart, delta)
       return false
     }
-    const outcome = await this.store.adjustWindowOnce(referenceOf(keyed, located.budget.id), located.windowStart, delta)
+    const outcome = await this.store.adjustWindowOnce(
+      referenceOf(keyed, located.budget.id),
+      located.windowStart,
+      delta
+    )
     if (outcome === 'mismatch') {
       await this.rollback(consumed)
       throw keyNamesAnotherCall()
@@ -408,7 +510,12 @@ export class BudgetService {
   }
 
   /** The matching, feature-relevant budgets located in the current window. */
-  private async matchingWindows(tenantId: string, scope: MeteringScope, feature: string, at?: Date): Promise<LocatedWindow[]> {
+  private async matchingWindows(
+    tenantId: string,
+    scope: MeteringScope,
+    feature: string,
+    at?: Date
+  ): Promise<LocatedWindow[]> {
     const given = readOptionalDate('at', at)
     const budgets = await this.matching(tenantId, scope)
     const now = given ?? this.now()
@@ -416,7 +523,12 @@ export class BudgetService {
       .filter((budget) => featureMatches(budget.features, feature))
       .map((budget) => {
         const windowStart = windowStartFor(budget, now)
-        return { budget, windowStart, windowEnd: resetsAtFor(budget, windowStart), limits: limitsOf(budget) }
+        return {
+          budget,
+          windowStart,
+          windowEnd: resetsAtFor(budget, windowStart),
+          limits: limitsOf(budget)
+        }
       })
   }
 
@@ -426,10 +538,18 @@ export class BudgetService {
     for (const entry of consumed) {
       if (entry.keyed !== undefined) {
         // The movement goes back, and its counter with it, only when this was the last reference on it.
-        if ((await this.store.dropReference(referenceOf(entry.keyed, entry.located.budget.id))) === 'unapplied') await decrementCounters(this.logger, counter, entry.delta, entry.located)
+        if (
+          (await this.store.dropReference(referenceOf(entry.keyed, entry.located.budget.id))) ===
+          'unapplied'
+        )
+          await decrementCounters(this.logger, counter, entry.delta, entry.located)
         continue
       }
-      await this.store.adjustWindow(entry.located.budget.id, entry.located.windowStart, negate(entry.delta))
+      await this.store.adjustWindow(
+        entry.located.budget.id,
+        entry.located.windowStart,
+        negate(entry.delta)
+      )
       if (counter !== undefined) await decrCounters(this.logger, counter, entry.increments)
     }
   }
@@ -451,10 +571,11 @@ export class BudgetService {
   private async matching(tenantId: string, scope: MeteringScope): Promise<Budget[]> {
     const rows = await this.store.findMatching(tenantId, lookupScope(tenantId, scope))
     // An answer that is no array is not read as an empty list: no budget row means unlimited, so the call fails closed instead.
-    if (!Array.isArray(rows)) throw invalid('the store answered the budgets of a tenant with something that is no list')
+    if (!Array.isArray(rows))
+      throw invalid('the store answered the budgets of a tenant with something that is no list')
     return filterList(
       mapList(rows, (row) => budgetRow(row)),
-      (budget) => budget.tenantId === tenantId,
+      (budget) => budget.tenantId === tenantId
     )
   }
 
@@ -465,11 +586,16 @@ export class BudgetService {
     }
     for (const [name, value] of [
       ['limitTokens', input.limitTokens],
-      ['limitCount', input.limitCount],
+      ['limitCount', input.limitCount]
     ] as const) {
-      if (value !== undefined && !isCount(value)) throw invalid(`${name} must be a whole number of 0 or more (§10.2)`)
+      if (value !== undefined && !isCount(value))
+        throw invalid(`${name} must be a whole number of 0 or more (§10.2)`)
     }
-    if (input.limitNanoUsd === undefined && input.limitTokens === undefined && input.limitCount === undefined) {
+    if (
+      input.limitNanoUsd === undefined &&
+      input.limitTokens === undefined &&
+      input.limitCount === undefined
+    ) {
       throw invalid('a budget must define at least one limit dimension')
     }
   }

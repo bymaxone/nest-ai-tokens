@@ -59,7 +59,8 @@ export function fieldOf(value: object, key: string, untrusted = false): unknown 
   for (let depth = 0; ; depth += 1) {
     if (depth === MAX_PROTOTYPE_DEPTH) throw new RangeError()
     const next = protoOf(holder, untrusted)
-    if (Object.hasOwn(holder, key)) return depth > 0 && next === null ? undefined : Reflect.get(value, key)
+    if (Object.hasOwn(holder, key))
+      return depth > 0 && next === null ? undefined : Reflect.get(value, key)
     if (next === null) return Reflect.get(value, key)
     holder = next
   }
@@ -76,7 +77,9 @@ export function fieldOf(value: object, key: string, untrusted = false): unknown 
  */
 export function methodOf(host: object, name: string): ((...args: never[]) => unknown) | undefined {
   const method = fieldOf(host, name)
-  return typeof method === 'function' ? (method as (...args: never[]) => unknown).bind(host) : undefined
+  return typeof method === 'function'
+    ? (method as (...args: never[]) => unknown).bind(host)
+    : undefined
 }
 
 /**
@@ -89,7 +92,10 @@ export function methodOf(host: object, name: string): ((...args: never[]) => unk
  * @returns The copy.
  * @throws {RangeError} When the prototype chain is longer than a class hierarchy; whatever the object's own traps and getters throw.
  */
-export function withEveryName<T extends object>(source: T, names: { readonly [K in keyof Required<T>]: true }): T {
+export function withEveryName<T extends object>(
+  source: T,
+  names: { readonly [K in keyof Required<T>]: true }
+): T {
   const copy = Object.create(null) as Record<string, unknown>
   for (const name of Object.keys(names)) copy[name] = fieldOf(source, name)
   return copy as T
@@ -105,11 +111,20 @@ export function withEveryName<T extends object>(source: T, names: { readonly [K 
  * @returns The copy, or `undefined` when there was no object.
  * @throws {RangeError} When the prototype chain is longer than a class hierarchy; whatever the object's own traps and getters throw.
  */
-export function fieldsOf<T extends object>(source: T, names: { readonly [K in keyof Required<T>]: true }): T
+export function fieldsOf<T extends object>(
+  source: T,
+  names: { readonly [K in keyof Required<T>]: true }
+): T
 /** An object that may be absent: the copy, or `undefined` when there was none. */
-export function fieldsOf<T extends object>(source: T | undefined, names: { readonly [K in keyof Required<T>]: true }): T | undefined
+export function fieldsOf<T extends object>(
+  source: T | undefined,
+  names: { readonly [K in keyof Required<T>]: true }
+): T | undefined
 /** The implementation of the two signatures above. */
-export function fieldsOf<T extends object>(source: T | undefined, names: { readonly [K in keyof Required<T>]: true }): T | undefined {
+export function fieldsOf<T extends object>(
+  source: T | undefined,
+  names: { readonly [K in keyof Required<T>]: true }
+): T | undefined {
   if (source === undefined) return undefined
   const kept = Object.create(null) as Record<string, unknown>
   for (const name of Object.keys(names)) {
@@ -118,4 +133,3 @@ export function fieldsOf<T extends object>(source: T | undefined, names: { reado
   }
   return kept as T
 }
-

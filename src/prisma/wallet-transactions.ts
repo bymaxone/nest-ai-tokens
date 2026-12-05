@@ -23,10 +23,21 @@ import {
   walletBalanceDelta,
   walletEntryMatches,
   type WalletEntryRow,
-  type WalletRow,
+  type WalletRow
 } from './adapter-sql'
 import { reconcileWalletSql } from './wallet-statements'
-import { activateDueGrants, applyBalanceDelta, burnDown, ensureWallet, getWalletWithin, insertAllocations, insertWalletEntry, lockWallet, lockedBalance, sweepExpiredGrants } from './wallet-writes'
+import {
+  activateDueGrants,
+  applyBalanceDelta,
+  burnDown,
+  ensureWallet,
+  getWalletWithin,
+  insertAllocations,
+  insertWalletEntry,
+  lockWallet,
+  lockedBalance,
+  sweepExpiredGrants
+} from './wallet-writes'
 
 /** Append one entry inside `tx`: the wallet row first, then the entry, its allocations and the balance it moves. */
 export async function appendEntryWithin(
@@ -34,14 +45,21 @@ export async function appendEntryWithin(
   ref: WalletRef,
   entry: NewWalletEntry,
   allocations: { grantEntryId: string; amountNanoUsd: bigint }[],
-  options?: AppendEntryOptions,
+  options?: AppendEntryOptions
 ): Promise<WalletEntry> {
   const wallet = await ensureWallet(tx, ref, walletAutoCreatable(entry))
   if (wallet === null) throw new WalletMissingError()
   // The wallet row first, as every other writer takes it: the sequence and the balance after the entry are read under it.
   const balance = await lockedBalance(tx, wallet.id)
   const effectiveAt = effectiveAtSql(entry, options?.effectiveAtDefaulted === true)
-  const stored = await insertWalletEntry(tx, wallet.id, entry, sql`${balance}::bigint + ${entryDeltaSql(entry, effectiveAt)}`, undefined, effectiveAt)
+  const stored = await insertWalletEntry(
+    tx,
+    wallet.id,
+    entry,
+    sql`${balance}::bigint + ${entryDeltaSql(entry, effectiveAt)}`,
+    undefined,
+    effectiveAt
+  )
   await insertAllocations(tx, stored.id, allocations)
   await applyBalanceDelta(tx, wallet.id, walletBalanceDelta(stored))
   return stored
@@ -54,7 +72,7 @@ export async function debitWithin(
   entry: NewWalletEntry,
   overdraftNanoUsd: bigint,
   burnOrder: 'expiry' | 'priority' | 'fifo',
-  now?: Date,
+  now?: Date
 ): Promise<WalletEntry | null> {
   const wallet = (await getWalletWithin(tx, ref)) ?? null
   if (wallet === null) return null
@@ -69,13 +87,22 @@ export async function debitWithin(
     WHERE "id" = ${wallet.id} AND "balanceNanoUsd" - ${pendingGrantsSql(wallet.id, now)} - ${cost} >= ${-overdraftNanoUsd} RETURNING *
   `)
   if (reserved[0] === undefined) return null
-  const debit = await insertWalletEntry(tx, wallet.id, entry, sql`${firstOrThrow(reserved).balanceNanoUsd}::bigint`)
+  const debit = await insertWalletEntry(
+    tx,
+    wallet.id,
+    entry,
+    sql`${firstOrThrow(reserved).balanceNanoUsd}::bigint`
+  )
   await insertAllocations(tx, debit.id, await burnDown(tx, wallet.id, cost, burnOrder, now))
   return debit
 }
 
 /** Activate the due grants, sweep the expired ones and recompute the balance of `walletId` inside `tx`. */
-export async function reconcileWithin(tx: SqlExecutor, walletId: string, now?: Date): Promise<Wallet> {
+export async function reconcileWithin(
+  tx: SqlExecutor,
+  walletId: string,
+  now?: Date
+): Promise<Wallet> {
   await lockWallet(tx, walletId)
   await activateDueGrants(tx, walletId, now)
   await sweepExpiredGrants(tx, walletId, now)
@@ -84,9 +111,14 @@ export async function reconcileWithin(tx: SqlExecutor, walletId: string, now?: D
 }
 
 /** Return the existing entry on a matching replay, throw the conflict, or `undefined` when new. */
-async function walletReplay(tx: SqlExecutor, walletId: string, ref: WalletRef, entry: NewWalletEntry): Promise<WalletEntry | undefined> {
+async function walletReplay(
+  tx: SqlExecutor,
+  walletId: string,
+  ref: WalletRef,
+  entry: NewWalletEntry
+): Promise<WalletEntry | undefined> {
   const rows = await tx.query<WalletEntryRow[]>(
-    sql`SELECT * FROM "ai_wallet_entries" WHERE "walletId" = ${walletId} AND "idempotencyKey" = ${entry.idempotencyKey} LIMIT 1`,
+    sql`SELECT * FROM "ai_wallet_entries" WHERE "walletId" = ${walletId} AND "idempotencyKey" = ${entry.idempotencyKey} LIMIT 1`
   )
   if (rows[0] === undefined) return undefined
   if (walletEntryMatches(rows[0], entry)) return mapWalletEntryRow(rows[0])

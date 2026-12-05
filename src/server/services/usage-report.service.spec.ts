@@ -6,7 +6,15 @@
 import type { ReportGroupBy } from '../interfaces'
 import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import type { UsageSummary } from '../../shared'
-import { FILTER, FROM, TO, appendInput, build, codeOf, seedPrice } from '../../../test/fakes/usage-report-fixtures'
+import {
+  FILTER,
+  FROM,
+  TO,
+  appendInput,
+  build,
+  codeOf,
+  seedPrice
+} from '../../../test/fakes/usage-report-fixtures'
 
 describe('UsageReportService.summarize', () => {
   /** An empty groupBy yields one grand-total row. */
@@ -24,7 +32,9 @@ describe('UsageReportService.summarize', () => {
   /** Without a status filter a report counts settled records, posted and reversed, and nothing still open or voided. */
   it('sums posted and reversed records by default and no other status', async () => {
     const built = build()
-    for (const [index, status] of (['posted', 'reversed', 'pending', 'released'] as const).entries()) {
+    for (const [index, status] of (
+      ['posted', 'reversed', 'pending', 'released'] as const
+    ).entries()) {
       await built.ledger.append(appendInput({ status }), `status-${String(index)}`)
     }
     const [summary] = await built.service.summarize({ ...FILTER, groupBy: [] })
@@ -34,8 +44,14 @@ describe('UsageReportService.summarize', () => {
   /** groupBy day buckets records by their UTC calendar day. */
   it('groups by UTC day', async () => {
     const built = build()
-    await built.ledger.append(appendInput({ occurredAt: new Date('2026-06-15T23:00:00.000Z') }), 'a')
-    await built.ledger.append(appendInput({ occurredAt: new Date('2026-06-16T01:00:00.000Z') }), 'b')
+    await built.ledger.append(
+      appendInput({ occurredAt: new Date('2026-06-15T23:00:00.000Z') }),
+      'a'
+    )
+    await built.ledger.append(
+      appendInput({ occurredAt: new Date('2026-06-16T01:00:00.000Z') }),
+      'b'
+    )
     const summaries = await built.service.summarize({ ...FILTER, groupBy: ['day'] })
     expect(summaries.map((s) => s.group.day).sort()).toEqual(['2026-06-15', '2026-06-16'])
   })
@@ -43,7 +59,10 @@ describe('UsageReportService.summarize', () => {
   /** groupBy week anchors to the Monday of the UTC week. */
   it('groups by ISO week start', async () => {
     const built = build()
-    await built.ledger.append(appendInput({ occurredAt: new Date('2026-06-17T12:00:00.000Z') }), 'a') // Wed
+    await built.ledger.append(
+      appendInput({ occurredAt: new Date('2026-06-17T12:00:00.000Z') }),
+      'a'
+    ) // Wed
     const [summary] = await built.service.summarize({ ...FILTER, groupBy: ['week'] })
     expect(summary?.group.week).toBe('2026-06-15') // the Monday
   })
@@ -62,7 +81,10 @@ describe('UsageReportService.summarize', () => {
     await built.ledger.append(appendInput({ tags: ['team:a', 'team:b'] }), 'a')
     await built.ledger.append(appendInput({ tags: ['team:a'] }), 'b')
     const summaries = await built.service.summarize({ ...FILTER, groupBy: ['tag'] })
-    expect(summaries.map((s) => `${String(s.group.tag)}=${String(s.records)}`).sort()).toEqual(['team:a=2', 'team:b=1'])
+    expect(summaries.map((s) => `${String(s.group.tag)}=${String(s.records)}`).sort()).toEqual([
+      'team:a=2',
+      'team:b=1'
+    ])
   })
 
   /** A tagless record drops out of a tag-grouped report (unnest semantics). */
@@ -85,8 +107,27 @@ describe('UsageReportService.summarize', () => {
   it('groups by the remaining dimensions', async () => {
     const built = build()
     await built.ledger.append(appendInput({ isSystemCost: true, systemCostCategory: 'retry' }), 'a')
-    const [s] = await built.service.summarize({ ...FILTER, groupBy: ['scope', 'provider', 'model', 'operation', 'serviceTier', 'feature', 'systemCostCategory'] })
-    expect(s?.group).toEqual({ scope: 'user:u1', provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', feature: 'chat.reply', systemCostCategory: 'retry' })
+    const [s] = await built.service.summarize({
+      ...FILTER,
+      groupBy: [
+        'scope',
+        'provider',
+        'model',
+        'operation',
+        'serviceTier',
+        'feature',
+        'systemCostCategory'
+      ]
+    })
+    expect(s?.group).toEqual({
+      scope: 'user:u1',
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      serviceTier: 'standard',
+      feature: 'chat.reply',
+      systemCostCategory: 'retry'
+    })
   })
 
   /** cacheSavingsNanoUsd = Σ cacheReadTokens × (inputRate − cacheReadRate). */
@@ -104,7 +145,10 @@ describe('UsageReportService.summarize', () => {
     const built = build()
     // Seed a real price so resolveRate returns non-null (ensures CE→false would produce non-zero savings):
     await seedPrice(built.pricingStore)
-    await built.ledger.append(appendInput({ priceVersionId: null, cacheReadTokens: 1_000_000, priceMissing: true }), 'a')
+    await built.ledger.append(
+      appendInput({ priceVersionId: null, cacheReadTokens: 1_000_000, priceMissing: true }),
+      'a'
+    )
     const [summary] = await built.service.summarize({ ...FILTER, groupBy: [] })
     // Must be 0n because priceVersionId is null — kills CE→false on `priceVersionId === null`:
     expect(summary?.cacheSavingsNanoUsd).toBe(0n)
@@ -130,9 +174,17 @@ describe('UsageReportService.summarize', () => {
   /** Every ReportFilter dimension narrows the aggregation. */
   it('applies the full report filter', async () => {
     const built = build()
-    const match = appendInput({ beneficiary: { type: 'user', id: 'client-1' }, tags: ['t1'], enforced: true, systemCostCategory: 'cat' })
+    const match = appendInput({
+      beneficiary: { type: 'user', id: 'client-1' },
+      tags: ['t1'],
+      enforced: true,
+      systemCostCategory: 'cat'
+    })
     await built.ledger.append(match, 'match')
-    await built.ledger.append(appendInput({ provider: 'anthropic', model: 'claude', tags: [] }), 'other')
+    await built.ledger.append(
+      appendInput({ provider: 'anthropic', model: 'claude', tags: [] }),
+      'other'
+    )
     const [summary] = await built.service.summarize({
       tenantId: 'tenant-1',
       scope: { type: 'user', id: 'u1' },
@@ -150,7 +202,7 @@ describe('UsageReportService.summarize', () => {
       status: ['posted'],
       from: FROM,
       to: TO,
-      groupBy: [],
+      groupBy: []
     })
     expect(summary?.records).toBe(1)
   })
@@ -190,9 +242,25 @@ describe('UsageReportService.summarize', () => {
   it('accumulates totalTokens, rawCostNanoUsd, and surchargeNanoUsd across records', async () => {
     const built = build({ maxExportRows: 2 })
     // inputTokens: 100 → totalTokens = 100; rawCostNanoUsd: 5_000n, surchargeNanoUsd: 500n
-    await built.ledger.append(appendInput({ inputTokens: 100, outputTokens: 0, rawCostNanoUsd: 5_000n, surchargeNanoUsd: 500n }), 'a')
+    await built.ledger.append(
+      appendInput({
+        inputTokens: 100,
+        outputTokens: 0,
+        rawCostNanoUsd: 5_000n,
+        surchargeNanoUsd: 500n
+      }),
+      'a'
+    )
     // inputTokens: 200 → totalTokens = 200; rawCostNanoUsd: 10_000n, surchargeNanoUsd: 1_000n
-    await built.ledger.append(appendInput({ inputTokens: 200, outputTokens: 0, rawCostNanoUsd: 10_000n, surchargeNanoUsd: 1_000n }), 'b')
+    await built.ledger.append(
+      appendInput({
+        inputTokens: 200,
+        outputTokens: 0,
+        rawCostNanoUsd: 10_000n,
+        surchargeNanoUsd: 1_000n
+      }),
+      'b'
+    )
     const [summary] = await built.service.summarize({ ...FILTER, groupBy: [] })
     // With -= mutation: 100-200=-100, 5000-10000=-5000, 500-1000=-500 (wrong negative values).
     expect(summary?.totalTokens).toBe(300)
@@ -202,8 +270,32 @@ describe('UsageReportService.summarize', () => {
 
   /** A store implementing summarize is delegated to directly. */
   it('delegates to a store summarize implementation', async () => {
-    const canned: UsageSummary[] = [{ group: { model: 'gpt-5' }, records: 9, totalTokens: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0, reasoning: 0, audioIn: 0, audioOut: 0, imageIn: 0, imageOut: 0 }, rawCostNanoUsd: 0n, surchargeNanoUsd: 0n, billedCostNanoUsd: 0n, cacheSavingsNanoUsd: 0n }]
-    const store = Object.assign(new InMemoryLedgerStore(), { summarize: (): Promise<UsageSummary[]> => Promise.resolve(canned) })
+    const canned: UsageSummary[] = [
+      {
+        group: { model: 'gpt-5' },
+        records: 9,
+        totalTokens: 0,
+        tokens: {
+          input: 0,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite5m: 0,
+          cacheWrite1h: 0,
+          reasoning: 0,
+          audioIn: 0,
+          audioOut: 0,
+          imageIn: 0,
+          imageOut: 0
+        },
+        rawCostNanoUsd: 0n,
+        surchargeNanoUsd: 0n,
+        billedCostNanoUsd: 0n,
+        cacheSavingsNanoUsd: 0n
+      }
+    ]
+    const store = Object.assign(new InMemoryLedgerStore(), {
+      summarize: (): Promise<UsageSummary[]> => Promise.resolve(canned)
+    })
     const built = build({ store })
     expect(await built.service.summarize({ ...FILTER, groupBy: ['model'] })).toEqual(canned)
   })
@@ -226,7 +318,10 @@ describe('UsageReportService filter isolation', () => {
     const { service, ledger } = build()
     await ledger.append(appendInput({ beneficiary: { type: 'user', id: 'ben-1' } }), 'a')
     await ledger.append(appendInput(), 'b')
-    const [summary] = await service.summarize({ ...BASE, beneficiary: { type: 'user', id: 'ben-1' } })
+    const [summary] = await service.summarize({
+      ...BASE,
+      beneficiary: { type: 'user', id: 'ben-1' }
+    })
     expect(summary?.records).toBe(1)
   })
 
@@ -325,17 +420,35 @@ describe('UsageReportService filter isolation', () => {
     const { service, ledgerStore } = build()
     const query = jest.spyOn(ledgerStore, 'query')
     await service.export(FILTER, 'json')
-    expect(Object.keys(query.mock.calls[0]?.[0] ?? {}).sort()).toEqual(['from', 'limit', 'status', 'tenantId', 'to'])
+    expect(Object.keys(query.mock.calls[0]?.[0] ?? {}).sort()).toEqual([
+      'from',
+      'limit',
+      'status',
+      'tenantId',
+      'to'
+    ])
   })
 
   /** Both reads that refuse a partial result say which one it was, the limit, and what to do. */
-  it.each(['summarize', 'export'] as const)('names the %s refusal over the row limit', async (operation) => {
-    const { service, ledger } = build({ maxExportRows: 1 })
-    await ledger.append(appendInput(), 'a')
-    await ledger.append(appendInput(), 'b')
-    const refused = operation === 'summarize' ? service.summarize({ ...FILTER, groupBy: [] }) : service.export(FILTER, 'json')
-    await expect(refused).rejects.toMatchObject({
-      response: { error: { details: { reason: `${operation} exceeds reporting.maxExportRows (1); paginate the filter` } } },
-    })
-  })
+  it.each(['summarize', 'export'] as const)(
+    'names the %s refusal over the row limit',
+    async (operation) => {
+      const { service, ledger } = build({ maxExportRows: 1 })
+      await ledger.append(appendInput(), 'a')
+      await ledger.append(appendInput(), 'b')
+      const refused =
+        operation === 'summarize'
+          ? service.summarize({ ...FILTER, groupBy: [] })
+          : service.export(FILTER, 'json')
+      await expect(refused).rejects.toMatchObject({
+        response: {
+          error: {
+            details: {
+              reason: `${operation} exceeds reporting.maxExportRows (1); paginate the filter`
+            }
+          }
+        }
+      })
+    }
+  )
 })

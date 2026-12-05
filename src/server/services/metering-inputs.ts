@@ -4,7 +4,14 @@
  * @layer server
  */
 
-import type { AiOperation, MeteringScope, ProviderId, ProviderPreset, ServiceTier, UsageNormalizer } from '../../shared'
+import type {
+  AiOperation,
+  MeteringScope,
+  ProviderId,
+  ProviderPreset,
+  ServiceTier,
+  UsageNormalizer
+} from '../../shared'
 import type { ResolvedAiTokensOptions } from '../config'
 import type { MeteringContext } from '../interfaces'
 

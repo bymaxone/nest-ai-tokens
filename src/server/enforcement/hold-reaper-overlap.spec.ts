@@ -12,10 +12,16 @@ import { HoldReaper } from './hold-reaper'
 
 /** The object events of one catalog entry that the mocked warn received. */
 const skippedEvents = (): Record<string, unknown>[] =>
-  (Logger.prototype.warn as jest.Mock).mock.calls.map(([entry]) => entry as Record<string, unknown>).filter((entry) => entry.event === LOG_EVENTS.reaperTickSkipped.event)
+  (Logger.prototype.warn as jest.Mock).mock.calls
+    .map(([entry]) => entry as Record<string, unknown>)
+    .filter((entry) => entry.event === LOG_EVENTS.reaperTickSkipped.event)
 
 /** A ledger whose expired-hold scan stays pending until `release` is called, counting concurrent and total scans. */
-function hangingLedger(): { ledger: LedgerService; scans: { active: number; peak: number; total: number }; release: () => void } {
+function hangingLedger(): {
+  ledger: LedgerService
+  scans: { active: number; peak: number; total: number }
+  release: () => void
+} {
   const scans = { active: 0, peak: 0, total: 0 }
   const pending: (() => void)[] = []
   const ledger = {
@@ -30,13 +36,23 @@ function hangingLedger(): { ledger: LedgerService; scans: { active: number; peak
         })
       })
     },
-    findEffectsOwed: (): Promise<never[]> => Promise.resolve([]),
+    findEffectsOwed: (): Promise<never[]> => Promise.resolve([])
   } as unknown as LedgerService
-  return { ledger, scans, release: () => { pending.splice(0).forEach((done) => { done(); }); } }
+  return {
+    ledger,
+    scans,
+    release: () => {
+      pending.splice(0).forEach((done) => {
+        done()
+      })
+    }
+  }
 }
 
 function reaperOver(ledger: LedgerService): HoldReaper {
-  return new HoldReaper(ledger, {} as never, { holds: { ttlSeconds: 60, reaperIntervalSeconds: 1 } })
+  return new HoldReaper(ledger, {} as never, {
+    holds: { ttlSeconds: 60, reaperIntervalSeconds: 1 }
+  })
 }
 
 describe('HoldReaper timer without overlap', () => {
@@ -67,7 +83,12 @@ describe('HoldReaper timer without overlap', () => {
     await jest.advanceTimersByTimeAsync(10_000)
     reaper.onApplicationShutdown()
     const lines = skippedEvents()
-    expect(lines).toEqual([{ event: LOG_EVENTS.reaperTickSkipped.event, message: 'ai_tokens.hold_reaper.tick_skipped the previous sweep is still running' }])
+    expect(lines).toEqual([
+      {
+        event: LOG_EVENTS.reaperTickSkipped.event,
+        message: 'ai_tokens.hold_reaper.tick_skipped the previous sweep is still running'
+      }
+    ])
   })
 
   /** Invariant: when the running sweep ends the next tick sweeps again, and a later streak is logged again. */

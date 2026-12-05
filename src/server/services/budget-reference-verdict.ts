@@ -9,7 +9,14 @@
 
 import type { Budget, UsageRecord, UsageStatus } from '../../shared'
 import type { BudgetDelta, StaleReference } from '../interfaces'
-import { CAPTURE_KEY_PREFIX, COMMITTED_REFERENCE, RECORD_KEY_PREFIX, RELEASE_KEY_PREFIX, RESERVE_KEY_PREFIX, REVERSE_KEY_PREFIX } from '../utils/budget-references'
+import {
+  CAPTURE_KEY_PREFIX,
+  COMMITTED_REFERENCE,
+  RECORD_KEY_PREFIX,
+  RELEASE_KEY_PREFIX,
+  RESERVE_KEY_PREFIX,
+  REVERSE_KEY_PREFIX
+} from '../utils/budget-references'
 import { sameScope } from '../utils/scope-wallet'
 import { windowStartFor } from '../utils/window-anchor'
 import { featureMatches } from './budget-math'
@@ -41,7 +48,12 @@ export type ReferenceVerdict = 'drop' | 'commit' | 'keep'
  * @param state The state of the ledger row under the key.
  * @param same Whether that row is the same call as the attempt that took the reference.
  */
-export function verdictFor(kind: ReferenceKind, name: ReferenceName, state: RowState, same: boolean): ReferenceVerdict {
+export function verdictFor(
+  kind: ReferenceKind,
+  name: ReferenceName,
+  state: RowState,
+  same: boolean
+): ReferenceVerdict {
   if (name === 'row') return kind === 'reserve' && state === 'released' ? 'drop' : 'keep'
   if (state === 'none' || state === 'released' || !same) return 'drop'
   if (kind === 'record' && state === 'pending') return 'drop'
@@ -71,7 +83,12 @@ export function ledgerKeyOf(key: string, kind: ReferenceKind): string {
  * @param budget The budget the reference names.
  * @param row The ledger row under the reference's key.
  */
-export function isSameCall(kind: ReferenceKind, reference: StaleReference, budget: Budget, row: UsageRecord): boolean {
+export function isSameCall(
+  kind: ReferenceKind,
+  reference: StaleReference,
+  budget: Budget,
+  row: UsageRecord
+): boolean {
   if (budget.tenantId !== row.tenantId || !row.enforced || row.isSystemCost) return false
   if (budget.scope.type !== 'tenant' && !sameScope(budget.scope, row.scope)) return false
   if (!featureMatches(budget.features, row.feature)) return false
@@ -92,7 +109,11 @@ export function isSameCall(kind: ReferenceKind, reference: StaleReference, budge
  * @param budget The budget it names, or `null` when that budget no longer exists.
  * @param row The ledger row under the reference's key, or `null`.
  */
-export function judge(reference: StaleReference, budget: Budget | null, row: UsageRecord | null): ReferenceVerdict {
+export function judge(
+  reference: StaleReference,
+  budget: Budget | null,
+  row: UsageRecord | null
+): ReferenceVerdict {
   const kind = kindOf(reference.key)
   if (kind === null) return 'keep'
   const name: ReferenceName = reference.attempt === COMMITTED_REFERENCE ? 'row' : 'attempt'
@@ -119,10 +140,27 @@ export interface RowLookup {
  */
 export function lookupOf(key: string): RowLookup | null {
   const notPending = (status: UsageStatus): boolean => status !== 'pending'
-  if (key.startsWith(RESERVE_KEY_PREFIX)) return { by: 'key', value: key.slice(RESERVE_KEY_PREFIX.length), ended: (status) => status === 'posted' || status === 'reversed' }
-  if (key.startsWith(RECORD_KEY_PREFIX)) return { by: 'key', value: key.slice(RECORD_KEY_PREFIX.length), ended: notPending }
-  if (key.startsWith(CAPTURE_KEY_PREFIX)) return { by: 'id', value: key.slice(CAPTURE_KEY_PREFIX.length), ended: notPending }
-  if (key.startsWith(REVERSE_KEY_PREFIX)) return { by: 'id', value: key.slice(REVERSE_KEY_PREFIX.length), ended: (status) => status === 'reversed' }
-  if (key.startsWith(RELEASE_KEY_PREFIX)) return { by: 'key', value: key.slice(RELEASE_KEY_PREFIX.length), ended: (status) => status === 'released' }
+  if (key.startsWith(RESERVE_KEY_PREFIX))
+    return {
+      by: 'key',
+      value: key.slice(RESERVE_KEY_PREFIX.length),
+      ended: (status) => status === 'posted' || status === 'reversed'
+    }
+  if (key.startsWith(RECORD_KEY_PREFIX))
+    return { by: 'key', value: key.slice(RECORD_KEY_PREFIX.length), ended: notPending }
+  if (key.startsWith(CAPTURE_KEY_PREFIX))
+    return { by: 'id', value: key.slice(CAPTURE_KEY_PREFIX.length), ended: notPending }
+  if (key.startsWith(REVERSE_KEY_PREFIX))
+    return {
+      by: 'id',
+      value: key.slice(REVERSE_KEY_PREFIX.length),
+      ended: (status) => status === 'reversed'
+    }
+  if (key.startsWith(RELEASE_KEY_PREFIX))
+    return {
+      by: 'key',
+      value: key.slice(RELEASE_KEY_PREFIX.length),
+      ended: (status) => status === 'released'
+    }
   return null
 }

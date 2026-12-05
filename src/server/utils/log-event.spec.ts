@@ -23,7 +23,13 @@ describe('logEvent', () => {
     const { logger, warn, error } = loggerOf()
     logEvent(logger, W, 'text', { count: 2, ok: true, id: 'a' })
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(warn).toHaveBeenCalledWith({ event: 'AI_TOKENS_X', message: 'text', count: 2, ok: true, id: 'a' })
+    expect(warn).toHaveBeenCalledWith({
+      event: 'AI_TOKENS_X',
+      message: 'text',
+      count: 2,
+      ok: true,
+      id: 'a'
+    })
     expect(error).not.toHaveBeenCalled()
   })
 

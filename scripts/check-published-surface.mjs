@@ -44,7 +44,7 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
-  writeFileSync,
+  writeFileSync
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve, sep } from 'node:path'
@@ -186,7 +186,7 @@ async function unroutableReason(url) {
         setTimeout(() => {
           resolve(null)
         }, 5_000).unref()
-      }),
+      })
     ])
   } catch {
     return null
@@ -242,7 +242,7 @@ async function fetchChecked(url, init, hops = 0) {
 
 async function checkLinks() {
   const anchors = new Set(
-    [...README_PROSE.matchAll(/^#{1,6}\s+(.+)$/gm)].map((m) => `#${slug(m[1])}`),
+    [...README_PROSE.matchAll(/^#{1,6}\s+(.+)$/gm)].map((m) => `#${slug(m[1])}`)
   )
   // Only follow links a reader clicks. A badge is `[![alt](image)](target)`, and
   // a naive link regex captures the IMAGE — probing shields.io on every run and
@@ -255,13 +255,13 @@ async function checkLinks() {
   const clickable = README_PROSE.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
   const links = new Set([
     ...[...clickable.matchAll(/\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/g)].map((m) => m[1]),
-    ...[...clickable.matchAll(/<a\s+href="(https?:\/\/[^"]+)"/g)].map((m) => m[1]),
+    ...[...clickable.matchAll(/<a\s+href="(https?:\/\/[^"]+)"/g)].map((m) => m[1])
   ])
   // Both spellings: the section links are Markdown, but the header navigation is
   // raw HTML. Collecting only the first left this README's nav bar unchecked.
   const internal = new Set([
     ...[...README_PROSE.matchAll(/\[[^\]]*\]\((#[^)\s]+)\)/g)].map((m) => m[1].toLowerCase()),
-    ...[...README_PROSE.matchAll(/<a\s+href="(#[^"]+)"/g)].map((m) => m[1].toLowerCase()),
+    ...[...README_PROSE.matchAll(/<a\s+href="(#[^"]+)"/g)].map((m) => m[1].toLowerCase())
   ])
 
   // Relative links are the ones most likely to rot — a file gets renamed and
@@ -270,10 +270,10 @@ async function checkLinks() {
   const relative = new Set(
     [
       ...[...clickable.matchAll(/\[[^\]]*\]\((?!https?:|#|mailto:)([^)\s]+)\)/g)].map((m) => m[1]),
-      ...[...clickable.matchAll(/<a\s+href="(?!https?:|#|mailto:)([^"]+)"/g)].map((m) => m[1]),
+      ...[...clickable.matchAll(/<a\s+href="(?!https?:|#|mailto:)([^"]+)"/g)].map((m) => m[1])
     ]
       .map((target) => target.split('#')[0])
-      .filter(Boolean),
+      .filter(Boolean)
   )
 
   for (const a of internal) {
@@ -302,7 +302,7 @@ async function checkLinks() {
       // check is redirected, not dropped; a 404 from it is only a note, expected until the first publish (below).
       const probe = url.replace(
         /^https:\/\/www\.npmjs\.com\/package\/(.+)$/,
-        (_, name) => `https://registry.npmjs.org/${encodeURIComponent(name)}`,
+        (_, name) => `https://registry.npmjs.org/${encodeURIComponent(name)}`
       )
       // The rewrite changes what is requested, so the invariant (nothing is requested before it is validated)
       // is re-established for the rewritten target; today it is a fixed registry host, but the guard must not depend on that.
@@ -338,7 +338,7 @@ async function checkLinks() {
         // other client errors still fail.
         if (res.status >= 500 || res.status === 429) {
           console.log(
-            `  note: ${url} answered HTTP ${res.status}, the host's trouble and not proof that the link is dead`,
+            `  note: ${url} answered HTTP ${res.status}, the host's trouble and not proof that the link is dead`
           )
           return null
         }
@@ -351,15 +351,15 @@ async function checkLinks() {
         // down right now". Reported, never fatal — this gate also guards
         // `prepublishOnly`, and someone else's outage must not block a release.
         console.log(
-          `  note: ${url} could not be reached (${err instanceof Error ? err.message : String(err)})`,
+          `  note: ${url} could not be reached (${err instanceof Error ? err.message : String(err)})`
         )
         return null
       }
-    }),
+    })
   )
   for (const r of results) if (r) fail('links', r)
   console.log(
-    `  links: ${links.size} external, ${internal.size} internal, ${relative.size} relative`,
+    `  links: ${links.size} external, ${internal.size} internal, ${relative.size} relative`
   )
 }
 
@@ -387,14 +387,14 @@ function checkChangelog() {
   if (notes === null) {
     fail(
       'changelog',
-      `no "## [${PKG.version}]" heading — the release would publish the generic fallback`,
+      `no "## [${PKG.version}]" heading — the release would publish the generic fallback`
     )
     return
   }
   if (notes.length < 40) {
     fail(
       'changelog',
-      `the "${PKG.version}" section is ${notes.length} characters — almost certainly an empty heading`,
+      `the "${PKG.version}" section is ${notes.length} characters — almost certainly an empty heading`
     )
   }
   const headings = [...CHANGELOG.matchAll(/^## \[([^\]]+)\]/gm)].map((m) => m[1])
@@ -412,7 +412,7 @@ function checkChangelog() {
     if (!defined.has(v)) {
       fail(
         'changelog',
-        `the "${v}" heading is a reference link with no \`[${v}]: …\` definition, so it renders as plain text`,
+        `the "${v}" heading is a reference link with no \`[${v}]: …\` definition, so it renders as plain text`
       )
     }
   }
@@ -432,7 +432,7 @@ function checkChangelog() {
     execFileSync('git', ['fetch', '--tags', '--quiet'], {
       cwd: ROOT,
       stdio: 'ignore',
-      timeout: 20_000,
+      timeout: 20_000
     })
   } catch {
     // No network or no remote — the local tags below are then all there is.
@@ -456,7 +456,7 @@ function checkChangelog() {
     shallow =
       execFileSync('git', ['rev-parse', '--is-shallow-repository'], {
         cwd: ROOT,
-        encoding: 'utf8',
+        encoding: 'utf8'
       }).trim() === 'true'
   } catch {
     // Not a git repository at all; the tag list below is simply empty.
@@ -465,7 +465,7 @@ function checkChangelog() {
     fail(
       'changelog',
       'the checkout is shallow and carries no tags, so the cross-check cannot run. ' +
-        'In CI, check out with `fetch-depth: 0` or `fetch-tags: true`.',
+        'In CI, check out with `fetch-depth: 0` or `fetch-tags: true`.'
     )
     return
   }
@@ -473,11 +473,11 @@ function checkChangelog() {
   for (const v of missing) {
     fail(
       'changelog',
-      `v${v} is tagged but has no "## [${v}]" section — its release notes would be the generic fallback`,
+      `v${v} is tagged but has no "## [${v}]" section — its release notes would be the generic fallback`
     )
   }
   console.log(
-    `  changelog: ${documented.size} sections, cross-checked against ${released.length} tag(s)`,
+    `  changelog: ${documented.size} sections, cross-checked against ${released.length} tag(s)`
   )
 }
 
@@ -485,7 +485,7 @@ function checkChangelog() {
  * [specifier suffix, built declaration file]. Earlier entries win a shared name. */
 const PUBLIC_ENTRIES = [
   ['', join('dist', 'server', 'index.d.ts')],
-  ['/prisma', join('dist', 'prisma', 'index.d.ts')],
+  ['/prisma', join('dist', 'prisma', 'index.d.ts')]
 ]
 
 /** One `import { values, type Types } from '<pkg><suffix>'` line per entry for every
@@ -500,7 +500,7 @@ function publicImports() {
     const source = program.getSourceFile(entry)
     const moduleSymbol = source && checker.getSymbolAtLocation(source)
     const names = (moduleSymbol ? checker.getExportsOfModule(moduleSymbol) : []).filter(
-      (symbol) => !taken.has(symbol.name),
+      (symbol) => !taken.has(symbol.name)
     )
     const parts = names.map((symbol) => {
       taken.add(symbol.name)
@@ -529,7 +529,7 @@ function prepareSnippet(code, importsPkg) {
     .replace(importPattern, '')
     .replace(
       /(useFactory:\s*(?:async\s*)?\([^)]*\))\s*=>/g,
-      `$1: import('${PKG.name}').BymaxAiTokensModuleOptions | Promise<import('${PKG.name}').BymaxAiTokensModuleOptions> =>`,
+      `$1: import('${PKG.name}').BymaxAiTokensModuleOptions | Promise<import('${PKG.name}').BymaxAiTokensModuleOptions> =>`
     )
   const header = `${importsPkg ? '' : publicImports()}${imports.join('')}`
   const declares = /^(export\s+)?(abstract\s+)?(class|interface|type|enum|function)\s/m.test(body)
@@ -591,19 +591,23 @@ function scaffoldConsumer() {
           noUnusedParameters: false,
           // A React snippet is JSX; without this it fails to parse for a reason
           // that says nothing about the published API. Inert when there is none.
-          jsx: 'react-jsx',
+          jsx: 'react-jsx'
         },
-        include: ['*.ts', '*.tsx', TYPE_TESTS_GLOB],
+        include: ['*.ts', '*.tsx', TYPE_TESTS_GLOB]
       },
       null,
-      2,
-    )}\n`,
+      2
+    )}\n`
   )
   // The names a snippet uses without introducing them, typed for real so a call made through one is checked
   // instead of silently resolving to `any`: the prelude, and the host's own `./ai.service` wrapper. Copied with a
   // `.ts` extension, so each is diagnosed as source: a type that stopped resolving would otherwise turn into `any`
   // without a word under a consumer setting that skips declaration files.
-  for (const [from, to] of [['readme-prelude.d.ts', 'prelude.ts'], ['readme-ai-service.d.ts', 'ai.service.ts']]) copyFileSync(join(ROOT, 'scripts', from), join(GATE_DIR, to))
+  for (const [from, to] of [
+    ['readme-prelude.d.ts', 'prelude.ts'],
+    ['readme-ai-service.d.ts', 'ai.service.ts']
+  ])
+    copyFileSync(join(ROOT, 'scripts', from), join(GATE_DIR, to))
 }
 
 // ---------------------------------------------------------------------------
@@ -616,7 +620,7 @@ function checkSnippets() {
   // documents its surface in exactly those blocks.
   const blocks = [...README.matchAll(/^```(ts|typescript|tsx)\n([\s\S]*?)^```$/gm)].map((m) => ({
     ext: m[1] === 'tsx' ? 'tsx' : 'ts',
-    code: m[2],
+    code: m[2]
   }))
   const importsPackage = (code) => new RegExp(`from ['"]${PKG.name}`).test(code)
   if (!blocks.some((b) => importsPackage(b.code))) {
@@ -627,7 +631,10 @@ function checkSnippets() {
   // that shows a `forRoot({ ... })` call without repeating the import still makes a
   // claim about the options. One that does not import the package gets every public
   // name imported for it, so it is checked against the real types.
-  const subjects = blocks.map((b) => ({ ...b, code: prepareSnippet(b.code, importsPackage(b.code)) }))
+  const subjects = blocks.map((b) => ({
+    ...b,
+    code: prepareSnippet(b.code, importsPackage(b.code))
+  }))
 
   scaffoldConsumer()
   subjects.forEach(({ ext, code }, i) => {
@@ -643,7 +650,7 @@ function checkSnippets() {
     if (lines.length > 0) {
       fail(
         'snippets',
-        `${lines.length} README snippet error(s) about the published API:\n${lines.map((l) => `      ${l}`).join('\n')}`,
+        `${lines.length} README snippet error(s) about the published API:\n${lines.map((l) => `      ${l}`).join('\n')}`
       )
     }
     console.log(`  snippets: ${subjects.length} README snippets compiled against dist/`)
@@ -688,12 +695,12 @@ function checkDeclarations() {
   if (leaks.length > 0) {
     fail(
       'declarations',
-      `${leaks.length} @internal name(s) reach the built declarations:\n${leaks.map((l) => `      ${l}`).join('\n')}`,
+      `${leaks.length} @internal name(s) reach the built declarations:\n${leaks.map((l) => `      ${l}`).join('\n')}`
     )
     return
   }
   console.log(
-    `  declarations: ${names.size} @internal name(s) absent from ${files.length} built declaration file(s)`,
+    `  declarations: ${names.size} @internal name(s) absent from ${files.length} built declaration file(s)`
   )
 }
 

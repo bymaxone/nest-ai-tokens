@@ -22,7 +22,7 @@ import {
   normalizeOpenAiCompatibleUsage,
   normalizeOpenAiResponsesUsage,
   normalizeOpenRouterUsage,
-  normalizeVercelAiSdkUsage,
+  normalizeVercelAiSdkUsage
 } from '../../shared'
 
 /** The normalizers of this library's own presets, whose reads of a raw response the library vouches for. */
@@ -39,7 +39,11 @@ export function isBuiltInNormalizer(normalizer: UsageNormalizer): boolean {
 }
 
 /** Assemble a preset. */
-function preset(provider: ProviderId, normalizer: UsageNormalizer, ratingMode: RatingMode): ProviderPreset {
+function preset(
+  provider: ProviderId,
+  normalizer: UsageNormalizer,
+  ratingMode: RatingMode
+): ProviderPreset {
   BUILT_IN_NORMALIZERS.add(normalizer)
   return { provider, normalizer, ratingMode }
 }
@@ -58,5 +62,5 @@ export const providerPresets = {
   openrouter: preset('openrouter', normalizeOpenRouterUsage, 'provider-reported'),
   /** A custom OpenAI-compatible provider (DeepSeek, xAI, Groq, …); its records carry `id`. */
   openaiCompatible: (id: string): ProviderPreset =>
-    preset(id, (raw) => ({ ...normalizeOpenAiCompatibleUsage(raw), provider: id }), 'rate-table'),
+    preset(id, (raw) => ({ ...normalizeOpenAiCompatibleUsage(raw), provider: id }), 'rate-table')
 }

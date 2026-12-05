@@ -25,7 +25,15 @@
  * Usage: `node scripts/check-consumer-runtime.mjs` (run after `pnpm build`).
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -50,7 +58,7 @@ const SUBPATH_EXPORTS = {
   './prisma': ['PrismaAiTokensStore'],
   './redis': ['RedisBudgetCounterStore'],
   './shared': [],
-  './prices': [],
+  './prices': []
 }
 
 /**
@@ -146,7 +154,12 @@ const FORMAT = 'CJS'
 ${probeBody}`
 
 function run(command, args, options = {}) {
-  return execFileSync(command, args, { encoding: 'utf8', stdio: 'pipe', timeout: 300_000, ...options })
+  return execFileSync(command, args, {
+    encoding: 'utf8',
+    stdio: 'pipe',
+    timeout: 300_000,
+    ...options
+  })
 }
 
 function cleanup() {
@@ -189,7 +202,7 @@ try {
     // package npm resolved from the caller's cwd.
     run('npm', ['pack', '--ignore-scripts', '--silent', '--pack-destination', packDir], {
       cwd: rootDir,
-      env: packEnv,
+      env: packEnv
     })
     const packed = readdirSync(packDir).filter((name) => name.endsWith('.tgz'))
     if (packed.length !== 1) {
@@ -204,15 +217,21 @@ try {
 
   writeFileSync(
     join(consumerDir, 'package.json'),
-    `${JSON.stringify({ name: 'consumer-runtime-check', private: true, version: '0.0.0', type: 'module' }, null, 2)}\n`,
+    `${JSON.stringify({ name: 'consumer-runtime-check', private: true, version: '0.0.0', type: 'module' }, null, 2)}\n`
   )
   // A host on Prisma 7's `prisma-client` generator has no `.prisma/client`, so loading `@prisma/client`
   // fails. The stub below fails the same way, and shadows the repository's own copy for the consumer:
   // the entry points have to work without ever loading it.
   const stubDir = join(consumerDir, 'node_modules', '@prisma', 'client')
   mkdirSync(stubDir, { recursive: true })
-  writeFileSync(join(stubDir, 'package.json'), `${JSON.stringify({ name: '@prisma/client', version: '7.0.0', main: 'index.js' })}\n`)
-  writeFileSync(join(stubDir, 'index.js'), "throw new Error(\"Cannot find module '.prisma/client/default'\")\n")
+  writeFileSync(
+    join(stubDir, 'package.json'),
+    `${JSON.stringify({ name: '@prisma/client', version: '7.0.0', main: 'index.js' })}\n`
+  )
+  writeFileSync(
+    join(stubDir, 'index.js'),
+    'throw new Error("Cannot find module \'.prisma/client/default\'")\n'
+  )
   writeFileSync(join(consumerDir, 'probe.mjs'), esmProbe)
   writeFileSync(join(consumerDir, 'probe.cjs'), cjsProbe)
 
@@ -250,4 +269,6 @@ if (failed) {
   process.exit(1)
 }
 
-console.log('✓ Entry points share one runtime in ESM and CommonJS, and a host boots and is guarded by the tarball.')
+console.log(
+  '✓ Entry points share one runtime in ESM and CommonJS, and a host boots and is guarded by the tarball.'
+)

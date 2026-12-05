@@ -22,7 +22,11 @@ export interface MeteringEventHooks {
   priceMissing(record: UsageRecord): Promise<void>
   holdReleased(record: UsageRecord, reason: string, expired: boolean): Promise<void>
   usageReversed(original: UsageRecord, reversalRecordId: string, reason: string): Promise<void>
-  settleFailed(tenantId: string, scope: HoldCaller['scope'], data: SettleFailedEventData): Promise<void>
+  settleFailed(
+    tenantId: string,
+    scope: HoldCaller['scope'],
+    data: SettleFailedEventData
+  ): Promise<void>
   audit(action: string, details: Record<string, unknown>): Promise<void>
 }
 
@@ -40,7 +44,7 @@ export const NOOP_EVENT_HOOKS: MeteringEventHooks = {
   holdReleased: (): Promise<void> => resolvedNothing(),
   usageReversed: (): Promise<void> => resolvedNothing(),
   settleFailed: (): Promise<void> => resolvedNothing(),
-  audit: (): Promise<void> => resolvedNothing(),
+  audit: (): Promise<void> => resolvedNothing()
 }
 
 /** Where a settle failed, and the hold it was for when there was one. */
@@ -60,13 +64,23 @@ export interface SettleSite {
  * @param caller The tenant and payer scope from the host's verified auth context; read only inside the guarded block.
  * @param error What the settle threw.
  */
-export async function announceSettleFailure(deps: { ledger: LedgerService; events: MeteringEventHooks }, logger: Logger, site: SettleSite, caller: HoldCaller, error: unknown): Promise<void> {
+export async function announceSettleFailure(
+  deps: { ledger: LedgerService; events: MeteringEventHooks },
+  logger: Logger,
+  site: SettleSite,
+  caller: HoldCaller,
+  error: unknown
+): Promise<void> {
   const { holdId, where } = site
   const subject = holdId === undefined ? 'a metered call' : 'a hold'
   // The logger is the host's, and a line it cannot write must not replace the settle error.
   const warn = (line: string, failed: unknown): void => {
     absorbHostCall(logger, LOG_EVENTS.settleFailed, () => {
-      logEvent(logger, LOG_EVENTS.settleFailed, line, { where, ...(holdId !== undefined ? { holdId } : {}), error: describeError(failed) })
+      logEvent(logger, LOG_EVENTS.settleFailed, line, {
+        where,
+        ...(holdId !== undefined ? { holdId } : {}),
+        error: describeError(failed)
+      })
     })
   }
   try {
@@ -81,8 +95,16 @@ export async function announceSettleFailure(deps: { ledger: LedgerService; event
     assertPayer(caller)
     // Bounded like any supplied value an error may carry, and without the NUL a text column cannot hold.
     const given = fieldOf(caller, 'correlationId')
-    const correlationId = typeof given === 'string' && given.length <= MAX_DETAIL_CHARS && !given.includes('\u0000') ? given : undefined
-    await deps.events.settleFailed(caller.tenantId, caller.scope, { ...(holdId !== undefined ? { holdId } : {}), ...(correlationId !== undefined ? { correlationId } : {}), ...(errorCode !== undefined ? { errorCode } : {}), where })
+    const correlationId =
+      typeof given === 'string' && given.length <= MAX_DETAIL_CHARS && !given.includes('\u0000')
+        ? given
+        : undefined
+    await deps.events.settleFailed(caller.tenantId, caller.scope, {
+      ...(holdId !== undefined ? { holdId } : {}),
+      ...(correlationId !== undefined ? { correlationId } : {}),
+      ...(errorCode !== undefined ? { errorCode } : {}),
+      where
+    })
   } catch (failure) {
     warn(`the settle-failed event for ${subject} was not delivered`, failure)
   }

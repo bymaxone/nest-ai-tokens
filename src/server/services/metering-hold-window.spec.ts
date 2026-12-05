@@ -33,7 +33,7 @@ const ESTIMATE: HoldEstimate = {
   model: 'gpt-5',
   operation: 'chat',
   inputTokens: 1000,
-  maxOutputTokens: 500,
+  maxOutputTokens: 500
 }
 
 /** A live counter that keeps its values, so the test reads what the fast path counted. */
@@ -76,18 +76,18 @@ function rigOptions(counter: Counter, wallet: boolean): ResolvedAiTokensOptions 
           wallets: {
             creditRateNanoUsd: 1_000_000_000n,
             overdraftNanoUsd: 0n,
-            burnOrder: 'expiry' as const,
-          },
+            burnOrder: 'expiry' as const
+          }
         }
       : {}),
-    budgets: { counter },
+    budgets: { counter }
   })
 }
 
 /** The price and the day budget every rig starts from. */
 async function seedRig(
   pricingStore: InMemoryPricingStore,
-  budgets: InMemoryBudgetStore,
+  budgets: InMemoryBudgetStore
 ): Promise<string> {
   await pricingStore.upsertPrice({
     provider: 'openai',
@@ -96,7 +96,7 @@ async function seedRig(
     serviceTier: 'standard',
     inputNanoUsdPerMillion: 1_250_000_000n,
     outputNanoUsdPerMillion: 10_000_000_000n,
-    effectiveFrom: new Date(0),
+    effectiveFrom: new Date(0)
   })
   const budget = await budgets.upsert({
     id: 'b-day',
@@ -105,7 +105,7 @@ async function seedRig(
     window: 'day',
     limitNanoUsd: 1_000_000_000n,
     softThresholds: [],
-    policy: 'block',
+    policy: 'block'
   })
   return budget.id
 }
@@ -128,7 +128,7 @@ function serviceAt(r: Omit<Rig, 'metering'>, wallet: boolean, stamp: Date): Mete
     undefined,
     walletService,
     budgetService,
-    () => stamp,
+    () => stamp
   )
 }
 
@@ -146,12 +146,12 @@ async function spent(r: Rig, windowStart: Date): Promise<bigint> {
 }
 
 const context = (
-  key?: string,
+  key?: string
 ): { tenantId: string; scope: typeof USER_SCOPE; feature: string; idempotencyKey?: string } => ({
   tenantId: TENANT,
   scope: USER_SCOPE,
   feature: 'chat.reply',
-  ...(key === undefined ? {} : { idempotencyKey: key }),
+  ...(key === undefined ? {} : { idempotencyKey: key })
 })
 
 describe('the window a hold charges', () => {
@@ -165,7 +165,7 @@ describe('the window a hold charges', () => {
     expect(await spent(r, DAY_ONE)).toBe(hold.estimatedCostNanoUsd)
     expect(await spent(r, DAY_TWO)).toBe(0n)
     expect(r.counter.values.get(counterKey(r.budgetId, DAY_ONE, 'cost'))).toBe(
-      hold.estimatedCostNanoUsd,
+      hold.estimatedCostNanoUsd
     )
     expect(r.counter.values.get(counterKey(r.budgetId, DAY_TWO, 'cost'))).toBeUndefined()
     await r.metering.release(hold, context('w-1'), 'done')
@@ -213,7 +213,9 @@ describe('the window a hold charges', () => {
     const winner = await r.metering.hold(context('w-5'), ESTIMATE)
     const loser = serviceAt(r, false, CONSUMED)
     jest.spyOn(r.ledgerStore, 'findByIdempotencyKey').mockResolvedValueOnce(null)
-    await expect(loser.hold(context('w-5'), ESTIMATE)).rejects.toMatchObject({ response: { error: { code: 'AI_TOKENS_IDEMPOTENCY_CONFLICT' } } })
+    await expect(loser.hold(context('w-5'), ESTIMATE)).rejects.toMatchObject({
+      response: { error: { code: 'AI_TOKENS_IDEMPOTENCY_CONFLICT' } }
+    })
     expect(await spent(r, DAY_ONE)).toBe(winner.estimatedCostNanoUsd)
     expect(await spent(r, DAY_TWO)).toBe(0n)
   })

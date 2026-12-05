@@ -50,13 +50,27 @@ export class ContentCapture {
     const mask = this.options.mask ?? IDENTITY
     try {
       if (input.prompt !== undefined) {
-        await store.put({ usageRecordId: input.usageRecordId, tenantId: input.tenantId, role: 'prompt', text: mask(input.prompt), ttlSeconds })
+        await store.put({
+          usageRecordId: input.usageRecordId,
+          tenantId: input.tenantId,
+          role: 'prompt',
+          text: mask(input.prompt),
+          ttlSeconds
+        })
       }
       if (input.completion !== undefined) {
-        await store.put({ usageRecordId: input.usageRecordId, tenantId: input.tenantId, role: 'completion', text: mask(input.completion), ttlSeconds })
+        await store.put({
+          usageRecordId: input.usageRecordId,
+          tenantId: input.tenantId,
+          role: 'completion',
+          text: mask(input.completion),
+          ttlSeconds
+        })
       }
     } catch {
-      logEvent(this.logger, LOG_EVENTS.contentSidecarFailed, 'failed to write a content sidecar', { recordId: input.usageRecordId })
+      logEvent(this.logger, LOG_EVENTS.contentSidecarFailed, 'failed to write a content sidecar', {
+        recordId: input.usageRecordId
+      })
     }
   }
 }

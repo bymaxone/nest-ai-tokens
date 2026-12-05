@@ -6,7 +6,12 @@
 
 import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import type { UsageRecord } from '../../shared'
-import { chainHash, forksOf as groupForks, verifyChainRecords, type ChainFork } from '../utils/hash-chain'
+import {
+  chainHash,
+  forksOf as groupForks,
+  verifyChainRecords,
+  type ChainFork
+} from '../utils/hash-chain'
 import { LedgerService, type LedgerAppendInput, type LedgerAuditHook } from './ledger.service'
 import { defined } from '../../../test/fakes/defined'
 
@@ -42,12 +47,16 @@ function makeInput(over: Partial<LedgerAppendInput> = {}): LedgerAppendInput {
     isSystemCost: false,
     enforced: false,
     occurredAt: new Date('2026-06-01T00:00:00.000Z'),
-    ...over,
+    ...over
   }
 }
 
 /** Construct a ledger service with the chain flag set and an optional audit hook. */
-function makeService(store: InMemoryLedgerStore, hashChain: boolean, audit?: LedgerAuditHook): LedgerService {
+function makeService(
+  store: InMemoryLedgerStore,
+  hashChain: boolean,
+  audit?: LedgerAuditHook
+): LedgerService {
   return new LedgerService(store, { ledger: { hashChain } }, audit)
 }
 
@@ -90,8 +99,16 @@ describe('LedgerService hash chain', () => {
     await service.reverse(original.id, 'refund')
 
     const result = await service.verifyChain('tenant-1')
-    expect(result).toMatchObject({ valid: true, unchainedCount: 0, chainStartsAtRecordId: original.id })
-    expect(audit).toHaveBeenCalledWith('ai_tokens.chain.verified', { tenantId: 'tenant-1', valid: true, unchainedCount: 0 })
+    expect(result).toMatchObject({
+      valid: true,
+      unchainedCount: 0,
+      chainStartsAtRecordId: original.id
+    })
+    expect(audit).toHaveBeenCalledWith('ai_tokens.chain.verified', {
+      tenantId: 'tenant-1',
+      valid: true,
+      unchainedCount: 0
+    })
   })
 
   /** Tampering any posted row makes verifyChain report exactly that row. */
@@ -114,7 +131,7 @@ describe('LedgerService hash chain', () => {
       tenantId: 'tenant-1',
       valid: false,
       unchainedCount: 0,
-      brokenAtRecordId: b.id,
+      brokenAtRecordId: b.id
     })
   })
 
@@ -138,8 +155,12 @@ describe('LedgerService hash chain', () => {
     const service = makeService(store, true)
     await service.append(makeInput({ occurredAt: new Date('2026-06-01T00:00:00.000Z') }), 'a')
     await service.append(makeInput({ occurredAt: new Date('2026-06-10T00:00:00.000Z') }), 'b')
-    expect((await service.verifyChain('tenant-1', new Date('2026-06-05T00:00:00.000Z'))).valid).toBe(true)
-    expect((await service.verifyChain('tenant-1', undefined, new Date('2026-06-05T00:00:00.000Z'))).valid).toBe(true)
+    expect(
+      (await service.verifyChain('tenant-1', new Date('2026-06-05T00:00:00.000Z'))).valid
+    ).toBe(true)
+    expect(
+      (await service.verifyChain('tenant-1', undefined, new Date('2026-06-05T00:00:00.000Z'))).valid
+    ).toBe(true)
   })
 })
 
@@ -159,7 +180,11 @@ describe('LedgerService hash chain over a mixed ledger', () => {
     const on = makeService(store, true)
     const new1 = await on.append(makeInput({ inputTokens: 3 }), 'new1')
     await on.append(makeInput({ inputTokens: 4 }), 'new2')
-    expect(await on.verifyChain('tenant-1')).toEqual({ valid: true, unchainedCount: 2, chainStartsAtRecordId: new1.id })
+    expect(await on.verifyChain('tenant-1')).toEqual({
+      valid: true,
+      unchainedCount: 2,
+      chainStartsAtRecordId: new1.id
+    })
   })
 
   /** A hold created before a record that settled first sits ahead of it in the listing yet links to it: still valid. */
@@ -169,7 +194,11 @@ describe('LedgerService hash chain over a mixed ledger', () => {
     const hold = await service.append(makeInput({ status: 'pending' }), 'hold')
     const quick = await service.append(makeInput({ inputTokens: 7 }), 'quick')
     await service.transition(hold.id, 'pending', 'posted', { billedCostNanoUsd: 5n })
-    expect(await service.verifyChain('tenant-1')).toEqual({ valid: true, unchainedCount: 0, chainStartsAtRecordId: quick.id })
+    expect(await service.verifyChain('tenant-1')).toEqual({
+      valid: true,
+      unchainedCount: 0,
+      chainStartsAtRecordId: quick.id
+    })
   })
 
   /** Removing a chained row's hash but keeping its link is the downgrade attempt: broken at that row. */
@@ -180,7 +209,11 @@ describe('LedgerService hash chain over a mixed ledger', () => {
     const b = await service.append(makeInput({ inputTokens: 5 }), 'b')
     await service.append(makeInput({ inputTokens: 9 }), 'c')
     strip(defined(await store.findById(b.id)), 'hash')
-    expect(await service.verifyChain('tenant-1')).toEqual({ valid: false, brokenAtRecordId: b.id, unchainedCount: 1 })
+    expect(await service.verifyChain('tenant-1')).toEqual({
+      valid: false,
+      brokenAtRecordId: b.id,
+      unchainedCount: 1
+    })
   })
 
   /** Removing the hash and the link of a middle row leaves its successor pointing at nothing: broken at the successor. */
@@ -191,7 +224,11 @@ describe('LedgerService hash chain over a mixed ledger', () => {
     const b = await service.append(makeInput({ inputTokens: 5 }), 'b')
     const c = await service.append(makeInput({ inputTokens: 9 }), 'c')
     strip(defined(await store.findById(b.id)), 'hash', 'prevHash')
-    expect(await service.verifyChain('tenant-1')).toEqual({ valid: false, brokenAtRecordId: c.id, unchainedCount: 1 })
+    expect(await service.verifyChain('tenant-1')).toEqual({
+      valid: false,
+      brokenAtRecordId: c.id,
+      unchainedCount: 1
+    })
   })
 
   /** Changing a chained row's content after the fact still breaks at that row. */
@@ -200,8 +237,12 @@ describe('LedgerService hash chain over a mixed ledger', () => {
     const service = makeService(store, true)
     await service.append(makeInput(), 'a')
     const b = await service.append(makeInput({ inputTokens: 5 }), 'b')
-    ;defined(await store.findById(b.id)).inputTokens = 6
-    expect(await service.verifyChain('tenant-1')).toEqual({ valid: false, brokenAtRecordId: b.id, unchainedCount: 0 })
+    defined(await store.findById(b.id)).inputTokens = 6
+    expect(await service.verifyChain('tenant-1')).toEqual({
+      valid: false,
+      brokenAtRecordId: b.id,
+      unchainedCount: 0
+    })
   })
 
   /** Settled rows with no hash at all mean the chain was never enabled, which is not tampering. */
@@ -211,12 +252,16 @@ describe('LedgerService hash chain over a mixed ledger', () => {
     const service = makeService(store, false, audit)
     await service.append(makeInput(), 'a')
     await service.append(makeInput({ inputTokens: 2 }), 'b')
-    expect(await service.verifyChain('tenant-1')).toEqual({ valid: false, status: 'never-enabled', unchainedCount: 2 })
+    expect(await service.verifyChain('tenant-1')).toEqual({
+      valid: false,
+      status: 'never-enabled',
+      unchainedCount: 2
+    })
     expect(audit).toHaveBeenCalledWith('ai_tokens.chain.verified', {
       tenantId: 'tenant-1',
       valid: false,
       unchainedCount: 2,
-      status: 'never-enabled',
+      status: 'never-enabled'
     })
   })
 
@@ -231,9 +276,18 @@ describe('LedgerService hash chain over a mixed ledger', () => {
     const store = new InMemoryLedgerStore()
     const service = makeService(store, true)
     await service.append(makeInput({ occurredAt: new Date('2026-06-01T00:00:00.000Z') }), 'a')
-    await service.append(makeInput({ inputTokens: 5, occurredAt: new Date('2026-06-10T00:00:00.000Z') }), 'b')
-    await service.append(makeInput({ inputTokens: 9, occurredAt: new Date('2026-06-20T00:00:00.000Z') }), 'c')
-    expect(await service.verifyChain('tenant-1', new Date('2026-06-05T00:00:00.000Z'))).toEqual({ valid: true, unchainedCount: 0 })
+    await service.append(
+      makeInput({ inputTokens: 5, occurredAt: new Date('2026-06-10T00:00:00.000Z') }),
+      'b'
+    )
+    await service.append(
+      makeInput({ inputTokens: 9, occurredAt: new Date('2026-06-20T00:00:00.000Z') }),
+      'c'
+    )
+    expect(await service.verifyChain('tenant-1', new Date('2026-06-05T00:00:00.000Z'))).toEqual({
+      valid: true,
+      unchainedCount: 0
+    })
   })
 
   /** An upper bound can cut the chain too when occurredAt is out of order: the structural rules are skipped there as well. */
@@ -241,9 +295,17 @@ describe('LedgerService hash chain over a mixed ledger', () => {
     const store = new InMemoryLedgerStore()
     const service = makeService(store, true)
     await service.append(makeInput({ occurredAt: new Date('2026-06-20T00:00:00.000Z') }), 'a')
-    await service.append(makeInput({ inputTokens: 5, occurredAt: new Date('2026-06-01T00:00:00.000Z') }), 'b')
-    await service.append(makeInput({ inputTokens: 9, occurredAt: new Date('2026-06-10T00:00:00.000Z') }), 'c')
-    expect(await service.verifyChain('tenant-1', undefined, new Date('2026-06-12T00:00:00.000Z'))).toEqual({ valid: true, unchainedCount: 0 })
+    await service.append(
+      makeInput({ inputTokens: 5, occurredAt: new Date('2026-06-01T00:00:00.000Z') }),
+      'b'
+    )
+    await service.append(
+      makeInput({ inputTokens: 9, occurredAt: new Date('2026-06-10T00:00:00.000Z') }),
+      'c'
+    )
+    expect(
+      await service.verifyChain('tenant-1', undefined, new Date('2026-06-12T00:00:00.000Z'))
+    ).toEqual({ valid: true, unchainedCount: 0 })
     expect((await service.verifyChain('tenant-1')).valid).toBe(true)
   })
 })
@@ -265,11 +327,17 @@ describe('verifyChainRecords structure', () => {
     const quick = await service.append(makeInput({ inputTokens: 7 }), 'quick')
     await service.transition(hold.id, 'pending', 'posted', { billedCostNanoUsd: 5n })
     const next = await service.append(makeInput({ inputTokens: 8 }), 'next')
-    const settledHold = (await service.query({ tenantId: 'tenant-1', status: ['posted'] })).find((record) => record.id === hold.id)
+    const settledHold = (await service.query({ tenantId: 'tenant-1', status: ['posted'] })).find(
+      (record) => record.id === hold.id
+    )
     expect(settledHold?.prevHash).toBe(quick.hash)
     expect(next.prevHash).toBe(quick.hash)
     // The hold is deleted: no remaining record names it, so the rest still verifies.
-    expect(verifyChainRecords([quick, next], true)).toEqual({ valid: true, unchainedCount: 0, chainStartsAtRecordId: quick.id })
+    expect(verifyChainRecords([quick, next], true)).toEqual({
+      valid: true,
+      unchainedCount: 0,
+      chainStartsAtRecordId: quick.id
+    })
   })
 
   /**
@@ -279,12 +347,25 @@ describe('verifyChainRecords structure', () => {
   it('accepts two records that share a predecessor and reports them as a fork', async () => {
     const [a, first] = await chained()
     const b = { ...first, createdAt: new Date('2026-06-01T00:00:00.000Z') }
-    const sibling = { ...b, id: 'sibling', createdAt: new Date('2026-06-02T00:00:00.000Z'), hash: chainHash(a.hash ?? null, { ...b, id: 'sibling' }) }
+    const sibling = {
+      ...b,
+      id: 'sibling',
+      createdAt: new Date('2026-06-02T00:00:00.000Z'),
+      hash: chainHash(a.hash ?? null, { ...b, id: 'sibling' })
+    }
     expect(verifyChainRecords([a, b, sibling], true)).toEqual({
       valid: true,
       unchainedCount: 0,
       chainStartsAtRecordId: a.id,
-      forks: [{ parentHash: a.hash, records: [{ id: b.id, createdAt: b.createdAt }, { id: 'sibling', createdAt: sibling.createdAt }] }],
+      forks: [
+        {
+          parentHash: a.hash,
+          records: [
+            { id: b.id, createdAt: b.createdAt },
+            { id: 'sibling', createdAt: sibling.createdAt }
+          ]
+        }
+      ]
     })
   })
 
@@ -295,8 +376,19 @@ describe('verifyChainRecords structure', () => {
   })
 
   /** A record whose predecessor is `parent`, with a chosen id and creation time, hashed correctly. */
-  function childOf(parent: UsageRecord, template: UsageRecord, id: string, createdAt: Date): UsageRecord {
-    return { ...template, id, createdAt, prevHash: parent.hash ?? '', hash: chainHash(parent.hash ?? null, { ...template, id }) }
+  function childOf(
+    parent: UsageRecord,
+    template: UsageRecord,
+    id: string,
+    createdAt: Date
+  ): UsageRecord {
+    return {
+      ...template,
+      id,
+      createdAt,
+      prevHash: parent.hash ?? '',
+      hash: chainHash(parent.hash ?? null, { ...template, id })
+    }
   }
 
   /** The forks of a verified chain; fails the test when the chain is not valid. */
@@ -321,9 +413,9 @@ describe('verifyChainRecords structure', () => {
           { id: 'zz-early', createdAt: t(1) },
           { id: 'tie-a', createdAt: t(5) },
           { id: 'tie-b', createdAt: t(5) },
-          { id: 'late', createdAt: t(9) },
-        ],
-      },
+          { id: 'late', createdAt: t(9) }
+        ]
+      }
     ])
   })
 
@@ -332,10 +424,15 @@ describe('verifyChainRecords structure', () => {
     const [a, first] = await chained()
     const b = { ...first, createdAt: new Date('2026-06-01T00:00:00.000Z') }
     const at = new Date('2026-06-03T00:00:00.000Z')
-    const forks = forksOf([a, b, childOf(a, b, 'x1', at), childOf(b, b, 'y1', at), childOf(b, b, 'y2', at)], true)
-    expect(forks?.map((fork) => [fork.parentHash, fork.records.map((record) => record.id)])).toEqual([
+    const forks = forksOf(
+      [a, b, childOf(a, b, 'x1', at), childOf(b, b, 'y1', at), childOf(b, b, 'y2', at)],
+      true
+    )
+    expect(
+      forks?.map((fork) => [fork.parentHash, fork.records.map((record) => record.id)])
+    ).toEqual([
       [a.hash, [b.id, 'x1']],
-      [b.hash, ['y1', 'y2']],
+      [b.hash, ['y1', 'y2']]
     ])
   })
 
@@ -353,7 +450,12 @@ describe('verifyChainRecords structure', () => {
     // Scattered creation times, so that ordering the siblings is real work and each run takes milliseconds.
     const fork = (count: number): UsageRecord[] => [
       a,
-      ...Array.from({ length: count + 1 }, (_, i) => ({ ...first, id: `sibling-${String(i).padStart(6, '0')}`, prevHash: a.hash ?? '', createdAt: new Date(((i * 7919) % 99_991) * 1000) })),
+      ...Array.from({ length: count + 1 }, (_, i) => ({
+        ...first,
+        id: `sibling-${String(i).padStart(6, '0')}`,
+        prevHash: a.hash ?? '',
+        createdAt: new Date(((i * 7919) % 99_991) * 1000)
+      }))
     ]
     const small = fork(10_000)
     const large = fork(80_000)
@@ -369,11 +471,18 @@ describe('verifyChainRecords structure', () => {
   it('groups many distinct parents into one fork each', async () => {
     const [, first] = await chained()
     const parents = 5_000
-    const records: UsageRecord[] = Array.from({ length: parents * 2 }, (_, i) => ({ ...first, id: `r-${String(i).padStart(6, '0')}`, prevHash: `parent-${String(i % parents).padStart(5, '0')}`, createdAt: new Date(i * 1000) }))
+    const records: UsageRecord[] = Array.from({ length: parents * 2 }, (_, i) => ({
+      ...first,
+      id: `r-${String(i).padStart(6, '0')}`,
+      prevHash: `parent-${String(i % parents).padStart(5, '0')}`,
+      createdAt: new Date(i * 1000)
+    }))
     const forks = groupForks(records)
     expect(forks).toHaveLength(parents)
     expect(forks.every((fork) => fork.records.length === 2)).toBe(true)
-    expect(forks.map((fork) => fork.parentHash)).toEqual([...forks.map((fork) => fork.parentHash)].sort())
+    expect(forks.map((fork) => fork.parentHash)).toEqual(
+      [...forks.map((fork) => fork.parentHash)].sort()
+    )
     expect(forks[7]?.records.map((record) => record.id)).toEqual(['r-000007', 'r-005007'])
   })
 
@@ -383,7 +492,13 @@ describe('verifyChainRecords structure', () => {
     const b = { ...first, createdAt: new Date('2026-06-01T00:00:00.000Z') }
     const sibling = childOf(a, b, 'sibling', new Date('2026-06-03T00:00:00.000Z'))
     expect(forksOf([b, sibling], false)).toEqual([
-      { parentHash: a.hash, records: [{ id: b.id, createdAt: b.createdAt }, { id: 'sibling', createdAt: sibling.createdAt }] },
+      {
+        parentHash: a.hash,
+        records: [
+          { id: b.id, createdAt: b.createdAt },
+          { id: 'sibling', createdAt: sibling.createdAt }
+        ]
+      }
     ])
   })
 
@@ -391,15 +506,33 @@ describe('verifyChainRecords structure', () => {
   it('reports siblings at the genesis position on a bounded call', async () => {
     const [genesis] = await chained()
     const a = { ...genesis, createdAt: new Date('2026-06-01T00:00:00.000Z') }
-    const other = { ...a, id: 'other-genesis', createdAt: new Date('2026-06-03T00:00:00.000Z'), hash: chainHash(null, { ...a, id: 'other-genesis' }) }
-    expect(forksOf([a, other], false)?.map((fork) => [fork.parentHash, fork.records.map((record) => record.id)])).toEqual([[null, [a.id, 'other-genesis']]])
-    expect(verifyChainRecords([a, other], true)).toEqual({ valid: false, brokenAtRecordId: 'other-genesis', unchainedCount: 0 })
+    const other = {
+      ...a,
+      id: 'other-genesis',
+      createdAt: new Date('2026-06-03T00:00:00.000Z'),
+      hash: chainHash(null, { ...a, id: 'other-genesis' })
+    }
+    expect(
+      forksOf([a, other], false)?.map((fork) => [
+        fork.parentHash,
+        fork.records.map((record) => record.id)
+      ])
+    ).toEqual([[null, [a.id, 'other-genesis']]])
+    expect(verifyChainRecords([a, other], true)).toEqual({
+      valid: false,
+      brokenAtRecordId: 'other-genesis',
+      unchainedCount: 0
+    })
   })
 
   /** The audit hook carries the number of forks, and only when there is one, so existing payloads are unchanged. */
   it('audits the fork count when the chain forks', async () => {
     const [a, b] = await chained()
-    const sibling = { ...b, id: 'sibling', hash: chainHash(a.hash ?? null, { ...b, id: 'sibling' }) }
+    const sibling = {
+      ...b,
+      id: 'sibling',
+      hash: chainHash(a.hash ?? null, { ...b, id: 'sibling' })
+    }
     const audit = jest.fn()
     const store = new InMemoryLedgerStore()
     jest.spyOn(store, 'query').mockResolvedValue([a, b, sibling])
@@ -407,13 +540,22 @@ describe('verifyChainRecords structure', () => {
     const result = await makeService(store, true, audit).verifyChain('tenant-1')
 
     expect(result.valid && result.forks?.length).toBe(1)
-    expect(audit).toHaveBeenCalledWith('ai_tokens.chain.verified', { tenantId: 'tenant-1', valid: true, unchainedCount: 0, forkCount: 1 })
+    expect(audit).toHaveBeenCalledWith('ai_tokens.chain.verified', {
+      tenantId: 'tenant-1',
+      valid: true,
+      unchainedCount: 0,
+      forkCount: 1
+    })
   })
 
   /** Without its first rows the earliest hashed row has no genesis: its predecessor is missing. */
   it('flags a chain whose first rows are missing', async () => {
     const [, b, c] = await chained()
-    expect(verifyChainRecords([b, c], true)).toEqual({ valid: false, brokenAtRecordId: b.id, unchainedCount: 0 })
+    expect(verifyChainRecords([b, c], true)).toEqual({
+      valid: false,
+      brokenAtRecordId: b.id,
+      unchainedCount: 0
+    })
   })
 
   /** A second row with no predecessor is a second chain start: broken at it. */
@@ -421,13 +563,25 @@ describe('verifyChainRecords structure', () => {
     const [a, b] = await chained()
     const other = { ...b, id: 'other', hash: chainHash(null, { ...b, id: 'other' }) }
     delete other.prevHash
-    expect(verifyChainRecords([a, other], true)).toEqual({ valid: false, brokenAtRecordId: 'other', unchainedCount: 0 })
+    expect(verifyChainRecords([a, other], true)).toEqual({
+      valid: false,
+      brokenAtRecordId: 'other',
+      unchainedCount: 0
+    })
   })
 
   /** A gap inside a bounded call is not flagged: the window may have cut the chain, only each row's hash counts. */
   it('skips the structural rules for a bounded call', async () => {
     const [a, , c] = await chained()
-    expect(verifyChainRecords([a, c], true)).toEqual({ valid: false, brokenAtRecordId: c.id, unchainedCount: 0 })
-    expect(verifyChainRecords([a, c], false)).toEqual({ valid: true, unchainedCount: 0, chainStartsAtRecordId: a.id })
+    expect(verifyChainRecords([a, c], true)).toEqual({
+      valid: false,
+      brokenAtRecordId: c.id,
+      unchainedCount: 0
+    })
+    expect(verifyChainRecords([a, c], false)).toEqual({
+      valid: true,
+      unchainedCount: 0,
+      chainStartsAtRecordId: a.id
+    })
   })
 })

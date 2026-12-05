@@ -13,11 +13,15 @@ describe('toJsonSafe', () => {
 
   /** Nested bigints inside objects and arrays are converted recursively. */
   it('converts bigints nested in objects and arrays', () => {
-    const input = { billedCostNanoUsd: 24_100_000n, parts: [1n, 2n], meta: { rawCostNanoUsd: 6_025_000n } }
+    const input = {
+      billedCostNanoUsd: 24_100_000n,
+      parts: [1n, 2n],
+      meta: { rawCostNanoUsd: 6_025_000n }
+    }
     expect(toJsonSafe(input)).toEqual({
       billedCostNanoUsd: '24100000',
       parts: ['1', '2'],
-      meta: { rawCostNanoUsd: '6025000' },
+      meta: { rawCostNanoUsd: '6025000' }
     })
   })
 
@@ -27,7 +31,7 @@ describe('toJsonSafe', () => {
       tokens: 42,
       feature: 'chat',
       flag: true,
-      missing: null,
+      missing: null
     })
   })
 

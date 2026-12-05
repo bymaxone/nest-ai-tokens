@@ -20,7 +20,7 @@ const LANGUAGE_FUNCTIONS = [
   'ownKeys',
   'preventExtensions',
   'set',
-  'setPrototypeOf',
+  'setPrototypeOf'
 ] as const
 
 /** Captured here, because the rows below replace members of `Reflect` and must still put them back. */
@@ -32,7 +32,9 @@ function refusalOf(check: () => void): { code: string } | undefined {
   try {
     check()
   } catch (error) {
-    return { code: (error as { getResponse(): { error: { code: string } } }).getResponse().error.code }
+    return {
+      code: (error as { getResponse(): { error: { code: string } } }).getResponse().error.code
+    }
   }
   return undefined
 }
@@ -54,14 +56,24 @@ describe('the realm guard and the functions on Reflect', () => {
 
   it('does not refuse a polyfill function defined before load and defined again after it', async () => {
     // A second copy of the metadata polyfill defines its functions on `Reflect` again; no decision of the library reads one.
-    defineOf(Reflect, 'defineMetadata', { value: () => 'first', configurable: true, writable: true })
+    defineOf(Reflect, 'defineMetadata', {
+      value: () => 'first',
+      configurable: true,
+      writable: true
+    })
     let loaded: typeof Guard | undefined
     try {
       await jest.isolateModulesAsync(async () => {
         loaded = await import('./prototype-guard')
       })
-      defineOf(Reflect, 'defineMetadata', { value: () => 'second', configurable: true, writable: true })
-      expect(loaded === undefined ? 'not loaded' : refusalOf(loaded.assertCleanRealm)).toBeUndefined()
+      defineOf(Reflect, 'defineMetadata', {
+        value: () => 'second',
+        configurable: true,
+        writable: true
+      })
+      expect(
+        loaded === undefined ? 'not loaded' : refusalOf(loaded.assertCleanRealm)
+      ).toBeUndefined()
     } finally {
       Reflect.deleteProperty(Reflect, 'defineMetadata')
     }

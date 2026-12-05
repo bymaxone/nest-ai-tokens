@@ -16,12 +16,21 @@ describe('withoutNullish', () => {
 
   /** A key holding undefined or null is absent from the copy, not present with that value. */
   it.each([undefined, null])('leaves a top-level key that holds %p out of the copy', (value) => {
-    const copy = withoutNullish({ store, tokenizer: value, scopeResolver: value, markup: 2 } as never)
+    const copy = withoutNullish({
+      store,
+      tokenizer: value,
+      scopeResolver: value,
+      markup: 2
+    } as never)
     expect(Object.keys(copy).sort()).toEqual(['markup', 'store'])
   })
 
   it.each([undefined, null])('leaves a key of a group that holds %p out of the group', (value) => {
-    const copy = withoutNullish({ store, holds: { ttlSeconds: value, reaperIntervalSeconds: 60 }, telemetry: { sink: value, metrics: false } } as never)
+    const copy = withoutNullish({
+      store,
+      holds: { ttlSeconds: value, reaperIntervalSeconds: 60 },
+      telemetry: { sink: value, metrics: false }
+    } as never)
     expect(Object.keys(copy.holds ?? {})).toEqual(['reaperIntervalSeconds'])
     expect(Object.keys(copy.telemetry ?? {})).toEqual(['metrics'])
   })

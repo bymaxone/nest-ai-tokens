@@ -26,7 +26,7 @@ export function recordConsumesBudget(
   record: UsageRecord,
   budget: Budget,
   windowStart: Date,
-  windowEnd: Date | null,
+  windowEnd: Date | null
 ): boolean {
   if (!record.enforced) return false
   if (record.isSystemCost) return false

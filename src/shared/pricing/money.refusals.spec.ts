@@ -7,15 +7,20 @@ import { floatUsdToNanoUsd, formatNanoUsd } from './money'
 
 describe('money guards against values the type does not allow', () => {
   /** A JavaScript caller can pass a string or null; the guard refuses it rather than coercing it. */
-  it.each(['0.5', null, undefined, true])('floatUsdToNanoUsd refuses the non-number %p', (value) => {
-    // Scenario: `Number.isFinite` does not coerce, so the guard refuses; without it `Math.abs` would convert.
-    expect(() => floatUsdToNanoUsd(value as never)).toThrow(RangeError)
-  })
+  it.each(['0.5', null, undefined, true])(
+    'floatUsdToNanoUsd refuses the non-number %p',
+    (value) => {
+      // Scenario: `Number.isFinite` does not coerce, so the guard refuses; without it `Math.abs` would convert.
+      expect(() => floatUsdToNanoUsd(value as never)).toThrow(RangeError)
+    }
+  )
 
   /** The message names the function and the expectation. */
   it('floatUsdToNanoUsd names itself in the refusal', () => {
     // Scenario: a host reads the message to find which entry point refused its value.
-    expect(() => floatUsdToNanoUsd(Number.NaN)).toThrow('floatUsdToNanoUsd: expected a finite number')
+    expect(() => floatUsdToNanoUsd(Number.NaN)).toThrow(
+      'floatUsdToNanoUsd: expected a finite number'
+    )
   })
 
   /** A decimals value that is not a number is refused, though 9 - '2' would coerce. */

@@ -7,7 +7,11 @@
  * @layer observability
  */
 
-import { BymaxHealthIndicator, type HealthIndicatorResult, type IHealthIndicator } from '@bymax-one/nest-core/health'
+import {
+  BymaxHealthIndicator,
+  type HealthIndicatorResult,
+  type IHealthIndicator
+} from '@bymax-one/nest-core/health'
 import { BYMAX_AI_TOKENS_LEDGER_STORE, type ILedgerStore } from '@bymax-one/nest-ai-tokens'
 import { Inject, Injectable } from '@nestjs/common'
 import { withDeadline } from './deadline'
@@ -48,7 +52,8 @@ export class AiTokensHealthIndicator implements IHealthIndicator {
    */
   async check(signal?: AbortSignal): Promise<HealthIndicatorResult> {
     const store = this.store
-    if (typeof store.ping !== 'function') return { status: 'up', details: { ping: 'not supported by the store' } }
+    if (typeof store.ping !== 'function')
+      return { status: 'up', details: { ping: 'not supported by the store' } }
     if (signal?.aborted === true) return down()
     try {
       const ping = this.shared() ?? this.send(store)

@@ -29,7 +29,10 @@ interface Pristine {
 const RUNNER_MARK = Symbol.for('$$jest-protect-from-deletion')
 
 /** What the prototype held when this module loaded, so a name swapped for another native function is caught by identity. */
-const loaded = Object.getOwnPropertyDescriptors(Object.prototype) as Record<string | symbol, PropertyDescriptor>
+const loaded = Object.getOwnPropertyDescriptors(Object.prototype) as Record<
+  string | symbol,
+  PropertyDescriptor
+>
 
 /**
  * The standard namespaces and constructors the library's call sites rely on. Every function-valued data property of each of them, and of its
@@ -40,7 +43,8 @@ const loaded = Object.getOwnPropertyDescriptors(Object.prototype) as Record<stri
  * the code that settles a store result or serializes the writes of a call uses `await`, which does not look the global up. `JSON` is left out
  * because a host's own tests spy on it: the library turns values into text with the `JSON.stringify` of load time instead.
  */
-const STANDARD = 'Object Array Math Number String Boolean Set Map WeakMap WeakSet ArrayBuffer DataView TextEncoder BigInt Date Symbol Error RegExp Function Uint8Array Proxy'
+const STANDARD =
+  'Object Array Math Number String Boolean Set Map WeakMap WeakSet ArrayBuffer DataView TextEncoder BigInt Date Symbol Error RegExp Function Uint8Array Proxy'
 
 /**
  * The functions the language defines on `Reflect`. Not the whole object: the metadata polyfill that Nest needs puts its own functions there, and
@@ -60,7 +64,7 @@ const REFLECT_CALLS: readonly string[] = [
   'ownKeys',
   'preventExtensions',
   'set',
-  'setPrototypeOf',
+  'setPrototypeOf'
 ]
 
 /**
@@ -68,7 +72,8 @@ const REFLECT_CALLS: readonly string[] = [
  * changes every call that goes through the name. `Date` is in the list: a fake-timer library replaces it, so it must be restored before the
  * library is called.
  */
-const BOUND = 'Object Reflect Array Math Number String Boolean Set Map WeakMap WeakSet ArrayBuffer DataView TextEncoder BigInt Date Symbol Error RegExp Function Uint8Array Proxy'
+const BOUND =
+  'Object Reflect Array Math Number String Boolean Set Map WeakMap WeakSet ArrayBuffer DataView TextEncoder BigInt Date Symbol Error RegExp Function Uint8Array Proxy'
 
 // What the scan itself calls, captured when the module loads: a built-in replaced afterwards, a `Set` that forgets what it is given or an
 // iterator that stops early, cannot blind the check that is meant to find it. The scan uses these references, plain loops over arrays and
@@ -98,7 +103,9 @@ function item<T>(list: ArrayLike<T>, index: number): T {
  * @returns The own field, or `undefined`.
  */
 function field(descriptor: PropertyDescriptor | undefined, key: keyof PropertyDescriptor): unknown {
-  return descriptor !== undefined && hasOwn(descriptor, key) ? (getOf(descriptor, key) as unknown) : undefined
+  return descriptor !== undefined && hasOwn(descriptor, key)
+    ? (getOf(descriptor, key) as unknown)
+    : undefined
 }
 
 /** What the baseline compares: an owner, a name on it, and the function or object that name held when this module loaded. */
@@ -120,7 +127,8 @@ export function recordFunctions(owners: readonly object[]): Met[] {
   for (const owner of owners) {
     for (const name of Reflect.ownKeys(owner)) {
       const value: unknown = field(Object.getOwnPropertyDescriptor(owner, name), 'value')
-      if (typeof value === 'function') found.push({ owner: owner as Met['owner'], name, met: value })
+      if (typeof value === 'function')
+        found.push({ owner: owner as Met['owner'], name, met: value })
     }
   }
   return found
@@ -138,7 +146,12 @@ export const BUILT_INS: readonly Met[] = (() => {
     const constructor = Reflect.get(globalThis, name) as { prototype?: unknown }
     owners.push(constructor)
     // `Function.prototype` is itself a function, so its type is not tested: only `Object.prototype` (compared by descriptor) and an absent one are left out.
-    if (constructor.prototype !== undefined && constructor.prototype !== null && constructor.prototype !== Object.prototype) owners.push(constructor.prototype)
+    if (
+      constructor.prototype !== undefined &&
+      constructor.prototype !== null &&
+      constructor.prototype !== Object.prototype
+    )
+      owners.push(constructor.prototype)
   }
   owners.push(typedArray, typedArray.prototype)
   const arrayIteratorPrototype: unknown = Object.getPrototypeOf(Array.prototype[Symbol.iterator]())
@@ -161,10 +174,11 @@ export const BUILT_INS: readonly Met[] = (() => {
     Object.getPrototypeOf(generated) as object,
     Object.getPrototypeOf(Object.getPrototypeOf(started)) as object,
     types,
-    nodeCrypto,
+    nodeCrypto
   )
   const found = recordFunctions(owners)
-  for (const met of recordFunctions([Reflect])) if (REFLECT_CALLS.includes(met.name as string)) found.push(met)
+  for (const met of recordFunctions([Reflect]))
+    if (REFLECT_CALLS.includes(met.name as string)) found.push(met)
   for (const name of BOUND.split(' ')) {
     const bound: unknown = Reflect.get(globalThis, name)
     found.push({ owner: globalThis, name, met: bound })
@@ -184,7 +198,7 @@ function build(): Pristine | undefined {
   let made: Pristine | undefined
   try {
     const realm: unknown = runInNewContext(
-      '({ descriptors: Object.getOwnPropertyDescriptors(Object.prototype), sourceOf: (value) => Function.prototype.toString.call(value) })',
+      '({ descriptors: Object.getOwnPropertyDescriptors(Object.prototype), sourceOf: (value) => Function.prototype.toString.call(value) })'
     )
     made = realm as Pristine
   } catch {
@@ -207,7 +221,10 @@ const CONTENT = ['value', 'get', 'set'] as const
  * @returns `true` when they are alike.
  */
 function alike(now: unknown, was: unknown, sourceOf: Pristine['sourceOf']): boolean {
-  return now === was || (typeof was === 'function' && typeof now === 'function' && sourceOf(now) === sourceOf(was))
+  return (
+    now === was ||
+    (typeof was === 'function' && typeof now === 'function' && sourceOf(now) === sourceOf(was))
+  )
 }
 
 /**
@@ -215,7 +232,12 @@ function alike(now: unknown, was: unknown, sourceOf: Pristine['sourceOf']): bool
  * module met is also the very same function or value. Its writable and configurable flags are not compared: the engine gives every name of
  * this prototype both, so a frozen realm is safe and no name can be looser.
  */
-function unchanged(have: PropertyDescriptor | undefined, want: PropertyDescriptor | undefined, name: string | symbol, sourceOf: Pristine['sourceOf']): boolean {
+function unchanged(
+  have: PropertyDescriptor | undefined,
+  want: PropertyDescriptor | undefined,
+  name: string | symbol,
+  sourceOf: Pristine['sourceOf']
+): boolean {
   if (field(have, 'enumerable') !== field(want, 'enumerable')) return false
   for (let index = 0; index !== CONTENT.length; index += 1) {
     const key = item(CONTENT, index)
@@ -245,7 +267,15 @@ function countKeys(): number {
   for (let index = 0; index !== nowKeys.length; index += 1) {
     const name = item(nowKeys, index)
     if (name === RUNNER_MARK && field(now[name], 'enumerable') !== true) continue
-    if (!unchanged(now[name], hasOwn(descriptors, name) ? descriptors[name] : undefined, name, sourceOf)) found += 1
+    if (
+      !unchanged(
+        now[name],
+        hasOwn(descriptors, name) ? descriptors[name] : undefined,
+        name,
+        sourceOf
+      )
+    )
+      found += 1
   }
   for (let index = 0; index < wantKeys.length; index += 1) {
     // A name the fresh realm has and this one lacks is a standard name that was deleted.

@@ -16,22 +16,41 @@ function recordingTrace(): { tracing: OperationTrace; seen: string[]; args: unkn
   const seen: string[] = []
   const args: unknown[][] = []
   const tracing: OperationTrace = {
-    trace: <T>(operation: MeteringOperation, run: () => Promise<T>, ...rest: unknown[]): Promise<T> => {
+    trace: <T>(
+      operation: MeteringOperation,
+      run: () => Promise<T>,
+      ...rest: unknown[]
+    ): Promise<T> => {
       seen.push(operation)
       args.push([operation, ...rest])
       return run()
-    },
+    }
   }
   return { tracing, seen, args }
 }
 
 /** The metering context of the cases. */
-const CONTEXT: MeteringContext = { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' }, feature: 'chat.reply' }
+const CONTEXT: MeteringContext = {
+  tenantId: 'tenant-1',
+  scope: { type: 'user', id: 'u1' },
+  feature: 'chat.reply'
+}
 
 /** A normalized usage. */
 const USAGE: NormalizedUsage = {
-  provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 100, outputTokens: 50, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0,
-  reasoningTokens: 0, audioInTokens: 0, audioOutTokens: 0, imageInTokens: 0, imageOutTokens: 0,
+  provider: 'openai',
+  model: 'gpt-5',
+  operation: 'chat',
+  inputTokens: 100,
+  outputTokens: 50,
+  cacheReadTokens: 0,
+  cacheWrite5mTokens: 0,
+  cacheWrite1hTokens: 0,
+  reasoningTokens: 0,
+  audioInTokens: 0,
+  audioOutTokens: 0,
+  imageInTokens: 0,
+  imageOutTokens: 0
 }
 
 describe('MeteringService tracing', () => {
@@ -41,8 +60,18 @@ describe('MeteringService tracing', () => {
     const built = build({ wallets: true, tracing })
     await seedGpt5(built.pricingStore)
     await grant(built, 1_000_000_000n)
-    const hold = await built.service.hold(CONTEXT, { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 100, maxOutputTokens: 50 })
-    await built.service.capture(hold, { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' } }, USAGE)
+    const hold = await built.service.hold(CONTEXT, {
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      inputTokens: 100,
+      maxOutputTokens: 50
+    })
+    await built.service.capture(
+      hold,
+      { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' } },
+      USAGE
+    )
     expect(seen).toEqual(['hold', 'settle'])
     expect(args.every((each) => each.length === 1)).toBe(true)
   })
@@ -71,8 +100,12 @@ describe('MeteringService tracing', () => {
     const { tracing } = recordingTrace()
     const built = build({ wallets: true, tracing })
     await seedGpt5(built.pricingStore)
-    const refused = await built.service.record({ context: { ...CONTEXT, enforce: true }, usage: USAGE }).catch((error: unknown) => error)
+    const refused = await built.service
+      .record({ context: { ...CONTEXT, enforce: true }, usage: USAGE })
+      .catch((error: unknown) => error)
     expect(refused).toBeInstanceOf(AiTokensException)
-    expect((refused as AiTokensException).getResponse()).toMatchObject({ error: { code: 'AI_TOKENS_INSUFFICIENT_CREDITS' } })
+    expect((refused as AiTokensException).getResponse()).toMatchObject({
+      error: { code: 'AI_TOKENS_INSUFFICIENT_CREDITS' }
+    })
   })
 })

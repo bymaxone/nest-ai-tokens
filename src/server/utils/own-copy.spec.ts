@@ -31,7 +31,12 @@ describe('ownCopy', () => {
   })
 
   it('does not copy a key inherited from the prototype of a plain object', () => {
-    Object.defineProperty(Object.prototype, 'planted', { value: 1, configurable: true, writable: true, enumerable: true })
+    Object.defineProperty(Object.prototype, 'planted', {
+      value: 1,
+      configurable: true,
+      writable: true,
+      enumerable: true
+    })
     try {
       const copy = ownCopy({ a: 1 }) as Record<string, unknown>
       expect(Object.keys(copy)).toEqual(['a'])
@@ -104,7 +109,12 @@ describe('ownCopy', () => {
     class Row {
       readonly id = 'r1'
     }
-    Object.defineProperty(Object.prototype, 'planted', { value: 1, configurable: true, writable: true, enumerable: false })
+    Object.defineProperty(Object.prototype, 'planted', {
+      value: 1,
+      configurable: true,
+      writable: true,
+      enumerable: false
+    })
     try {
       const copy = ownCopy(new Row()) as unknown as Record<string, unknown>
       expect(copy.planted).toBeUndefined()
@@ -115,7 +125,10 @@ describe('ownCopy', () => {
   })
 
   it('copies a plain object of another realm and one with no prototype', () => {
-    const foreign = runInNewContext('({ a: 1, nested: { b: 2 } })') as { a: number; nested: { b: number } }
+    const foreign = runInNewContext('({ a: 1, nested: { b: 2 } })') as {
+      a: number
+      nested: { b: number }
+    }
     const copy = ownCopy(foreign)
     expect(Object.getPrototypeOf(copy)).toBeNull()
     expect(Object.getPrototypeOf(copy.nested)).toBeNull()
@@ -146,7 +159,9 @@ describe('ownCopy', () => {
   it('copies a leaf at the deepest allowed level and refuses the one a level below', () => {
     expect(() => ownCopy(nest(8))).not.toThrow()
     expect(() => ownCopy(nest(9))).toThrow(RangeError)
-    expect(() => ownCopy(nest(9))).toThrow('a record is nested deeper than a store takes or returns')
+    expect(() => ownCopy(nest(9))).toThrow(
+      'a record is nested deeper than a store takes or returns'
+    )
   })
 
   it('refuses a list nested too deep and a record that contains itself', () => {
@@ -159,7 +174,12 @@ describe('ownCopy', () => {
   })
 
   it('refuses a planted-key reader a subtree it would leave uncopied', () => {
-    Object.defineProperty(Object.prototype, 'extraUnits', { value: { planted: 1 }, configurable: true, writable: true, enumerable: false })
+    Object.defineProperty(Object.prototype, 'extraUnits', {
+      value: { planted: 1 },
+      configurable: true,
+      writable: true,
+      enumerable: false
+    })
     try {
       expect(() => ownCopy(nest(9))).toThrow()
     } finally {
@@ -171,7 +191,12 @@ describe('ownCopy', () => {
   it('copies a row that claims to be a Date, whether it says so itself or the root does', () => {
     const own = { id: 'r1', [Symbol.toStringTag]: 'Date' }
     expect(Object.getPrototypeOf(ownCopy(own))).toBeNull()
-    Object.defineProperty(Object.prototype, Symbol.toStringTag, { value: 'Map', configurable: true, writable: true, enumerable: false })
+    Object.defineProperty(Object.prototype, Symbol.toStringTag, {
+      value: 'Map',
+      configurable: true,
+      writable: true,
+      enumerable: false
+    })
     try {
       const copy = ownCopy({ id: 'r2' })
       expect(Object.getPrototypeOf(copy)).toBeNull()
@@ -217,36 +242,72 @@ describe('ownCopy', () => {
     ['a boxed Boolean', () => boxed(true)],
     ['a boxed BigInt', () => boxed(1n)],
     ['a boxed Symbol', () => boxed(Symbol('s'))],
-    ['a generator object', () => (function* () { yield 1 })()],
+    [
+      'a generator object',
+      () =>
+        (function* () {
+          yield 1
+        })()
+    ],
     ['a Map iterator', () => new Map([['k', 1]]).keys()],
-    ['a Set iterator', () => new Set([1]).values()],
+    ['a Set iterator', () => new Set([1]).values()]
   ]
   const FOREIGN: Record<string, string> = {
-    'a Date': 'new Date(0)', 'a RegExp': '/x/g', 'a Map': 'new Map()', 'a Set': 'new Set()', 'a Uint8Array': 'new Uint8Array(2)', 'an ArrayBuffer': 'new ArrayBuffer(2)', 'a Promise': 'Promise.resolve(1)', 'a boxed Number': 'Object(1)',
+    'a Date': 'new Date(0)',
+    'a RegExp': '/x/g',
+    'a Map': 'new Map()',
+    'a Set': 'new Set()',
+    'a Uint8Array': 'new Uint8Array(2)',
+    'an ArrayBuffer': 'new ArrayBuffer(2)',
+    'a Promise': 'Promise.resolve(1)',
+    'a boxed Number': 'Object(1)'
   }
 
-  it.each(BUILT_INS)('hands on %s as the same object, whatever the root claims to be', (_name, make) => {
-    const value = make()
-    expect(ownCopy(value)).toBe(value)
-    expect(ownCopy({ nested: value }).nested).toBe(value)
-    Object.defineProperty(Object.prototype, Symbol.toStringTag, { value: 'Object', configurable: true, writable: true, enumerable: false })
-    try {
+  it.each(BUILT_INS)(
+    'hands on %s as the same object, whatever the root claims to be',
+    (_name, make) => {
+      const value = make()
       expect(ownCopy(value)).toBe(value)
-    } finally {
-      Reflect.deleteProperty(Object.prototype, Symbol.toStringTag)
+      expect(ownCopy({ nested: value }).nested).toBe(value)
+      Object.defineProperty(Object.prototype, Symbol.toStringTag, {
+        value: 'Object',
+        configurable: true,
+        writable: true,
+        enumerable: false
+      })
+      try {
+        expect(ownCopy(value)).toBe(value)
+      } finally {
+        Reflect.deleteProperty(Object.prototype, Symbol.toStringTag)
+      }
     }
-  })
+  )
 
-  it.each(Object.entries(FOREIGN))('hands on %s of another realm as the same object', (_name, source) => {
-    const value = runInNewContext(source) as object
-    expect(ownCopy(value)).toBe(value)
-  })
+  it.each(Object.entries(FOREIGN))(
+    'hands on %s of another realm as the same object',
+    (_name, source) => {
+      const value = runInNewContext(source) as object
+      expect(ownCopy(value)).toBe(value)
+    }
+  )
 
   /** What only looks like a built-in is a record: it is copied by its fields, and nothing it claims makes it otherwise. */
   it.each([
     ['an object made on the prototype of Date', () => Object.create(Date.prototype) as object],
     ['an object that claims to be a Map', () => ({ [Symbol.toStringTag]: 'Map', id: 'r1' })],
-    ['an instance of a class that defines getTime and has', () => new (class Row { readonly id = 'r1'; getTime(): number { return 1 }; has(): boolean { return true } })()],
+    [
+      'an instance of a class that defines getTime and has',
+      () =>
+        new (class Row {
+          readonly id = 'r1'
+          getTime(): number {
+            return 1
+          }
+          has(): boolean {
+            return true
+          }
+        })()
+    ]
   ])('copies %s as a record', (_name, make) => {
     const value = make()
     const copy = ownCopy(value)
@@ -271,15 +332,36 @@ describe('ownCopy and a Proxy', () => {
   it.each([
     ['a Proxy of a record', (): object => ({ id: 'r1' })],
     ['a Proxy of a list', () => [1, 2] as object],
-    ['a Proxy of a class instance', () => new (class Row { readonly id = 'r1' })() as object],
+    [
+      'a Proxy of a class instance',
+      () =>
+        new (class Row {
+          readonly id = 'r1'
+        })() as object
+    ]
   ])('refuses %s without running a trap', (_name, make) => {
     const calls: string[] = []
     const proxy = new Proxy(make(), {
-      getPrototypeOf(target) { calls.push('getPrototypeOf'); return Reflect.getPrototypeOf(target) },
-      get(target, key, receiver) { calls.push('get'); return Reflect.get(target, key, receiver) as unknown },
-      has(target, key) { calls.push('has'); return Reflect.has(target, key) },
-      ownKeys(target) { calls.push('ownKeys'); return Reflect.ownKeys(target) },
-      getOwnPropertyDescriptor(target, key) { calls.push('getOwnPropertyDescriptor'); return Reflect.getOwnPropertyDescriptor(target, key) },
+      getPrototypeOf(target) {
+        calls.push('getPrototypeOf')
+        return Reflect.getPrototypeOf(target)
+      },
+      get(target, key, receiver) {
+        calls.push('get')
+        return Reflect.get(target, key, receiver) as unknown
+      },
+      has(target, key) {
+        calls.push('has')
+        return Reflect.has(target, key)
+      },
+      ownKeys(target) {
+        calls.push('ownKeys')
+        return Reflect.ownKeys(target)
+      },
+      getOwnPropertyDescriptor(target, key) {
+        calls.push('getOwnPropertyDescriptor')
+        return Reflect.getOwnPropertyDescriptor(target, key)
+      }
     })
     expect(() => ownCopy(proxy)).toThrow(ProxyRefusedError)
     expect(() => ownCopy(proxy)).toThrow('a Proxy is not a record a store takes or returns')
@@ -293,44 +375,73 @@ describe('ownCopy and a built-in with a Proxy up its prototype chain', () => {
   /** A built-in is handed on as it is, and a later method call on it would run the trap of a Proxy on its chain, so it is refused first, however far up the Proxy stands. */
   it.each([
     ['a Date', (): object => new Date(0)],
-    ['a Map', (): object => new Map()],
-  ])('refuses %s with a Proxy three links up its chain without running a trap, at any depth', (_name, make) => {
-    const calls: string[] = []
-    const proxy = new Proxy({}, {
-      get: (target, key): unknown => {
-        calls.push('get')
-        return Reflect.get(target, key) as unknown
-      },
-      getPrototypeOf: (target) => {
-        calls.push('getPrototypeOf')
-        return Reflect.getPrototypeOf(target)
-      },
-    })
-    const row = make()
-    Object.setPrototypeOf(row, Object.create(Object.create(proxy) as object) as object)
-    expect(() => ownCopy(row)).toThrow(ProxyRefusedError)
-    expect(() => ownCopy({ nested: [row] })).toThrow(ProxyRefusedError)
-    expect(calls).toEqual([])
-  })
+    ['a Map', (): object => new Map()]
+  ])(
+    'refuses %s with a Proxy three links up its chain without running a trap, at any depth',
+    (_name, make) => {
+      const calls: string[] = []
+      const proxy = new Proxy(
+        {},
+        {
+          get: (target, key): unknown => {
+            calls.push('get')
+            return Reflect.get(target, key) as unknown
+          },
+          getPrototypeOf: (target) => {
+            calls.push('getPrototypeOf')
+            return Reflect.getPrototypeOf(target)
+          }
+        }
+      )
+      const row = make()
+      Object.setPrototypeOf(row, Object.create(Object.create(proxy) as object) as object)
+      expect(() => ownCopy(row)).toThrow(ProxyRefusedError)
+      expect(() => ownCopy({ nested: [row] })).toThrow(ProxyRefusedError)
+      expect(calls).toEqual([])
+    }
+  )
 })
 
 describe('ownCopy and a Proxy that stands as a prototype', () => {
   /** The question that tells a record from a class instance reads the prototype of the prototype, so a Proxy there is refused before it is asked. */
   it.each([
-    ['a record whose prototype is a Proxy', (proxy: object): object => Object.create(proxy) as object, true],
+    [
+      'a record whose prototype is a Proxy',
+      (proxy: object): object => Object.create(proxy) as object,
+      true
+    ],
     // `isPlain` stops at the second link, a class, and never reaches the Proxy behind it: it is `fieldNamesOf` that meets it.
-    ['a class instance whose class chain holds a Proxy', (proxy: object): object => {
-      const Base = function Base(): void { /* a constructor with no body */ } as unknown as new () => object
-      Object.setPrototypeOf(Base.prototype, proxy)
-      const Row = class extends Base { readonly id = 'r1' }
-      return new Row()
-    }, false],
+    [
+      'a class instance whose class chain holds a Proxy',
+      (proxy: object): object => {
+        const Base = function Base(): void {
+          /* a constructor with no body */
+        } as unknown as new () => object
+        Object.setPrototypeOf(Base.prototype, proxy)
+        const Row = class extends Base {
+          readonly id = 'r1'
+        }
+        return new Row()
+      },
+      false
+    ],
     // `isPlain` reads two links; a Proxy a third one up is met only by the walk of `fieldNamesOf`.
-    ['a record with a Proxy three links up its chain', (proxy: object): object => Object.create(Object.create(Object.create(proxy) as object) as object) as object, false],
+    [
+      'a record with a Proxy three links up its chain',
+      (proxy: object): object =>
+        Object.create(Object.create(Object.create(proxy) as object) as object) as object,
+      false
+    ]
   ])('refuses %s without running a trap, at any depth', (_name, build, plainRefuses) => {
     const calls: string[] = []
     const handler: ProxyHandler<object> = {}
-    for (const name of ['getPrototypeOf', 'get', 'has', 'ownKeys', 'getOwnPropertyDescriptor'] as const) {
+    for (const name of [
+      'getPrototypeOf',
+      'get',
+      'has',
+      'ownKeys',
+      'getOwnPropertyDescriptor'
+    ] as const) {
       handler[name] = (...args: unknown[]): never => {
         calls.push(name)
         return (Reflect[name] as (...a: unknown[]) => never)(...args)
@@ -348,7 +459,13 @@ describe('ownCopy and a Proxy that stands as a prototype', () => {
   it('refuses a Proxy that a getter of a class instance puts on its chain before a later field is read', () => {
     const calls: string[] = []
     const handler: ProxyHandler<object> = {}
-    for (const name of ['getPrototypeOf', 'get', 'has', 'ownKeys', 'getOwnPropertyDescriptor'] as const) {
+    for (const name of [
+      'getPrototypeOf',
+      'get',
+      'has',
+      'ownKeys',
+      'getOwnPropertyDescriptor'
+    ] as const) {
       handler[name] = (...args: unknown[]): never => {
         calls.push(name)
         return (Reflect[name] as (...a: unknown[]) => never)(...args)
@@ -371,10 +488,15 @@ describe('ownCopy and a Proxy that stands as a prototype', () => {
   /** A hole in a list is read from its prototype, so a list whose prototype is a Proxy is refused, dense or sparse, before an element is read. */
   it.each([
     ['a dense list', [1, 2, 3]],
-    ['a sparse list', Object.assign([1], { length: 3 }) as unknown[]],
+    ['a sparse list', Object.assign([1], { length: 3 }) as unknown[]]
   ])('refuses %s whose prototype is a Proxy without running a trap', (_name, list) => {
     const calls: string[] = []
-    const proxy = new Proxy([], { get: (target, key, receiver) => { calls.push(String(key)); return Reflect.get(target, key, receiver) as unknown } })
+    const proxy = new Proxy([], {
+      get: (target, key, receiver) => {
+        calls.push(String(key))
+        return Reflect.get(target, key, receiver) as unknown
+      }
+    })
     Object.setPrototypeOf(list, proxy)
     expect(() => ownCopy({ items: list })).toThrow(ProxyRefusedError)
     expect(calls).toEqual([])
@@ -383,7 +505,12 @@ describe('ownCopy and a Proxy that stands as a prototype', () => {
   /** The read of a hole walks the whole chain, so a Proxy two links up is refused as one at the first link is. */
   it('refuses a sparse list with a Proxy two links up its prototype chain without running a trap', () => {
     const calls: string[] = []
-    const proxy = new Proxy([], { get: (target, key, receiver) => { calls.push(String(key)); return Reflect.get(target, key, receiver) as unknown } })
+    const proxy = new Proxy([], {
+      get: (target, key, receiver) => {
+        calls.push(String(key))
+        return Reflect.get(target, key, receiver) as unknown
+      }
+    })
     const list = Object.assign([1], { length: 3 }) as unknown[]
     Object.setPrototypeOf(list, Object.create(proxy) as object)
     expect(() => ownCopy({ items: list })).toThrow(ProxyRefusedError)

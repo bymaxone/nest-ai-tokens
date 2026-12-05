@@ -10,7 +10,8 @@ import { reservedKeyHeld, sourceRefusal } from './wallet-refusals'
 
 /** The error body of an exception, as a client receives it. */
 function bodyOf(error: AiTokensException): { code: string; message: string; details: unknown } {
-  return (error.getResponse() as { error: { code: string; message: string; details: unknown } }).error
+  return (error.getResponse() as { error: { code: string; message: string; details: unknown } })
+    .error
 }
 
 describe('sourceRefusal', () => {

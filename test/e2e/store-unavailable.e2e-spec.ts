@@ -26,19 +26,31 @@ const ref: WalletRef = { tenantId: 'down', ownerType: 'user', ownerId: 'u' }
 
 /** The wallet service of a module over a fresh client whose pool gives up on a connection after three seconds. */
 async function walletsOver(url: string): Promise<{ booted: Booted; client: PrismaClient }> {
-  const client = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, connectionTimeoutMillis: 3_000 }) })
+  const client = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: url, connectionTimeoutMillis: 3_000 })
+  })
   return { booted: await bootMeteringModule({ store: new PrismaAiTokensStore(client) }), client }
 }
 
 /** A grant under a fresh key, the call every mode below makes. */
-const grant = (booted: Booted, key: string): Promise<unknown> => booted.wallets.grant(ref, { amountNanoUsd: 10n, idempotencyKey: key, reason: 'e2e' })
+const grant = (booted: Booted, key: string): Promise<unknown> =>
+  booted.wallets.grant(ref, { amountNanoUsd: 10n, idempotencyKey: key, reason: 'e2e' })
 
 /** The status and code of the exception a store call rejects with, and the driver error it carries. */
-async function outcome(call: Promise<unknown>): Promise<{ status: number; code: string; cause: unknown }> {
-  const error = await call.then(() => undefined, (e: unknown) => e)
+async function outcome(
+  call: Promise<unknown>
+): Promise<{ status: number; code: string; cause: unknown }> {
+  const error = await call.then(
+    () => undefined,
+    (e: unknown) => e
+  )
   expect(error).toBeInstanceOf(AiTokensException)
   const typed = error as AiTokensException
-  return { status: typed.getStatus(), code: (typed.getResponse() as { error: { code: string } }).error.code, cause: typed.cause }
+  return {
+    status: typed.getStatus(),
+    code: (typed.getResponse() as { error: { code: string } }).error.code,
+    cause: typed.cause
+  }
 }
 
 describe('a database that goes away', () => {
@@ -54,7 +66,12 @@ describe('a database that goes away', () => {
     try {
       const result = await outcome(grant(booted, 'paused'))
       expect(result).toMatchObject({ status: 503, code: 'AI_TOKENS_STORE_UNAVAILABLE' })
-      expect(result.cause).toMatchObject({ code: 'P2028', message: expect.stringContaining('Unable to start a transaction in the given time') as unknown })
+      expect(result.cause).toMatchObject({
+        code: 'P2028',
+        message: expect.stringContaining(
+          'Unable to start a transaction in the given time'
+        ) as unknown
+      })
     } finally {
       execSync(`docker unpause ${pg.container.getId()}`)
       await booted.close()
@@ -64,7 +81,9 @@ describe('a database that goes away', () => {
 
   /** A paused server that comes back serves the same client again: the failure was the outage, not the store. */
   it('serves again when the server comes back', async () => {
-    await expect(grant(await bootMeteringModule({ store: pg.store }), 'back')).resolves.toBeDefined()
+    await expect(
+      grant(await bootMeteringModule({ store: pg.store }), 'back')
+    ).resolves.toBeDefined()
   })
 
   /**
@@ -80,7 +99,10 @@ describe('a database that goes away', () => {
     expect((warm.cause as { code?: string }).code).toBe('ECONNREFUSED')
     const { booted, client } = await walletsOver(pg.url)
     try {
-      expect(await outcome(grant(booted, 'fresh'))).toMatchObject({ status: 503, code: 'AI_TOKENS_STORE_UNAVAILABLE' })
+      expect(await outcome(grant(booted, 'fresh'))).toMatchObject({
+        status: 503,
+        code: 'AI_TOKENS_STORE_UNAVAILABLE'
+      })
     } finally {
       await booted.close()
       await client.$disconnect().catch(() => undefined)

@@ -6,7 +6,13 @@
  * @layer server
  */
 
-import type { AiTokensErrorResponse, NewUsageRecord, NormalizedUsage, UsageRecord, UsageStatus } from '../../shared'
+import type {
+  AiTokensErrorResponse,
+  NewUsageRecord,
+  NormalizedUsage,
+  UsageRecord,
+  UsageStatus
+} from '../../shared'
 import { AiTokensException } from '../errors'
 import { suppliedDetails } from '../utils/detail-text'
 import type { ReplayBasis } from '../utils/replay-match'
@@ -40,7 +46,9 @@ export const NEUTRAL_MARKUP: ResolvedMarkup = { multiplier: 1, apply: (raw: bigi
 export function requireReportedCost(usage: NormalizedUsage): bigint {
   const cost = usage.providerReportedCostNanoUsd
   if (cost === undefined) {
-    throw new AiTokensException('AI_TOKENS_USAGE_MALFORMED', undefined, { reason: 'provider-reported rating requires providerReportedCostNanoUsd' })
+    throw new AiTokensException('AI_TOKENS_USAGE_MALFORMED', undefined, {
+      reason: 'provider-reported rating requires providerReportedCostNanoUsd'
+    })
   }
   return cost
 }
@@ -65,15 +73,29 @@ export function isIdempotencyConflict(error: unknown): boolean {
 const RECORDED: ReadonlySet<UsageStatus> = new Set<UsageStatus>(['posted', 'reversed'])
 
 /** The stored record when it is a recorded call with the same request as this call, else the idempotency conflict. */
-export function replayOf(stored: UsageRecord, request: NewUsageRecord, basis: ReplayBasis): UsageRecord {
+export function replayOf(
+  stored: UsageRecord,
+  request: NewUsageRecord,
+  basis: ReplayBasis
+): UsageRecord {
   if (RECORDED.has(stored.status) && sameRequest(stored, request, basis)) return stored
-  throw new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, suppliedDetails({ tenantId: stored.tenantId, idempotencyKey: stored.idempotencyKey }))
+  throw new AiTokensException(
+    'AI_TOKENS_IDEMPOTENCY_CONFLICT',
+    undefined,
+    suppliedDetails({ tenantId: stored.tenantId, idempotencyKey: stored.idempotencyKey })
+  )
 }
 
 /** Whether two tool unit maps name the same units with the same counts, in any order: an absent map and an empty one are the same. */
-function sameUnits(first: Record<string, number> = {}, second: Record<string, number> = {}): boolean {
+function sameUnits(
+  first: Record<string, number> = {},
+  second: Record<string, number> = {}
+): boolean {
   const names = Object.keys(first)
-  return names.length === Object.keys(second).length && names.every((name) => first[name] === second[name])
+  return (
+    names.length === Object.keys(second).length &&
+    names.every((name) => first[name] === second[name])
+  )
 }
 
 /**
@@ -82,9 +104,16 @@ function sameUnits(first: Record<string, number> = {}, second: Record<string, nu
  * it was billed for, so a late retry of the original call still finds its hold; a captured or released hold is returned whatever units the
  * replay names.
  */
-export function heldReplay(stored: UsageRecord, extraUnits: Record<string, number> | undefined): UsageRecord {
+export function heldReplay(
+  stored: UsageRecord,
+  extraUnits: Record<string, number> | undefined
+): UsageRecord {
   if (stored.status !== 'pending' || sameUnits(stored.extraUnits, extraUnits)) return stored
-  throw new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, suppliedDetails({ tenantId: stored.tenantId, idempotencyKey: stored.idempotencyKey }))
+  throw new AiTokensException(
+    'AI_TOKENS_IDEMPOTENCY_CONFLICT',
+    undefined,
+    suppliedDetails({ tenantId: stored.tenantId, idempotencyKey: stored.idempotencyKey })
+  )
 }
 
 /**
@@ -92,7 +121,9 @@ export function heldReplay(stored: UsageRecord, extraUnits: Record<string, numbe
  * failed as well, so the caller does not guess. A refusal of the realm guard from that lookup is folded into `undefined` too: nothing moves on
  * this path, and the caller goes on to raise the failure that brought it here.
  */
-export async function rowAfterFailure(find: () => Promise<UsageRecord | null>): Promise<UsageRecord | null | undefined> {
+export async function rowAfterFailure(
+  find: () => Promise<UsageRecord | null>
+): Promise<UsageRecord | null | undefined> {
   // A native wait, never a chain: the species a chain reads is live, and a host that plants it would answer for the ledger. The realm is
   // not re-checked here, since a refusal from the lookup is one of the failures this folds.
   const pending = find()

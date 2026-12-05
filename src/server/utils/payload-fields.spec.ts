@@ -52,7 +52,7 @@ const BASE: NewUsageRecord = {
   isSystemCost: false,
   systemCostCategory: 'cat',
   enforced: false,
-  occurredAt: new Date('2026-06-01T00:00:00.000Z'),
+  occurredAt: new Date('2026-06-01T00:00:00.000Z')
 }
 
 /** One change per field. The compiler rejects a record field that has no entry. */
@@ -96,12 +96,14 @@ const CHANGES: Record<keyof NewUsageRecord, Partial<NewUsageRecord>> = {
   isSystemCost: { isSystemCost: true },
   systemCostCategory: { systemCostCategory: 'other' },
   enforced: { enforced: true },
-  occurredAt: { occurredAt: new Date('2026-06-02T00:00:00.000Z') },
+  occurredAt: { occurredAt: new Date('2026-06-02T00:00:00.000Z') }
 }
 
 /** The role of each field, read back from the table. */
 const FIELD_ROLES = Object.fromEntries(
-  (Object.entries(ROLE_FIELDS) as [FieldRole, readonly (keyof NewUsageRecord)[]][]).flatMap(([role, fields]) => fields.map((field) => [field, role])),
+  (Object.entries(ROLE_FIELDS) as [FieldRole, readonly (keyof NewUsageRecord)[]][]).flatMap(
+    ([role, fields]) => fields.map((field) => [field, role])
+  )
 ) as Record<keyof NewUsageRecord, FieldRole>
 const KEYS = Object.keys(CHANGES) as (keyof NewUsageRecord)[]
 
@@ -126,8 +128,12 @@ describe('every record field has a role the hash and the replay check respect', 
     const changes = (basis: { providerReported: boolean; occurredAtSupplied: boolean }): boolean =>
       requestFingerprint({ ...BASE, ...CHANGES[key] }, basis) !== requestFingerprint(BASE, basis)
     expect(changes({ providerReported: false, occurredAtSupplied: false })).toBe(role === 'request')
-    expect(changes({ providerReported: true, occurredAtSupplied: false })).toBe(role === 'request' || role === 'rated-cost')
-    expect(changes({ providerReported: false, occurredAtSupplied: true })).toBe(role === 'request' || role === 'occurred-at')
+    expect(changes({ providerReported: true, occurredAtSupplied: false })).toBe(
+      role === 'request' || role === 'rated-cost'
+    )
+    expect(changes({ providerReported: false, occurredAtSupplied: true })).toBe(
+      role === 'request' || role === 'occurred-at'
+    )
   })
 })
 
@@ -138,23 +144,33 @@ describe('sameRequest', () => {
   /** A row that kept the empty model and one that was named after `baseModel` are the same request as a response with no model. */
   it.each([
     ['named after baseModel', named],
-    ['kept empty', { ...named, model: '' }],
+    ['kept empty', { ...named, model: '' }]
   ])('matches a stored row that %s when the response carried no model', (_name, stored) => {
     expect(sameRequest(stored, named, basis)).toBe(true)
   })
 
   /** A response that did carry a model is a different request from a row whose model was empty. */
   it('does not match an empty-model row when the response named a model', () => {
-    expect(sameRequest({ ...named, model: '' }, named, { ...basis, responseModel: 'claude-sonnet-4-5' })).toBe(false)
+    expect(
+      sameRequest({ ...named, model: '' }, named, { ...basis, responseModel: 'claude-sonnet-4-5' })
+    ).toBe(false)
   })
 
   /** The empty-model allowance does not reach a different baseModel. */
   it('does not match another requested model', () => {
-    expect(sameRequest({ ...named, model: '', requestedModel: 'claude-haiku-4-5' }, named, basis)).toBe(false)
+    expect(
+      sameRequest({ ...named, model: '', requestedModel: 'claude-haiku-4-5' }, named, basis)
+    ).toBe(false)
   })
 
   /** A tag list in another order is another request, as it is for the payload hash. */
   it('treats tag order as part of the request', () => {
-    expect(sameRequest({ ...BASE, tags: ['a', 'b'] }, { ...BASE, tags: ['b', 'a'] }, { ...basis, responseModel: BASE.model })).toBe(false)
+    expect(
+      sameRequest(
+        { ...BASE, tags: ['a', 'b'] },
+        { ...BASE, tags: ['b', 'a'] },
+        { ...basis, responseModel: BASE.model }
+      )
+    ).toBe(false)
   })
 })

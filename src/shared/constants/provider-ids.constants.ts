@@ -21,7 +21,7 @@ export const PROVIDER_IDS = [
   'openrouter',
   'deepseek',
   'xai',
-  'groq',
+  'groq'
 ] as const
 
 /** A provider id known to the library at build time (excludes custom ids). */

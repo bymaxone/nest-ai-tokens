@@ -25,10 +25,27 @@ import { WalletService } from './wallet.service'
 import { defined } from '../../../test/fakes/defined'
 
 const GRACE = 300
-const ESTIMATE: HoldEstimate = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, maxOutputTokens: 500 }
+const ESTIMATE: HoldEstimate = {
+  provider: 'openai',
+  model: 'gpt-5',
+  operation: 'chat',
+  inputTokens: 1000,
+  maxOutputTokens: 500
+}
 const USAGE: NormalizedUsage = {
-  provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0,
-  reasoningTokens: 0, audioInTokens: 0, audioOutTokens: 0, imageInTokens: 0, imageOutTokens: 0,
+  provider: 'openai',
+  model: 'gpt-5',
+  operation: 'chat',
+  inputTokens: 1000,
+  outputTokens: 500,
+  cacheReadTokens: 0,
+  cacheWrite5mTokens: 0,
+  cacheWrite1hTokens: 0,
+  reasoningTokens: 0,
+  audioInTokens: 0,
+  audioOutTokens: 0,
+  imageInTokens: 0,
+  imageOutTokens: 0
 }
 
 function context(over: Partial<MeteringContext> = {}): MeteringContext {
@@ -38,11 +55,19 @@ function context(over: Partial<MeteringContext> = {}): MeteringContext {
 /** A clock that moves only when told to, plus a distinct instant per read so two attempts never share one. */
 function clock(): { now: () => Date; advance: (seconds: number) => void } {
   const state = { at: Date.now(), reads: 0 }
-  return { now: (): Date => new Date(state.at + (state.reads += 1)), advance: (seconds): void => void (state.at += seconds * 1000) }
+  return {
+    now: (): Date => new Date(state.at + (state.reads += 1)),
+    advance: (seconds): void => void (state.at += seconds * 1000)
+  }
 }
 
 /** A step held open until the test releases it, and a signal that the step was reached. */
-function gate(): { wait: Promise<void>; open: () => void; reached: Promise<void>; reach: () => void } {
+function gate(): {
+  wait: Promise<void>
+  open: () => void
+  reached: Promise<void>
+  reach: () => void
+} {
   let open = (): void => undefined
   let reach = (): void => undefined
   const wait = new Promise<void>((resolve) => void (open = resolve))
@@ -72,15 +97,35 @@ function fixtureOptions(): ReturnType<typeof applyDefaults> {
     holds: { ttlSeconds: 3_600, reaperIntervalSeconds: 300 },
     wallets: { creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' },
     budgets: { defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true },
-    settlement: { graceSeconds: GRACE },
+    settlement: { graceSeconds: GRACE }
   })
 }
 
 /** Price gpt-5, fund the wallet and give the tenant a monthly budget. */
-async function seedFixture(pricingStore: InMemoryPricingStore, wallets: WalletService, budgets: BudgetService): Promise<void> {
-  await pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
-  await wallets.grant({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd: 10_000_000_000n, idempotencyKey: 'grant', reason: 'seed' })
-  await budgets.upsertBudget({ tenantId: 'tenant-1', scope: { type: 'tenant', id: 'tenant-1' }, window: 'month', limitNanoUsd: 1_000_000_000n })
+async function seedFixture(
+  pricingStore: InMemoryPricingStore,
+  wallets: WalletService,
+  budgets: BudgetService
+): Promise<void> {
+  await pricingStore.upsertPrice({
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    serviceTier: 'standard',
+    inputNanoUsdPerMillion: 1_250_000_000n,
+    outputNanoUsdPerMillion: 10_000_000_000n,
+    effectiveFrom: new Date(0)
+  })
+  await wallets.grant(
+    { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
+    { amountNanoUsd: 10_000_000_000n, idempotencyKey: 'grant', reason: 'seed' }
+  )
+  await budgets.upsertBudget({
+    tenantId: 'tenant-1',
+    scope: { type: 'tenant', id: 'tenant-1' },
+    window: 'month',
+    limitNanoUsd: 1_000_000_000n
+  })
 }
 
 async function rig(withWallet = true): Promise<Rig> {
@@ -91,28 +136,71 @@ async function rig(withWallet = true): Promise<Rig> {
   const budgetStore = new InMemoryBudgetStore({ now })
   const options = fixtureOptions()
   const { wallets: walletOptions, budgets: budgetOptions } = options
-  if (!walletOptions.enabled || !budgetOptions.enabled) throw new Error('the fixture enables wallets and budgets')
+  if (!walletOptions.enabled || !budgetOptions.enabled)
+    throw new Error('the fixture enables wallets and budgets')
   const ledger = new LedgerService(ledgerStore, options)
   const wallets = new WalletService(walletStore, walletOptions)
   const budgets = new BudgetService(budgetStore, ledger, budgetOptions, now)
-  const instance = (): MeteringService => new MeteringService(ledger, new PricingService(options, pricingStore), new MarkupResolver(options), options, undefined, withWallet ? wallets : undefined, budgets, now)
+  const instance = (): MeteringService =>
+    new MeteringService(
+      ledger,
+      new PricingService(options, pricingStore),
+      new MarkupResolver(options),
+      options,
+      undefined,
+      withWallet ? wallets : undefined,
+      budgets,
+      now
+    )
   const service = instance()
   await seedFixture(pricingStore, wallets, budgets)
-  const sweeper = new BudgetReferenceSweeper(budgetStore, ledger, { graceSeconds: options.settlement.graceSeconds, holdTtlSeconds: options.holds.ttlSeconds, retentionSeconds: options.settlement.retentionSeconds }, now)
-  return { service, other: instance(), ledgerStore, pricingStore, walletStore, budgetStore, budgets, sweeper, advance }
+  const sweeper = new BudgetReferenceSweeper(
+    budgetStore,
+    ledger,
+    {
+      graceSeconds: options.settlement.graceSeconds,
+      holdTtlSeconds: options.holds.ttlSeconds,
+      retentionSeconds: options.settlement.retentionSeconds
+    },
+    now
+  )
+  return {
+    service,
+    other: instance(),
+    ledgerStore,
+    pricingStore,
+    walletStore,
+    budgetStore,
+    budgets,
+    sweeper,
+    advance
+  }
 }
 
 /** What the window holds and which references stand, the two things a run is compared by. */
-async function outcome(r: Rig): Promise<{ spent: bigint; tokens: number; count: number; references: string[] }> {
+async function outcome(
+  r: Rig
+): Promise<{ spent: bigint; tokens: number; count: number; references: string[] }> {
   const [status] = await r.budgets.status('tenant-1', { type: 'user', id: 'u1' })
-  return { spent: defined(status).spent.nanoUsd, tokens: defined(status).spent.tokens, count: defined(status).spent.count, references: r.budgetStore.heldReferences() }
+  return {
+    spent: defined(status).spent.nanoUsd,
+    tokens: defined(status).spent.tokens,
+    count: defined(status).spent.count,
+    references: r.budgetStore.heldReferences()
+  }
 }
 
 type Call = 'hold' | 'record'
 type Stall = 'append' | 'wallet debit'
 
 /** Start a call, stall it at one step, run `during` while it is stuck, then let it finish. */
-async function run(r: Rig, call: Call, key: string, stall: Stall | null, during: () => Promise<void>): Promise<void> {
+async function run(
+  r: Rig,
+  call: Call,
+  key: string,
+  stall: Stall | null,
+  during: () => Promise<void>
+): Promise<void> {
   const g = gate()
   if (stall === 'append') {
     const original = r.ledgerStore.append.bind(r.ledgerStore)
@@ -129,7 +217,10 @@ async function run(r: Rig, call: Call, key: string, stall: Stall | null, during:
       return original(...args)
     })
   }
-  const started = call === 'hold' ? r.service.hold(context({ idempotencyKey: key }), ESTIMATE) : r.service.record({ usage: USAGE, context: context({ enforce: true, idempotencyKey: key }) })
+  const started =
+    call === 'hold'
+      ? r.service.hold(context({ idempotencyKey: key }), ESTIMATE)
+      : r.service.record({ usage: USAGE, context: context({ enforce: true, idempotencyKey: key }) })
   if (stall !== null) await g.reached
   await during()
   g.open()
@@ -149,30 +240,33 @@ describe('a call that outlives the grace of the budget-reference sweep', () => {
     ['hold', 'append'],
     ['hold', 'wallet debit'],
     ['record', 'append'],
-    ['record', 'wallet debit'],
-  ] as [Call, Stall][])('counts a %s once and ends with one committed reference when its %s outlives the grace', async (call, stall) => {
-    const control = await rig()
-    await run(control, call, 'k1', null, () => Promise.resolve())
-    const expected = await outcome(control)
-    expect(expected.references).toHaveLength(1)
-    expect(expected.spent > 0n).toBe(true)
+    ['record', 'wallet debit']
+  ] as [Call, Stall][])(
+    'counts a %s once and ends with one committed reference when its %s outlives the grace',
+    async (call, stall) => {
+      const control = await rig()
+      await run(control, call, 'k1', null, () => Promise.resolve())
+      const expected = await outcome(control)
+      expect(expected.references).toHaveLength(1)
+      expect(expected.spent > 0n).toBe(true)
 
-    const slow = await rig()
-    let midway = { spent: -1n, references: [] as string[] }
-    await run(slow, call, 'k1', stall, async () => {
+      const slow = await rig()
+      let midway = { spent: -1n, references: [] as string[] }
+      await run(slow, call, 'k1', stall, async () => {
+        slow.advance(GRACE + 1)
+        await slow.sweeper.sweep()
+        const seen = await outcome(slow)
+        midway = { spent: seen.spent, references: seen.references }
+      })
+      // While the call was stuck the sweep gave the movement back: the window did not count it.
+      expect(midway).toEqual({ spent: 0n, references: [] })
+      expect(await outcome(slow)).toEqual(expected)
+      // A further sweep, and a replay of the call, change nothing.
       slow.advance(GRACE + 1)
       await slow.sweeper.sweep()
-      const seen = await outcome(slow)
-      midway = { spent: seen.spent, references: seen.references }
-    })
-    // While the call was stuck the sweep gave the movement back: the window did not count it.
-    expect(midway).toEqual({ spent: 0n, references: [] })
-    expect(await outcome(slow)).toEqual(expected)
-    // A further sweep, and a replay of the call, change nothing.
-    slow.advance(GRACE + 1)
-    await slow.sweeper.sweep()
-    expect(await outcome(slow)).toEqual(expected)
-  })
+      expect(await outcome(slow)).toEqual(expected)
+    }
+  )
 
   /**
    * The PM's condition: an attempt that dies after the take and before the append holds its movement, and a retry at another
@@ -191,7 +285,15 @@ describe('a call that outlives the grace of the budget-reference sweep', () => {
     dead.catch(() => undefined)
     await never.reached
     // The price changes: the same key now estimates a different amount.
-    await r.pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 2_500_000_000n, outputNanoUsdPerMillion: 20_000_000_000n, effectiveFrom: new Date(Date.now()) })
+    await r.pricingStore.upsertPrice({
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      serviceTier: 'standard',
+      inputNanoUsdPerMillion: 2_500_000_000n,
+      outputNanoUsdPerMillion: 20_000_000_000n,
+      effectiveFrom: new Date(Date.now())
+    })
     // The pricing cache holds a rate for its TTL; once past it, the retry rates at the new price.
     r.advance(GRACE + 1)
     await expect(r.other.hold(context({ idempotencyKey: 'k9' }), ESTIMATE)).rejects.toThrow()

@@ -21,7 +21,9 @@ import { HoldReaper } from './hold-reaper'
 
 /** The object events a logger spy received for one catalog entry, in order. */
 function eventsOf(spy: jest.SpyInstance, def: LogEventDef): Record<string, unknown>[] {
-  return spy.mock.calls.map(([entry]) => entry as Record<string, unknown>).filter((entry) => entry.event === def.event)
+  return spy.mock.calls
+    .map(([entry]) => entry as Record<string, unknown>)
+    .filter((entry) => entry.event === def.event)
 }
 
 /** A representative metering context. */
@@ -30,7 +32,13 @@ function context(over: Partial<MeteringContext> = {}): MeteringContext {
 }
 
 /** A variant-A estimate for a 1000-in / 500-out gpt-5 chat call. */
-const ESTIMATE = { provider: 'openai' as const, model: 'gpt-5', operation: 'chat' as const, inputTokens: 1000, maxOutputTokens: 500 }
+const ESTIMATE = {
+  provider: 'openai' as const,
+  model: 'gpt-5',
+  operation: 'chat' as const,
+  inputTokens: 1000,
+  maxOutputTokens: 500
+}
 
 /** The resolved options of this spec: a wallet, no budgets, a one-second reaper interval. */
 function fixtureOptions(ttlSeconds: number): ResolvedAiTokensOptions {
@@ -40,14 +48,27 @@ function fixtureOptions(ttlSeconds: number): ResolvedAiTokensOptions {
     ledger: { hashChain: false },
     pricing: { strict: false, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} },
     holds: { ttlSeconds, reaperIntervalSeconds: 1 },
-    wallets: { enabled: true, creditRateNanoUsd: 1_000_000_000n, overdraftNanoUsd: 0n, burnOrder: 'expiry' },
-    budgets: { enabled: false },
+    wallets: {
+      enabled: true,
+      creditRateNanoUsd: 1_000_000_000n,
+      overdraftNanoUsd: 0n,
+      burnOrder: 'expiry'
+    },
+    budgets: { enabled: false }
   } as ResolvedAiTokensOptions
 }
 
 /** Price gpt-5 (the write is not awaited, as the in-memory store settles it at once). */
 function seedPrice(pricingStore: InMemoryPricingStore): void {
-  void pricingStore.upsertPrice({ provider: 'openai', model: 'gpt-5', operation: 'chat', serviceTier: 'standard', inputNanoUsdPerMillion: 1_250_000_000n, outputNanoUsdPerMillion: 10_000_000_000n, effectiveFrom: new Date(0) })
+  void pricingStore.upsertPrice({
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    serviceTier: 'standard',
+    inputNanoUsdPerMillion: 1_250_000_000n,
+    outputNanoUsdPerMillion: 10_000_000_000n,
+    effectiveFrom: new Date(0)
+  })
 }
 
 /** Build a metering stack sharing ONE ledger store across N reaper instances. */
@@ -69,14 +90,34 @@ function build(ttlSeconds = 60): {
   const ledger = new LedgerService(ledgerStore, options)
   const pricing = new PricingService(options, pricingStore)
   const wallets = new WalletService(walletStore, options.wallets as never)
-  const service = new MeteringService(ledger, pricing, new MarkupResolver(options), options, undefined, wallets, undefined, now)
+  const service = new MeteringService(
+    ledger,
+    pricing,
+    new MarkupResolver(options),
+    options,
+    undefined,
+    wallets,
+    undefined,
+    now
+  )
   seedPrice(pricingStore)
-  return { ledgerStore, walletStore, service, ledger, options, now, reaper: (): HoldReaper => new HoldReaper(ledger, service, options, now) }
+  return {
+    ledgerStore,
+    walletStore,
+    service,
+    ledger,
+    options,
+    now,
+    reaper: (): HoldReaper => new HoldReaper(ledger, service, options, now)
+  }
 }
 
 /** Grant the default user wallet. */
 async function grant(wallets: WalletService, amountNanoUsd: bigint): Promise<void> {
-  await wallets.grant({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }, { amountNanoUsd, idempotencyKey: 'g1', reason: 'seed' })
+  await wallets.grant(
+    { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
+    { amountNanoUsd, idempotencyKey: 'g1', reason: 'seed' }
+  )
 }
 
 describe('HoldReaper', () => {
@@ -103,7 +144,9 @@ describe('HoldReaper', () => {
 
   /** A shutdown with no running timer is a safe no-op. */
   it('is a safe no-op when shut down before bootstrap', () => {
-    expect(() => { build().reaper().onApplicationShutdown(); }).not.toThrow()
+    expect(() => {
+      build().reaper().onApplicationShutdown()
+    }).not.toThrow()
   })
 
   /**
@@ -131,9 +174,27 @@ describe('HoldReaper', () => {
     const reaper = new HoldReaper(built.ledger, built.service, built.options, () => later)
     await reaper.sweep()
     expect((await wallets.getBalance(walletRef)).nanoUsd).toBe(100_000_000n)
-    const usage: NormalizedUsage = { provider: 'openai', model: 'gpt-5', operation: 'chat', inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, reasoningTokens: 0, audioInTokens: 0, audioOutTokens: 0, imageInTokens: 0, imageOutTokens: 0 }
-    const captureError = await built.service.capture(hold, context(), usage).catch((e: unknown) => e)
-    expect((captureError as { getResponse: () => { error: { code: string } } }).getResponse().error.code).toBe('AI_TOKENS_HOLD_EXPIRED')
+    const usage: NormalizedUsage = {
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      inputTokens: 1,
+      outputTokens: 1,
+      cacheReadTokens: 0,
+      cacheWrite5mTokens: 0,
+      cacheWrite1hTokens: 0,
+      reasoningTokens: 0,
+      audioInTokens: 0,
+      audioOutTokens: 0,
+      imageInTokens: 0,
+      imageOutTokens: 0
+    }
+    const captureError = await built.service
+      .capture(hold, context(), usage)
+      .catch((e: unknown) => e)
+    expect(
+      (captureError as { getResponse: () => { error: { code: string } } }).getResponse().error.code
+    ).toBe('AI_TOKENS_HOLD_EXPIRED')
   })
 
   /** Two reaper instances racing on one store reclaim each expired hold exactly once. */
@@ -150,7 +211,9 @@ describe('HoldReaper', () => {
     expect(restoreSpy).toHaveBeenCalledTimes(1)
     // The reaper always flags the release as `expired = true` — kills BooleanLiteral→false on the third argument:
     expect(restoreSpy).toHaveBeenCalledWith(expect.anything(), 'expired', true)
-    expect((await wallets.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(100_000_000n)
+    expect(
+      (await wallets.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd
+    ).toBe(100_000_000n)
   })
 
   /** With no injected clock, the reaper sweeps against the real wall clock. */
@@ -167,7 +230,9 @@ describe('HoldReaper', () => {
     await grant(wallets, 100_000_000n)
     await built.service.hold(context(), ESTIMATE)
     await built.reaper().sweep()
-    expect((await wallets.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(93_750_000n)
+    expect(
+      (await wallets.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd
+    ).toBe(93_750_000n)
     expect(built.ledgerStore.all().filter((r) => r.status === 'pending')).toHaveLength(1)
   })
 
@@ -179,14 +244,21 @@ describe('HoldReaper', () => {
     await built.service.hold(context({ idempotencyKey: 'a' }), ESTIMATE)
     await built.service.hold(context({ idempotencyKey: 'b' }), ESTIMATE)
     const later = new Date(built.now().getTime() + 3_600_000)
-    jest.spyOn(built.service, 'restoreReleasedHold').mockRejectedValueOnce(new Error('restore down')).mockResolvedValue()
+    jest
+      .spyOn(built.service, 'restoreReleasedHold')
+      .mockRejectedValueOnce(new Error('restore down'))
+      .mockResolvedValue()
     const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const reaper = new HoldReaper(built.ledger, built.service, built.options, () => later)
     await reaper.sweep()
     // The failed hold was logged — kills BlockStatement→{} which would empty the catch and skip the warning:
     const failed = eventsOf(warnSpy, LOG_EVENTS.reaperHoldFailed)
     expect(failed).toHaveLength(1)
-    expect(failed[0]).toEqual({ event: LOG_EVENTS.reaperHoldFailed.event, message: 'failed to reap an expired hold', holdId: expect.any(String) as unknown })
+    expect(failed[0]).toEqual({
+      event: LOG_EVENTS.reaperHoldFailed.event,
+      message: 'failed to reap an expired hold',
+      holdId: expect.any(String) as unknown
+    })
     expect(JSON.stringify(failed[0])).not.toContain('restore down')
     warnSpy.mockRestore()
     // The batch continued: exactly one hold remains released-but-unrestored is acceptable; both were transitioned.
@@ -204,14 +276,20 @@ describe('HoldReaper', () => {
     await grant(wallets, 100_000_000n)
     await built.service.hold(context(), ESTIMATE)
     const later = new Date(built.now().getTime() + 3_600_000)
-    const dropped = Object.assign(new Error('Connection terminated unexpectedly'), { code: 'ECONNRESET' })
+    const dropped = Object.assign(new Error('Connection terminated unexpectedly'), {
+      code: 'ECONNRESET'
+    })
     jest.spyOn(built.ledger, 'findExpiredHolds').mockRejectedValueOnce(dropped)
     const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const reaper = new HoldReaper(built.ledger, built.service, built.options, () => later)
     try {
       await expect(reaper.sweep()).resolves.toBeUndefined()
       expect(eventsOf(warnSpy, LOG_EVENTS.reaperScanFailed)).toEqual([
-        { event: LOG_EVENTS.reaperScanFailed.event, message: 'ai_tokens.hold_reaper.scan_failed the scan of expired holds failed', error: 'name=Error code=ECONNRESET' },
+        {
+          event: LOG_EVENTS.reaperScanFailed.event,
+          message: 'ai_tokens.hold_reaper.scan_failed the scan of expired holds failed',
+          error: 'name=Error code=ECONNRESET'
+        }
       ])
       expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('Connection terminated')
       expect((await wallets.getBalance(walletRef)).nanoUsd).toBe(93_750_000n)
@@ -228,8 +306,17 @@ describe('HoldReaper', () => {
     [(): unknown => Object.assign(new Error('bad'), { code: { host: 'db' } }), 'name=Error'],
     [(): unknown => new Error('bad'), 'name=Error'],
     [(): unknown => ({ password: 'secret' }), 'non-Error rejection'],
-    [(): unknown => Object.assign(new Error('connect ECONNREFUSED 10.0.0.1 password=s3cr3t'), { code: 'ECONNREFUSED 10.0.0.1' }), 'name=Error'],
-    [(): unknown => new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, { code: 'P2010' }), 'name=AiTokensException code=AI_TOKENS_STORE_ERROR'],
+    [
+      (): unknown =>
+        Object.assign(new Error('connect ECONNREFUSED 10.0.0.1 password=s3cr3t'), {
+          code: 'ECONNREFUSED 10.0.0.1'
+        }),
+      'name=Error'
+    ],
+    [
+      (): unknown => new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, { code: 'P2010' }),
+      'name=AiTokensException code=AI_TOKENS_STORE_ERROR'
+    ]
   ])('summarises a scan rejection safely (%#)', async (make, expected) => {
     const built = build(60)
     jest.spyOn(built.ledger, 'findExpiredHolds').mockRejectedValueOnce(make())
@@ -237,7 +324,11 @@ describe('HoldReaper', () => {
     try {
       await expect(built.reaper().sweep()).resolves.toBeUndefined()
       expect(eventsOf(warnSpy, LOG_EVENTS.reaperScanFailed)).toEqual([
-        { event: LOG_EVENTS.reaperScanFailed.event, message: 'ai_tokens.hold_reaper.scan_failed the scan of expired holds failed', error: expected },
+        {
+          event: LOG_EVENTS.reaperScanFailed.event,
+          message: 'ai_tokens.hold_reaper.scan_failed the scan of expired holds failed',
+          error: expected
+        }
       ])
       expect(JSON.stringify(warnSpy.mock.calls)).not.toMatch(/s3cr3t|10\.0\.0\.1|secret/)
     } finally {
@@ -255,7 +346,11 @@ describe('HoldReaper', () => {
       reaper.onApplicationBootstrap()
       await jest.advanceTimersByTimeAsync(1_000)
       expect(eventsOf(warnSpy, LOG_EVENTS.reaperSweepFailed)).toEqual([
-        { event: LOG_EVENTS.reaperSweepFailed.event, message: 'ai_tokens.hold_reaper.sweep_failed a timer-driven sweep failed', error: 'name=Error' },
+        {
+          event: LOG_EVENTS.reaperSweepFailed.event,
+          message: 'ai_tokens.hold_reaper.sweep_failed a timer-driven sweep failed',
+          error: 'name=Error'
+        }
       ])
       expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('clock exploded')
     } finally {
@@ -276,7 +371,11 @@ describe('HoldReaper', () => {
     const built = build()
     const expired = Array.from({ length: 250 }, (_, index) => ({ id: `hold-${String(index)}` }))
     const left = new Set(expired.map((record) => record.id))
-    jest.spyOn(built.ledger, 'findExpiredHolds').mockImplementation((_cutoff, limit) => Promise.resolve(expired.filter((record) => left.has(record.id)).slice(0, limit) as never))
+    jest
+      .spyOn(built.ledger, 'findExpiredHolds')
+      .mockImplementation((_cutoff, limit) =>
+        Promise.resolve(expired.filter((record) => left.has(record.id)).slice(0, limit) as never)
+      )
     jest.spyOn(built.ledger, 'transition').mockImplementation((id) => {
       left.delete(id)
       return Promise.resolve(null)
@@ -310,11 +409,20 @@ describe('HoldReaper', () => {
 
   describe('the settlement sweep', () => {
     /** A hold released by its caller whose refund failed, as the owed row the sweep finds. */
-    async function owedRelease(built: ReturnType<typeof build>, wallets: WalletService): Promise<void> {
+    async function owedRelease(
+      built: ReturnType<typeof build>,
+      wallets: WalletService
+    ): Promise<void> {
       await grant(wallets, 10_000_000_000n)
       const hold = await built.service.hold(context(), ESTIMATE)
       jest.spyOn(wallets, 'refund').mockRejectedValueOnce(new Error('wallet down'))
-      await expect(built.service.release(hold, { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' } }, 'done')).rejects.toThrow('wallet down')
+      await expect(
+        built.service.release(
+          hold,
+          { tenantId: 'tenant-1', scope: { type: 'user', id: 'u1' } },
+          'done'
+        )
+      ).rejects.toThrow('wallet down')
     }
 
     /** Rebuild the wallet service the stack uses, so a spy reaches the refund the service calls. */
@@ -332,7 +440,11 @@ describe('HoldReaper', () => {
       built.options.settlement = { enabled: true, graceSeconds: 300, retentionSeconds: 604_800 }
       await built.reaper().sweep()
       expect(await built.ledger.findEffectsOwed(new Date(Date.now() + 60_000), 10)).toHaveLength(0)
-      const wallet = await walletsOf(built).reconcile({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })
+      const wallet = await walletsOf(built).reconcile({
+        tenantId: 'tenant-1',
+        ownerType: 'user',
+        ownerId: 'u1'
+      })
       expect(wallet.nanoUsd).toBe(10_000_000_000n)
     })
 
@@ -351,7 +463,9 @@ describe('HoldReaper', () => {
       const wallets = walletsOf(built)
       await owedRelease(built, wallets)
       await owedRelease(built, wallets)
-      jest.spyOn(built.service, 'settleOwedEffects').mockRejectedValue(new Error('wallet down 1000000000'))
+      jest
+        .spyOn(built.service, 'settleOwedEffects')
+        .mockRejectedValue(new Error('wallet down 1000000000'))
       const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
       try {
         await built.reaper().sweep()
@@ -361,9 +475,10 @@ describe('HoldReaper', () => {
         const [oldest] = await built.ledger.findEffectsOwed(new Date(Date.now() + 60_000), 10)
         expect(lines[0]).toEqual({
           event: LOG_EVENTS.reaperSettlementFailed.event,
-          message: 'ai_tokens.hold_reaper.settlement_sweep_failed rows the settlement sweep could not finish',
+          message:
+            'ai_tokens.hold_reaper.settlement_sweep_failed rows the settlement sweep could not finish',
           count: 2,
-          first: oldest?.record.id ?? '',
+          first: oldest?.record.id ?? ''
         })
         expect(JSON.stringify(lines)).not.toContain('1000000000')
       } finally {
@@ -379,7 +494,11 @@ describe('HoldReaper', () => {
       try {
         await expect(built.reaper().sweep()).resolves.toBeUndefined()
         expect(eventsOf(warn, LOG_EVENTS.reaperScanFailed)).toEqual([
-          { event: LOG_EVENTS.reaperScanFailed.event, message: 'ai_tokens.hold_reaper.scan_failed the scan of rows owing effects failed', error: 'name=Error' },
+          {
+            event: LOG_EVENTS.reaperScanFailed.event,
+            message: 'ai_tokens.hold_reaper.scan_failed the scan of rows owing effects failed',
+            error: 'name=Error'
+          }
         ])
         expect(JSON.stringify(warn.mock.calls)).not.toContain('database down')
       } finally {
@@ -411,10 +530,16 @@ describe('HoldReaper', () => {
       try {
         built.options.settlement = { enabled: true, graceSeconds: 7_200, retentionSeconds: 604_800 }
         await built.reaper().sweep()
-        expect((await wallets.reconcile({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).not.toBe(10_000_000_000n)
+        expect(
+          (await wallets.reconcile({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }))
+            .nanoUsd
+        ).not.toBe(10_000_000_000n)
         built.options.settlement = { enabled: true, graceSeconds: 300, retentionSeconds: 604_800 }
         await built.reaper().sweep()
-        expect((await wallets.reconcile({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' })).nanoUsd).toBe(10_000_000_000n)
+        expect(
+          (await wallets.reconcile({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }))
+            .nanoUsd
+        ).toBe(10_000_000_000n)
       } finally {
         warn.mockRestore()
       }
@@ -427,7 +552,9 @@ describe('HoldReaper', () => {
       const built = build()
       const sweep = jest.fn().mockResolvedValue(undefined)
       built.options.settlement = { enabled, graceSeconds: 300, retentionSeconds: 604_800 }
-      const reaper = new HoldReaper(built.ledger, built.service, built.options, built.now, { sweep } as never)
+      const reaper = new HoldReaper(built.ledger, built.service, built.options, built.now, {
+        sweep
+      } as never)
       return { sweep, run: (): Promise<void> => reaper.sweep() }
     }
 
@@ -453,7 +580,7 @@ describe('HoldReaper', () => {
   describe('the orphan-debit sweep', () => {
     function withOrphans(
       enabled: boolean,
-      supported = true,
+      supported = true
     ): { sweep: jest.Mock; boot: () => void; run: () => Promise<void> } {
       const built = build()
       const sweep = jest.fn().mockResolvedValue(undefined)
@@ -464,12 +591,14 @@ describe('HoldReaper', () => {
         built.options,
         built.now,
         undefined,
-        { sweep, supported } as never,
+        { sweep, supported } as never
       )
       return {
         sweep,
-        boot: (): void => { reaper.onApplicationBootstrap(); },
-        run: (): Promise<void> => reaper.sweep(),
+        boot: (): void => {
+          reaper.onApplicationBootstrap()
+        },
+        run: (): Promise<void> => reaper.sweep()
       }
     }
 
@@ -492,7 +621,11 @@ describe('HoldReaper', () => {
         expect(lines()).toEqual([])
         withOrphans(true, false).boot()
         expect(lines()).toEqual([
-          { event: LOG_EVENTS.reaperOrphanInactive.event, message: 'ai_tokens.hold_reaper.orphan_debit_sweep_inactive the wallet store lists no debits across wallets' },
+          {
+            event: LOG_EVENTS.reaperOrphanInactive.event,
+            message:
+              'ai_tokens.hold_reaper.orphan_debit_sweep_inactive the wallet store lists no debits across wallets'
+          }
         ])
       } finally {
         jest.clearAllTimers()

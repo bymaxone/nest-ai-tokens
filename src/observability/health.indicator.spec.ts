@@ -29,12 +29,17 @@ describe('AiTokensHealthIndicator', () => {
 
   /** A store with no ping is up, and says so. */
   it('is up with a detail when the store has no ping', async () => {
-    await expect(indicator().check()).resolves.toEqual({ status: 'up', details: { ping: 'not supported by the store' } })
+    await expect(indicator().check()).resolves.toEqual({
+      status: 'up',
+      details: { ping: 'not supported by the store' }
+    })
   })
 
   /** A failing ping is down and its error text never leaves. */
   it('is down on a failing ping without the error text', async () => {
-    const result = await indicator(() => Promise.reject(new Error('connection refused by db-host-marker'))).check()
+    const result = await indicator(() =>
+      Promise.reject(new Error('connection refused by db-host-marker'))
+    ).check()
     expect(result).toEqual({ status: 'down', details: { ping: 'failed' } })
     expect(JSON.stringify(result)).not.toContain('db-host-marker')
   })
@@ -125,14 +130,20 @@ describe('AiTokensHealthIndicator', () => {
   /** A signal that arrives already aborted sends nothing. */
   it('is down and sends no ping for a signal that is already aborted', async () => {
     const ping = jest.fn(() => Promise.resolve())
-    await expect(indicator(ping).check(AbortSignal.abort())).resolves.toEqual({ status: 'down', details: { ping: 'failed' } })
+    await expect(indicator(ping).check(AbortSignal.abort())).resolves.toEqual({
+      status: 'down',
+      details: { ping: 'failed' }
+    })
     expect(ping).not.toHaveBeenCalled()
   })
 
   /** A ping that never settles stops holding the indicator down once it is older than the window, and the next ping answers. */
   it('sends a replacement once the ping in flight is older than the window, and is up when it answers', async () => {
     jest.useFakeTimers()
-    const ping = jest.fn().mockImplementationOnce(() => new Promise<void>(() => undefined)).mockResolvedValue(undefined)
+    const ping = jest
+      .fn()
+      .mockImplementationOnce(() => new Promise<void>(() => undefined))
+      .mockResolvedValue(undefined)
     const probe = indicator(ping)
     const hung = probe.check()
     await jest.advanceTimersByTimeAsync(PING_TIMEOUT_MS)
@@ -178,7 +189,10 @@ describe('AiTokensHealthIndicator', () => {
   /** The age of the ping is read from a clock that does not step, so a wall clock set back an hour does not keep a hung ping shared. */
   it('sends a replacement when the wall clock steps back while the ping is hung', async () => {
     jest.useFakeTimers()
-    const ping = jest.fn().mockImplementationOnce(() => new Promise<void>(() => undefined)).mockResolvedValue(undefined)
+    const ping = jest
+      .fn()
+      .mockImplementationOnce(() => new Promise<void>(() => undefined))
+      .mockResolvedValue(undefined)
     const probe = indicator(ping)
     void probe.check()
     jest.setSystemTime(Date.now() - 3_600_000)

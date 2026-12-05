@@ -10,7 +10,7 @@ import {
   CREDITED_SQL,
   GRANT_REMAINING_JOINED_SQL,
   GRANT_REMAINING_JOIN_SQL,
-  clockSql,
+  clockSql
 } from './adapter-sql'
 import type { WalletBalanceBreakdown } from '../server'
 import { sql, type Sql } from './sql'
@@ -55,7 +55,11 @@ export interface BreakdownRow {
  * The spendable balance of `walletId` at `asOf` and the grants that hold it, in one statement: the `total` row, then a `bucket` row per grant effective and not
  * expired at `asOf` with a remainder, credited or not, in the burn order of the store. The `rank` column orders the buckets and is not read.
  */
-export function balanceBreakdownSql(walletId: string, asOf: Date, order: 'expiry' | 'priority' | 'fifo'): Sql {
+export function balanceBreakdownSql(
+  walletId: string,
+  asOf: Date,
+  order: 'expiry' | 'priority' | 'fifo'
+): Sql {
   const orderBy =
     order === 'priority'
       ? sql`"priority" ASC, "createdAt" ASC, "id" ASC`
@@ -80,13 +84,21 @@ export function balanceBreakdownSql(walletId: string, asOf: Date, order: 'expiry
 
 /** The breakdown a statement's rows describe: the grants that hold the balance and what no grant accounts for. */
 export function breakdownOf(asOf: Date, rows: readonly BreakdownRow[]): WalletBalanceBreakdown {
-  const buckets = rows.filter((row) => row.kind === 'bucket').map((row) => ({
-    grantEntryId: row.id ?? '',
-    remainingNanoUsd: row.remaining ?? 0n,
-    priority: row.priority ?? 0,
-    ...(row.expiresAt === null ? {} : { expiresAt: row.expiresAt }),
-    ...(row.reason === null ? {} : { reason: row.reason }),
-  }))
+  const buckets = rows
+    .filter((row) => row.kind === 'bucket')
+    .map((row) => ({
+      grantEntryId: row.id ?? '',
+      remainingNanoUsd: row.remaining ?? 0n,
+      priority: row.priority ?? 0,
+      ...(row.expiresAt === null ? {} : { expiresAt: row.expiresAt }),
+      ...(row.reason === null ? {} : { reason: row.reason })
+    }))
   const nanoUsd = rows.find((row) => row.kind === 'total')?.total ?? 0n
-  return { asOf, nanoUsd, unallocatedNanoUsd: nanoUsd - buckets.reduce((sum, bucket) => sum + bucket.remainingNanoUsd, 0n), buckets }
+  return {
+    asOf,
+    nanoUsd,
+    unallocatedNanoUsd:
+      nanoUsd - buckets.reduce((sum, bucket) => sum + bucket.remainingNanoUsd, 0n),
+    buckets
+  }
 }

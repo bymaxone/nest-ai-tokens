@@ -39,7 +39,7 @@ const CONTEXT_ROWS: Row[] = [
   ['metering.hold', [0, 'systemCostCategory'], NUMBER, TEXT('context.systemCostCategory')],
   ['metering.record', [0], NUMBER, OBJECT('input')],
   ['metering.record', [0, 'context'], NUMBER, OBJECT('context')],
-  ['metering.record', [0, 'context', 'tenantId'], NUMBER, TEXT('context.tenantId')],
+  ['metering.record', [0, 'context', 'tenantId'], NUMBER, TEXT('context.tenantId')]
 ]
 
 const ESTIMATE_ROWS: Row[] = [
@@ -64,7 +64,7 @@ const ESTIMATE_ROWS: Row[] = [
   ['pricing.resolveRate', [0, 'provider'], NUMBER, TEXT('provider')],
   ['pricing.resolveRate', [0, 'model'], NUMBER, TEXT('model')],
   ['pricing.resolveRate', [0, 'operation'], NUMBER, TEXT('operation')],
-  ['pricing.resolveRate', [0, 'serviceTier'], NUMBER, TEXT('serviceTier')],
+  ['pricing.resolveRate', [0, 'serviceTier'], NUMBER, TEXT('serviceTier')]
 ]
 
 const STORE_ROWS: Row[] = [
@@ -84,10 +84,30 @@ const STORE_ROWS: Row[] = [
   ['wallets.settleAdjustment', [1], NUMBER, OBJECT('input')],
   ['reports.summarize', [0], NUMBER, OBJECT('input')],
   ['reports.summarize', [0, 'groupBy'], NUMBER, 'groupBy must be an array'],
-  ['reports.summarize', [0, 'groupBy'], ['nonsense'], 'groupBy must name only the documented dimensions'],
-  ['reports.summarize', [0, 'groupBy'], ['toString'], 'groupBy must name only the documented dimensions'],
-  ['reports.summarize', [0, 'groupBy'], ['day', NUMBER], 'groupBy must name only the documented dimensions'],
-  ['reports.summarize', [0, 'groupBy'], [{ toString: () => 'day' }], 'groupBy must name only the documented dimensions'],
+  [
+    'reports.summarize',
+    [0, 'groupBy'],
+    ['nonsense'],
+    'groupBy must name only the documented dimensions'
+  ],
+  [
+    'reports.summarize',
+    [0, 'groupBy'],
+    ['toString'],
+    'groupBy must name only the documented dimensions'
+  ],
+  [
+    'reports.summarize',
+    [0, 'groupBy'],
+    ['day', NUMBER],
+    'groupBy must name only the documented dimensions'
+  ],
+  [
+    'reports.summarize',
+    [0, 'groupBy'],
+    [{ toString: () => 'day' }],
+    'groupBy must name only the documented dimensions'
+  ]
 ]
 
 const LIST = (name: string): string => `${name} must be a list of strings`
@@ -109,17 +129,37 @@ const IDENTIFIER_ROWS: Row[] = [
   ...ENTRY_CALLS.flatMap((call): Row[] => [
     [call, [1], NUMBER, OBJECT('input')],
     [call, [1, 'idempotencyKey'], NUMBER, TEXT('idempotencyKey')],
-    [call, [1, 'reason'], NUMBER, TEXT('reason')],
+    [call, [1, 'reason'], NUMBER, TEXT('reason')]
   ]),
-  ...['wallets.grant', 'wallets.refund', 'wallets.adjust'].map((call): Row => [call, [1, 'reason'], undefined, TEXT('reason')]),
-  ...['wallets.debit', 'wallets.refund'].map((call): Row => [call, [1, 'usageRecordId'], NUMBER, TEXT('usageRecordId')]),
+  ...['wallets.grant', 'wallets.refund', 'wallets.adjust'].map((call): Row => [
+    call,
+    [1, 'reason'],
+    undefined,
+    TEXT('reason')
+  ]),
+  ...['wallets.debit', 'wallets.refund'].map((call): Row => [
+    call,
+    [1, 'usageRecordId'],
+    NUMBER,
+    TEXT('usageRecordId')
+  ]),
   ['budgets.upsertBudget', [0], NUMBER, OBJECT('input')],
   ['budgets.upsertBudget', [0, 'scope'], NUMBER, OBJECT('scope')],
   ['budgets.upsertBudget', [0, 'scope', 'type'], NUMBER, TEXT('scope.type')],
   ['budgets.upsertBudget', [0, 'scope', 'id'], NUMBER, TEXT('scope.id')],
   ['budgets.upsertBudget', [0, 'id'], NUMBER, TEXT('id')],
-  ['budgets.upsertBudget', [0, 'limitTokens'], -1, 'limitTokens must be a whole number of 0 or more (§10.2)'],
-  ['budgets.upsertBudget', [0, 'limitCount'], -1, 'limitCount must be a whole number of 0 or more (§10.2)'],
+  [
+    'budgets.upsertBudget',
+    [0, 'limitTokens'],
+    -1,
+    'limitTokens must be a whole number of 0 or more (§10.2)'
+  ],
+  [
+    'budgets.upsertBudget',
+    [0, 'limitCount'],
+    -1,
+    'limitCount must be a whole number of 0 or more (§10.2)'
+  ],
   ['budgets.upsertBudget', [0, 'features'], STRING, LIST('features')],
   ['budgets.upsertBudget', [0, 'features'], [NUMBER], LIST('features')],
   ['budgets.rotateWindow', [0], NUMBER, TEXT('budgetId')],
@@ -140,21 +180,56 @@ const IDENTIFIER_ROWS: Row[] = [
   ['pricing.upsertPrice', [0, 'operation'], NUMBER, TEXT('operation')],
   ['pricing.upsertPrice', [0, 'inputNanoUsdPerMillion'], STRING, AMOUNT('inputNanoUsdPerMillion')],
   ['pricing.upsertPrice', [0, 'outputNanoUsdPerMillion'], -1n, AMOUNT('outputNanoUsdPerMillion')],
-  ['pricing.upsertPrice', [0, 'cacheReadNanoUsdPerMillion'], -1n, AMOUNT('cacheReadNanoUsdPerMillion')],
-  ['pricing.upsertPrice', [0, 'cacheWrite5mNanoUsdPerMillion'], -1n, AMOUNT('cacheWrite5mNanoUsdPerMillion')],
-  ['pricing.upsertPrice', [0, 'cacheWrite1hNanoUsdPerMillion'], -1n, AMOUNT('cacheWrite1hNanoUsdPerMillion')],
-  ['pricing.upsertPrice', [0, 'reasoningNanoUsdPerMillion'], -1n, AMOUNT('reasoningNanoUsdPerMillion')],
+  [
+    'pricing.upsertPrice',
+    [0, 'cacheReadNanoUsdPerMillion'],
+    -1n,
+    AMOUNT('cacheReadNanoUsdPerMillion')
+  ],
+  [
+    'pricing.upsertPrice',
+    [0, 'cacheWrite5mNanoUsdPerMillion'],
+    -1n,
+    AMOUNT('cacheWrite5mNanoUsdPerMillion')
+  ],
+  [
+    'pricing.upsertPrice',
+    [0, 'cacheWrite1hNanoUsdPerMillion'],
+    -1n,
+    AMOUNT('cacheWrite1hNanoUsdPerMillion')
+  ],
+  [
+    'pricing.upsertPrice',
+    [0, 'reasoningNanoUsdPerMillion'],
+    -1n,
+    AMOUNT('reasoningNanoUsdPerMillion')
+  ],
   ['pricing.upsertPrice', [0, 'audioInNanoUsdPerMillion'], -1n, AMOUNT('audioInNanoUsdPerMillion')],
-  ['pricing.upsertPrice', [0, 'audioOutNanoUsdPerMillion'], -1n, AMOUNT('audioOutNanoUsdPerMillion')],
+  [
+    'pricing.upsertPrice',
+    [0, 'audioOutNanoUsdPerMillion'],
+    -1n,
+    AMOUNT('audioOutNanoUsdPerMillion')
+  ],
   ['pricing.upsertPrice', [0, 'imageInNanoUsdPerMillion'], -1n, AMOUNT('imageInNanoUsdPerMillion')],
-  ['pricing.upsertPrice', [0, 'imageOutNanoUsdPerMillion'], -1n, AMOUNT('imageOutNanoUsdPerMillion')],
-  ['pricing.upsertPrice', [0, 'tierInputNanoUsdPerMillion'], -1n, AMOUNT('tierInputNanoUsdPerMillion')],
+  [
+    'pricing.upsertPrice',
+    [0, 'imageOutNanoUsdPerMillion'],
+    -1n,
+    AMOUNT('imageOutNanoUsdPerMillion')
+  ],
+  [
+    'pricing.upsertPrice',
+    [0, 'tierInputNanoUsdPerMillion'],
+    -1n,
+    AMOUNT('tierInputNanoUsdPerMillion')
+  ],
   ['pricing.upsertPrice', [0, 'serviceTier'], NUMBER, TEXT('serviceTier')],
   ['pricing.upsertPrice', [0, 'tierThresholdTokens'], STRING, COUNT('tierThresholdTokens')],
   ['pricing.getPriceHistory', [3], NUMBER, TEXT('serviceTier')],
   ['pricing.getPriceHistory', [0], NUMBER, TEXT('provider')],
   ['pricing.getPriceHistory', [1], NUMBER, TEXT('model')],
-  ['pricing.getPriceHistory', [2], NUMBER, TEXT('operation')],
+  ['pricing.getPriceHistory', [2], NUMBER, TEXT('operation')]
 ]
 
 /** Put `value` at `path` in the arguments. */
@@ -170,32 +245,66 @@ async function reasonOf(run: () => unknown): Promise<string | undefined> {
     await run()
   } catch (error) {
     if (!(error instanceof AiTokensException)) throw error
-    const { error: body } = error.getResponse() as { error: { code: string; details?: { reason?: string } } }
+    const { error: body } = error.getResponse() as {
+      error: { code: string; details?: { reason?: string } }
+    }
     return `${body.code} ${body.details?.reason ?? ''}`
   }
   return undefined
 }
 
 describe('the reason of a refused argument', () => {
-  it.each([...CONTEXT_ROWS, ...ESTIMATE_ROWS, ...STORE_ROWS, ...IDENTIFIER_ROWS])('names the argument at %s %j', async (call, path, value, reason) => {
-    const def = (await rig()).calls[call]
-    if (def === undefined) throw new Error(`no call named ${call}`)
-    const args = await def.base()
-    setAt(args, path, value)
-    expect(await reasonOf(() => def.run(args))).toBe(`AI_TOKENS_INVALID_CONFIG ${reason}`)
-  })
+  it.each([...CONTEXT_ROWS, ...ESTIMATE_ROWS, ...STORE_ROWS, ...IDENTIFIER_ROWS])(
+    'names the argument at %s %j',
+    async (call, path, value, reason) => {
+      const def = (await rig()).calls[call]
+      if (def === undefined) throw new Error(`no call named ${call}`)
+      const args = await def.base()
+      setAt(args, path, value)
+      expect(await reasonOf(() => def.run(args))).toBe(`AI_TOKENS_INVALID_CONFIG ${reason}`)
+    }
+  )
 
   /** A bad name field is named before a bad count, though the rate lookup would refuse the name later. */
-  it.each(['provider', 'model', 'operation'])('names a bad %s of an estimate before its bad inputTokens', async (field) => {
-    const def = defined((await rig()).calls['metering.estimateCost'])
-    const args = await def.base()
-    setAt(args, [0, field], NUMBER)
-    setAt(args, [0, 'inputTokens'], STRING)
-    expect(await reasonOf(() => def.run(args))).toBe(`AI_TOKENS_INVALID_CONFIG ${TEXT(field)}`)
-  })
+  it.each(['provider', 'model', 'operation'])(
+    'names a bad %s of an estimate before its bad inputTokens',
+    async (field) => {
+      const def = defined((await rig()).calls['metering.estimateCost'])
+      const args = await def.base()
+      setAt(args, [0, field], NUMBER)
+      setAt(args, [0, 'inputTokens'], STRING)
+      expect(await reasonOf(() => def.run(args))).toBe(`AI_TOKENS_INVALID_CONFIG ${TEXT(field)}`)
+    }
+  )
 
   /** Each guarded argument of the right kind is accepted: a guard that refused more than it should fails here. */
-  it.each(['metering.hold', 'metering.record', 'metering.estimateCost', 'pricing.resolveRate', 'ledger.findByIdempotencyKey', 'ledger.query', 'wallets.getBalance', 'wallets.getEntries', 'reports.summarize', 'metering.getStatus', 'metering.reverse', 'metering.capture', 'metering.release', ...ENTRY_CALLS, 'budgets.upsertBudget', 'budgets.rotateWindow', 'budgets.reconcileWindow', 'budgets.removeBudget', 'budgets.list', 'budgets.status', 'ledger.findById', 'ledger.sumCost', 'ledger.verifyChain', 'pricing.upsertPrice', 'pricing.getPriceHistory'])('accepts the arguments %s starts from', async (call) => {
+  it.each([
+    'metering.hold',
+    'metering.record',
+    'metering.estimateCost',
+    'pricing.resolveRate',
+    'ledger.findByIdempotencyKey',
+    'ledger.query',
+    'wallets.getBalance',
+    'wallets.getEntries',
+    'reports.summarize',
+    'metering.getStatus',
+    'metering.reverse',
+    'metering.capture',
+    'metering.release',
+    ...ENTRY_CALLS,
+    'budgets.upsertBudget',
+    'budgets.rotateWindow',
+    'budgets.reconcileWindow',
+    'budgets.removeBudget',
+    'budgets.list',
+    'budgets.status',
+    'ledger.findById',
+    'ledger.sumCost',
+    'ledger.verifyChain',
+    'pricing.upsertPrice',
+    'pricing.getPriceHistory'
+  ])('accepts the arguments %s starts from', async (call) => {
     const def = (await rig()).calls[call]
     if (def === undefined) throw new Error(`no call named ${call}`)
     const args = await def.base()
@@ -204,7 +313,20 @@ describe('the reason of a refused argument', () => {
 
   it('accepts every documented dimension to group a summary by, and the scope of an estimate', async () => {
     const { calls } = await rig()
-    const dimensions = ['day', 'week', 'month', 'feature', 'provider', 'model', 'operation', 'serviceTier', 'scope', 'beneficiary', 'tag', 'systemCostCategory']
+    const dimensions = [
+      'day',
+      'week',
+      'month',
+      'feature',
+      'provider',
+      'model',
+      'operation',
+      'serviceTier',
+      'scope',
+      'beneficiary',
+      'tag',
+      'systemCostCategory'
+    ]
     const summarize = calls['reports.summarize']
     const estimate = calls['metering.estimateCost']
     if (summarize === undefined || estimate === undefined) throw new Error('no call')

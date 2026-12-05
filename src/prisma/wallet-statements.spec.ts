@@ -10,7 +10,7 @@ import {
   mapWalletDebitRow,
   openGrantsSql,
   walletDebitsSql,
-  type WalletDebitRow,
+  type WalletDebitRow
 } from './wallet-statements'
 
 const T1 = new Date('2026-01-01T00:00:00.000Z')
@@ -21,7 +21,7 @@ describe('the wallet statements', () => {
   it.each([
     ['expiry', 'g."expiresAt" ASC NULLS LAST, g."createdAt" ASC, g."id" ASC'],
     ['priority', 'g."priority" ASC, g."createdAt" ASC, g."id" ASC'],
-    ['fifo', 'g."createdAt" ASC, g."id" ASC'],
+    ['fifo', 'g."createdAt" ASC, g."id" ASC']
   ] as const)('sorts the open grants of a wallet in %s order', (order, sort) => {
     const query = openGrantsSql('w1', order, T1)
     expect(query.text).toContain(`ORDER BY ${sort}`)
@@ -35,10 +35,10 @@ describe('the wallet statements', () => {
       olderThan: T2,
       newerThan: T1,
       limit: 25,
-      after: { createdAt: T1, id: 'e1' },
+      after: { createdAt: T1, id: 'e1' }
     })
     expect(query.text).toContain(
-      `left(e."idempotencyKey", $1::int) = $2 OR left(e."idempotencyKey", $3::int) = $4`,
+      `left(e."idempotencyKey", $1::int) = $2 OR left(e."idempotencyKey", $3::int) = $4`
     )
     expect(query.text).toContain(`e."type" = 'debit'`)
     expect(query.text).toContain('e."createdAt" >=')
@@ -59,7 +59,9 @@ describe('the wallet statements', () => {
 
   /** No prefix matches nothing, as in the in-memory store. */
   it('matches no debit when no prefix is given', () => {
-    expect(walletDebitsSql({ keyPrefixes: [], olderThan: T2, limit: 10 }).text).toContain('AND (FALSE) AND')
+    expect(walletDebitsSql({ keyPrefixes: [], olderThan: T2, limit: 10 }).text).toContain(
+      'AND (FALSE) AND'
+    )
   })
 
   /** The listing maps a row to the entry and the wallet it belongs to. */
@@ -78,7 +80,7 @@ describe('the wallet statements', () => {
       createdAt: T1,
       walletTenantId: 't1',
       walletOwnerType: 'user',
-      walletOwnerId: 'u1',
+      walletOwnerId: 'u1'
     }
     expect(mapWalletDebitRow(row)).toEqual({
       ref: { tenantId: 't1', ownerType: 'user', ownerId: 'u1' },
@@ -90,8 +92,8 @@ describe('the wallet statements', () => {
         priority: 0,
         effectiveAt: T1,
         idempotencyKey: 'hold:k',
-        createdAt: T1,
-      },
+        createdAt: T1
+      }
     })
   })
 })
@@ -112,11 +114,14 @@ describe('the balance statements', () => {
   it.each([
     ['expiry', '"expiresAt" ASC NULLS LAST, "createdAt" ASC, "id" ASC'],
     ['priority', '"priority" ASC, "createdAt" ASC, "id" ASC'],
-    ['fifo', '"createdAt" ASC, "id" ASC'],
-  ] as const)('orders the buckets of the breakdown in %s order after the total row', (order, sort) => {
-    const query = balanceBreakdownSql('w1', T1, order)
-    expect(query.text).toContain(`ORDER BY "rank" ASC, ${sort}`)
-    expect(query.text).toContain("'total' AS \"kind\"")
-    expect(query.values).toContain('w1')
-  })
+    ['fifo', '"createdAt" ASC, "id" ASC']
+  ] as const)(
+    'orders the buckets of the breakdown in %s order after the total row',
+    (order, sort) => {
+      const query = balanceBreakdownSql('w1', T1, order)
+      expect(query.text).toContain(`ORDER BY "rank" ASC, ${sort}`)
+      expect(query.text).toContain('\'total\' AS "kind"')
+      expect(query.values).toContain('w1')
+    }
+  )
 })

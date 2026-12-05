@@ -37,10 +37,20 @@ function wrapper(engine: PromiseConstructor): unknown {
 }
 
 describe.each([
-  ['a subclass of Promise', (engine: PromiseConstructor) => class Replacement extends (engine as unknown as new (executor: unknown) => object) {}],
+  [
+    'a subclass of Promise',
+    (engine: PromiseConstructor) =>
+      class Replacement extends (engine as unknown as new (executor: unknown) => object) {}
+  ],
   ['a wrapper function over the engine promise', wrapper],
   ['a Promise that is gone', () => undefined],
-  ['a Promise that is a plain function', () => function Replacement(): void { /* Never called: only the function itself is read. */ }],
+  [
+    'a Promise that is a plain function',
+    () =>
+      function Replacement(): void {
+        /* Never called: only the function itself is read. */
+      }
+  ]
 ])('the module loaded with %s as the global Promise', (_name, replace) => {
   it('loads, and answers as it does on a host with the engine promise', () => {
     const native = loadWith(replace)

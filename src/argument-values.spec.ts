@@ -13,10 +13,13 @@ import { snapshotOf } from './server/utils/date-guards'
 import { setRealmGuard } from './server/utils/prototype-guard'
 import { defined } from '../test/fakes/defined'
 
-
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
-beforeAll(() => { setRealmGuard(false); })
-afterAll(() => { setRealmGuard(true); })
+beforeAll(() => {
+  setRealmGuard(false)
+})
+afterAll(() => {
+  setRealmGuard(true)
+})
 
 const MAX = 9_223_372_036_854_775_807n
 /** The same bound as the text of a refusal. */
@@ -42,19 +45,64 @@ const NUL_ROWS: Row[] = [
   ['budgets.removeBudget', [0], NUL, NUL_REASON('budgetId')],
   ['pricing.getPriceHistory', [1], NUL, NUL_REASON('model')],
   ['pricing.upsertPrice', [0, 'provider'], NUL, NUL_REASON('provider')],
-  ['reports.summarize', [0, 'tenantId'], NUL, NUL_REASON('tenantId')],
+  ['reports.summarize', [0, 'tenantId'], NUL, NUL_REASON('tenantId')]
 ]
 
 const BIGINT_ROWS: Row[] = [
-  ['wallets.grant', [1, 'amountNanoUsd'], MAX + 1n, `grant amount must be a bigint from 1 to ${LIMIT}`],
-  ['wallets.debit', [1, 'amountNanoUsd'], MAX + 1n, `debit amount must be a bigint from 1 to ${LIMIT}`],
-  ['wallets.refund', [1, 'amountNanoUsd'], 10n ** 40n, `refund amount must be a bigint from 1 to ${LIMIT}`],
-  ['wallets.adjust', [1, 'amountNanoUsd'], -(10n ** 40n), `adjustment amount must be a non-zero bigint within -9223372036854775808 to ${LIMIT}`],
-  ['wallets.adjust', [1, 'amountNanoUsd'], MAX + 1n, `adjustment amount must be a non-zero bigint within -9223372036854775808 to ${LIMIT}`],
-  ['budgets.upsertBudget', [0, 'limitNanoUsd'], MAX + 1n, `limitNanoUsd must be a bigint from 0 to ${LIMIT} (§10.2)`],
-  ['pricing.upsertPrice', [0, 'inputNanoUsdPerMillion'], MAX + 1n, BIGINT('inputNanoUsdPerMillion')],
-  ['pricing.upsertPrice', [0, 'tierOutputNanoUsdPerMillion'], 10n ** 40n, BIGINT('tierOutputNanoUsdPerMillion')],
-  ['metering.hold(amount)', [1, 'amountNanoUsd'], MAX + 1n, `amountNanoUsd of a hold estimate must be a bigint from 0 to ${LIMIT}`],
+  [
+    'wallets.grant',
+    [1, 'amountNanoUsd'],
+    MAX + 1n,
+    `grant amount must be a bigint from 1 to ${LIMIT}`
+  ],
+  [
+    'wallets.debit',
+    [1, 'amountNanoUsd'],
+    MAX + 1n,
+    `debit amount must be a bigint from 1 to ${LIMIT}`
+  ],
+  [
+    'wallets.refund',
+    [1, 'amountNanoUsd'],
+    10n ** 40n,
+    `refund amount must be a bigint from 1 to ${LIMIT}`
+  ],
+  [
+    'wallets.adjust',
+    [1, 'amountNanoUsd'],
+    -(10n ** 40n),
+    `adjustment amount must be a non-zero bigint within -9223372036854775808 to ${LIMIT}`
+  ],
+  [
+    'wallets.adjust',
+    [1, 'amountNanoUsd'],
+    MAX + 1n,
+    `adjustment amount must be a non-zero bigint within -9223372036854775808 to ${LIMIT}`
+  ],
+  [
+    'budgets.upsertBudget',
+    [0, 'limitNanoUsd'],
+    MAX + 1n,
+    `limitNanoUsd must be a bigint from 0 to ${LIMIT} (§10.2)`
+  ],
+  [
+    'pricing.upsertPrice',
+    [0, 'inputNanoUsdPerMillion'],
+    MAX + 1n,
+    BIGINT('inputNanoUsdPerMillion')
+  ],
+  [
+    'pricing.upsertPrice',
+    [0, 'tierOutputNanoUsdPerMillion'],
+    10n ** 40n,
+    BIGINT('tierOutputNanoUsdPerMillion')
+  ],
+  [
+    'metering.hold(amount)',
+    [1, 'amountNanoUsd'],
+    MAX + 1n,
+    `amountNanoUsd of a hold estimate must be a bigint from 0 to ${LIMIT}`
+  ]
 ]
 
 /** A date whose time methods answer their first call and throw on every later one: the guard consumes the first. */
@@ -68,7 +116,7 @@ function dateThatAnswersOnce(ms: number): Date {
         calls += 1
         if (calls > 1) throw new Error('host-private-text')
         return original.call(this)
-      },
+      }
     })
   }
   return date
@@ -90,7 +138,7 @@ const DATE_ROWS: readonly (readonly [string, (string | number)[]])[] = [
   ['wallets.getEntries', [1, 'from']],
   ['wallets.grant', [1, 'effectiveAt']],
   ['wallets.grant', [1, 'expiresAt']],
-  ['reports.summarize', [0, 'from']],
+  ['reports.summarize', [0, 'from']]
 ]
 
 /** Every object argument whose field is read by a guard: the call, the path of the object, the field, and the name the refusal gives it. */
@@ -114,7 +162,7 @@ const GETTER_ROWS: readonly (readonly [string, (string | number)[], string, stri
   ['wallets.getBalance', [0], 'ownerType', 'wallet.ownerType'],
   ['wallets.getBalance', [0], 'ownerId', 'wallet.ownerId'],
   ['wallets.debit', [1], 'idempotencyKey', 'idempotencyKey'],
-  ['metering.capture', [0], 'id', 'hold.id'],
+  ['metering.capture', [0], 'id', 'hold.id']
 ]
 
 /** Tenant ids the budget calls refuse: empty, not a string, and with a NUL character. */
@@ -126,7 +174,7 @@ const TENANT_ROWS: readonly (readonly [string, (string | number)[], unknown, str
   ['budgets.rotateWindow', [1], '', 'tenantId must be a non-empty string'],
   ['budgets.reconcileWindow', [1], '', 'tenantId must be a non-empty string'],
   ['budgets.upsertBudget', [0, 'tenantId'], NUL, NUL_REASON('tenantId')],
-  ['budgets.removeBudget', [1], NUL, NUL_REASON('tenantId')],
+  ['budgets.removeBudget', [1], NUL, NUL_REASON('tenantId')]
 ]
 
 /** Every object argument that is read once into a snapshot: a field whose getter answers once and throws afterwards must not fail the call. */
@@ -146,7 +194,7 @@ const ONCE_ROWS: readonly (readonly [string, (string | number)[], string])[] = [
   ['ledger.query', [0], 'tenantId'],
   ['ledger.query', [0], 'from'],
   ['reports.summarize', [0], 'tenantId'],
-  ['reports.summarize', [0], 'from'],
+  ['reports.summarize', [0], 'from']
 ]
 
 /** Every object argument that is read into a snapshot by the names of its type. */
@@ -183,18 +231,25 @@ const SNAPSHOT_ROWS: readonly (readonly [string, (string | number)[]])[] = [
   ['metering.release', [1]],
   ['metering.release', [1, 'scope']],
   ['wallets.settleAdjustment', [0]],
-  ['wallets.settleAdjustment', [1]],
+  ['wallets.settleAdjustment', [1]]
 ]
 
-
 describe('a value of the right kind that cannot be stored', () => {
-  it.each([...NUL_ROWS, ...BIGINT_ROWS])('refuses %s at %j naming the argument', async (name, path, value, reason) => {
-    const { run, args } = await callOf(name)
-    setAt(args, path, value)
-    expect(await reasonOf(() => run(args))).toBe(`AI_TOKENS_INVALID_CONFIG ${reason}`)
-  })
+  it.each([...NUL_ROWS, ...BIGINT_ROWS])(
+    'refuses %s at %j naming the argument',
+    async (name, path, value, reason) => {
+      const { run, args } = await callOf(name)
+      setAt(args, path, value)
+      expect(await reasonOf(() => run(args))).toBe(`AI_TOKENS_INVALID_CONFIG ${reason}`)
+    }
+  )
 
-  it.each([['wallets.grant', MAX], ['wallets.adjust', MAX], ['wallets.adjust', -MAX - 1n], ['budgets.upsertBudget', MAX]] as const)('accepts the largest amounts a column holds: %s %p', async (name, value) => {
+  it.each([
+    ['wallets.grant', MAX],
+    ['wallets.adjust', MAX],
+    ['wallets.adjust', -MAX - 1n],
+    ['budgets.upsertBudget', MAX]
+  ] as const)('accepts the largest amounts a column holds: %s %p', async (name, value) => {
     const { run, args } = await callOf(name)
     setAt(args, name === 'budgets.upsertBudget' ? [0, 'limitNanoUsd'] : [1, 'amountNanoUsd'], value)
     expect(await reasonOf(() => run(args))).toBeUndefined()
@@ -203,11 +258,14 @@ describe('a value of the right kind that cannot be stored', () => {
 
 describe('a date that answers once', () => {
   /** The guard consumes the one answer; the call goes on with a copy read at the entry, so no later read throws the host's error. */
-  it.each(DATE_ROWS)('is accepted by %s at %j and no later read of it throws', async (name, path) => {
-    const { run, args } = await callOf(name)
-    setAt(args, path, dateThatAnswersOnce(86_400_000))
-    expect(await reasonOf(() => run(args))).toBeUndefined()
-  })
+  it.each(DATE_ROWS)(
+    'is accepted by %s at %j and no later read of it throws',
+    async (name, path) => {
+      const { run, args } = await callOf(name)
+      setAt(args, path, dateThatAnswersOnce(86_400_000))
+      expect(await reasonOf(() => run(args))).toBeUndefined()
+    }
+  )
 })
 
 describe('a tenant id the budget calls refuse', () => {
@@ -222,21 +280,28 @@ describe('a grant date that is not valid', () => {
   it.each(['effectiveAt', 'expiresAt'])('is refused naming grant %s', async (field) => {
     const { run, args } = await callOf('wallets.grant')
     setAt(args, [1, field], new Date(Number.NaN))
-    expect(await reasonOf(() => run(args))).toBe(`AI_TOKENS_INVALID_CONFIG grant ${field} must be a valid date`)
+    expect(await reasonOf(() => run(args))).toBe(
+      `AI_TOKENS_INVALID_CONFIG grant ${field} must be a valid date`
+    )
   })
 })
 
 describe('an object whose getter throws', () => {
-  it.each(GETTER_ROWS)('is refused by %s at %j for the field %s, naming %s', async (name, path, field, named) => {
-    const { run, args } = await callOf(name)
-    Object.defineProperty(at(args, path), field, {
-      get(): never {
-        throw new Error('host-private-text')
-      },
-      enumerable: true,
-    })
-    expect(await reasonOf(() => run(args))).toBe(`AI_TOKENS_INVALID_CONFIG ${named} could not be read`)
-  })
+  it.each(GETTER_ROWS)(
+    'is refused by %s at %j for the field %s, naming %s',
+    async (name, path, field, named) => {
+      const { run, args } = await callOf(name)
+      Object.defineProperty(at(args, path), field, {
+        get(): never {
+          throw new Error('host-private-text')
+        },
+        enumerable: true
+      })
+      expect(await reasonOf(() => run(args))).toBe(
+        `AI_TOKENS_INVALID_CONFIG ${named} could not be read`
+      )
+    }
+  )
 })
 
 describe('an object whose getter answers once', () => {
@@ -252,7 +317,7 @@ describe('an object whose getter answers once', () => {
         if (reads > 1) throw new Error('host-private-text')
         return value
       },
-      enumerable: true,
+      enumerable: true
     })
     expect(await reasonOf(() => run(args))).toBeUndefined()
     expect(reads).toBe(1)
@@ -265,7 +330,16 @@ describe('an input read by the names of its type', () => {
     const { run, args } = await callOf(name)
     let listed = 0
     const original = at(args, path.slice(0, -1))[defined(path.at(-1))] as object
-    setAt(args, path, new Proxy(original, { ownKeys(target) { listed += 1; return Reflect.ownKeys(target) } }))
+    setAt(
+      args,
+      path,
+      new Proxy(original, {
+        ownKeys(target) {
+          listed += 1
+          return Reflect.ownKeys(target)
+        }
+      })
+    )
     await reasonOf(() => run(args))
     expect(listed).toBe(0)
   })
@@ -307,14 +381,20 @@ describe('an input whose fields are accessors of its class', () => {
   it('keeps the fields of an object created from a prototype', async () => {
     const { run, args } = await callOf('wallets.getEntries')
     setAt(args, [1], Object.create({ limit: 'many' }))
-    expect(await reasonOf(() => run(args))).toBe('AI_TOKENS_INVALID_CONFIG limit must be a whole number of 0 or more')
+    expect(await reasonOf(() => run(args))).toBe(
+      'AI_TOKENS_INVALID_CONFIG limit must be a whole number of 0 or more'
+    )
   })
 
   /** The walk stops before `Object.prototype`, so a key added to it by another library is not read as a field of the input. */
   it('does not read a key added to Object.prototype', async () => {
     const { run, args } = await callOf('wallets.getEntries')
     setAt(args, [1], {})
-    Object.defineProperty(Object.prototype, 'limit', { value: 'many', configurable: true, enumerable: false })
+    Object.defineProperty(Object.prototype, 'limit', {
+      value: 'many',
+      configurable: true,
+      enumerable: false
+    })
     try {
       expect(await reasonOf(() => run(args))).toBeUndefined()
     } finally {
@@ -324,8 +404,21 @@ describe('an input whose fields are accessors of its class', () => {
 
   /** A Proxy whose prototype is itself, or a chain too long to be a class hierarchy, is refused at once and never walked for ever. */
   it.each([
-    ['a prototype that is the object itself', (): object => { const self: object = new Proxy({}, { getPrototypeOf: () => self }); return self }],
-    ['a chain of 40 prototypes', (): object => { let proto: object = {}; for (let level = 0; level < 40; level += 1) proto = Object.create(proto) as object; return proto }],
+    [
+      'a prototype that is the object itself',
+      (): object => {
+        const self: object = new Proxy({}, { getPrototypeOf: () => self })
+        return self
+      }
+    ],
+    [
+      'a chain of 40 prototypes',
+      (): object => {
+        let proto: object = {}
+        for (let level = 0; level < 40; level += 1) proto = Object.create(proto) as object
+        return proto
+      }
+    ]
   ])('refuses %s naming the first field read', async (_label, make) => {
     const { run, args } = await callOf('wallets.getEntries')
     setAt(args, [1], make())
@@ -342,16 +435,71 @@ describe('an input whose fields are accessors of its class', () => {
 
   /** The case list of the prototype walk, one row each: every way a chain can be hostile is refused naming the input, and every way it can be odd but honest is read. */
   const HOSTILE_CHAINS: readonly (readonly [string, () => object])[] = [
-    ['a getPrototypeOf trap that throws', () => new Proxy({}, { getPrototypeOf: (): never => { throw new Error('host-private-text') } })],
-    ['a Proxy that stands as the prototype, which is refused before any trap runs', () => Object.create(new Proxy({}, { ownKeys: (): never => { throw new Error('host-private-text') } })) as object],
-    ['a getPrototypeOf trap that returns a new Proxy each time', () => { const make = (): object => new Proxy({}, { getPrototypeOf: make }); return make() }],
+    [
+      'a getPrototypeOf trap that throws',
+      () =>
+        new Proxy(
+          {},
+          {
+            getPrototypeOf: (): never => {
+              throw new Error('host-private-text')
+            }
+          }
+        )
+    ],
+    [
+      'a Proxy that stands as the prototype, which is refused before any trap runs',
+      () =>
+        Object.create(
+          new Proxy(
+            {},
+            {
+              ownKeys: (): never => {
+                throw new Error('host-private-text')
+              }
+            }
+          )
+        ) as object
+    ],
+    [
+      'a getPrototypeOf trap that returns a new Proxy each time',
+      () => {
+        const make = (): object => new Proxy({}, { getPrototypeOf: make })
+        return make()
+      }
+    ]
   ]
   const HONEST_CHAINS: readonly (readonly [string, () => object])[] = [
-    ['an ownKeys trap that throws, which is never called', () => new Proxy({}, { ownKeys: (): never => { throw new Error('host-private-text') } })],
+    [
+      'an ownKeys trap that throws, which is never called',
+      () =>
+        new Proxy(
+          {},
+          {
+            ownKeys: (): never => {
+              throw new Error('host-private-text')
+            }
+          }
+        )
+    ],
     ['a null prototype', () => Object.assign(Object.create(null) as object, { limit: 5 })],
-    ['an own __proto__ key', () => JSON.parse('{"__proto__":{"limit":"many"},"limit":5}') as object],
+    [
+      'an own __proto__ key',
+      () => JSON.parse('{"__proto__":{"limit":"many"},"limit":5}') as object
+    ],
     ['a frozen object', () => Object.freeze({ limit: 5 })],
-    ['a class that holds its fields as getters and a method', () => new (class { get limit(): number { return Number('5') }; describe(): string { return 'filter' } })()],
+    [
+      'a class that holds its fields as getters and a method',
+      () =>
+        new (class {
+          get limit(): number {
+            return Number('5')
+          }
+          describe(): string {
+            return 'filter'
+          }
+        })()
+    ]
   ]
 
   it.each(HOSTILE_CHAINS)('refuses %s naming the first field read', async (_label, make) => {
@@ -394,7 +542,10 @@ describe('the fields a snapshot lists', () => {
   })
 
   it('lists a field the host defined as not enumerable, own or in a nested object', () => {
-    const hidden = Object.defineProperty({ shown: 1 }, 'hiddenOwn', { get: () => Number('2'), enumerable: false })
+    const hidden = Object.defineProperty({ shown: 1 }, 'hiddenOwn', {
+      get: () => Number('2'),
+      enumerable: false
+    })
     expect(keysOf(hidden, 'input').sort()).toEqual(['hiddenOwn', 'shown'])
     const copy = snapshotOf({ nested: hidden }, { nested: true })
     expect(Object.keys(copy.nested).sort()).toEqual(['hiddenOwn', 'shown'])

@@ -39,7 +39,12 @@ describe('budget-math — a dimension a budget does not limit is absent, not und
 
   it('buildStatus carries no features key for a budget without a filter', () => {
     // Scenario: a status consumer that enumerates the keys must not see `features: undefined`.
-    const status = buildStatus({ id: 'b1', window: 'day', policy: 'block', limitNanoUsd: 1n } as never, START, null, NONE)
+    const status = buildStatus(
+      { id: 'b1', window: 'day', policy: 'block', limitNanoUsd: 1n } as never,
+      START,
+      null,
+      NONE
+    )
     expect(Object.keys(status)).not.toContain('features')
   })
 })
@@ -57,15 +62,23 @@ describe('budget.keys — the time a counter lives and the dimensions a delta to
 
   it('leaves out a dimension the budget does not limit', () => {
     // Scenario: an unlimited dimension has no counter, even when the delta moves it.
-    expect(counterDimensions({ nanoUsd: 5n, tokens: 1, count: 1 }, { tokens: 10 }).map((d) => d.name)).toEqual(['tokens'])
+    expect(
+      counterDimensions({ nanoUsd: 5n, tokens: 1, count: 1 }, { tokens: 10 }).map((d) => d.name)
+    ).toEqual(['tokens'])
   })
 
   it('leaves out a dimension the delta does not move', () => {
     // Scenario: a zero delta must not cost a counter round trip.
     const limits = { nanoUsd: 10n, tokens: 10, count: 10 }
     expect(counterDimensions({ nanoUsd: 0n, tokens: 0, count: 0 }, limits)).toEqual([])
-    expect(counterDimensions({ nanoUsd: 1n, tokens: 0, count: 0 }, limits).map((d) => d.name)).toEqual(['cost'])
-    expect(counterDimensions({ nanoUsd: 0n, tokens: 2, count: 0 }, limits).map((d) => d.name)).toEqual(['tokens'])
-    expect(counterDimensions({ nanoUsd: 0n, tokens: 0, count: 3 }, limits).map((d) => d.name)).toEqual(['count'])
+    expect(
+      counterDimensions({ nanoUsd: 1n, tokens: 0, count: 0 }, limits).map((d) => d.name)
+    ).toEqual(['cost'])
+    expect(
+      counterDimensions({ nanoUsd: 0n, tokens: 2, count: 0 }, limits).map((d) => d.name)
+    ).toEqual(['tokens'])
+    expect(
+      counterDimensions({ nanoUsd: 0n, tokens: 0, count: 3 }, limits).map((d) => d.name)
+    ).toEqual(['count'])
   })
 })

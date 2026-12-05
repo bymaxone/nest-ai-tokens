@@ -24,13 +24,17 @@ export async function reasonOf(run: () => unknown): Promise<string | undefined> 
     await run()
   } catch (error) {
     if (!(error instanceof AiTokensException)) throw error
-    const { error: body } = error.getResponse() as { error: { code: string; details?: { reason?: string } } }
+    const { error: body } = error.getResponse() as {
+      error: { code: string; details?: { reason?: string } }
+    }
     return `${body.code} ${body.details?.reason ?? ''}`
   }
   return undefined
 }
 
-export async function callOf(name: string): Promise<{ run: (args: unknown[]) => unknown; args: unknown[] }> {
+export async function callOf(
+  name: string
+): Promise<{ run: (args: unknown[]) => unknown; args: unknown[] }> {
   const def = (await rig()).calls[name]
   if (def === undefined) throw new Error(`no call named ${name}`)
   return { run: def.run, args: await def.base() }

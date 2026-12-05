@@ -25,7 +25,7 @@ const EXPECTED_STATUS: Record<keyof typeof AI_TOKENS_ERROR_CODES, number> = {
   AI_TOKENS_IDEMPOTENCY_CONFLICT: 409,
   AI_TOKENS_STREAM_USAGE_MISSING: 422,
   AI_TOKENS_STORE_ERROR: 500,
-  AI_TOKENS_STORE_UNAVAILABLE: 503,
+  AI_TOKENS_STORE_UNAVAILABLE: 503
 }
 
 describe('AiTokensException', () => {
@@ -43,7 +43,9 @@ describe('AiTokensException', () => {
 
   /** The details object is carried through when provided. */
   it('includes details in the response body', () => {
-    const exception = new AiTokensException('AI_TOKENS_BUDGET_EXCEEDED', undefined, { budgetId: 'b1' })
+    const exception = new AiTokensException('AI_TOKENS_BUDGET_EXCEEDED', undefined, {
+      budgetId: 'b1'
+    })
     const body = exception.getResponse() as AiTokensErrorResponse
     expect(body.error.code).toBe('AI_TOKENS_BUDGET_EXCEEDED')
     expect(body.error.details).toEqual({ budgetId: 'b1' })

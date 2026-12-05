@@ -36,7 +36,7 @@ const SPECS = [
   'wallet-remainder-equivalence',
   'typed-read-errors',
   'store-liveness',
-  'wallet-plan-stability',
+  'wallet-plan-stability'
 ]
 
 /** The combinations, with exact versions so a run means the same thing each time. */
@@ -44,12 +44,17 @@ const CELLS = {
   'p6-js': { major: 6, version: '6.19.3', generator: 'prisma-client-js', custom: false },
   'p6-custom': { major: 6, version: '6.19.3', generator: 'prisma-client', custom: true },
   'p7-js': { major: 7, version: '7.10.1', generator: 'prisma-client-js', custom: false },
-  'p7-custom': { major: 7, version: '7.10.1', generator: 'prisma-client', custom: true },
+  'p7-custom': { major: 7, version: '7.10.1', generator: 'prisma-client', custom: true }
 }
 
 /** Runs a command and returns its result without throwing on a non-zero exit. */
 function run(command, args, cwd, env = {}) {
-  return spawnSync(command, args, { cwd, encoding: 'utf8', env: { ...process.env, ...env }, maxBuffer: 1 << 28 })
+  return spawnSync(command, args, {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, ...env },
+    maxBuffer: 1 << 28
+  })
 }
 
 /** The Prisma schema of a cell: the shipped models plus the generator and datasource of that combination. */
@@ -62,7 +67,9 @@ function schemaOf(cell) {
 
 /** The module that exports `PrismaClient` for a cell. */
 function clientModule(dir, cell) {
-  return cell.custom ? join(dir, 'prisma/generated/prisma/client') : join(dir, 'node_modules/@prisma/client')
+  return cell.custom
+    ? join(dir, 'prisma/generated/prisma/client')
+    : join(dir, 'node_modules/@prisma/client')
 }
 
 /**
@@ -80,13 +87,13 @@ class PrismaClient extends real.PrismaClient {
   }
 }
 module.exports = { ...real, PrismaClient }
-`,
+`
   )
   writeFileSync(
     join(dir, 'shim-adapter.cjs'),
     cell.major === 6
       ? 'class PrismaPg { constructor(config) { this.connectionString = config.connectionString } }\nmodule.exports = { PrismaPg }\n'
-      : `module.exports = require(${JSON.stringify(join(dir, 'node_modules/@prisma/adapter-pg'))})\n`,
+      : `module.exports = require(${JSON.stringify(join(dir, 'node_modules/@prisma/adapter-pg'))})\n`
   )
   const dist = join(ROOT, 'dist')
   writeFileSync(
@@ -110,7 +117,7 @@ module.exports = { ...real, PrismaClient }
   maxWorkers: 1,
   forceExit: true,
 }
-`,
+`
   )
 }
 
@@ -123,42 +130,72 @@ function fail(message, output = '') {
 
 const name = process.argv[2]
 const cell = CELLS[name]
-if (cell === undefined) fail(`unknown cell "${String(name)}"; expected one of ${Object.keys(CELLS).join(', ')}`)
-if (!existsSync(join(ROOT, 'dist/prisma/index.cjs'))) fail('dist/ is missing — run `pnpm build` first')
-for (const spec of SPECS) if (!existsSync(join(ROOT, `test/e2e/${spec}.e2e-spec.ts`))) fail(`test/e2e/${spec}.e2e-spec.ts is missing`)
+if (cell === undefined)
+  fail(`unknown cell "${String(name)}"; expected one of ${Object.keys(CELLS).join(', ')}`)
+if (!existsSync(join(ROOT, 'dist/prisma/index.cjs')))
+  fail('dist/ is missing — run `pnpm build` first')
+for (const spec of SPECS)
+  if (!existsSync(join(ROOT, `test/e2e/${spec}.e2e-spec.ts`)))
+    fail(`test/e2e/${spec}.e2e-spec.ts is missing`)
 
 // A private directory with an unpredictable name, created by the operating system with owner-only access: a fixed
 // path in a shared temporary directory could be pre-created by another user, or be a link to somewhere else.
 const dir = mkdtempSync(join(BASE, `prisma-matrix-${name}-`))
 mkdirSync(join(dir, 'prisma'))
 const started = Date.now()
-console.log(`Prisma matrix: ${name} (Prisma ${cell.version}, generator ${cell.generator}${cell.custom ? ' with a custom output' : ''})`)
+console.log(
+  `Prisma matrix: ${name} (Prisma ${cell.version}, generator ${cell.generator}${cell.custom ? ' with a custom output' : ''})`
+)
 
 writeFileSync(join(dir, 'package.json'), JSON.stringify({ name, private: true, version: '0.0.0' }))
-const packages = [`@prisma/client@${cell.version}`, `prisma@${cell.version}`, ...(cell.major === 7 ? [`@prisma/adapter-pg@${cell.version}`] : [])]
-let result = run('npm', ['install', '--save-exact', '--no-audit', '--no-fund', '--silent', ...packages], dir)
-if (result.status !== 0) fail('installing the Prisma packages failed', result.stderr || result.stdout)
+const packages = [
+  `@prisma/client@${cell.version}`,
+  `prisma@${cell.version}`,
+  ...(cell.major === 7 ? [`@prisma/adapter-pg@${cell.version}`] : [])
+]
+let result = run(
+  'npm',
+  ['install', '--save-exact', '--no-audit', '--no-fund', '--silent', ...packages],
+  dir
+)
+if (result.status !== 0)
+  fail('installing the Prisma packages failed', result.stderr || result.stdout)
 
 writeFileSync(join(dir, 'prisma/schema.prisma'), schemaOf(cell))
 if (cell.major === 7) {
   writeFileSync(
     join(dir, 'prisma.config.ts'),
-    "import { defineConfig } from 'prisma/config'\nexport default defineConfig({ schema: './prisma/schema.prisma', datasource: { url: 'postgresql://localhost:5432/x?schema=public' } })\n",
+    "import { defineConfig } from 'prisma/config'\nexport default defineConfig({ schema: './prisma/schema.prisma', datasource: { url: 'postgresql://localhost:5432/x?schema=public' } })\n"
   )
 }
-result = run(join(dir, 'node_modules/.bin/prisma'), ['generate'], dir, { DATABASE_URL: 'postgresql://localhost:5432/x', CHECKPOINT_DISABLE: '1' })
+result = run(join(dir, 'node_modules/.bin/prisma'), ['generate'], dir, {
+  DATABASE_URL: 'postgresql://localhost:5432/x',
+  CHECKPOINT_DISABLE: '1'
+})
 if (result.status !== 0) fail('prisma generate failed', result.stderr || result.stdout)
 
 writeHarness(dir, cell)
 const report = join(dir, 'jest-result.json')
-result = run(join(ROOT, 'node_modules/.bin/jest'), ['--config', join(dir, 'jest.config.cjs'), '--json', '--outputFile', report], ROOT)
+result = run(
+  join(ROOT, 'node_modules/.bin/jest'),
+  ['--config', join(dir, 'jest.config.cjs'), '--json', '--outputFile', report],
+  ROOT
+)
 if (!existsSync(report)) fail('the specs did not run', result.stderr)
 
 const summary = JSON.parse(readFileSync(report, 'utf8'))
-const failed = summary.testResults.flatMap((suite) => suite.assertionResults.filter((test) => test.status !== 'passed').map((test) => `${test.ancestorTitles.join(' > ')} > ${test.title}`))
-const broken = summary.testResults.filter((suite) => suite.assertionResults.length === 0).map((suite) => suite.message.slice(0, 400))
+const failed = summary.testResults.flatMap((suite) =>
+  suite.assertionResults
+    .filter((test) => test.status !== 'passed')
+    .map((test) => `${test.ancestorTitles.join(' > ')} > ${test.title}`)
+)
+const broken = summary.testResults
+  .filter((suite) => suite.assertionResults.length === 0)
+  .map((suite) => suite.message.slice(0, 400))
 const seconds = Math.round((Date.now() - started) / 1000)
-console.log(`${name}: ${summary.numPassedTestSuites}/${summary.numTotalTestSuites} suites, ${summary.numPassedTests}/${summary.numTotalTests} tests, ${seconds} s`)
+console.log(
+  `${name}: ${summary.numPassedTestSuites}/${summary.numTotalTestSuites} suites, ${summary.numPassedTests}/${summary.numTotalTests} tests, ${seconds} s`
+)
 for (const line of failed.slice(0, 20)) console.error(`  ✗ ${line}`)
 for (const line of broken.slice(0, 3)) console.error(`  ✗ suite did not run: ${line}`)
 if (result.status !== 0 || failed.length > 0 || broken.length > 0) fail(`${name} failed`)

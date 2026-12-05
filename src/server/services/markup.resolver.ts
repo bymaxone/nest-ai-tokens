@@ -38,7 +38,7 @@ function buildResolvedMarkup(multiplier: number): ResolvedMarkup {
     apply: (rawCostNanoUsd: bigint): bigint => {
       assertCleanRealm()
       return applyMarkup(rawCostNanoUsd, multiplier)
-    },
+    }
   }
 }
 
@@ -78,7 +78,7 @@ export class MarkupResolver {
       return await settled(policy.resolve(context))
     } catch {
       throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
-        reason: 'markup policy failed to resolve a multiplier',
+        reason: 'markup policy failed to resolve a multiplier'
       })
     }
   }
@@ -90,7 +90,7 @@ export class MarkupResolver {
     } catch {
       throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
         reason: 'markup policy returned an invalid multiplier',
-        valueType: typeof raw,
+        valueType: typeof raw
       })
     }
   }
