@@ -104,7 +104,6 @@ import type { BudgetService } from './budget.service'
 
 export type { EstimateCostInput, MeteringServiceOptions, RecordInput } from './metering-inputs'
 
-/** The neutral scope used for an estimate when the caller supplies none. */
 /**
  * The public metering facade — `record()`, `estimateCost()`, `hold()`,
  * `capture()`, `release()`, and the `meter()` wrapper. Wires the pricing,
