@@ -58,8 +58,18 @@ const EXPORT_DECL =
 function hasPrecedingJsdoc(lines, idx) {
   // Walk backwards skipping blank lines and decorator lines (@Injectable, @Injectable(), etc.)
   let i = idx - 1
-  while (i >= 0 && (lines[i].trim() === '' || /^\s*@[\w(]/.test(lines[i]))) {
-    i--
+  while (i >= 0) {
+    if (lines[i].trim() === '' || /^\s*@[\w(]/.test(lines[i])) {
+      i--
+    } else if (/^\}?\)/.test(lines[i])) {
+      // A decorator whose arguments span lines ends in a closing bracket at column 0: jump to its `@` line.
+      let j = i - 1
+      while (j >= 0 && !/^@[\w]/.test(lines[j])) j--
+      if (j < 0) break
+      i = j - 1
+    } else {
+      break
+    }
   }
   if (i < 0) return false
   const prev = lines[i].trim()
