@@ -145,10 +145,12 @@ describe('timestamp writes', () => {
       }
     }
     expect(checked).toBeGreaterThanOrEqual(7)
-    expect(budgetRowsText).toContain(
+    // Whitespace is collapsed so the check holds wherever the formatter breaks the list.
+    const flat = (text: string): string => text.replace(/\s+/g, ' ')
+    expect(flat(budgetRowsText)).toContain(
       'sql`"policy" = ${input.policy}`, sql`"updatedAt" = ${DB_NOW_SQL}`'
     )
-    expect(adapterText).toContain('sql`"status" = ${to}`, sql`"updatedAt" = ${DB_NOW_SQL}`')
+    expect(flat(adapterText)).toContain('sql`"status" = ${to}`, sql`"updatedAt" = ${DB_NOW_SQL}`')
   })
 
   it('writes createdAt and updatedAt of a budget, and never rewrites createdAt on conflict', () => {

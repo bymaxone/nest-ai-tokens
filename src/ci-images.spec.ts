@@ -59,7 +59,7 @@ describe('CI image pins', () => {
     }
     const harness = defined(sources.find(({ file }) => file === 'harness.ts')).text
     expect(harness).toMatch(/new GenericContainer\(REDIS_IMAGE\)/)
-    expect(harness).toMatch(/\?\? POSTGRES_IMAGE\)/)
+    expect(harness).toMatch(/\?\? POSTGRES_IMAGE\s*\)/)
     expect(
       e2eSources()
         .filter(({ text }) =>
