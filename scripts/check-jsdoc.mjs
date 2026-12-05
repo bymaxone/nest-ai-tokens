@@ -64,8 +64,8 @@ function hasPrecedingJsdoc(lines, idx) {
     } else if (/^\}?\)/.test(lines[i])) {
       // A decorator whose arguments span lines ends in a closing bracket at column 0: jump to its `@` line.
       let j = i - 1
-      while (j >= 0 && !/^@[\w]/.test(lines[j])) j--
-      if (j < 0) break
+      while (j >= 0 && lines[j].trim() !== '' && !/^@[\w]/.test(lines[j])) j--
+      if (j < 0 || !/^@[\w]/.test(lines[j])) break
       i = j - 1
     } else {
       break
