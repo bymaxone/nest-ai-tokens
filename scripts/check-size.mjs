@@ -71,11 +71,12 @@ const BUDGETS = [
   // 67_962 (server) is the measured size plus 30: the bundle measures 67_932.
   // 68_000 (server) is the measured size plus 30: the bundle measures 67_970, which includes the guard that settles a bounded wait and releases a hold when a host rejects with a value whose type cannot be read.
   // 68_107 (server) is the measured size plus 30: the bundle measures 68_077.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 68_107 },
-  // 5_852 (shared) and 20_341 (prisma) are the measured sizes plus 30: 5_822 and 20_311.
+  // 68_530 (server) is the measured size plus 30: the bundle measures 68_500.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 68_530 },
+  // 5_852 (shared) and 20_352 (prisma) are the measured sizes plus 30: 5_822 and 20_322.
   // 3_671 (redis) is the measured size plus 30: the bundle measures 3_641, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
   { name: 'shared (types + normalizers + cost math)', path: 'dist/shared/index.mjs', brotli: 5_852 },
-  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 20_341 },
+  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 20_352 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_671 },
   // 3_590 is the measured size of the observability subpath (3_560) plus 30.
   { name: 'observability (metrics, health, spans)', path: 'dist/observability/index.mjs', brotli: 3_590 },

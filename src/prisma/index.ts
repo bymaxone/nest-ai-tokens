@@ -76,7 +76,6 @@ import { chainHash } from '../server/utils/hash-chain'
 import { RESERVED_KEY_REASON, isReservedWalletKey } from '../server/utils/wallet-keys'
 import {
   USAGE_COLUMNS_SQL,
-  WalletMissingError,
   firstOrThrow,
   isUniqueViolation,
   isWalletMissing,
@@ -86,26 +85,21 @@ import {
   mapWalletEntryRow,
   mapWalletRow,
   priceLockKey,
-  DB_NOW_SQL,
-  pendingGrantsSql,
   insertPriceSql,
   statusAssignments,
   awaitStatement,
   storeError,
   usageValues,
-  walletAutoCreatable,
-  walletBalanceDelta,
-  effectiveAtSql, entryDeltaSql,
   walletEntryMatches,
   walletEntryWhere,
 } from './adapter-sql'
 import { mapBudgetRow, mapBudgetWindowRow, upsertBudgetSql } from './budget-rows'
 import { balanceAtSql, balanceBreakdownSql, breakdownOf, type BreakdownRow } from './balance-statements'
-import { activateDueGrants, applyBalanceDelta, burnDown, ensureWallet, getWalletWithin, insertAllocations, insertWalletEntry, lockWallet, lockedBalance, sweepExpiredGrants } from './wallet-writes'
 import { refundWithin } from './refund-to-source'
+import { appendEntryWithin, debitWithin, reconcileWithin } from './wallet-transactions'
 import { untilAborted } from './abortable'
 import { activeHoldsSql, closeOpenPriceSql, costSummarySql, existingPriceSql, expiredHoldsSql, pingSql, priceHistorySql, resolveRateSql, usageQuerySql } from './ledger-statements'
-import { mapWalletDebitRow, openGrantsSql, reconcileWalletSql, walletDebitsSql, walletEntriesCountSql, walletEntriesPageSql, type WalletDebitRow } from './wallet-statements'
+import { mapWalletDebitRow, openGrantsSql, walletDebitsSql, walletEntriesCountSql, walletEntriesPageSql, type WalletDebitRow } from './wallet-statements'
 import type { BudgetRow, BudgetWindowRow, OpenGrantRow, PriceRow, UsageRow, WalletEntryRow, WalletRow } from './adapter-sql'
 
 /**
@@ -384,17 +378,7 @@ export class PrismaAiTokensStore implements IAiTokensStore {
   ): Promise<WalletEntry> {
     assertCallerKey(entry.idempotencyKey)
     try {
-      return await this.prisma.transaction(async (tx) => {
-        const wallet = await ensureWallet(tx, ref, walletAutoCreatable(entry))
-        if (wallet === null) throw new WalletMissingError()
-        // The wallet row first, as every other writer takes it: the sequence and the balance after the entry are read under it.
-        const balance = await lockedBalance(tx, wallet.id)
-        const effectiveAt = effectiveAtSql(entry, options?.effectiveAtDefaulted === true)
-        const stored = await insertWalletEntry(tx, wallet.id, entry, sql`${balance}::bigint + ${entryDeltaSql(entry, effectiveAt)}`, undefined, effectiveAt)
-        await insertAllocations(tx, stored.id, allocations)
-        await applyBalanceDelta(tx, wallet.id, walletBalanceDelta(stored))
-        return stored
-      })
+      return await this.prisma.transaction((tx) => appendEntryWithin(tx, ref, entry, allocations, options))
     } catch (error) {
       if (isUniqueViolation(error)) return this.replayOrConflictWallet(ref, entry)
       if (isWalletMissing(error)) throw error
@@ -405,24 +389,7 @@ export class PrismaAiTokensStore implements IAiTokensStore {
   async conditionalDebit(ref: WalletRef, entry: NewWalletEntry, overdraftNanoUsd: bigint, now?: Date): Promise<WalletEntry | null> {
     assertCallerKey(entry.idempotencyKey)
     try {
-      return await this.prisma.transaction(async (tx) => {
-        const wallet = (await getWalletWithin(tx, ref)) ?? null
-        if (wallet === null) return null
-        await lockWallet(tx, wallet.id)
-        const replay = await this.walletReplay(tx, wallet.id, ref, entry)
-        if (replay !== undefined) return replay
-        await activateDueGrants(tx, wallet.id, now)
-        await sweepExpiredGrants(tx, wallet.id, now)
-        const cost = -entry.amountNanoUsd
-        const reserved = await tx.query<WalletRow[]>(sql`
-          UPDATE "ai_wallets" SET "balanceNanoUsd" = "balanceNanoUsd" - ${cost}, "updatedAt" = ${DB_NOW_SQL}
-          WHERE "id" = ${wallet.id} AND "balanceNanoUsd" - ${pendingGrantsSql(wallet.id, now)} - ${cost} >= ${-overdraftNanoUsd} RETURNING *
-        `)
-        if (reserved[0] === undefined) return null
-        const debit = await insertWalletEntry(tx, wallet.id, entry, sql`${firstOrThrow(reserved).balanceNanoUsd}::bigint`)
-        await insertAllocations(tx, debit.id, await burnDown(tx, wallet.id, cost, this.burnOrder, now))
-        return debit
-      })
+      return await this.prisma.transaction((tx) => debitWithin(tx, ref, entry, overdraftNanoUsd, this.burnOrder, now))
     } catch (error) {
       if (isLedgerIdempotencyConflict(error)) throw error
       if (isUniqueViolation(error)) return this.replayOrConflictWallet(ref, entry)
@@ -482,13 +449,7 @@ export class PrismaAiTokensStore implements IAiTokensStore {
   async reconcile(ref: WalletRef, now?: Date): Promise<Wallet> {
     const wallet = await this.getWallet(ref)
     if (wallet === null) throw new AiTokensException('AI_TOKENS_INSUFFICIENT_CREDITS', undefined, { reason: 'wallet does not exist' })
-    return this.prisma.transaction(async (tx) => {
-      await lockWallet(tx, wallet.id)
-      await activateDueGrants(tx, wallet.id, now)
-      await sweepExpiredGrants(tx, wallet.id, now)
-      const rows = await tx.query<WalletRow[]>(reconcileWalletSql(wallet.id, now))
-      return mapWalletRow(firstOrThrow(rows))
-    })
+    return this.prisma.transaction((tx) => reconcileWithin(tx, wallet.id, now))
   }
 
   async upsert(input: Omit<Budget, 'id' | 'createdAt'> & { id?: string; createdAt?: Date }): Promise<Budget> {
@@ -568,16 +529,6 @@ export class PrismaAiTokensStore implements IAiTokensStore {
 
   async setWindowStart(key: BudgetKey, windowStart: Date): Promise<void> {
     await this.prisma.execute(resetWindowSql(key.id, key.tenantId, windowStart))
-  }
-
-  /** Return the existing entry on a matching replay, throw the conflict, or `undefined` when new. */
-  private async walletReplay(tx: SqlExecutor, walletId: string, ref: WalletRef, entry: NewWalletEntry): Promise<WalletEntry | undefined> {
-    const rows = await tx.query<WalletEntryRow[]>(
-      sql`SELECT * FROM "ai_wallet_entries" WHERE "walletId" = ${walletId} AND "idempotencyKey" = ${entry.idempotencyKey} LIMIT 1`,
-    )
-    if (rows[0] === undefined) return undefined
-    if (walletEntryMatches(rows[0], entry)) return mapWalletEntryRow(rows[0])
-    throw new LedgerIdempotencyConflict(ref.tenantId, entry.idempotencyKey)
   }
 
   /** Map the P2002 replay-or-conflict path for a wallet entry (§15.2). */

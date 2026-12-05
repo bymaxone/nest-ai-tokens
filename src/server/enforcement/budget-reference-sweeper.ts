@@ -47,6 +47,9 @@ export interface BudgetReferenceSweepTuning {
 /** The store's listing of stale references, bound to the store. */
 type ListStale = (query: StaleReferenceQuery) => Promise<StaleReference[]>
 
+/** What a walk does with one stale reference, given the budget lookups its page already made. */
+type StaleHandler = (reference: StaleReference, budgets: Map<string, Promise<Budget | null>>) => Promise<void>
+
 /** The sweep of stale budget references over one budget store and one ledger. */
 export class BudgetReferenceSweeper {
   private readonly logger = new Logger(BudgetReferenceSweeper.name)
@@ -86,7 +89,7 @@ export class BudgetReferenceSweeper {
   }
 
   /** Walk pages of one selection from its cursor; an empty page wraps the cursor to the start and ends the walk. */
-  private async walk(list: ListStale, selection: StaleSelection, olderThan: Date, failed: { count: number }, handle: (reference: StaleReference, budgets: Map<string, Promise<Budget | null>>) => Promise<void>): Promise<void> {
+  private async walk(list: ListStale, selection: StaleSelection, olderThan: Date, failed: { count: number }, handle: StaleHandler): Promise<void> {
     for (let page = 0; page < this.pages; page++) {
       const after = this.cursors[selection]
       let found: StaleReference[]
@@ -102,13 +105,18 @@ export class BudgetReferenceSweeper {
         return
       }
       this.cursors[selection] = { createdAt: last.createdAt, key: last.key, budgetId: last.budgetId, attempt: last.attempt }
-      const budgets = new Map<string, Promise<Budget | null>>()
-      for (const reference of found) {
-        try {
-          await handle(reference, budgets)
-        } catch {
-          failed.count += 1
-        }
+      await this.handlePage(found, handle, failed)
+    }
+  }
+
+  /** Handle every reference of one page, sharing one budget lookup per budget; a reference that fails is counted and the rest go on. */
+  private async handlePage(found: StaleReference[], handle: StaleHandler, failed: { count: number }): Promise<void> {
+    const budgets = new Map<string, Promise<Budget | null>>()
+    for (const reference of found) {
+      try {
+        await handle(reference, budgets)
+      } catch {
+        failed.count += 1
       }
     }
   }

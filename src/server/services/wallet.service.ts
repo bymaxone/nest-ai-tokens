@@ -277,6 +277,12 @@ export class WalletService {
     }
     // An instant that is not after now is the caller's present or past: the store keeps the earlier of it and its own clock, so that the grant is due as it is appended.
     const entry = await this.append(ref, grant, lapsedAt === undefined && (input.effectiveAt === undefined || input.effectiveAt.getTime() <= now.getTime()))
+    await this.announceGranted(ref, entry, input.reason)
+    return entry
+  }
+
+  /** Emit `ai_tokens.wallet.granted` and the audit record of an appended grant. */
+  private async announceGranted(ref: WalletRef, entry: WalletEntry, reason: string): Promise<void> {
     const granted: WalletGrantedEventData = {
       walletId: entry.walletId,
       entryId: entry.id,
@@ -289,9 +295,8 @@ export class WalletService {
       walletId: entry.walletId,
       entryId: entry.id,
       amountNanoUsd: entry.amountNanoUsd.toString(),
-      reason: input.reason,
+      reason,
     })
-    return entry
   }
 
   /**
