@@ -482,6 +482,32 @@ describe('check-function-length', () => {
 
       expect(run(bare, '--base', 'HEAD').status).toBe(0)
     })
+
+    /**
+     * A base revision without the baseline file holds an empty baseline. The change that introduces the
+     * file may list nothing: an entry there would be an offender it adds, admitted by its own file.
+     */
+    it('treats a base revision without the baseline file as an empty baseline', () => {
+      const baseWithoutFile = (lines: number): string => {
+        const root = repo({ 'src/a.ts': declaration('big', lines) })
+        spawnSync('git', ['rm', '-q', '--cached', 'scripts/function-length-baseline.json'], {
+          cwd: root,
+          env: ENV
+        })
+        commitBase(root)
+        return root
+      }
+
+      const listing = baseWithoutFile(60)
+      writeBaseline(listing, { [fnKey('big')]: 60 })
+      const listed = run(listing, '--base', 'HEAD')
+
+      expect(listed.status).toBe(1)
+      expect(listed.output).toContain(
+        'src/a.ts::big is on the baseline but the base revision does not have it'
+      )
+      expect(run(baseWithoutFile(20), '--base', 'HEAD').status).toBe(0)
+    })
   })
 
   describe('--write-baseline', () => {
