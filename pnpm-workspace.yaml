@@ -45,8 +45,12 @@ overrides:
   # test-time only.
   'glob@10': '^14.0.2'
   'glob@13': '^14.0.2'
-  'minimatch@9': '^11.0.1'
-  'minimatch@10': '^11.0.1'
+  # GHSA-3924-r96c-gp9w (low, minimatch 11.0.6 to 11.0.9) raises the minimatch floor to 11.0.10.
+  # The 11 line needs its own entry: parents that ask for ^11 are not matched by the selectors for
+  # older majors.
+  'minimatch@9': '^11.0.10'
+  'minimatch@10': '^11.0.10'
+  'minimatch@11': '^11.0.10'
   # GHSA-6j4f-fj2g-mc7p and GHSA-qhr7-859c-m2p7 (CVSS 7.5 each), GHSA-q2hr-2g5m-vwhr
   # (CVSS 5.3). The floors are the release that fixes all three on each major line.
   'brace-expansion@1': '^1.1.21'
