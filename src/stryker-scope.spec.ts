@@ -289,6 +289,21 @@ function nonTableStatements(text: string): string[] {
     .map((statement) => statement.getText(file))
 }
 
+/**
+ * A re-export or import statement up to its specifier. Each head shape is spelled out as its own alternative, so no
+ * quantifier sits inside a quantified group.
+ */
+const RE_EXPORT =
+  /(?:export|import)\s+(?:\*|\*\s+as\s+\w+|\{[^}]*\}|type\s+\*|type\s+\*\s+as\s+\w+|type\s+\{[^}]*\})\s+from\s+'[^']+'/g
+
+/** What a file holds besides comments, a `'use client'` directive and re-exports: empty for a barrel. */
+function beyondReExports(text: string): string {
+  return withoutComments(text)
+    .replace(/^\s*'use client'\s*;?/m, '')
+    .replace(RE_EXPORT, '')
+    .trim()
+}
+
 const mutateList = (JSON.parse(read('stryker.config.json')) as { mutate: string[] }).mutate
 const shipped = shippedSource()
 const listed = excluded(shipped)
@@ -335,21 +350,39 @@ describe('mutation scope', () => {
 
   /** A barrel holds re-exports only: any other statement is code the exclusion would hide. */
   it('keeps every listed barrel to re-exports', () => {
-    const reexport =
-      /(?:export|import)\s+(?:type\s+)?(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s+from\s+'[^']+'/g
     for (const [path, exclusion] of listed) {
       if (exclusion.kind !== 'barrel') continue
       expect({
         path,
-        rest: withoutComments(read(path))
-          .replace(/^\s*'use client'\s*;?/m, '')
-          .replace(reexport, '')
-          .trim()
+        rest: beyondReExports(read(path))
       }).toEqual({
         path,
         rest: ''
       })
     }
+  })
+
+  /** Every head shape of a re-export is stripped, and any other statement is left behind. */
+  it('strips each re-export shape and nothing else', () => {
+    const heads = [
+      '*',
+      '* as ns',
+      '{ a, b as c }',
+      '{\n  a,\n  b\n}',
+      'type *',
+      'type * as ns',
+      'type { A }'
+    ]
+    for (const head of heads) {
+      expect({ head, rest: beyondReExports(`export ${head} from './x'\n`) }).toEqual({
+        head,
+        rest: ''
+      })
+    }
+    expect(beyondReExports("'use client'\nimport { a } from './a'\nexport * from './b'\n")).toBe('')
+    expect(beyondReExports("export * from './x'\nexport const a = 1\n")).toBe('export const a = 1')
+    expect(beyondReExports("export * as from './x'")).toBe("export * as from './x'")
+    expect(beyondReExports('export type A = string')).toBe('export type A = string')
   })
 
   /** A types-only file compiles to nothing: the compiler, not a list of keywords, decides what is runtime. */
