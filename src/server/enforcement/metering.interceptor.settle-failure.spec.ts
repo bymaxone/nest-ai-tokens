@@ -5,7 +5,7 @@
  */
 
 import { Logger } from '@nestjs/common'
-import type { CallHandler, ExecutionContext } from '@nestjs/common'
+import type { CallHandler } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { lastValueFrom, of, throwError } from 'rxjs'
 import type { NormalizedUsage } from '../../shared'
@@ -30,6 +30,7 @@ import type { RequestAiTokens } from './budget.guard'
 import { Meter } from './decorators'
 import { HoldReaper } from './hold-reaper'
 import { MeteringInterceptor } from './metering.interceptor'
+import { asHttp } from '../../../test/fakes/http-execution-context'
 
 const SECRET = 'host error text that must stay out of the log'
 const WALLET = { tenantId: 'tenant-1', ownerType: 'user' as const, ownerId: 'u1' }
@@ -186,11 +187,11 @@ async function run(
   const request: { aiTokens?: RequestAiTokens } = {
     aiTokens: { status: [], context: given, ...(hold !== undefined ? { hold } : {}) }
   }
-  const context = {
+  const context = asHttp({
     getHandler: () => target,
     getClass: () => Fixture,
     switchToHttp: () => ({ getRequest: () => request, getResponse: () => response })
-  } as unknown as ExecutionContext
+  })
   return lastValueFrom(interceptor.intercept(context, handler)).catch((error: unknown) => error)
 }
 

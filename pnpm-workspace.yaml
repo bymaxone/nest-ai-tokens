@@ -21,6 +21,9 @@ allowBuilds:
   # but no CI job and no git hook invokes it, so denying the native build
   # costs nothing here.
   '@parcel/watcher': false
+  # Reached through `@apollo/server`, which only the GraphQL specs boot. Its
+  # postinstall is not needed to run them.
+  '@apollo/protobufjs': false
 # Forced versions for vulnerable transitive dev dependencies. These live here and
 # NOT in package.json: pnpm 11 no longer reads the `pnpm` field of package.json, so
 # an override placed there does nothing — it warns, but it does nothing.

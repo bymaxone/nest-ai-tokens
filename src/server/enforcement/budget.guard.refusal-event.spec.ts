@@ -11,6 +11,7 @@ import type { EventDispatcher } from '../events/event-dispatcher'
 import type { BudgetService, MeteringService } from '../services'
 import { BudgetGuard } from './budget.guard'
 import { RequireBudget } from './decorators'
+import { asHttp } from '../../../test/fakes/http-execution-context'
 
 const CONTEXT = {
   tenantId: 'tenant-1',
@@ -67,11 +68,12 @@ class Estimated {
   }
 }
 
-const executionContext = {
-  getHandler: () => (): void => undefined,
-  getClass: () => Target,
-  switchToHttp: () => ({ getRequest: () => ({}) })
-} as unknown as ExecutionContext
+const executionContext = (): ExecutionContext =>
+  asHttp({
+    getHandler: () => (): void => undefined,
+    getClass: () => Target,
+    switchToHttp: () => ({ getRequest: () => ({}) })
+  })
 
 async function codeOf(promise: Promise<unknown>): Promise<string> {
   try {
@@ -86,7 +88,7 @@ describe('BudgetGuard — refusal event', () => {
   /** A cost refusal announces the dimension, the limit, the spend and the reset, as `budget.exceeded` with policy `block`. */
   it('emits budget.exceeded with policy block for an exhausted cost budget', async () => {
     const { guard, emit } = build([status({})], () => undefined)
-    expect(await codeOf(guard.canActivate(executionContext))).toBe('AI_TOKENS_BUDGET_EXCEEDED')
+    expect(await codeOf(guard.canActivate(executionContext()))).toBe('AI_TOKENS_BUDGET_EXCEEDED')
     expect(emit).toHaveBeenCalledTimes(1)
     expect(emit).toHaveBeenCalledWith(
       'ai_tokens.budget.exceeded',
@@ -109,7 +111,7 @@ describe('BudgetGuard — refusal event', () => {
     ['count', { limit: { count: 3 } }]
   ])('names the %s dimension', async (dimension, overrides) => {
     const { guard, emit } = build([status(overrides)], () => undefined)
-    expect(await codeOf(guard.canActivate(executionContext))).toBe('AI_TOKENS_QUOTA_EXCEEDED')
+    expect(await codeOf(guard.canActivate(executionContext()))).toBe('AI_TOKENS_QUOTA_EXCEEDED')
     expect(emit.mock.calls[0]?.[3]).toMatchObject({ dimension })
   })
 
@@ -119,7 +121,7 @@ describe('BudgetGuard — refusal event', () => {
       [status({ spent: { nanoUsd: 10n, tokens: 0, count: 0 } })],
       () => undefined
     )
-    expect(await guard.canActivate(executionContext)).toBe(true)
+    expect(await guard.canActivate(executionContext())).toBe(true)
     expect(emit).not.toHaveBeenCalled()
   })
 
@@ -134,7 +136,7 @@ describe('BudgetGuard — refusal event', () => {
     ]
   ])('keeps the refusal when the dispatcher %s', async (_label, emit) => {
     const { guard } = build([status({})], emit)
-    expect(await codeOf(guard.canActivate(executionContext))).toBe('AI_TOKENS_BUDGET_EXCEEDED')
+    expect(await codeOf(guard.canActivate(executionContext()))).toBe('AI_TOKENS_BUDGET_EXCEEDED')
   })
 
   /** A refused request stops at the guard: nothing reaches the metering service, whose consume-time refusal is the other emitter, so one request announces one refusal. */
@@ -153,11 +155,11 @@ describe('BudgetGuard — refusal event', () => {
       undefined,
       { emit: emitter } as unknown as EventDispatcher
     )
-    const requireBudget = {
+    const requireBudget = asHttp({
       getHandler: () => Reflect.get(new Estimated(), 'run'),
       getClass: () => Estimated,
       switchToHttp: () => ({ getRequest: () => ({}) })
-    } as unknown as ExecutionContext
+    })
     expect(await codeOf(guard.canActivate(requireBudget))).toBe('AI_TOKENS_BUDGET_EXCEEDED')
     expect(hold).not.toHaveBeenCalled()
     expect(emitter).toHaveBeenCalledTimes(1)
@@ -169,6 +171,6 @@ describe('BudgetGuard — refusal event', () => {
     const guard = new BudgetGuard(budgets, {} as unknown as MeteringService, new Reflector(), {
       scopeResolver: () => CONTEXT
     })
-    expect(await codeOf(guard.canActivate(executionContext))).toBe('AI_TOKENS_BUDGET_EXCEEDED')
+    expect(await codeOf(guard.canActivate(executionContext()))).toBe('AI_TOKENS_BUDGET_EXCEEDED')
   })
 })

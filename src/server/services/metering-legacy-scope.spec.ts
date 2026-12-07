@@ -5,7 +5,7 @@
  */
 
 import { Logger } from '@nestjs/common'
-import type { CallHandler, ExecutionContext } from '@nestjs/common'
+import type { CallHandler } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { defer, lastValueFrom, of } from 'rxjs'
 import type { Budget, NormalizedUsage, WalletRef } from '../../shared'
@@ -29,6 +29,7 @@ import { MarkupResolver } from './markup.resolver'
 import { MeteringService } from './metering.service'
 import { PricingService } from './pricing.service'
 import { WalletService } from './wallet.service'
+import { asHttp } from '../../../test/fakes/http-execution-context'
 
 const GRANT = 10_000_000_000n
 const GRACE = 300
@@ -353,11 +354,11 @@ function intercept(
       ? { aiTokens: { status: [], context: payer } as unknown as RequestAiTokens }
       : {}
   const http = { getRequest: (): object => request, getResponse: (): object => ({}) }
-  const execution = {
+  const execution = asHttp({
     getHandler: () => Reflect.get(Route.prototype, 'metered'),
     getClass: () => Route,
     switchToHttp: () => http
-  } as unknown as ExecutionContext
+  })
   const next: CallHandler = { handle: () => defer(() => of(handler())) }
   const interceptor = new MeteringInterceptor(new Reflector(), built.metering, {
     scopeResolver: () => payer as MeteringContext

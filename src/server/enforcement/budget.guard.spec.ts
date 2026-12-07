@@ -27,6 +27,7 @@ import { BudgetGuard } from './budget.guard'
 import { AiFeature, Meter, RequireBudget } from './decorators'
 import { setRealmGuard } from '../utils/prototype-guard'
 import { defined } from '../../../test/fakes/defined'
+import { asHttp } from '../../../test/fakes/http-execution-context'
 
 // These rows plant keys on Object.prototype to prove what the library reads beneath the realm guard, which would refuse them; the guard is proven in prototype-guard.spec.ts.
 beforeAll(() => {
@@ -182,11 +183,11 @@ function executionContext(
   handler: () => unknown,
   request: Record<string, unknown> = {}
 ): ExecutionContext {
-  return {
+  return asHttp({
     getHandler: () => handler,
     getClass: () => FixtureController,
     switchToHttp: () => ({ getRequest: () => request })
-  } as unknown as ExecutionContext
+  })
 }
 
 /** A guard + budget service over in-memory fakes; the scope resolver returns `ctx`. */

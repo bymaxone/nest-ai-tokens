@@ -5,7 +5,7 @@
  */
 
 import { Logger } from '@nestjs/common'
-import type { CallHandler, ExecutionContext } from '@nestjs/common'
+import type { CallHandler } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { lastValueFrom, throwError } from 'rxjs'
 import type { MeteringContext } from '../interfaces'
@@ -14,6 +14,7 @@ import type { MeteringService } from '../services'
 import type { RequestAiTokens } from './budget.guard'
 import { Meter } from './decorators'
 import { MeteringInterceptor } from './metering.interceptor'
+import { asHttp } from '../../../test/fakes/http-execution-context'
 
 const CONTEXT: MeteringContext = {
   tenantId: 'tenant-1',
@@ -51,11 +52,11 @@ async function run(interceptor: MeteringInterceptor, error: unknown): Promise<un
   const request: { aiTokens?: RequestAiTokens } = {
     aiTokens: { status: [], context: CONTEXT, hold: HOLD as never }
   }
-  const context = {
+  const context = asHttp({
     getHandler: () => Reflect.get(fixture, 'metered'),
     getClass: () => Fixture,
     switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({}) })
-  } as unknown as ExecutionContext
+  })
   const handler: CallHandler = { handle: () => throwError(() => error) }
   return lastValueFrom(interceptor.intercept(context, handler)).catch((caught: unknown) => caught)
 }
@@ -136,11 +137,11 @@ describe('MeteringInterceptor — hold.release_failed', () => {
     const request: { aiTokens?: RequestAiTokens } = {
       aiTokens: { status: [], context: CONTEXT, hold: HOLD as never }
     }
-    const context = {
+    const context = asHttp({
       getHandler: () => Reflect.get(fixture, 'metered'),
       getClass: () => Fixture,
       switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({}) })
-    } as unknown as ExecutionContext
+    })
     const handler: CallHandler = { handle: () => throwError(() => proxy) }
     // The caught value is boxed: a promise that resolved with the Proxy itself would read its `then`, which a revoked Proxy refuses.
     const caught = await lastValueFrom(interceptor.intercept(context, handler)).then(

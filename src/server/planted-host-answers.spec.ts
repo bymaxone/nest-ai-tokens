@@ -6,7 +6,6 @@
  */
 
 import { Reflector } from '@nestjs/core'
-import type { ExecutionContext } from '@nestjs/common'
 import { runInNewContext } from 'node:vm'
 import {
   context,
@@ -24,6 +23,7 @@ import { settled } from './utils/host-settled'
 import { MarkupResolver } from './services/markup.resolver'
 import { StreamUsageCollector } from './streaming/stream-usage-collector'
 import { setRealmGuard } from './utils/prototype-guard'
+import { asHttp } from '../../test/fakes/http-execution-context'
 
 // These rows plant members on the intrinsics to prove what the library does when a host does; the realm guard would refuse them first.
 beforeAll(() => {
@@ -226,11 +226,11 @@ describe('a promise a host function returns is refused when it reads a construct
       new Reflector(),
       { scopeResolver: () => forging(context(), context({ tenantId: 'other' })) }
     )
-    const executionContext = {
+    const executionContext = asHttp({
       getHandler: () => () => undefined,
       getClass: () => Object,
       switchToHttp: () => ({ getRequest: () => ({}) })
-    } as unknown as ExecutionContext
+    })
     await refused(guard.canActivate(executionContext))
   })
 })
@@ -392,11 +392,11 @@ describe.each(REJECTIONS)(
         new Reflector(),
         { scopeResolver: pollutingAndRejecting(reject) }
       )
-      const executionContext = {
+      const executionContext = asHttp({
         getHandler: () => () => undefined,
         getClass: () => Object,
         switchToHttp: () => ({ getRequest: () => ({}) })
-      } as unknown as ExecutionContext
+      })
       const outcome = await errorAfterTurns(() => guard.canActivate(executionContext))
       expect(outcome.error).toBeInstanceOf(AiTokensException)
     })
