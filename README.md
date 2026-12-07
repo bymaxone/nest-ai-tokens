@@ -1171,6 +1171,8 @@ start nothing: the module's hold reaper runs the sweep from application bootstra
 
 **Known limit.** With `settlement.enabled: false`, a leg that fails after the ledger commit is not finished by anyone: the record is posted at its actual cost while the wallet keeps the hold's reserved debit, and a second capture returns the posted record without running the leg again.
 
+The same switch turns off the two give-backs described below. A wallet debit that a keyed `hold()` or enforced `record()` left with no ledger row is not refunded, and a budget reference that an attempt left behind is not released, so its window goes on counting a call nobody owns.
+
 `LedgerService.transition(id, 'posted', 'reversed')` refuses a compensating record with `AI_TOKENS_IDEMPOTENCY_CONFLICT`, as `reverse()` does. Only that transition reads the record; a settlement or a release makes the store calls it made.
 
 The budget has a second sweep on the same tick. A keyed budget movement holds one reference per attempt, and an attempt that
