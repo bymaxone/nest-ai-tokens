@@ -88,8 +88,8 @@ Runs BEFORE the handler. Steps:
 2. Call `scopeResolver(ctx)` to get the `MeteringContext` (TRUSTED INPUT — from verified auth).
 3. Call `BudgetService.getStatus()` to check all matching budgets.
 4. If any HARD budget is `exhausted` → throw `AI_TOKENS_BUDGET_EXCEEDED` or `AI_TOKENS_QUOTA_EXCEEDED`.
-5. Enrich `request.aiTokens = { status, context, hold? }`.
-6. If `@RequireBudget.estimate` → call `metering.hold()` and attach the `Hold` to `request.aiTokens.hold`.
+5. If `@RequireBudget.estimate` → call `metering.hold()`.
+6. Keep `{ status, context, hold? }` in the guard-owned store and set it as `aiTokens` on the first handler argument, when writable, for the handler to read.
 
 The guard is **check-only** (no consumption) unless `estimate` is present. The §10.8 atomic consume still protects the actual charge at record/capture time.
 
@@ -98,9 +98,9 @@ The guard is **check-only** (no consumption) unless `estimate` is present. The �
 Runs AFTER the handler. Steps:
 1. Read `@Meter` metadata.
 2. Extract usage from the handler's return value (via `Meter.extract`, default `result.usage`).
-3. If a hold is on `request.aiTokens.hold` → call `metering.capture(hold, usage)`.
+3. If the guard-owned store holds a hold for this call → call `metering.capture(hold, usage)`.
 4. Otherwise → call `metering.record({ usage, context, enforce: meter.enforcing })`.
-5. Optionally set `X-AI-Tokens-*` response headers (`exposeHeaders: true`).
+5. Optionally set `X-AI-Tokens-*` response headers (`exposeHeaders: true`, HTTP only).
 
 ---
 

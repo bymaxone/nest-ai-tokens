@@ -10,6 +10,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-07
+
 ### Security
 
 - Metering reads its state only from the guard-owned store, on HTTP, RPC, WebSockets and GraphQL. `BudgetGuard` still sets `aiTokens` on the first handler argument for the handler to read, and `MeteringInterceptor` no longer reads it. **Apply:** upgrade. A host that set `request.aiTokens` itself to steer the interceptor must use `scopeResolver` instead.
@@ -1588,4 +1590,5 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.3.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.2.0...v1.3.0
 [1.3.1]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.0...v1.3.1
 [1.3.2]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.1...v1.3.2
-[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.2...HEAD
+[1.3.3]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.2...v1.3.3
+[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.3...HEAD
