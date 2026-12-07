@@ -756,7 +756,7 @@ In `strict` mode an unpriced call throws `AI_TOKENS_PRICE_NOT_FOUND`; otherwise 
 
 ### 6.4 The seed dataset
 
-The library vendors a **pinned snapshot** (`MODEL_PRICES_SEED` in `./prices`, derived from LiteLLM's community-maintained `model_prices_and_context_window.json` — including its `*_batches` / `*_flex` / `*_priority` tier fields and `search_context_cost_per_query`-style unit rates — converted to nano-USD integers). Pinning keeps rates point-in-time stable. Seeding on first boot is **idempotent and advisory-locked** so N replicas booting simultaneously produce exactly one seed pass. No refresh command ships: `scripts/convert-litellm-prices.mjs` converts a downloaded LiteLLM file offline, to refresh the snapshot by hand, and is not part of the published package. Hosts override or add models via `upsertPrice()` (fine-tuned models, negotiated rates, custom providers).
+The library vendors a **pinned snapshot** (`MODEL_PRICES_SEED` in `./prices`, converted offline from published provider pricing to nano-USD integers). Pinning keeps rates point-in-time stable. Seeding on first boot is **idempotent**, and the Prisma adapter **advisory-locks** each tuple so N replicas booting simultaneously insert it exactly once. No refresh command ships: `scripts/convert-litellm-prices.mjs` converts a downloaded LiteLLM file offline, to refresh the snapshot by hand, and is not part of the published package. Hosts override or add models via `upsertPrice()` (fine-tuned models, negotiated rates, custom providers).
 
 ### 6.5 OpenRouter — skip the table
 
