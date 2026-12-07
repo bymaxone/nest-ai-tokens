@@ -28,10 +28,14 @@ import { MeteringInterceptor } from './metering.interceptor'
 class Handlers {
   @Meter({ feature: 'chat' })
   @RequireBudget({ estimate: ESTIMATE })
-  guarded(): void {}
+  guarded(): string {
+    return 'guarded'
+  }
 
   @Meter({ feature: 'chat' })
-  unguarded(): void {}
+  unguarded(): string {
+    return 'unguarded'
+  }
 }
 
 /** A context of a transport without a request object, with `first` as its first handler argument. */
