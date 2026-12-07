@@ -74,6 +74,7 @@ function run(root) {
 test('passes a directive that names a mutator the installed Stryker has', () => {
   const { status, output } = run(project('StringLiteral'))
   assert.equal(status, 0, output)
+  assert.match(output, /All Stryker directives parse and carry their reason\./)
 })
 
 // Scenario: an unknown name silences nothing, so the gate fails and prints the accepted ones.
@@ -89,6 +90,7 @@ test('fails a mutator list with a dangling comma', () => {
   const { status, output } = run(project('StringLiteral,'))
   assert.equal(status, 1)
   assert.match(output, /empty entry in the mutator list/)
+  assert.match(output, /list the mutators as "A,B", with no comma left dangling/)
 })
 
 // Scenario: a tree without Stryker gives no names to check against.
@@ -158,7 +160,23 @@ test('fails a reason that wraps onto the next line', () => {
   const { status, output } = run(tree(above(comment)))
   assert.equal(status, 1, output)
   assert.match(output, /probe\.ts:1 — reason continues on the next line/)
+  assert.match(output, /keep the whole reason on the directive line/)
 })
+
+for (const next of [
+  '//the value is unused',
+  '// tsconfig leaves it out',
+  '// vitest never reads it'
+]) {
+  // Scenario: the rest of a reason needs no space after "//", and a word that only starts like a tool's name is
+  // prose.
+  test(`fails a reason carried on by "${next}"`, () => {
+    const comment = `// Stryker disable next-line StringLiteral: equivalent because\n${next}`
+    const { status, output } = run(tree(above(comment)))
+    assert.equal(status, 1, output)
+    assert.match(output, /probe\.ts:1 — reason continues on the next line/)
+  })
+}
 
 for (const next of [
   '// The value is unused.',
@@ -166,6 +184,12 @@ for (const next of [
   '// prettier-ignore',
   '// @ts-expect-error: probe',
   '// c8 ignore next',
+  '// v8 ignore next',
+  '// istanbul ignore next',
+  '// ts-prune-ignore-next',
+  '// biome-ignore lint: probe',
+  '// dprint-ignore',
+  '// deno-lint-ignore no-console',
   '// esLint-disable-next-line no-console',
   '//#region probe',
   '// #endregion'
@@ -195,6 +219,7 @@ for (const comment of [
     const { status, output } = run(tree(above(comment)))
     assert.equal(status, 1, output)
     assert.match(output, /probe\.ts:1 — not a directive Stryker can parse/)
+    assert.match(output, /use "\/\/ Stryker disable next-line <Mutator>: <reason>"/)
   })
 }
 
@@ -277,6 +302,15 @@ for (const comment of [
   })
 }
 
+for (const comment of ['/* Stryker disable */', '/* Stryker restore */']) {
+  // Scenario: a block comment with a directive's verb and no mutator list silences or restores nothing.
+  test(`fails ${JSON.stringify(comment)} as one Stryker cannot parse`, () => {
+    const { status, output } = run(tree(above(comment)))
+    assert.equal(status, 1, output)
+    assert.match(output, /probe\.ts:1 — not a directive Stryker can parse/)
+  })
+}
+
 for (const comment of [
   '/* Stryker disable next-line NoSuchMutator: a reason */',
   'probe() // Stryker disable next-line NoSuchMutator: a reason'
@@ -349,9 +383,13 @@ for (const comment of [
   '/* Stryker disable all: a reason\n * @ts-expect-error */',
   '/* Stryker restore all */',
   '/**\n * Stryker reads this file.\n */',
+  '/* Stryker disabled mutants are listed in the report. */',
+  '/*Stryker disable all: a reason*/',
+  '//Stryker disable next-line StringLiteral: a reason',
   'probe() // Stryker disable next-line StringLiteral: a reason'
 ]) {
-  // Scenario: a whole reason on the first line, a restore and prose about Stryker are accepted.
+  // Scenario: a whole reason on the first line (with or without a space before the word), a restore and prose
+  // about Stryker are accepted.
   test(`passes ${JSON.stringify(comment)}`, () => {
     const { status, output } = run(tree(above(comment)))
     assert.equal(status, 0, output)
