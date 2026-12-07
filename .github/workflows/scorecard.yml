@@ -24,7 +24,7 @@ jobs:
       public: ${{ steps.vis.outputs.public }}
     steps:
       - name: Harden runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           # Blocked: the only call of the job is the visibility lookup. The GitHub and Actions hosts
           # the runner itself uses are listed too, so the job does not depend on an allowance the
@@ -203,7 +203,7 @@ jobs:
       id-token: write
     steps:
       - name: Harden runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           # Blocked: a connection to a host that is not listed is refused. The list is the hosts the
           # scorecard action reached in its audited runs (checks, signing, publishing the result),
