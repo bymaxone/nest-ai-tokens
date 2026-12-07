@@ -458,7 +458,7 @@ describe('check-function-length', () => {
      * The base check must allow unchanged and lowered entries, not break on a base
      * without a baseline file, and never pass on a mistyped revision.
      */
-    it('accepts an entry kept or lowered, imposes nothing when the base has no baseline, and fails on an unknown revision', () => {
+    it('accepts an entry kept or lowered and an empty baseline over a base without the file, and fails on an unknown revision', () => {
       const root = repo({ 'src/a.ts': declaration('big', 60) }, { [fnKey('big')]: 60 })
       commitBase(root)
 
