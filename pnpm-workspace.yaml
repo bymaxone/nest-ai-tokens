@@ -140,3 +140,11 @@ overrides:
   # GHSA-mrhx-c7xc-m3w5 (CVSS 8.2) — fixed in 4.6.6. Reached through
   # mutation-server-protocol under @stryker-mutator/core; build-time only.
   'zod@4': '^4.6.6'
+  # GHSA-7mx3-vvmw-hjmv and GHSA-c4qx-w738-7hr3 (high) — prototype pollution while merging;
+  # the later fix is in 12.0.2. @nestjs/graphql and @graphql-tools/merge pin an exact 12.x, so
+  # only an override can lift it. Reached through the dev-only GraphQL spec stack.
+  '@graphql-tools/utils@12': '^12.0.2'
+  # GHSA-37g9-w4hg-h9qr (high) — fixed on the 8 line in 8.23.0. @nestjs/graphql and
+  # @nestjs/platform-ws pin an exact ws, so only an override can lift it. Reached through the
+  # dev-only WebSocket and GraphQL spec stack.
+  'ws@8': '^8.23.0'
