@@ -298,7 +298,7 @@ export class AiController {
 }
 ```
 
-The guard hands its state to the interceptor in a store of its own, and sets it as `aiTokens` on the first handler
+The guard hands its state to the interceptor in its own store, and sets it as `aiTokens` on a writable first handler
 argument (`request.aiTokens` over HTTP) for your handler to read; assigning it changes nothing in what is metered.
 The two work over HTTP, RPC, WebSockets and GraphQL, including root resolvers. Your `scopeResolver` receives the
 `ExecutionContext` of the transport in use, so read the identity from that transport's verified context
