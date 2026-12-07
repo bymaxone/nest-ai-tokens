@@ -25,6 +25,7 @@ import { MarkupResolver } from './server/services/markup.resolver'
 import { MeteringService } from './server/services/metering.service'
 import { PricingService } from './server/services/pricing.service'
 import { WalletService } from './server/services/wallet.service'
+import { asHttp } from '../test/fakes/http-execution-context'
 
 /** A string no library message contains, fed through each row as the value the host or the caller supplied. */
 const S = 'sentinel-private-host-10.0.0.5-s3cr3t'
@@ -233,12 +234,12 @@ const ROWS: readonly Row[] = [
         scopeResolver: () => ({ tenantId: TENANT, scope: USER_SCOPE, feature: 'f' })
       })
       const handler = (): string => 'ok'
-      const http = {
+      const http = asHttp({
         getHandler: () => handler,
         getClass: () => Object,
         switchToHttp: () => ({ getRequest: () => ({}) })
-      }
-      return guard.canActivate(http as never)
+      })
+      return guard.canActivate(http)
     }
   },
   {

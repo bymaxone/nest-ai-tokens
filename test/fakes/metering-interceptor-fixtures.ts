@@ -24,6 +24,7 @@ import {
 } from '../../src/server/services'
 import { providerPresets } from '../../src/server/config/provider-presets'
 import { Meter } from '../../src/server/enforcement/decorators'
+import { asHttp } from './http-execution-context'
 
 /** Read the typed error code from a thrown `AiTokensException`. */
 export function codeOf(error: unknown): string {
@@ -158,11 +159,11 @@ export function executionContext(
   request: Record<string, unknown> = {},
   response: unknown = {}
 ): ExecutionContext {
-  return {
+  return asHttp({
     getHandler: () => handler,
     getClass: () => Fixture,
     switchToHttp: () => ({ getRequest: () => request, getResponse: () => response })
-  } as unknown as ExecutionContext
+  })
 }
 
 /** A CallHandler resolving to `value`. */

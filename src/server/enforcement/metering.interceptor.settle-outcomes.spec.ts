@@ -5,7 +5,7 @@
  */
 
 import { Logger, ServiceUnavailableException } from '@nestjs/common'
-import type { CallHandler, ExecutionContext } from '@nestjs/common'
+import type { CallHandler } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { Observable, concat, lastValueFrom, of, throwError } from 'rxjs'
 import type { NormalizedUsage } from '../../shared'
@@ -27,6 +27,7 @@ import { MeteringEffects } from '../services/metering-effects'
 import type { RequestAiTokens } from './budget.guard'
 import { Meter } from './decorators'
 import { MeteringInterceptor } from './metering.interceptor'
+import { asHttp } from '../../../test/fakes/http-execution-context'
 
 const WALLET = { tenantId: 'tenant-1', ownerType: 'user' as const, ownerId: 'u1' }
 const CONTEXT: MeteringContext = {
@@ -154,11 +155,11 @@ function stream(
   const request: { aiTokens?: RequestAiTokens } = {
     aiTokens: { status: [], context: given, ...(hold !== undefined ? { hold } : {}) }
   }
-  const context = {
+  const context = asHttp({
     getHandler: () => Reflect.get(fixture, 'metered'),
     getClass: () => Fixture,
     switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({}) })
-  } as unknown as ExecutionContext
+  })
   return interceptor.intercept(context, handler)
 }
 

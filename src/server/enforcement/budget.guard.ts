@@ -6,12 +6,12 @@
  * `@Meter` > `@AiFeature`), and checks budget status. If any matching HARD (`block`)
  * budget is exhausted it throws `AI_TOKENS_BUDGET_EXCEEDED` (402, spend) or
  * `AI_TOKENS_QUOTA_EXCEEDED` (429, tokens/count) BEFORE the handler runs; otherwise
- * it enriches the request with `request.aiTokens = { status, context }` and returns
- * true. This is CHECK-ONLY — it performs NO consumption; the §10.8 atomic consume
+ * it keeps `{ status, context }` for the interceptor, sets it as `request.aiTokens`
+ * for the handler, and returns true. This is CHECK-ONLY — it performs NO consumption; the §10.8 atomic consume
  * still protects the actual charge at record/capture time (the documented gate
  * race). A missing `scopeResolver` fails fast at guard construction. When
  * `@RequireBudget.estimate` is present the guard additionally places a hold and
- * attaches it to `request.aiTokens.hold` so the `MeteringInterceptor` settles it
+ * keeps it with that state so the `MeteringInterceptor` settles it
  * with the handler's actual usage (spec §11.3).
  * @layer server
  */
@@ -41,6 +41,7 @@ import {
   requireBudgetOf
 } from './decorators'
 import type { MeterConfig, RequireBudgetConfig } from './decorators'
+import { keepGuardState } from './guard-state'
 import { assertSettlePriceable } from './settle-priceable'
 
 /** The request enrichment the guard attaches (the `AIGenerationGuard` parity contract). */
@@ -52,9 +53,9 @@ export interface RequestAiTokens {
 }
 
 /**
- * NestJS guard that checks budget status before each request and enriches
- * `request.aiTokens` with the scope's current usage. Optionally places a
- * spend hold when `@RequireBudget.estimate` is configured (see file overview).
+ * NestJS guard that checks budget status before each call and keeps the scope's
+ * current usage for the interceptor and the handler. Optionally places a spend
+ * hold when `@RequireBudget.estimate` is configured (see file overview).
  */
 @Injectable()
 export class BudgetGuard implements CanActivate {
@@ -140,12 +141,12 @@ export class BudgetGuard implements CanActivate {
       requireBudget?.estimate !== undefined
         ? await this.metering.hold(meterContext, requireBudget.estimate)
         : undefined
-    const request = executionContext.switchToHttp().getRequest<{ aiTokens?: RequestAiTokens }>()
-    request.aiTokens = {
+    const state: RequestAiTokens = {
       status: statuses,
       context: meterContext,
       ...(hold !== undefined ? { hold } : {})
     }
+    handOver(executionContext, state)
     return true
   }
 
@@ -167,6 +168,21 @@ export class BudgetGuard implements CanActivate {
         resetsAt: status.resetsAt
       })
     )
+  }
+}
+
+/**
+ * Keep the state for the interceptor and set it as `aiTokens` on the first handler argument for the handler to read. The interceptor
+ * never reads it there. A root GraphQL resolver has no such object, and one that refuses the write must not fail a call that already
+ * holds funds.
+ */
+function handOver(context: ExecutionContext, state: RequestAiTokens): void {
+  keepGuardState(context, state)
+  const target = context.getArgByIndex<unknown>(0)
+  try {
+    ;(target as { aiTokens?: RequestAiTokens }).aiTokens = state
+  } catch {
+    // The interceptor has the state from the store.
   }
 }
 

@@ -72,7 +72,8 @@ const BUDGETS = [
   // 68_000 (server) is the measured size plus 30: the bundle measures 67_970, which includes the guard that settles a bounded wait and releases a hold when a host rejects with a value whose type cannot be read.
   // 68_107 (server) is the measured size plus 30: the bundle measures 68_077.
   // 69_869 (server) is the measured size plus 30: the bundle measures 69_839.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 69_869 },
+  // 69_982 (server) is the measured size plus 30: the bundle measures 69_952, which includes the store the guard hands its state to the interceptor in.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 69_982 },
   // 5_933 (shared) and 20_551 (prisma) are the measured sizes plus 30: 5_903 and 20_521.
   // 3_731 (redis) is the measured size plus 30: the bundle measures 3_701, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
   {

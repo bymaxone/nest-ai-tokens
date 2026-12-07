@@ -40,6 +40,7 @@ import { minBig } from '../services/budget-math'
 import { logEvent } from '../utils/log-event'
 import { LOG_EVENTS } from '../utils/log-events'
 import type { RequestAiTokens } from './budget.guard'
+import { guardStateOf } from './guard-state'
 import { METER_METADATA, meterConfigOf } from './decorators'
 import type { MeterConfig } from './decorators'
 
@@ -117,14 +118,9 @@ export class MeteringInterceptor implements NestInterceptor {
       this.reflector.getAllAndOverride<MeterConfig | undefined>(METER_METADATA, targets)
     )
     if (config === undefined) return next.handle()
-    const request = executionContext.switchToHttp().getRequest<object>()
-    // The guard's enrichment is a field of the request and its three fields are read as fields: a key planted on Object.prototype is neither
-    // an enrichment nor the hold the guard did not place.
-    const given = fieldOf(request, 'aiTokens')
-    const enrichment =
-      typeof given === 'object' && given !== null
-        ? fieldsOf(given as RequestAiTokens, ENRICHMENT_FIELDS)
-        : undefined
+    // The state comes from the guard's own store. Its fields are read as fields, so a key planted on Object.prototype is no hold
+    // the guard did not place.
+    const enrichment = fieldsOf(guardStateOf(executionContext), ENRICHMENT_FIELDS)
     const call: CallState = { handlerFailed: false }
     const run = (settleResult: (result: unknown) => Promise<UsageRecord>): Observable<unknown> =>
       next.handle().pipe(
@@ -234,7 +230,7 @@ export class MeteringInterceptor implements NestInterceptor {
     }
   }
 
-  /** The metering context: the guard's enrichment, else the host `scopeResolver`. */
+  /** The metering context: the guard's state, else the host `scopeResolver`. */
   private async resolveContext(
     executionContext: ExecutionContext,
     config: MeterConfig,
@@ -291,12 +287,13 @@ export class MeteringInterceptor implements NestInterceptor {
     )
   }
 
-  /** Set the three `x-ai-tokens-*` headers as decimal strings via the HTTP adapter. */
+  /** Set the three `x-ai-tokens-*` headers as decimal strings via the HTTP adapter. No other transport has response headers here. */
   private setHeaders(
     executionContext: ExecutionContext,
     record: UsageRecord,
     enrichment: RequestAiTokens | undefined
   ): void {
+    if (executionContext.getType() !== 'http') return
     const response = executionContext.switchToHttp().getResponse<HeaderSink>()
     writeHeader(response, 'x-ai-tokens-cost', record.rawCostNanoUsd.toString())
     writeHeader(response, 'x-ai-tokens-billed-cost', record.billedCostNanoUsd.toString())

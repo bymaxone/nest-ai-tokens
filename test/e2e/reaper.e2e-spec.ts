@@ -13,7 +13,6 @@ import type {
   HoldEstimate,
   MeteringContext
 } from '@bymax-one/nest-ai-tokens'
-import type { ExecutionContext } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { lastValueFrom, of } from 'rxjs'
 import { Meter } from '../../src/server/enforcement/decorators'
@@ -33,6 +32,7 @@ import {
   type PostgresFixture,
   type RedisFixture
 } from './harness'
+import { asHttp } from '../fakes/http-execution-context'
 
 const ESTIMATE: HoldEstimate = {
   provider: 'openai',
@@ -67,11 +67,11 @@ function run(
   hold: Hold
 ): Promise<unknown> {
   const request = { aiTokens: { status: [], context, hold } }
-  const execution = {
+  const execution = asHttp({
     getHandler: () => Reflect.get(Controller.prototype, 'reply'),
     getClass: () => Controller,
     switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({}) })
-  } as unknown as ExecutionContext
+  })
   return lastValueFrom(interceptor.intercept(execution, { handle: () => of({ nothing: true }) }))
 }
 

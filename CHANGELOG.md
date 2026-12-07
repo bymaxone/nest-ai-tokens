@@ -10,6 +10,15 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Security
+
+- Metering reads its state only from the guard-owned store, on HTTP, RPC, WebSockets and GraphQL. `BudgetGuard` still sets `aiTokens` on the first handler argument for the handler to read, and `MeteringInterceptor` no longer reads it. **Apply:** upgrade. A host that set `request.aiTokens` itself to steer the interceptor must use `scopeResolver` instead.
+
+### Fixed
+
+- `BudgetGuard` works on a GraphQL root resolver, where there is no object to set `aiTokens` on, and on a first argument that cannot be written to.
+- `exposeHeaders` sets response headers on HTTP handlers only.
+
 ### Changed
 
 - Internal: the reads that sat under a type assertion are bound to a name first, so the mutation test sees them. No behaviour or public type changes, except that the default `ratingMode` is now read on every metering call and `BudgetGuard` reads `features` whatever the policy.
