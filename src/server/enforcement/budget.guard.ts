@@ -6,7 +6,7 @@
  * `@Meter` > `@AiFeature`), and checks budget status. If any matching HARD (`block`)
  * budget is exhausted it throws `AI_TOKENS_BUDGET_EXCEEDED` (402, spend) or
  * `AI_TOKENS_QUOTA_EXCEEDED` (429, tokens/count) BEFORE the handler runs; otherwise
- * it keeps `{ status, context }` for the interceptor, copies it to `request.aiTokens`
+ * it keeps `{ status, context }` for the interceptor, sets it as `request.aiTokens`
  * for the handler, and returns true. This is CHECK-ONLY — it performs NO consumption; the §10.8 atomic consume
  * still protects the actual charge at record/capture time (the documented gate
  * race). A missing `scopeResolver` fails fast at guard construction. When
@@ -173,7 +173,7 @@ export class BudgetGuard implements CanActivate {
 
 /**
  * Keep the state for the interceptor and set it as `aiTokens` on the first handler argument for the handler to read. The interceptor
- * never reads that copy. A root GraphQL resolver has no such object, and one that refuses the write must not fail a call that already
+ * never reads it there. A root GraphQL resolver has no such object, and one that refuses the write must not fail a call that already
  * holds funds.
  */
 function handOver(context: ExecutionContext, state: RequestAiTokens): void {

@@ -168,7 +168,7 @@ describe('metering over RPC reads its state only from the guard', () => {
     expect(seenByHandler).toEqual([CALLER])
   })
 
-  /* Data that refuses the copy does not fail the call or leave the hold behind. */
+  /* Data closed to writes does not fail the call or leave the hold behind. */
   it('captures the hold when the data cannot be written to', async () => {
     await send('guarded-frozen', {})
     expect(await account(app, CALLER)).toEqual(metered(1))

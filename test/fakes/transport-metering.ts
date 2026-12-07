@@ -1,6 +1,5 @@
 /**
- * @fileoverview What the real-transport specs share: a module with two funded tenants, a `scopeResolver` that always answers the
- * caller's, and a reading of one tenant's ledger, wallet and budget.
+ * @fileoverview What the real-transport specs share.
  * @layer test
  */
 
@@ -52,14 +51,19 @@ export function payer(tenantId: string): Pick<MeteringContext, 'tenantId' | 'sco
   return { tenantId, scope: { type: 'tenant', id: tenantId } }
 }
 
-/** The module under test, with wallets and budgets on and the caller as the resolved identity. */
-export function meteringModule(): DynamicModule {
-  return lib.BymaxAiTokensModule.forRoot({
+/** Options with wallets and budgets on and the caller as the resolved identity. */
+export function meteringOptions(): lib.BymaxAiTokensModuleOptions {
+  return {
     store: makeFullStore(),
     scopeResolver: () => ({ ...payer(CALLER), feature: 'chat' }),
     wallets: {},
     budgets: {}
-  })
+  }
+}
+
+/** The module under test. */
+export function meteringModule(): DynamicModule {
+  return lib.BymaxAiTokensModule.forRoot(meteringOptions())
 }
 
 /** Grant both tenants a balance and a budget. */

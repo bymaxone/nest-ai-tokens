@@ -118,8 +118,8 @@ export class MeteringInterceptor implements NestInterceptor {
       this.reflector.getAllAndOverride<MeterConfig | undefined>(METER_METADATA, targets)
     )
     if (config === undefined) return next.handle()
-    // The state comes from the guard's own store, never from a handler argument: on several transports the caller writes those. Its
-    // three fields are read as fields, so a key planted on Object.prototype is no hold the guard did not place.
+    // The state comes from the guard's own store. Its fields are read as fields, so a key planted on Object.prototype is no hold
+    // the guard did not place.
     const given = guardStateOf(executionContext)
     const enrichment = given !== undefined ? fieldsOf(given, ENRICHMENT_FIELDS) : undefined
     const call: CallState = { handlerFailed: false }
