@@ -1,6 +1,6 @@
 /**
- * @fileoverview What `BudgetGuard` and `MeteringInterceptor` do when the first handler argument cannot take a property, and when no
- * guard has run: the guarded call is still enforced and settled from the guard's store, and an unguarded one bills the resolver.
+ * @fileoverview What `BudgetGuard` and `MeteringInterceptor` do when the first handler argument is not a plain mutable object, and
+ * when no guard has run: the guarded call is still enforced and settled from the guard's store, and an unguarded one bills the resolver.
  * @layer server/enforcement
  */
 
@@ -53,8 +53,8 @@ function contextOf(handler: 'guarded' | 'unguarded', first: unknown): ExecutionC
 
 const served: CallHandler = { handle: () => of({ usage: USAGE }) }
 
-/** Every kind of first argument that refuses a property. */
-const REFUSING: [string, unknown][] = [
+/** Every kind of first argument that refuses a property, and a function, which takes one. */
+const TARGETS: [string, unknown][] = [
   ['undefined', undefined],
   ['null', null],
   ['a string', 'text'],
@@ -62,10 +62,11 @@ const REFUSING: [string, unknown][] = [
   ['a boolean', true],
   ['a bigint', 1n],
   ['a symbol', Symbol('first')],
-  ['a frozen object', Object.freeze({})]
+  ['a frozen object', Object.freeze({})],
+  ['a function', () => undefined]
 ]
 
-describe.each(REFUSING)('a first handler argument that is %s', (_kind, first) => {
+describe.each(TARGETS)('a first handler argument that is %s', (_kind, first) => {
   let app: TestingModule
   let guard: BudgetGuard
   let interceptor: MeteringInterceptor
