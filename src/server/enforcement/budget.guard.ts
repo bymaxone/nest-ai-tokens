@@ -179,7 +179,6 @@ export class BudgetGuard implements CanActivate {
 function handOver(context: ExecutionContext, state: RequestAiTokens): void {
   keepGuardState(context, state)
   const target = context.getArgByIndex<unknown>(0)
-  if (typeof target !== 'object' || target === null) return
   try {
     ;(target as { aiTokens?: RequestAiTokens }).aiTokens = state
   } catch {

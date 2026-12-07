@@ -4,7 +4,7 @@
  * @layer server
  */
 
-import type { CallHandler } from '@nestjs/common'
+import type { CallHandler, ExecutionContext } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { lastValueFrom, throwError } from 'rxjs'
 import type { AiTokensErrorResponse, NormalizedUsage } from '../../shared'
@@ -361,5 +361,29 @@ describe('MeteringInterceptor', () => {
       (await built.wallets.getBalance({ tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }))
         .nanoUsd
     ).toBe(93_750_000n)
+  })
+
+  /** Response headers exist on HTTP only: elsewhere the second handler argument is the caller's data or a transport context. */
+  it('writes no header outside HTTP, whatever the second argument offers', async () => {
+    const built = makeMetering(() => CONTEXT)
+    await seed(built.pricingStore)
+    await built.wallets.grant(
+      { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' },
+      { amountNanoUsd: 100_000_000n, idempotencyKey: 'g1', reason: 'seed' }
+    )
+    const setHeader = jest.fn()
+    const args = [{}, { setHeader }]
+    const rpc = {
+      getHandler: () => Reflect.get(fixture, 'withHeaders') as unknown,
+      getClass: () => fixture.constructor,
+      getType: () => 'rpc',
+      getArgs: () => args,
+      switchToHttp: () => ({ getRequest: () => args[0], getResponse: () => args[1] })
+    } as unknown as ExecutionContext
+    const interceptor = new MeteringInterceptor(new Reflector(), built.metering, {
+      scopeResolver: () => CONTEXT
+    })
+    await lastValueFrom(interceptor.intercept(rpc, handlerOf({ usage: normalized() })))
+    expect(setHeader).not.toHaveBeenCalled()
   })
 })

@@ -120,8 +120,7 @@ export class MeteringInterceptor implements NestInterceptor {
     if (config === undefined) return next.handle()
     // The state comes from the guard's own store. Its fields are read as fields, so a key planted on Object.prototype is no hold
     // the guard did not place.
-    const given = guardStateOf(executionContext)
-    const enrichment = given !== undefined ? fieldsOf(given, ENRICHMENT_FIELDS) : undefined
+    const enrichment = fieldsOf(guardStateOf(executionContext), ENRICHMENT_FIELDS)
     const call: CallState = { handlerFailed: false }
     const run = (settleResult: (result: unknown) => Promise<UsageRecord>): Observable<unknown> =>
       next.handle().pipe(
