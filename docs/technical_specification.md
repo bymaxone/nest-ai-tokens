@@ -756,7 +756,7 @@ In `strict` mode an unpriced call throws `AI_TOKENS_PRICE_NOT_FOUND`; otherwise 
 
 ### 6.4 The seed dataset
 
-The library vendors a **pinned snapshot** (`MODEL_PRICES_SEED` in `./prices`, derived from LiteLLM's community-maintained `model_prices_and_context_window.json` — including its `*_batches` / `*_flex` / `*_priority` tier fields and `search_context_cost_per_query`-style unit rates — converted to nano-USD integers). Pinning keeps rates point-in-time stable. Seeding on first boot is **idempotent and advisory-locked** so N replicas booting simultaneously produce exactly one seed pass. A `refresh-prices` CLI (v0.2) pulls newer snapshots (LiteLLM + genai-prices as sources) and appends new effective-dated rows. Hosts override or add models via `upsertPrice()` (fine-tuned models, negotiated rates, custom providers).
+The library vendors a **pinned snapshot** (`MODEL_PRICES_SEED` in `./prices`, converted offline from published provider pricing to nano-USD integers). Pinning keeps rates point-in-time stable. Seeding on first boot is **idempotent**, and the Prisma adapter **advisory-locks** each tuple so N replicas booting simultaneously insert it exactly once. No refresh command ships: `scripts/convert-litellm-prices.mjs` converts a downloaded LiteLLM file offline, to refresh the snapshot by hand, and is not part of the published package. Hosts override or add models via `upsertPrice()` (fine-tuned models, negotiated rates, custom providers).
 
 ### 6.5 OpenRouter — skip the table
 
@@ -2077,7 +2077,7 @@ No estimates in human days/weeks; relative complexity per phase is in the table 
 
 ### 20.3 Pricing freshness
 
-- **The seed snapshot ages.** Provider prices and model IDs change frequently; the pinned dataset must be refreshed (CLI, v0.2). Point-in-time correctness of past records is unaffected.
+- **The seed snapshot ages.** Provider prices and model IDs change frequently; the pinned dataset does not update itself, and no refresh command ships; a host sets newer rates with `upsertPrice()`. Point-in-time correctness of past records is unaffected.
 - **Rate-cache staleness:** `upsertPrice()` takes up to `pricing.cacheTtlMs` to affect new calls across replicas.
 - **Tier modeling is coarse:** one long-context threshold per price row; providers with multiple tiers need multiple rows or custom `unitRates`.
 - **Mistral normalization is minimal** (prompt/completion only); its cache and audio detail fields ride in `raw` (§5.3) until a mapping is verified against a live response.
