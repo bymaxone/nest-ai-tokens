@@ -16,6 +16,7 @@
   <a href="https://github.com/bymaxone/nest-ai-tokens/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/coverage-100%25-brightgreen?style=flat-square&colorA=000000" alt="coverage" /></a>
   <a href="https://github.com/bymaxone/nest-ai-tokens/blob/main/docs/mutation_testing_results.md"><img src="https://img.shields.io/badge/mutation-100%25-brightgreen?style=flat-square&colorA=000000" alt="mutation score" /></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/bymaxone/nest-ai-tokens"><img src="https://api.scorecard.dev/projects/github.com/bymaxone/nest-ai-tokens/badge?style=flat-square" alt="OpenSSF Scorecard" /></a>
+  <a href="https://www.bestpractices.dev/projects/17672"><img src="https://www.bestpractices.dev/projects/17672/badge" alt="OpenSSF Best Practices" /></a>
   <a href="https://github.com/bymaxone/nest-ai-tokens/blob/main/LICENSE"><img src="https://img.shields.io/github/license/bymaxone/nest-ai-tokens?style=flat-square&colorA=000000&colorB=000000" alt="license" /></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" /></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-24%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js" /></a>
@@ -1069,6 +1070,8 @@ tests pass".
 
 - ✅ **100% coverage and a 100% mutation score** ([Stryker](https://stryker-mutator.io/), `break: 100`;
   [report](./docs/mutation_testing_results.md)), both enforced as gates
+- ✅ **New behaviour ships with tests** — CI runs the coverage gate on every pull request and the mutation
+  gate on `main` after a merge
 - ✅ **Real PostgreSQL in e2e** — Testcontainers, so the unique constraint that prevents a double charge
   runs against an actual database
 - ✅ **Both Prisma majors** — the raw-query violation path is tested for the query engine and the driver
