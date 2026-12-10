@@ -151,7 +151,8 @@ describe('every public method, given an argument of the wrong kind', () => {
       await def.run(await def.base())
     } catch (error) {
       throw new Error(
-        `${name}: ${error instanceof AiTokensException ? JSON.stringify(error.getResponse()) : String(error)}`
+        `${name}: ${error instanceof AiTokensException ? JSON.stringify(error.getResponse()) : String(error)}`,
+        { cause: error }
       )
     }
   })
