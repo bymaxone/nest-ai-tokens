@@ -14,7 +14,7 @@ import { AiTokensException } from './server/errors'
 import { MarkupResolver } from './server/services/markup.resolver'
 import { PricingService } from './server/services/pricing.service'
 import { settled } from './server/utils/host-settled'
-import { recordInput } from './server/utils/metering-arguments'
+import { holdOwnerArguments, recordInput } from './server/utils/metering-arguments'
 import { assertCleanRealm } from './server/utils/prototype-guard'
 
 const values = Object.values
@@ -98,7 +98,7 @@ describe('a dirty realm at a guard that a later one would hide', () => {
     expect(totalled).toBe(0)
   })
 
-  it('does not hand back a price read from the store', async () => {
+  it('does not hand back what resolving a price answered', async () => {
     const options = applyDefaults({
       store: makeFullStore(),
       pricing: { seedFromSnapshot: false, strict: false }
@@ -147,6 +147,17 @@ describe('a dirty realm at a guard that a later one would hide', () => {
     dirty()
     expect(await codeOf(() => recordInput(given as never))).toBe('AI_TOKENS_INVALID_CONFIG')
     expect(read).not.toHaveBeenCalled()
+  })
+
+  it('does not read the hold or the caller of a settlement', async () => {
+    const hold = watched('id')
+    const caller = watched('tenantId')
+    dirty()
+    expect(await codeOf(() => holdOwnerArguments(hold.given as never, caller.given as never))).toBe(
+      'AI_TOKENS_INVALID_CONFIG'
+    )
+    expect(hold.read).not.toHaveBeenCalled()
+    expect(caller.read).not.toHaveBeenCalled()
   })
 })
 
