@@ -33,8 +33,6 @@ jobs:
       run-build: false # build + integrity + size verified in the `verify` job below
       node-version: '26'
       # Unit coverage (100% per implemented file); e2e runs separately. The NestJS 12 packages are ES modules, and
-      # Jest can `require()` an ES module only with Node's VM modules: https://jestjs.io/docs/ecmascript-modules
-      unit-command: NODE_OPTIONS=--experimental-vm-modules pnpm test:cov
       peer-latest: >-
         @nestjs/common @nestjs/core reflect-metadata rxjs @prisma/client ioredis @nestjs/event-emitter
       # Each named peer runs at the lowest version its range declares. `@prisma/client` is not named: the job moves
@@ -43,6 +41,9 @@ jobs:
       peer-floor: '@nestjs/common @nestjs/core ioredis @nestjs/event-emitter'
       run-mutation: true
       mutation-inventory: enforce
+      # Jest can `require()` an ES module only with Node's VM modules: https://jestjs.io/docs/ecmascript-modules
+      # The package scripts and stryker.config.json set the flag; the inventory starts Jest on its own.
+      mutation-inventory-node-options: '--experimental-vm-modules'
       mutation-dispatch: true
       mutation-source-globs: '^(src/)'
       # The per-push run reuses the cached baseline, so its cost follows what the push changed:
@@ -79,7 +80,7 @@ jobs:
       - name: Install the client and its CLI at the floor
         run: node scripts/prisma-floor.mjs
       - run: pnpm typecheck
-      - run: NODE_OPTIONS=--experimental-vm-modules pnpm test:cov
+      - run: pnpm test:cov
 
   verify:
     name: Verify build + size

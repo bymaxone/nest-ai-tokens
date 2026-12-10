@@ -47,6 +47,7 @@ jobs:
       # A unit spec the mutation run did not run fails the job; the one spec that reads source text
       # instead of executing it is listed with its reason in scripts/mutation-inventory.exempt.json.
       inventory: enforce
+      inventory-node-options: '--experimental-vm-modules'
       # Twelve shards at concurrency 2: with the checker, each runs 1 checker and 1 test runner, then
       # 2 runners once checking ends. The cold run grows with the suite, so it is split across runners
       # instead of given a longer one. A test runner grows to several GiB over a long run and the
