@@ -12,6 +12,7 @@ import { makeFullStore } from '../test/fakes/full-store'
 import { applyDefaults } from './server/config'
 import { AiTokensException } from './server/errors'
 import { MarkupResolver } from './server/services/markup.resolver'
+import { MeteringService } from './server/services/metering.service'
 import { PricingService } from './server/services/pricing.service'
 import { settled } from './server/utils/host-settled'
 import { holdOwnerArguments, recordInput } from './server/utils/metering-arguments'
@@ -96,6 +97,15 @@ describe('a dirty realm at a guard that a later one would hide', () => {
     }
     expect(code).toBe('AI_TOKENS_INVALID_CONFIG')
     expect(totalled).toBe(0)
+  })
+
+  it('does not hand out a settled record loaded into a dirty realm', async () => {
+    const { calls } = await rig()
+    const capture = defined(calls['metering.capture'])
+    const args = await capture.base()
+    await capture.run(args)
+    dirtyAfter(MeteringService.prototype, 'loadHoldRecord')
+    expect(await codeOf(() => capture.run(args))).toBe('AI_TOKENS_INVALID_CONFIG')
   })
 
   it('does not hand back what resolving a price answered', async () => {
