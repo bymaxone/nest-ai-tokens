@@ -4,7 +4,7 @@
  * declares, so the typecheck and unit suite that follow prove the floor.
  * @layer scripts
  *
- * The shared `peer-floor` input moves only the packages it names, and the client's postinstall runs `prisma generate`
+ * The shared `peer-floor` input moves only the packages it names, and the `prepare` script runs `prisma generate`
  * with the CLI the repository holds. So the CLI and the driver adapter move with the client.
  *
  * It rewrites tracked files, so it refuses to run unless `CI` is set.
