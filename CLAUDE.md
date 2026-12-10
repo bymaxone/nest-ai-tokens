@@ -6,7 +6,7 @@ Quick reference for AI assistants and engineers working on this codebase.
 
 ## What this library does
 
-AI token metering & usage-based billing for NestJS 11. Provider-agnostic normalizers (×9), versioned effective-dated pricing, immutable append-only ledger, prepaid wallets, multi-dimension budgets, and markup/margin for reselling AI. Zero runtime dependencies.
+AI token metering & usage-based billing for NestJS 12. Provider-agnostic normalizers (×9), versioned effective-dated pricing, immutable append-only ledger, prepaid wallets, multi-dimension budgets, and markup/margin for reselling AI. Zero runtime dependencies.
 
 ---
 
