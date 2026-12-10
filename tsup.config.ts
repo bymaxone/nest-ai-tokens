@@ -27,13 +27,13 @@ const external = [
 ]
 
 const base: Omit<Options, 'entry'> = {
-  format: ['esm', 'cjs'],
+  format: ['esm'],
   dts: true,
   tsconfig: 'tsconfig.build.json',
   outDir: 'dist',
-  outExtension: ({ format }) => ({ js: format === 'esm' ? '.mjs' : '.cjs' }),
+  outExtension: () => ({ js: '.mjs' }),
   external,
-  target: 'node24',
+  target: 'node26',
   clean: false,
   splitting: false,
   treeshake: true,

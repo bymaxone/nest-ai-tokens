@@ -2,14 +2,13 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "module": "CommonJS",
-    "moduleResolution": "Node",
+    "moduleResolution": "Bundler",
     "noEmit": false,
     "verbatimModuleSyntax": false,
     "isolatedModules": false,
     "sourceMap": true,
     "inlineSourceMap": false,
     "types": ["node", "jest", "reflect-metadata"],
-    "baseUrl": ".",
     "paths": {
       "@bymax-one/nest-ai-tokens": ["./src/server/index.ts"],
       "@bymax-one/nest-ai-tokens/shared": ["./src/shared/index.ts"],

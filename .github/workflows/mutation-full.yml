@@ -33,6 +33,7 @@ jobs:
   full:
     uses: bymaxone/.github/.github/workflows/mutation-full.yml@v1
     with:
+      node-version: '26'
       # The ceiling is per shard job. A shard costs about (static mutants x its dry-run seconds x 2.2 +
       # other mutants x 1 s) / test runners, because each static mutant re-runs the whole suite. Hosted
       # runners vary 1.8x on the same work (27.3 s to 48.8 s net dry run), and the planner balances by

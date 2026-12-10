@@ -5,14 +5,12 @@
  * @layer scripts
  *
  * The shared `peer-floor` input moves only the packages it names, and the client's postinstall runs `prisma generate`
- * with the CLI the repository holds. A CLI of another major refuses that call, so the CLI moves with the client. The
- * older CLI also reads no `prisma.config.ts`, takes the datasource URL from the schema and generates nothing from a
- * schema without models, so the schema is rewritten from the shipped models.
+ * with the CLI the repository holds. So the CLI and the driver adapter move with the client.
  *
  * It rewrites tracked files, so it refuses to run unless `CI` is set.
  */
 import { execFileSync } from 'node:child_process'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -26,34 +24,22 @@ function fail(message) {
 }
 
 if (!process.env.CI)
-  fail(
-    'this rewrites package.json, the lockfile and the Prisma files: run it in a throwaway checkout with CI set'
-  )
+  fail('this rewrites package.json and the lockfile: run it in a throwaway checkout with CI set')
 
 const manifest = JSON.parse(readFileSync(at('package.json'), 'utf8'))
 const range = String(manifest.peerDependencies?.['@prisma/client'])
-// The lowest of the caret alternatives; any other form is refused rather than guessed.
-const floors = range.split('||').map((part) => /^\s*\^(\d+)\.(\d+)\.(\d+)\s*$/.exec(part))
-if (floors.some((found) => found === null))
-  fail(`no floor can be read from '@prisma/client': '${range}'`)
-const [floor] = floors
-  .map((found) => found.slice(1).map(Number))
-  .sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])
-  .map((numbers) => numbers.join('.'))
+// One caret range; any other form is refused rather than guessed.
+const found = /^\^(\d+\.\d+\.\d+)$/.exec(range)
+if (found === null) fail(`no floor can be read from '@prisma/client': '${range}'`)
+const floor = found[1]
+const MOVED = ['@prisma/client', 'prisma', '@prisma/adapter-pg']
 
-for (const name of ['@prisma/client', 'prisma']) manifest.devDependencies[name] = floor
+for (const name of MOVED) manifest.devDependencies[name] = floor
 writeFileSync(at('package.json'), `${JSON.stringify(manifest, null, 2)}\n`)
-
-const head = `generator client {\n  provider = "prisma-client-js"\n}\n\ndatasource db {\n  provider = "postgresql"\n  url      = "postgresql://localhost:5432/ai_tokens_floor"\n}\n\n`
-writeFileSync(
-  at('prisma/schema.prisma'),
-  `${head}${readFileSync(at('src/prisma/schema.prisma.fragment'), 'utf8')}`
-)
-rmSync(at('prisma.config.ts'))
 
 execFileSync('pnpm', ['install', '--no-frozen-lockfile'], { cwd: ROOT, stdio: 'inherit' })
 
-for (const name of ['@prisma/client', 'prisma']) {
+for (const name of MOVED) {
   const { version } = JSON.parse(readFileSync(at(`node_modules/${name}/package.json`), 'utf8'))
   // A pnpm override of the name would leave another version installed and the run would prove nothing.
   if (version !== floor) fail(`'${name}' has floor ${floor} but ${version} is installed`)

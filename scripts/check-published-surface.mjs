@@ -685,7 +685,7 @@ function internalNames() {
 /** Declarations a consumer installs must not carry anything the sources tag `@internal`. */
 function checkDeclarations() {
   const names = internalNames()
-  const files = filesUnder(join(ROOT, 'dist'), ['.d.ts', '.d.cts'])
+  const files = filesUnder(join(ROOT, 'dist'), ['.d.ts'])
   const leaks = []
   for (const file of files) {
     const text = readFileSync(file, 'utf8')

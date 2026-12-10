@@ -31,7 +31,8 @@ jobs:
     uses: bymaxone/.github/.github/workflows/node-lib-ci.yml@v1
     with:
       run-build: false # build + integrity + size verified in the `verify` job below
-      # Unit coverage (100% per implemented file); e2e runs separately. `@nestjs/event-emitter` 12 is ESM-only, and
+      node-version: '26'
+      # Unit coverage (100% per implemented file); e2e runs separately. The NestJS 12 packages are ES modules, and
       # Jest can `require()` an ES module only with Node's VM modules: https://jestjs.io/docs/ecmascript-modules
       unit-command: NODE_OPTIONS=--experimental-vm-modules pnpm test:cov
       peer-latest: >-
@@ -39,7 +40,7 @@ jobs:
       # Each named peer runs at the lowest version its range declares. `@prisma/client` is not named: the job moves
       # only the peers listed here, and the client has to match the `prisma` CLI that generates it. Its floor runs in
       # the `prisma-floor` job below.
-      peer-floor: ioredis @nestjs/event-emitter
+      peer-floor: '@nestjs/common @nestjs/core ioredis @nestjs/event-emitter'
       run-mutation: true
       mutation-inventory: enforce
       mutation-dispatch: true
@@ -73,6 +74,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: bymaxone/.github/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: '26'
       - name: Install the client and its CLI at the floor
         run: node scripts/prisma-floor.mjs
       - run: pnpm typecheck
@@ -89,6 +92,8 @@ jobs:
           # The length check compares a pull request's baseline with its base branch's.
           fetch-depth: 0
       - uses: bymaxone/.github/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: '26'
       - name: Source files stay within the length limit
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -166,14 +171,14 @@ jobs:
       - name: Verify build output integrity
         run: |
           for subpath in server shared prices prisma redis; do
-            for ext in mjs cjs d.ts d.cts; do
+            for ext in mjs d.ts; do
               if [ ! -f "dist/$subpath/index.$ext" ]; then
                 echo "Missing dist/$subpath/index.$ext"
                 exit 1
               fi
             done
           done
-          echo "All five subpaths produced ESM + CJS + .d.ts"
+          echo "All five subpaths produced ESM + .d.ts"
       - name: Verify published type resolution
         # A source-level typecheck compiles `src`, so it cannot catch a broken
         # `exports` map: a consumer resolving through the packed tarball may still
@@ -204,6 +209,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: bymaxone/.github/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: '26'
       - name: Pre-pull pinned images (cache for Testcontainers)
         run: awk '$1 == "FROM" { print $2 }' test/ci-images/Dockerfile | xargs -n1 docker pull
       - name: E2E tests

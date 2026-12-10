@@ -3,7 +3,6 @@
   "compilerOptions": {
     "noEmit": true,
     "rootDir": ".",
-    "baseUrl": ".",
     "types": ["node", "jest", "reflect-metadata"],
     "paths": {
       "@bymax-one/nest-ai-tokens": ["./src/server/index.ts"],

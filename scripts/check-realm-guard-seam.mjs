@@ -26,7 +26,7 @@ function filesUnder(dir, suffixes) {
   })
 }
 
-const files = filesUnder(join(ROOT, 'dist'), ['.mjs', '.cjs', '.d.ts', '.d.cts'])
+const files = filesUnder(join(ROOT, 'dist'), ['.mjs', '.d.ts'])
 const leaks = []
 for (const file of files) {
   const text = readFileSync(file, 'utf8')
