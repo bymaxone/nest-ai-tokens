@@ -32,7 +32,7 @@ jobs:
     with:
       run-build: false # build + integrity + size verified in the `verify` job below
       node-version: '26'
-      # Unit coverage (100% per implemented file); e2e runs separately. The NestJS 12 packages are ES modules, and
+      # Unit coverage (100% per implemented file); e2e runs separately.
       peer-latest: >-
         @nestjs/common @nestjs/core reflect-metadata rxjs @prisma/client ioredis @nestjs/event-emitter
       # Each named peer runs at the lowest version its range declares. `@prisma/client` is not named: the job moves

@@ -15,7 +15,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 ### Changed
 
 - **Breaking: Node.js 26 or later.** `engines.node` is `>=26.0.0`. **Apply:** move the host to Node.js 26 before upgrading.
-- **Breaking: NestJS 12 only.** The peers are `@nestjs/common` and `@nestjs/core` `^12.6.0`, and the optional `@nestjs/event-emitter` is `^12.0.0`. **Apply:** upgrade the host to NestJS 12 together with this release.
+- **Breaking: NestJS 12 only.** The peers are `@nestjs/common` and `@nestjs/core` `^12.6.0`, and the optional `@nestjs/event-emitter` is `^12.0.1` (the type declarations of 12.0.0 do not compile). **Apply:** upgrade the host to NestJS 12 together with this release.
 - **Breaking: Prisma 7 only.** The `@prisma/client` peer is `^7.0.0`. **Apply:** move to Prisma 7 and open the client through a driver adapter. 7.0.0 itself names Node.js 24 as its newest line, so take a current 7.x.
 - **Breaking: the optional `@opentelemetry/api` peer is `^1.10.0`.** **Apply:** upgrade it if the host installs it.
 - **Breaking: the package ships ES modules only.** The CommonJS build, the `.d.cts` declarations and the `main` field are gone, and each subpath exports `types` and `default`. `require()` still loads every subpath on Node.js 26 and returns the same objects as `import`. **Apply:** a CommonJS TypeScript project on `module: node16` or `node18` now reports `TS1479`; set `node20` or `nodenext`.
