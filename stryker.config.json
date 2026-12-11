@@ -58,6 +58,7 @@
     "break": 100
   },
   "concurrency": 1,
+  "maxTestRunnerReuse": 2,
   "incremental": true,
   "incrementalFile": "reports/stryker-incremental.json"
 }

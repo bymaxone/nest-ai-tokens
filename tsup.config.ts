@@ -19,7 +19,7 @@ const external = [
   'ioredis',
   '@nestjs/event-emitter',
   '@opentelemetry/api',
-  'prom-client',
+  '@prometheus-io/client',
   /^@bymax-one\/nest-core/,
   // The server lazily imports the ./prices subpath by its published name; keep it
   // external so it resolves from the consumer's install rather than being bundled.

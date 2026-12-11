@@ -94,7 +94,7 @@ needs them is enabled. OpenTelemetry is not a dependency at all: you hand the li
 | `@bymax-one/nest-ai-tokens/prices` | `MODEL_PRICES_SEED` — pinned price snapshot (data-only, large; imported lazily)    | Zero               |
 | `@bymax-one/nest-ai-tokens/prisma` | `PrismaAiTokensStore` — the official PostgreSQL adapter                            | Your Prisma client |
 | `@bymax-one/nest-ai-tokens/redis`  | `RedisBudgetCounterStore` — optional fast budget counter                           | `ioredis` (peer)   |
-| `@bymax-one/nest-ai-tokens/observability` | Prometheus metrics, readiness indicator, OpenTelemetry spans                | `@bymax-one/nest-core`, `prom-client`, `@opentelemetry/api` (optional peers) |
+| `@bymax-one/nest-ai-tokens/observability` | Prometheus metrics, readiness indicator, OpenTelemetry spans                | `@bymax-one/nest-core`, `@prometheus-io/client`, `@opentelemetry/api` (optional peers) |
 
 > The `./shared` subpath is framework-free and edge-safe — use it in frontends, workers, and edge functions that must not pull NestJS.
 
@@ -780,7 +780,7 @@ characters; otherwise the field is left out. The budget errors also carry the `d
 
 ## 🔭 Observability
 
-The `./observability` subpath adds Prometheus metrics, a readiness indicator and OpenTelemetry spans. It needs `@bymax-one/nest-core ^1.6.8` and `prom-client ^15`; both are required by this subpath, which imports them, and optional for the package as a whole. `@opentelemetry/api ^1.10` is an optional peer: without it no span is opened. The main entry imports none of them.
+The `./observability` subpath adds Prometheus metrics, a readiness indicator and OpenTelemetry spans. It needs `@bymax-one/nest-core ^1.8.0` and `@prometheus-io/client ^0.16.1`; both are required by this subpath, which imports them, and optional for the package as a whole. `@opentelemetry/api ^1.10` is an optional peer: without it no span is opened. The main entry imports none of them.
 
 ```ts
 import { Module } from '@nestjs/common'
@@ -1052,7 +1052,7 @@ specific to security is below.
 - **Budget acceleration:** `ioredis ^6` (peer), optional; the Redis server must be 6.0 or later, because the counter script floors a value with `SET ... KEEPTTL`
 - **Events:** `@nestjs/event-emitter ^12` (peer), optional
 - **Telemetry:** optional `ITelemetrySink` port; the main entry imports nothing from `@opentelemetry/api` (only `./observability` does, as an optional peer)
-- **Observability:** `./observability` — `@bymax-one/nest-core ^1.6.8` and `prom-client ^15` (needed by that subpath), `@opentelemetry/api ^1.10` (optional)
+- **Observability:** `./observability` — `@bymax-one/nest-core ^1.8.0` and `@prometheus-io/client ^0.16.1` (needed by that subpath), `@opentelemetry/api ^1.10` (optional)
 - **Build:** tsup — ES modules only, with `.d.ts` declarations; `require()` loads them through Node's `require(esm)`
 - **Tests:** Jest + Testcontainers (PostgreSQL, end-to-end) + Stryker (mutation)
 - **TypeScript:** type-checked by 7, strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), zero `any`

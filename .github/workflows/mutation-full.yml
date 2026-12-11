@@ -39,11 +39,15 @@ jobs:
       # runners vary 1.8x on the same work (27.3 s to 48.8 s net dry run), and the planner balances by
       # test executions without weighing static mutants, so shard times spread widely on equal
       # weights. Measured on eight shards at concurrency 2: seven finished in 59 to 155 minutes, and
-      # one, holding 2072 mutants against 624 to 1496 in the others, was cut at this ceiling after 200.
+      # one, holding 2072 mutants against 624 to 1496 in the others, was cut at the ceiling of that run, 200.
       # A ceiling that cuts a shard loses that shard's whole slice, so a slice must be small enough to
       # finish well inside it: twelve shards give each about two thirds of the mutants of eight.
       # Re-measure and move the ceiling when the suite or the shard count changes.
-      timeout-minutes: 200
+      # Those times are from the CommonJS suite with a test runner kept for the whole run. The ES module
+      # suite, whose runner is restarted every two runs (`maxTestRunnerReuse`), has not been timed here yet,
+      # and the first run after a Stryker config change keeps each file whole in one shard, so the ceiling is
+      # 350, under the 360 a hosted job may run, until completed runs are measured.
+      timeout-minutes: 350
       # A unit spec the mutation run did not run fails the job; the one spec that reads source text
       # instead of executing it is listed with its reason in scripts/mutation-inventory.exempt.json.
       inventory: enforce
