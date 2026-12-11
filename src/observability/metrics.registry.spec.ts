@@ -13,6 +13,7 @@ import {
 import { BymaxAiTokensModule } from '@bymax-one/nest-ai-tokens'
 import { Injectable } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
+import type { Server } from 'node:http'
 import { register, Registry } from '@prometheus-io/client'
 import request from 'supertest'
 import { makeFullStore } from '../../test/fakes/full-store'
@@ -39,7 +40,7 @@ class OtherLibraryMetrics implements IMetricsContributor {
 describe('the series of the library on the registry of nest-core', () => {
   /** One registry instance serves the library, any other contributor and the endpoint. */
   it('registers them on the registry every contributor is handed, which the endpoint serves', async () => {
-    const store = { ...makeFullStore(), countActiveHolds: async () => 0 }
+    const store = { ...makeFullStore(), countActiveHolds: () => Promise.resolve(0) }
     const moduleRef = await Test.createTestingModule({
       imports: [
         BymaxCoreModule.forRoot({ metrics: { enabled: true, collectDefaultMetrics: false } }),
@@ -58,7 +59,7 @@ describe('the series of the library on the registry of nest-core', () => {
         expect(registry.getSingleMetric(name)).toBeDefined()
         expect(register.getSingleMetric(name)).toBeUndefined()
       }
-      const response = await request(app.getHttpServer()).get('/metrics')
+      const response = await request(app.getHttpServer() as Server).get('/metrics')
       expect(response.status).toBe(200)
       for (const name of SERIES) expect(response.text).toContain(`# TYPE ${name} `)
     } finally {
