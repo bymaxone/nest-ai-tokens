@@ -10,7 +10,7 @@
  * the specifiers to `src` and sees one copy.
  *
  * This gate lists the classes each bundle defines and compares the list with the classes that bundle is
- * meant to own, in ESM and CommonJS. A class that is not on the list is a copy that arrived by an
+ * meant to own. A class that is not on the list is a copy that arrived by an
  * import, so it fails here. A class that is added on purpose is added to the list in the same change.
  *
  * Usage: `node scripts/check-bundle-classes.mjs [distDir]` (run after `pnpm build`).
@@ -75,33 +75,31 @@ export function classesDefined(source) {
 let failed = false
 console.log('Bundle class gate')
 for (const [entry, owned] of Object.entries(OWNED)) {
-  for (const extension of ['mjs', 'cjs']) {
-    const file = join(distDir, entry, `index.${extension}`)
-    if (!existsSync(file)) {
-      console.error(`  ✗ ${entry}/index.${extension} is missing — run \`pnpm build\` first`)
-      failed = true
-      continue
-    }
-    const defined = classesDefined(readFileSync(file, 'utf8'))
-    const copies = defined.filter((name) => !owned.includes(name))
-    const missing = owned.filter((name) => !defined.includes(name))
-    if (copies.length > 0) {
-      console.error(
-        `  ✗ ${entry}/index.${extension} defines ${copies.join(', ')}, which it does not own: a relative import copied it into the bundle`
-      )
-      failed = true
-    }
-    if (missing.length > 0) {
-      console.error(
-        `  ✗ ${entry}/index.${extension} no longer defines ${missing.join(', ')}: update the list in this script if that is intended`
-      )
-      failed = true
-    }
-    if (copies.length === 0 && missing.length === 0)
-      console.log(
-        `  ✓ ${entry}/index.${extension}: ${defined.length === 0 ? 'no classes' : defined.join(', ')}`
-      )
+  const file = join(distDir, entry, `index.mjs`)
+  if (!existsSync(file)) {
+    console.error(`  ✗ ${entry}/index.mjs is missing — run \`pnpm build\` first`)
+    failed = true
+    continue
   }
+  const defined = classesDefined(readFileSync(file, 'utf8'))
+  const copies = defined.filter((name) => !owned.includes(name))
+  const missing = owned.filter((name) => !defined.includes(name))
+  if (copies.length > 0) {
+    console.error(
+      `  ✗ ${entry}/index.mjs defines ${copies.join(', ')}, which it does not own: a relative import copied it into the bundle`
+    )
+    failed = true
+  }
+  if (missing.length > 0) {
+    console.error(
+      `  ✗ ${entry}/index.mjs no longer defines ${missing.join(', ')}: update the list in this script if that is intended`
+    )
+    failed = true
+  }
+  if (copies.length === 0 && missing.length === 0)
+    console.log(
+      `  ✓ ${entry}/index.mjs: ${defined.length === 0 ? 'no classes' : defined.join(', ')}`
+    )
 }
 if (unpacked !== undefined) rmSync(unpacked, { recursive: true, force: true })
 if (failed) process.exit(1)

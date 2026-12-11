@@ -121,6 +121,18 @@ async function grant(wallets: WalletService, amountNanoUsd: bigint): Promise<voi
 }
 
 describe('HoldReaper', () => {
+  it('starts a sweep timer that does not hold the process open', () => {
+    const started = jest.spyOn(global, 'setInterval')
+    const reaper = build().reaper()
+    try {
+      reaper.onApplicationBootstrap()
+      expect((started.mock.results[0]?.value as NodeJS.Timeout).hasRef()).toBe(false)
+    } finally {
+      reaper.onApplicationShutdown()
+      started.mockRestore()
+    }
+  })
+
   /** The interval starts on bootstrap and clears on shutdown (no open handles). */
   it('starts on bootstrap and clears on shutdown', async () => {
     jest.useFakeTimers()

@@ -19,7 +19,7 @@ const external = [
   'ioredis',
   '@nestjs/event-emitter',
   '@opentelemetry/api',
-  'prom-client',
+  '@prometheus-io/client',
   /^@bymax-one\/nest-core/,
   // The server lazily imports the ./prices subpath by its published name; keep it
   // external so it resolves from the consumer's install rather than being bundled.
@@ -27,13 +27,13 @@ const external = [
 ]
 
 const base: Omit<Options, 'entry'> = {
-  format: ['esm', 'cjs'],
+  format: ['esm'],
   dts: true,
   tsconfig: 'tsconfig.build.json',
   outDir: 'dist',
-  outExtension: ({ format }) => ({ js: format === 'esm' ? '.mjs' : '.cjs' }),
+  outExtension: () => ({ js: '.mjs' }),
   external,
-  target: 'node24',
+  target: 'node26',
   clean: false,
   splitting: false,
   treeshake: true,

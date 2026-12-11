@@ -19,7 +19,7 @@
   <a href="https://www.bestpractices.dev/projects/17672"><img src="https://www.bestpractices.dev/projects/17672/badge" alt="OpenSSF Best Practices" /></a>
   <a href="https://github.com/bymaxone/nest-ai-tokens/blob/main/LICENSE"><img src="https://img.shields.io/github/license/bymaxone/nest-ai-tokens?style=flat-square&colorA=000000&colorB=000000" alt="license" /></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" /></a>
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-24%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js" /></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-26%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js" /></a>
 </p>
 
 <p align="center">
@@ -94,7 +94,7 @@ needs them is enabled. OpenTelemetry is not a dependency at all: you hand the li
 | `@bymax-one/nest-ai-tokens/prices` | `MODEL_PRICES_SEED` — pinned price snapshot (data-only, large; imported lazily)    | Zero               |
 | `@bymax-one/nest-ai-tokens/prisma` | `PrismaAiTokensStore` — the official PostgreSQL adapter                            | Your Prisma client |
 | `@bymax-one/nest-ai-tokens/redis`  | `RedisBudgetCounterStore` — optional fast budget counter                           | `ioredis` (peer)   |
-| `@bymax-one/nest-ai-tokens/observability` | Prometheus metrics, readiness indicator, OpenTelemetry spans                | `@bymax-one/nest-core`, `prom-client`, `@opentelemetry/api` (optional peers) |
+| `@bymax-one/nest-ai-tokens/observability` | Prometheus metrics, readiness indicator, OpenTelemetry spans                | `@bymax-one/nest-core`, `@prometheus-io/client`, `@opentelemetry/api` (optional peers) |
 
 > The `./shared` subpath is framework-free and edge-safe — use it in frontends, workers, and edge functions that must not pull NestJS.
 
@@ -114,16 +114,14 @@ Required peers (if not already present):
 npm i @nestjs/common @nestjs/core reflect-metadata rxjs
 # Persistence:
 npm i @prisma/client
-# Prisma 7 only — the client is opened through a driver adapter:
+# The client is opened through a driver adapter:
 npm i @prisma/adapter-pg
 ```
 
-> **Prisma 6 and 7 are both supported.** The adapter uses parameterized raw SQL and never a model
-> delegate, so only how _you_ build the client differs: Prisma 6 takes
-> `new PrismaClient({ datasourceUrl })`; Prisma 7 removed `datasourceUrl` and opens through a driver
-> adapter, `new PrismaClient({ adapter: new PrismaPg({ connectionString }) })`, with the schema's
-> datasource `url` moved to `prisma.config.ts`. `PrismaAiTokensStore` receives whatever client you
-> built, and imports nothing from `@prisma/client` itself.
+> **Prisma 7.** Open the client through a driver adapter,
+> `new PrismaClient({ adapter: new PrismaPg({ connectionString }) })`, with the datasource `url` in
+> `prisma.config.ts`. `PrismaAiTokensStore` receives whatever client you built, and imports nothing
+> from `@prisma/client` itself.
 
 > **Known limit.** The type declarations of `ioredis` 6.1.0 import `redis-errors`, which ships no types, so a project that
 > compiles them with [`skipLibCheck`](https://www.typescriptlang.org/tsconfig/#skipLibCheck) off and `noImplicitAny` on
@@ -708,11 +706,9 @@ All errors are `AiTokensException extends HttpException`. Use the exported `AI_T
 reports as `P2010` with the cause kind `DatabaseNotReachable`, `ConnectionClosed`, `TooManyConnections`, `SocketTimeout` or
 `TransactionWriteConflict`. A database that is paused or whose
 network drops without closing the socket makes some drivers wait forever instead, and the library cannot classify a
-call that never fails. Measured on PostgreSQL 16: with Prisma 6's engine, a plain query against a paused server never
-returns, while an interactive transaction fails after `maxWait` with `P2028`. With Prisma 7's `pg` adapter the pool
-gives up after its `connectionTimeoutMillis`. Set the bound on the client you pass to the store: `connect_timeout`
-and `pool_timeout` in the Prisma 6 connection URL, and `connectionTimeoutMillis` (plus a `statement_timeout`) on the
-`pg` pool for Prisma 7.
+call that never fails. With Prisma 7's `pg` adapter the pool gives up connecting after its `connectionTimeoutMillis`.
+Set the bounds on the client you pass to the store: `connectionTimeoutMillis` plus a `statement_timeout` on the
+`pg` pool.
 
 ### Log events
 
@@ -784,7 +780,7 @@ characters; otherwise the field is left out. The budget errors also carry the `d
 
 ## 🔭 Observability
 
-The `./observability` subpath adds Prometheus metrics, a readiness indicator and OpenTelemetry spans. It needs `@bymax-one/nest-core ^1.6.8` and `prom-client ^15`; both are required by this subpath, which imports them, and optional for the package as a whole. `@opentelemetry/api ^1.9` is an optional peer: without it no span is opened. The main entry imports none of them.
+The `./observability` subpath adds Prometheus metrics, a readiness indicator and OpenTelemetry spans. It needs `@bymax-one/nest-core ^1.8.0` and `@prometheus-io/client ^0.16.1`; both are required by this subpath, which imports them, and optional for the package as a whole. `@opentelemetry/api ^1.10` is an optional peer: without it no span is opened. The main entry imports none of them.
 
 ```ts
 import { Module } from '@nestjs/common'
@@ -1047,19 +1043,19 @@ specific to security is below.
 
 ## 🧱 Tech Stack
 
-- **Runtime:** Node.js 24+
-- **Framework:** NestJS 11 (guard + interceptor, `Symbol()` tokens)
-- **Persistence:** `@prisma/client ^6 || ^7` (peer) over PostgreSQL — both majors supported.
-  CI typechecks and unit-tests the declared floor, `@prisma/client` 6.0.0. Known limit: the e2e suite does not run
-  at the floor. CI runs that suite on the locked 7.x,
-  and the Prisma matrix workflow tests a later 6.x release on the pull requests its scope job selects
+- **Runtime:** Node.js 26+
+- **Framework:** NestJS 12 (guard + interceptor, `Symbol()` tokens)
+- **Persistence:** `@prisma/client ^7` (peer) over PostgreSQL.
+  CI typechecks and unit-tests the declared floor, `@prisma/client` 7.0.0. Known limits: the e2e suite does not run
+  at the floor, only on the locked 7.x; and 7.0.0 names Node.js 24 as its newest line in `engines`, so take a
+  current 7.x on Node.js 26
 - **Budget acceleration:** `ioredis ^6` (peer), optional; the Redis server must be 6.0 or later, because the counter script floors a value with `SET ... KEEPTTL`
-- **Events:** `@nestjs/event-emitter >=3 <13` (peer), optional
+- **Events:** `@nestjs/event-emitter ^12` (peer), optional
 - **Telemetry:** optional `ITelemetrySink` port; the main entry imports nothing from `@opentelemetry/api` (only `./observability` does, as an optional peer)
-- **Observability:** `./observability` — `@bymax-one/nest-core ^1.6.8` and `prom-client ^15` (needed by that subpath), `@opentelemetry/api ^1.9` (optional)
-- **Build:** tsup — ESM + CJS per subpath, with `.d.ts` _and_ `.d.cts` declarations
+- **Observability:** `./observability` — `@bymax-one/nest-core ^1.8.0` and `@prometheus-io/client ^0.16.1` (needed by that subpath), `@opentelemetry/api ^1.10` (optional)
+- **Build:** tsup — ES modules only, with `.d.ts` declarations; `require()` loads them through Node's `require(esm)`
 - **Tests:** Jest + Testcontainers (PostgreSQL, end-to-end) + Stryker (mutation)
-- **TypeScript:** 5.x strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), zero `any`
+- **TypeScript:** type-checked by 7, strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), zero `any`
 
 ---
 
@@ -1074,9 +1070,9 @@ tests pass".
   gate on `main` after a merge
 - ✅ **Real PostgreSQL in e2e** — Testcontainers, so the unique constraint that prevents a double charge
   runs against an actual database
-- ✅ **Both Prisma majors** — the raw-query violation path is tested for the query engine and the driver
-  adapter, which report the SQLSTATE in different places
-- ✅ **Published-artifact gates** — `check:exports`, `check:runtime` (every subpath in ESM and CommonJS)
+- ✅ **Both SQLSTATE shapes** — the raw-query violation path is tested for both places a Prisma error
+  carries the SQLSTATE
+- ✅ **Published-artifact gates** — `check:exports`, `check:runtime` (one shared runtime under `import` and `require()`)
   and `check:published`, which compiles this README's snippets against `dist/`
 
 ```bash

@@ -1,6 +1,6 @@
 /**
  * @fileoverview The `./observability` subpath: Prometheus metrics, a readiness indicator and OpenTelemetry spans for the library.
- * `@bymax-one/nest-core`, `prom-client` and `@opentelemetry/api` are peers of this subpath only; the main entry imports none of them.
+ * `@bymax-one/nest-core`, `@prometheus-io/client` and `@opentelemetry/api` are peers of this subpath only; the main entry imports none of them.
  * @layer observability
  */
 

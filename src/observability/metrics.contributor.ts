@@ -18,7 +18,7 @@ import {
   type AiTokensEvent
 } from '@bymax-one/nest-ai-tokens'
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
-import { Counter, Gauge } from 'prom-client'
+import { Counter, Gauge } from '@prometheus-io/client'
 import { withDeadline } from './deadline'
 import {
   HOLDS_COUNT_FAILED,

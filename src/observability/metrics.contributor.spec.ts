@@ -5,7 +5,7 @@
  */
 
 import { Logger } from '@nestjs/common'
-import { Counter, Registry } from 'prom-client'
+import { Counter, Registry } from '@prometheus-io/client'
 import type {
   AiTokensEvent,
   IEventSink,
