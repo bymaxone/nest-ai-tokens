@@ -23,7 +23,14 @@ import { MAX_DETAIL_CHARS, suppliedDetails } from '../utils/detail-text'
 import type { ILedgerStore, LedgerCostSummary, OwedEffects, OwedEffectsMarker } from '../interfaces'
 import { guardedStore } from '../utils/guarded-store'
 import { verifyChainRecords, type ChainVerification } from '../utils/hash-chain'
-import { assertObject, assertOptionalCount, assertText } from '../utils/argument-guards'
+import {
+  assertObject,
+  assertOptionalCount,
+  assertOptionalText,
+  assertReadFilter,
+  assertText,
+  assertTextList
+} from '../utils/argument-guards'
 import { readOptionalDate, withReadDates } from '../utils/date-guards'
 import { LEDGER_FILTER_FIELDS } from '../utils/input-fields'
 import { hashedModelOf } from '../utils/hashed-model'
@@ -127,6 +134,11 @@ export class LedgerService {
     ctxKey?: string,
     owed?: OwedEffectsMarker
   ): Promise<UsageRecord> {
+    // The tenant and the key are the unique key of the row and the input of its advisory lock, and the linked record is looked up by its id.
+    assertObject('input', input)
+    assertText('tenantId', input.tenantId)
+    assertOptionalText('idempotencyKey', ctxKey)
+    assertOptionalText('reversesRecordId', input.reversesRecordId)
     if (input.reversesRecordId !== undefined)
       assertNotCompensating(await this.store.findById(input.reversesRecordId))
     return await this.write(input, ctxKey, owed)
@@ -201,6 +213,7 @@ export class LedgerService {
     limit: number,
     excludeIds?: readonly string[]
   ): Promise<UsageRecord[]> {
+    if (excludeIds !== undefined) assertTextList('excludeIds', excludeIds)
     return this.store.findExpiredHolds(olderThan, limit, excludeIds)
   }
 
@@ -231,7 +244,7 @@ export class LedgerService {
   private withBalanceStatuses(filter: LedgerFilter): LedgerFilter {
     assertObject('filter', filter)
     const clean = withReadDates(filter, LEDGER_FILTER_FIELDS, ['from', 'to'])
-    assertText('tenantId', clean.tenantId)
+    assertReadFilter(clean)
     assertOptionalCount('limit', clean.limit)
     assertOptionalCount('offset', clean.offset)
     assertCorrelationFilter(clean.correlationId)
@@ -265,7 +278,9 @@ export class LedgerService {
     patch?: Partial<UsageRecord>,
     owed?: OwedEffectsMarker
   ): Promise<UsageRecord | null> {
+    assertText('id', id)
     this.assertLegalTransition(from, to, patch)
+    assertOptionalText('reversedByRecordId', patch?.reversedByRecordId)
     // Only the annotation reads the row, to refuse a compensating one: a settlement or a release makes the one store call.
     if (to === 'reversed') assertNotCompensating(await this.store.findById(id))
     return this.store.transition(id, from, to, patch, this.hashChainEnabled, owed)
@@ -287,6 +302,7 @@ export class LedgerService {
    * @param id The row id.
    */
   async findEffectsOwedFor(id: string): Promise<OwedEffects | null> {
+    assertText('id', id)
     return this.store.findEffectsOwedFor(id)
   }
 
@@ -297,6 +313,7 @@ export class LedgerService {
    * @returns Whether the row had a marker.
    */
   async clearEffectsOwed(id: string): Promise<boolean> {
+    assertText('id', id)
     return this.store.clearEffectsOwed(id)
   }
 
@@ -374,6 +391,7 @@ export class LedgerService {
    * @throws {AiTokensException} `AI_TOKENS_IDEMPOTENCY_CONFLICT` when the record is missing, not `posted`, or itself compensating.
    */
   async reverse(recordId: string, _reason: string, owed?: OwedEffectsMarker): Promise<UsageRecord> {
+    assertText('recordId', recordId)
     const original = await this.store.findById(recordId)
     if (original?.status !== 'posted') {
       throw new AiTokensException('AI_TOKENS_IDEMPOTENCY_CONFLICT', undefined, {

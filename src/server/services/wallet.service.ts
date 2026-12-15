@@ -506,6 +506,7 @@ export class WalletService {
     ref = this.storedOwner(ref)
     assertObject('input', given)
     const input = snapshotOf(given, SETTLE_ADJUSTMENT_FIELDS)
+    assertEntryText(input, true)
     const now = this.now()
     if (!isNonZeroBigint(input.amountNanoUsd))
       throw this.invalid(

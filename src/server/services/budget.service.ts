@@ -25,6 +25,7 @@ import { LOG_EVENTS } from '../utils/log-events'
 import {
   assertBudgetShape,
   assertObject,
+  assertOptionalText,
   assertTenant,
   assertTexts
 } from '../utils/argument-guards'
@@ -264,6 +265,9 @@ export class BudgetService {
     key?: string,
     attempt?: string
   ): Promise<void> {
+    // The key and the attempt are the primary key of the application and of the reference rows.
+    assertOptionalText('key', key)
+    assertOptionalText('attempt', attempt)
     const windows = await this.matchingWindows(context.tenantId, context.scope, context.feature, at)
     const consumed: Consumed[] = []
     for (const located of windows) {
@@ -293,6 +297,9 @@ export class BudgetService {
     key?: string,
     attempt?: string
   ): Promise<void> {
+    // The key and the attempt are the primary key of the application and of the reference rows.
+    assertOptionalText('key', key)
+    assertOptionalText('attempt', attempt)
     const windows = await this.matchingWindows(context.tenantId, context.scope, context.feature, at)
     const counter = this.options.counter
     const keyed = keyedOf(key, attempt)
@@ -330,6 +337,7 @@ export class BudgetService {
     key: string,
     attempt: string
   ): Promise<void> {
+    assertTexts({ key, attempt })
     const windows = await this.matchingWindows(context.tenantId, context.scope, context.feature, at)
     for (const located of windows) {
       const outcome = await this.store.commitReference(
@@ -360,6 +368,7 @@ export class BudgetService {
     at?: Date,
     key?: string
   ): Promise<void> {
+    assertOptionalText('key', key)
     const windows = await this.matchingWindows(context.tenantId, context.scope, context.feature, at)
     for (const located of windows)
       await this.adjustWindowOf(
