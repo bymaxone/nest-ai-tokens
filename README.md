@@ -633,7 +633,7 @@ const status = await metering.getStatus(tenantId, { type: 'user', id: userId })
 return toJsonSafe(status) // bigint → decimal strings
 ```
 
-`PrismaAiTokensStore` implements `summarize` as one `SELECT … GROUP BY` over `ai_usage_records`, so a summary reads no ledger row into the process and has no row cap; a store without `summarize` is aggregated in memory, which refuses a filter that matches more than `reporting.maxExportRows` rows. Both paths return the same group keys and totals. Three things differ on the SQL path: `limit` and `offset` of the filter are not read (a summary covers every match), a token total above `Number.MAX_SAFE_INTEGER` is refused with `AI_TOKENS_STORE_ERROR`, and the cache savings of a record use the price row its `priceVersionId` names, where the in-memory path resolves the rate at the record's `occurredAt`.
+`PrismaAiTokensStore` implements `summarize` as one `SELECT … GROUP BY` over `ai_usage_records`, so a summary reads no ledger row into the process and has no row cap; a store without `summarize` is aggregated in memory, which refuses a filter that matches more than `reporting.maxExportRows` rows. Both paths return the same group keys and totals. Two things differ on the SQL path: `limit` and `offset` of the filter are not read (a summary covers every match), and a token total above `Number.MAX_SAFE_INTEGER` is refused with `AI_TOKENS_STORE_ERROR`. Cache savings use the price in force at each record's `occurredAt` on both paths.
 
 ---
 

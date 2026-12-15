@@ -53,7 +53,7 @@ describe('usageSummarySql', () => {
   it('has no GROUP BY for an empty list', () => {
     const text = usageSummarySql(FILTER, []).text
     expect(text).not.toContain('GROUP BY')
-    expect(text).not.toContain('ORDER BY')
+    expect(text).not.toMatch(/ORDER BY "[a-zA-Z0-9]+"\s*$/)
     expect(text).toContain('COUNT(*)::text AS "records"')
   })
 
@@ -65,13 +65,19 @@ describe('usageSummarySql', () => {
     expect(statement.text).toContain('FROM "ai_usage_records" WHERE')
   })
 
-  /** Invariant: the savings join the price row the record names, truncating per record in `numeric`. */
-  it('reads the savings from the price row the record names', () => {
+  /** Invariant: the savings use the price in force at the record's instant, as the in-memory report does, and none without a price version. */
+  it('reads the savings from the price in force at the record instant', () => {
     const text = usageSummarySql(FILTER, []).text
-    expect(text).toContain('"p"."id" = "ai_usage_records"."priceVersionId"')
+    expect(text).toContain('"ai_usage_records"."priceVersionId" IS NULL THEN 0')
+    expect(text).toContain('"p"."effectiveFrom" <= "ai_usage_records"."occurredAt"')
+    expect(text).toContain(
+      '"p"."effectiveTo" IS NULL OR "p"."effectiveTo" >= "ai_usage_records"."occurredAt"'
+    )
+    expect(text).toContain('ORDER BY "p"."effectiveFrom" DESC LIMIT 1')
+    for (const column of ['provider', 'model', 'operation', 'serviceTier'])
+      expect(text).toContain(`"p"."${column}" = "ai_usage_records"."${column}"`)
     expect(text).toContain('div(')
     expect(text).toContain('::numeric')
-    expect(text).toContain('COALESCE((')
   })
 
   /** Invariant: every token category is summed under its own alias. */

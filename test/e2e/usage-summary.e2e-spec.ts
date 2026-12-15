@@ -61,10 +61,26 @@ async function clientInZone(zone: string): Promise<PrismaClient> {
   return client
 }
 
+/** The record that comes after the price change, and still names the price row before it. */
+function laterRecords(base: { tenantId: string; priceVersionId: string }): NewUsageRecord[] {
+  return [
+    usageRecord({
+      ...base,
+      idempotencyKey: 'r4',
+      occurredAt: new Date('2026-06-25T12:00:00.000Z'),
+      tags: ['alpha'],
+      feature: 'chat',
+      cacheReadTokens: 2_000_000,
+      totalTokens: 2_000_100
+    })
+  ]
+}
+
 /** Records that differ in every grouped dimension, across a day, a week and a month edge, with and without a price. */
 function seedRecords(priceVersionId: string): NewUsageRecord[] {
   const base = { tenantId: TENANT, priceVersionId }
   return [
+    ...laterRecords(base),
     usageRecord({
       ...base,
       idempotencyKey: 'r1',
@@ -129,6 +145,17 @@ async function seededStore(zone: string): Promise<PrismaAiTokensStore> {
     cacheReadNanoUsdPerMillion: 125_000_000n,
     outputNanoUsdPerMillion: 10_000_000_000n,
     effectiveFrom: new Date(0)
+  })
+  // A price change inside the period: from the 20th the gpt-5 rates differ, and r4 (still naming the first price row) is rated by them.
+  await store.upsertPrice({
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    serviceTier: 'standard',
+    inputNanoUsdPerMillion: 2_000_000_000n,
+    cacheReadNanoUsdPerMillion: 500_000_000n,
+    outputNanoUsdPerMillion: 10_000_000_000n,
+    effectiveFrom: new Date('2026-06-20T00:00:00.000Z')
   })
   let hash = 0
   for (const record of seedRecords(price.id)) {
@@ -207,15 +234,20 @@ describe.each(ZONES)('summarize on a database whose session zone is %s', (zone) 
     const store = await seededStore(zone)
     const tags = await store.summarize({ tenantId: TENANT, ...WINDOW }, ['tag'])
     expect(tags.map((row) => [row.group.tag, row.records])).toEqual([
-      ['alpha', 1],
+      ['alpha', 2],
       ['beta', 2]
     ])
     const weeks = await store.summarize({ tenantId: TENANT, ...WINDOW }, ['week'])
-    expect(weeks.map((row) => row.group.week)).toEqual(['2026-06-08', '2026-06-15', '2026-06-29'])
+    expect(weeks.map((row) => row.group.week)).toEqual([
+      '2026-06-08',
+      '2026-06-15',
+      '2026-06-22',
+      '2026-06-29'
+    ])
     const [total] = await store.summarize({ tenantId: TENANT, ...WINDOW }, [])
     expect(total?.rawCostNanoUsd).toBe(9_007_199_254_741_000n)
-    // 999 × 1.125e9 / 1e6 = 1_123_875, truncated; 1.5e6 × 1.125e9 / 1e6 = 1_687_500_000; the unpriced record adds 0.
-    expect(total?.cacheSavingsNanoUsd).toBe(1_123_875n + 1_687_500_000n)
+    // r1: 999 × 1.125e9 / 1e6 = 1_123_875 (truncated); r2: 1.5e6 × 1.125e9 / 1e6 = 1_687_500_000; r4, after the price change: 2e6 × 1.5e9 / 1e6 = 3_000_000_000; the unpriced r3 adds 0.
+    expect(total?.cacheSavingsNanoUsd).toBe(1_123_875n + 1_687_500_000n + 3_000_000_000n)
   })
 
   /** Invariant: nothing matching still gives one zero grand-total row, and no group row. */

@@ -33,17 +33,25 @@ const GROUP_EXPRESSIONS: Record<ReportGroupBy, Sql> = {
 }
 
 /**
- * The cache savings of one record: `cacheReadTokens × (inputRate − cacheReadRate) / 1e6` over the price row the record
- * names, truncated toward zero per record before the sum, as `BigInt` division does. A record with no price row adds 0.
- * The product is `numeric` because it can pass the range of `bigint`.
+ * The cache savings of one record: `cacheReadTokens × (inputRate − cacheReadRate) / 1e6`, truncated toward zero per
+ * record before the sum, as `BigInt` division does. The rate is the one in force at the record's `occurredAt`, found by
+ * the rule of `resolveRateSql` and of the in-memory report, so both paths price a ledger alike even after a price
+ * change inside the period. A record with no `priceVersionId`, or with no price row in force, adds 0. The product is
+ * `numeric` because it can pass the range of `bigint`.
  */
-const CACHE_SAVINGS = sql`COALESCE((
+const CACHE_SAVINGS = sql`CASE WHEN "ai_usage_records"."priceVersionId" IS NULL THEN 0 ELSE COALESCE((
           SELECT div(
             "ai_usage_records"."cacheReadTokens"::numeric
               * ("p"."inputNanoUsdPerMillion" - "p"."cacheReadNanoUsdPerMillion"),
             1000000::numeric)
-          FROM "ai_model_prices" "p" WHERE "p"."id" = "ai_usage_records"."priceVersionId"
-        ), 0)`
+          FROM "ai_model_prices" "p"
+          WHERE "p"."provider" = "ai_usage_records"."provider" AND "p"."model" = "ai_usage_records"."model"
+            AND "p"."operation" = "ai_usage_records"."operation"
+            AND "p"."serviceTier" = "ai_usage_records"."serviceTier"
+            AND "p"."effectiveFrom" <= "ai_usage_records"."occurredAt"
+            AND ("p"."effectiveTo" IS NULL OR "p"."effectiveTo" >= "ai_usage_records"."occurredAt")
+          ORDER BY "p"."effectiveFrom" DESC LIMIT 1
+        ), 0) END`
 
 /** The alias a group dimension is selected under; no column of the ledger has it, so a `GROUP BY` reads the expression. */
 function groupAlias(dimension: ReportGroupBy): string {
