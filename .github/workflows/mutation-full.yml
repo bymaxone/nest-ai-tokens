@@ -44,7 +44,7 @@ jobs:
       # finish well inside it: twelve shards give each about two thirds of the mutants of eight.
       # Re-measure and move the ceiling when the suite or the shard count changes.
       # Those times are from the CommonJS suite with a test runner kept for the whole run. The ES module
-      # suite, whose runner is no longer restarted (`maxTestRunnerReuse` 0 with `--no-compilation-cache`), has not been timed here yet,
+      # suite, run with `maxTestRunnerReuse` 0 and `--no-compilation-cache`, has not been timed here yet,
       # and the first run after a Stryker config change keeps each file whole in one shard, so the ceiling is
       # 350, under the 360 a hosted job may run, until completed runs are measured.
       timeout-minutes: 350

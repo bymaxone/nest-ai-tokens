@@ -11,6 +11,11 @@ import { join, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { TestEnvironment } from 'jest-environment-node'
 
+/**
+ * The `node` environment with ownership of the real timers a spec file starts: each one is recorded with its
+ * stack, and at teardown every one still pending is cleared. A pending timer started from `src/` also fails the
+ * file, unless `testEnvironmentOptions.failOnSrcTimer` is `false`.
+ */
 export default class TimerGuardEnvironment extends TestEnvironment {
   constructor(config, context) {
     super(config, context)
