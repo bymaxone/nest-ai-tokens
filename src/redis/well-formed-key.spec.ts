@@ -7,6 +7,14 @@
 import type { Redis } from 'ioredis'
 import { RedisBudgetCounterStore } from './index'
 
+/**
+ * The recorder implements only `eval` and `del`, so tsc refuses a direct `as Redis` (the two types do not overlap enough);
+ * the cast goes through `unknown`, once, here.
+ */
+function asRedis(recorder: KeyRecorder): Redis {
+  return recorder as unknown as Redis
+}
+
 /** A client that records every key it is given. */
 class KeyRecorder {
   readonly keys: string[] = []
@@ -41,7 +49,7 @@ describe('RedisBudgetCounterStore with an ill-formed key', () => {
     '%s refuses %s without reaching the client or repeating the key',
     async (_name, call, _label, key) => {
       const recorder = new KeyRecorder()
-      const store = new RedisBudgetCounterStore(recorder as unknown as Redis, { keyPrefix: 'p:' })
+      const store = new RedisBudgetCounterStore(asRedis(recorder), { keyPrefix: 'p:' })
       const error: unknown = await call(store, key).then(
         () => undefined,
         (caught: unknown) => caught
@@ -68,7 +76,7 @@ describe('RedisBudgetCounterStore with an ill-formed key', () => {
       const recorder = new KeyRecorder()
       let error: unknown
       try {
-        new RedisBudgetCounterStore(recorder as unknown as Redis, { keyPrefix })
+        new RedisBudgetCounterStore(asRedis(recorder), { keyPrefix })
       } catch (caught) {
         error = caught
       }
@@ -90,14 +98,14 @@ describe('RedisBudgetCounterStore with an ill-formed key', () => {
     ['a valid pair', 'p😀:']
   ])('takes a key prefix with %s', async (_label, keyPrefix) => {
     const recorder = new KeyRecorder()
-    const store = new RedisBudgetCounterStore(recorder as unknown as Redis, { keyPrefix })
+    const store = new RedisBudgetCounterStore(asRedis(recorder), { keyPrefix })
     await store.reset('b')
     expect(recorder.keys).toEqual([`${keyPrefix}b`])
   })
 
   it.each(CALLS)('%s takes U+FFFD and a valid pair as distinct keys', async (_name, call) => {
     const recorder = new KeyRecorder()
-    const store = new RedisBudgetCounterStore(recorder as unknown as Redis, { keyPrefix: 'p:' })
+    const store = new RedisBudgetCounterStore(asRedis(recorder), { keyPrefix: 'p:' })
     await call(store, 'b�')
     await call(store, 'b😀')
     expect(recorder.keys).toEqual(['p:b�', 'p:b😀'])
