@@ -59,6 +59,7 @@ const CALLS: Record<string, (store: PrismaAiTokensStore) => Promise<unknown>> = 
   ping: (s) => s.ping(),
   query: (s) => s.query({ tenantId: TENANT }),
   sumCost: (s) => s.sumCost({ tenantId: TENANT }),
+  summarize: (s) => s.summarize({ tenantId: TENANT }, ['day']),
   lastHash: (s) => s.lastHash(TENANT),
   resolveRate: (s) => s.resolveRate('openai', 'gpt-5', 'chat', 'standard', NOW),
   upsertPrice: (s) =>

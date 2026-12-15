@@ -18,6 +18,10 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 - Text that reaches a store, a lock or a counter key (arguments, read filters, budget features, budget movement keys, `acquireSeedLock` and `RedisBudgetCounterStore` keys) must be well-formed UTF-16. **Apply:** a host that passes text with a lone surrogate gets `AI_TOKENS_INVALID_CONFIG`; U+FFFD and valid surrogate pairs are still accepted and stay distinct.
 
+### Added
+
+- `PrismaAiTokensStore.summarize(filter, groupBy)` aggregates a usage summary in one SQL `GROUP BY`, so `UsageReportService.summarize` no longer loads every matching ledger row and is not bound by `reporting.maxExportRows` on the official adapter. Group keys and totals equal the in-memory path. **Apply:** none required; a summary on the Prisma adapter now ignores `limit` and `offset`, refuses a token total above `Number.MAX_SAFE_INTEGER` with `AI_TOKENS_STORE_ERROR`, and prices cache savings from the record's `priceVersionId`.
+
 ## [1.4.0] - 2026-12-15
 
 ### Changed

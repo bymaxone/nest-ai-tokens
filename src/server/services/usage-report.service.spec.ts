@@ -268,6 +268,17 @@ describe('UsageReportService.summarize', () => {
     expect(summary?.surchargeNanoUsd).toBe(1_500n)
   })
 
+  /** A store that implements summarize is never asked for its rows: the report reads no ledger record into memory. */
+  it('issues no query when the store implements summarize', async () => {
+    const store = Object.assign(new InMemoryLedgerStore(), {
+      summarize: (): Promise<UsageSummary[]> => Promise.resolve([])
+    })
+    const query = jest.spyOn(store, 'query')
+    const built = build({ store })
+    await built.service.summarize({ ...FILTER, groupBy: ['day'] })
+    expect(query).not.toHaveBeenCalled()
+  })
+
   /** A store implementing summarize is delegated to directly. */
   it('delegates to a store summarize implementation', async () => {
     const canned: UsageSummary[] = [

@@ -32,6 +32,7 @@ import type {
   ServiceTier,
   UsageRecord,
   UsageStatus,
+  UsageSummary,
   Wallet,
   WalletEntry,
   WalletRef
@@ -81,7 +82,9 @@ import {
   resetWindowSql,
   windowSql
 } from './budget-statements'
+import type { ReportGroupBy } from '../server/interfaces/ledger-store.interface'
 import { join, sql } from './sql'
+import { mapUsageSummaryRow, usageSummarySql, type UsageSummaryRow } from './usage-summary-sql'
 import {
   clearEffectsOwedSql,
   effectsOwedForSql,
@@ -286,6 +289,11 @@ export class PrismaAiTokensStore implements IAiTokensStore {
       totalTokens: Number(row.tokens),
       records: row.records
     }
+  }
+
+  async summarize(filter: LedgerFilter, groupBy: ReportGroupBy[]): Promise<UsageSummary[]> {
+    const rows = await this.prisma.query<UsageSummaryRow[]>(usageSummarySql(filter, groupBy))
+    return rows.map((row) => mapUsageSummaryRow(row, groupBy))
   }
 
   lastHash(tenantId: string): Promise<string | null> {

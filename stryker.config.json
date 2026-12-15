@@ -46,6 +46,7 @@
     "src/prisma/wallet-refusals.ts",
     "src/prisma/budget-statements.ts",
     "src/prisma/effects-owed-sql.ts",
+    "src/prisma/usage-summary-sql.ts",
     "src/prisma/sql.ts",
     "src/prisma/wallet-statements.ts",
     "src/prisma/raw-client.ts",

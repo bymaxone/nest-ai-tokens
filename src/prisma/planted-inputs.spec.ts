@@ -133,6 +133,7 @@ const CALLS: Record<string, (s: PrismaAiTokensStore) => Promise<unknown>> = {
   transitionChained: (s) => s.transition('id1', 'pending', 'posted', { inputTokens: 1 }, true),
   query: (s) => s.query({ tenantId: TENANT }),
   sumCost: (s) => s.sumCost({ tenantId: TENANT }),
+  summarize: (s) => s.summarize({ tenantId: TENANT }, ['day']),
   upsertPrice: (s) =>
     s.upsertPrice({
       provider: 'openai',
@@ -243,6 +244,7 @@ const PLANTED: [name: string, key: string, value: unknown, shows: string][] = [
   ['listEntriesWithoutFilter', 'offset', 8_888, '8888'],
   ['query', 'isSystemCost', true, 'true'],
   ['sumCost', 'features', ['planted.feature'], 'planted.feature'],
+  ['summarize', 'features', ['planted.feature'], 'planted.feature'],
   ['findDebitsBefore', 'newerThan', new Date('2031-01-01T00:00:00.000Z'), '2031-01-01']
 ]
 

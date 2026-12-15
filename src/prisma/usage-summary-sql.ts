@@ -1,0 +1,155 @@
+/**
+ * @fileoverview The SQL behind `PrismaAiTokensStore.summarize`: one `SELECT … GROUP BY` over the usage ledger whose
+ * group keys, totals and cache savings equal what `UsageReportService` computes in memory over the same rows.
+ * @layer prisma
+ *
+ * Every group expression is a constant of this file, picked by the closed {@link ReportGroupBy} union; no caller text
+ * reaches the statement except as a bound parameter of the filter. The timestamp columns hold a UTC wall clock with
+ * no zone, so the day, week and month keys read the column as it is: an `AT TIME ZONE` would move the key by the
+ * session's zone. Money and token sums are returned as text and read as `bigint`, never through `Number`.
+ */
+
+import { AiTokensException } from '@bymax-one/nest-ai-tokens'
+import { TOKEN_CATEGORIES } from '../shared'
+import type { LedgerFilter, TokenCategory, UsageSummary } from '../shared'
+import type { ReportGroupBy } from '../server/interfaces/ledger-store.interface'
+import { buildWhere } from './adapter-sql'
+import { empty, identifier, identifiers, join, sql, type Sql } from './sql'
+
+/** The SQL expression of a group key, equal to the in-memory `dimensionValue` of the same dimension. */
+const GROUP_EXPRESSIONS: Record<ReportGroupBy, Sql> = {
+  day: sql`to_char("occurredAt", 'YYYY-MM-DD')`,
+  week: sql`to_char(date_trunc('week', "occurredAt"), 'YYYY-MM-DD')`,
+  month: sql`to_char("occurredAt", 'YYYY-MM')`,
+  feature: sql`"feature"`,
+  provider: sql`"provider"`,
+  model: sql`"model"`,
+  operation: sql`"operation"`,
+  serviceTier: sql`"serviceTier"`,
+  scope: sql`"scopeType" || ':' || "scopeId"`,
+  beneficiary: sql`COALESCE("beneficiaryType" || ':' || "beneficiaryId", '')`,
+  systemCostCategory: sql`COALESCE("systemCostCategory", '')`,
+  tag: sql`"tag"`
+}
+
+/**
+ * The cache savings of one record: `cacheReadTokens × (inputRate − cacheReadRate) / 1e6` over the price row the record
+ * names, truncated toward zero per record before the sum, as `BigInt` division does. A record with no price row adds 0.
+ * The product is `numeric` because it can pass the range of `bigint`.
+ */
+const CACHE_SAVINGS = sql`COALESCE((
+          SELECT div(
+            "ai_usage_records"."cacheReadTokens"::numeric
+              * ("p"."inputNanoUsdPerMillion" - "p"."cacheReadNanoUsdPerMillion"),
+            1000000::numeric)
+          FROM "ai_model_prices" "p" WHERE "p"."id" = "ai_usage_records"."priceVersionId"
+        ), 0)`
+
+/** The alias a group dimension is selected under; no column of the ledger has it, so a `GROUP BY` reads the expression. */
+function groupAlias(dimension: ReportGroupBy): string {
+  return `g${dimension}`
+}
+
+/** The alias a token category total is selected under. */
+function tokenAlias(category: TokenCategory): string {
+  return `t${category}`
+}
+
+/** The `GROUP BY` and `ORDER BY` over the aliases of the given dimensions, which are not empty. */
+function groupingOf(dimensions: readonly ReportGroupBy[]): Sql {
+  const aliases = identifiers(dimensions.map(groupAlias))
+  return sql`GROUP BY ${aliases} ORDER BY ${aliases}`
+}
+
+/**
+ * The dimensions of a group-by list, each once and in the order given: naming a dimension twice groups as naming it once.
+ *
+ * @param groupBy The dimensions asked for.
+ * @returns The distinct dimensions.
+ */
+export function distinctGroups(groupBy: readonly ReportGroupBy[]): ReportGroupBy[] {
+  return [...new Set(groupBy)]
+}
+
+/**
+ * The statement that totals the records a filter selects, one row per group. An empty list gives one grand-total row,
+ * all zeros when nothing matches; a list that names `tag` gives a record one row per tag and a record with no tag none.
+ * `limit` and `offset` of the filter are not read: a summary covers every matching record.
+ *
+ * @param filter The ledger filter; its tenant is always part of the `WHERE`.
+ * @param groupBy The dimensions to group by.
+ * @returns The statement.
+ */
+export function usageSummarySql(filter: LedgerFilter, groupBy: readonly ReportGroupBy[]): Sql {
+  const dimensions = distinctGroups(groupBy)
+  const keys = dimensions.map(
+    (dimension) => sql`${GROUP_EXPRESSIONS[dimension]} AS ${identifier(groupAlias(dimension))}`
+  )
+  const tokens = TOKEN_CATEGORIES.map(
+    (category) =>
+      sql`COALESCE(SUM(${identifier(`${category}Tokens`)}), 0)::text AS ${identifier(tokenAlias(category))}`
+  )
+  const totals = [
+    sql`COUNT(*)::text AS "records"`,
+    sql`COALESCE(SUM("totalTokens"), 0)::text AS "totalTokens"`,
+    ...tokens,
+    sql`COALESCE(SUM("rawCostNanoUsd"), 0)::text AS "rawCost"`,
+    sql`COALESCE(SUM("surchargeNanoUsd"), 0)::text AS "surcharge"`,
+    sql`COALESCE(SUM("billedCostNanoUsd"), 0)::text AS "billedCost"`,
+    sql`COALESCE(SUM("cacheSavings"), 0)::text AS "cacheSavings"`
+  ]
+  const fanOut = dimensions.includes('tag')
+    ? sql`CROSS JOIN LATERAL unnest("matched"."tags") AS "fan"("tag")`
+    : empty
+  const grouping = dimensions.length === 0 ? empty : groupingOf(dimensions)
+  return sql`
+      SELECT ${join([...keys, ...totals], ', ')}
+      FROM (
+        SELECT "ai_usage_records".*, ${CACHE_SAVINGS} AS "cacheSavings"
+        FROM "ai_usage_records" WHERE ${buildWhere(filter)}
+      ) "matched" ${fanOut}
+      ${grouping}
+    `
+}
+
+/** One row of {@link usageSummarySql}: every figure as text, every group key as text. */
+export type UsageSummaryRow = Record<string, string>
+
+/** Reads a total that a `number` field of the summary holds, refusing one a `number` would round. */
+function safeCount(text: string): number {
+  const value = BigInt(text)
+  if (value > BigInt(Number.MAX_SAFE_INTEGER))
+    throw new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, {})
+  return Number(value)
+}
+
+/**
+ * The summary a row stands for.
+ *
+ * @param row The row, with its figures as text.
+ * @param groupBy The dimensions the statement grouped by.
+ * @returns The summary.
+ * @throws {AiTokensException} `AI_TOKENS_STORE_ERROR` when a token total or the record count is above `Number.MAX_SAFE_INTEGER`.
+ */
+export function mapUsageSummaryRow(
+  row: UsageSummaryRow,
+  groupBy: readonly ReportGroupBy[]
+): UsageSummary {
+  const text = (name: string): string => row[name] ?? '0'
+  const group = Object.fromEntries(
+    distinctGroups(groupBy).map((dimension) => [dimension, row[groupAlias(dimension)] ?? ''])
+  )
+  const tokens = Object.fromEntries(
+    TOKEN_CATEGORIES.map((category) => [category, safeCount(text(tokenAlias(category)))])
+  ) as Record<TokenCategory, number>
+  return {
+    group,
+    records: safeCount(text('records')),
+    totalTokens: safeCount(text('totalTokens')),
+    tokens,
+    rawCostNanoUsd: BigInt(text('rawCost')),
+    surchargeNanoUsd: BigInt(text('surcharge')),
+    billedCostNanoUsd: BigInt(text('billedCost')),
+    cacheSavingsNanoUsd: BigInt(text('cacheSavings'))
+  }
+}
