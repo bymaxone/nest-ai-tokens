@@ -83,7 +83,7 @@ const BUDGETS = [
     path: 'dist/shared/index.mjs',
     brotli: 5_933
   },
-  // 21_597 (prisma) is the measured size plus 30: the bundle measures 21_567, which includes the SQL `GROUP BY` of `summarize` (20_607 before).
+  // 21_597 (prisma) is the measured size plus 30: the bundle measures 21_567, which includes the SQL `GROUP BY` of `summarize`.
   { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 21_597 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_830 },
   // 3_590 is the measured size of the observability subpath (3_560) plus 30.
