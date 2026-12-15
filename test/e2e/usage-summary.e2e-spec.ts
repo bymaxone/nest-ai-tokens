@@ -19,6 +19,7 @@ import { shippedMigrationSql } from './migration-files'
 
 const ZONES = ['UTC', 'America/Sao_Paulo', 'Asia/Tokyo'] as const
 const TENANT = 'summary-tenant'
+const OTHER_TENANT = 'other-summary-tenant'
 const WINDOW = {
   from: new Date('2026-06-01T00:00:00.000Z'),
   to: new Date('2026-07-01T00:00:00.000Z')
@@ -123,6 +124,41 @@ function seedRecords(priceVersionId: string): NewUsageRecord[] {
   ]
 }
 
+/** Rows of a second tenant inside the same window, with a feature and sizes of their own, that no summary of `TENANT` may count. */
+function otherTenantRecords(priceVersionId: string): NewUsageRecord[] {
+  const base = { tenantId: OTHER_TENANT, priceVersionId }
+  return [
+    usageRecord({
+      ...base,
+      idempotencyKey: 'b1',
+      occurredAt: new Date('2026-06-10T12:00:00.000Z'),
+      feature: 'other-tenant-feature',
+      totalTokens: 7_777,
+      rawCostNanoUsd: 5_000_000_000n,
+      billedCostNanoUsd: 5_000_000_000n
+    }),
+    usageRecord({
+      ...base,
+      idempotencyKey: 'b2',
+      occurredAt: new Date('2026-06-20T12:00:00.000Z'),
+      feature: 'chat',
+      tags: ['alpha'],
+      totalTokens: 3_333,
+      rawCostNanoUsd: 3_000_000_000n,
+      billedCostNanoUsd: 3_000_000_000n
+    })
+  ]
+}
+
+/** Records exactly on the first and on the last instant of `WINDOW`, which both paths read as inside it. */
+function edgeRecords(): NewUsageRecord[] {
+  const base = { tenantId: TENANT, priceVersionId: null, feature: 'edge' }
+  return [
+    usageRecord({ ...base, idempotencyKey: 'e1', occurredAt: WINDOW.from, totalTokens: 11 }),
+    usageRecord({ ...base, idempotencyKey: 'e2', occurredAt: WINDOW.to, totalTokens: 13 })
+  ]
+}
+
 /** A store, and the price row the seeded records name. */
 async function seededStore(zone: string): Promise<PrismaAiTokensStore> {
   const store = new PrismaAiTokensStore(await clientInZone(zone))
@@ -158,7 +194,7 @@ async function seededStore(zone: string): Promise<PrismaAiTokensStore> {
     effectiveFrom: new Date('2026-06-20T00:00:00.000Z')
   })
   let hash = 0
-  for (const record of seedRecords(price.id)) {
+  for (const record of [...seedRecords(price.id), ...otherTenantRecords(price.id)]) {
     hash += 1
     await store.append(record, `hash-${String(hash)}`)
   }
@@ -248,6 +284,52 @@ describe.each(ZONES)('summarize on a database whose session zone is %s', (zone) 
     expect(total?.rawCostNanoUsd).toBe(9_007_199_254_741_000n)
     // r1: 999 × 1.125e9 / 1e6 = 1_123_875 (truncated); r2: 1.5e6 × 1.125e9 / 1e6 = 1_687_500_000; r4, after the price change: 2e6 × 1.5e9 / 1e6 = 3_000_000_000; the unpriced r3 adds 0.
     expect(total?.cacheSavingsNanoUsd).toBe(1_123_875n + 1_687_500_000n + 3_000_000_000n)
+  })
+
+  /** Invariant: a second tenant's rows in the same window are in no summary of the first, on either path. */
+  it('leaves a second tenant out of the summary on both paths', async () => {
+    const store = await seededStore(zone)
+    for (const ledger of [store, withoutSummarize(store)]) {
+      const service = serviceOver(ledger, store)
+      const [total] = await service.summarize({ tenantId: TENANT, ...WINDOW, groupBy: [] })
+      expect(total?.records).toBe(4)
+      expect(total?.totalTokens).toBe(2_000_100 + 1_999 + 1_500_100 + 5_100)
+      const features = await service.summarize({
+        tenantId: TENANT,
+        ...WINDOW,
+        groupBy: ['feature']
+      })
+      expect(features.map((row) => row.group.feature).sort()).toEqual(['chat', 'search'])
+      const [other] = await service.summarize({ tenantId: OTHER_TENANT, ...WINDOW, groupBy: [] })
+      expect(other?.records).toBe(2)
+    }
+  })
+
+  /** Invariant: a row exactly on `from` and one exactly on `to` count on both paths, which agree on both ends. */
+  it('agrees on rows exactly on the from and the to instants', async () => {
+    const store = await seededStore(zone)
+    let hash = 100
+    for (const record of edgeRecords()) {
+      hash += 1
+      await store.append(record, `hash-${String(hash)}`)
+    }
+    for (const groupBy of [[], ['feature']] as ReportGroupBy[][]) {
+      const sql = await serviceOver(store, store).summarize({
+        tenantId: TENANT,
+        ...WINDOW,
+        groupBy
+      })
+      const memory = await serviceOver(withoutSummarize(store), store).summarize({
+        tenantId: TENANT,
+        ...WINDOW,
+        groupBy
+      })
+      expect(canonical(sql)).toEqual(canonical(memory))
+    }
+    const [total] = await store.summarize({ tenantId: TENANT, ...WINDOW }, [])
+    expect(total?.records).toBe(6)
+    const [edge] = await store.summarize({ tenantId: TENANT, ...WINDOW, feature: 'edge' }, [])
+    expect(edge?.totalTokens).toBe(24)
   })
 
   /** Invariant: nothing matching still gives one zero grand-total row, and no group row. */
