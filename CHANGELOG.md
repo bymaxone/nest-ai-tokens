@@ -10,6 +10,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-15
+
 ### Security
 
 - An id that reaches a hash, an advisory lock or a Redis key can no longer collide with another id through a lone surrogate. UTF-8 writes a lone surrogate as U+FFFD, so two ids that differed only there reached the same hash input, lock, counter or unique column. They are now refused at the boundary with `AI_TOKENS_INVALID_CONFIG`, naming the argument and never repeating the value.
@@ -1615,4 +1617,5 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.3.2]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.1...v1.3.2
 [1.3.3]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.2...v1.3.3
 [1.4.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.3...v1.4.0
-[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.4.0...HEAD
+[1.4.1]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.4.0...v1.4.1
+[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.4.1...HEAD
