@@ -242,7 +242,7 @@ function sourcesOf(root, ref) {
       text:
         ref === undefined
           ? readFileSync(join(root, path), 'utf8')
-          : execFileSync('git', ['show', `${ref}:${path}`], {
+          : execFileSync('git', ['show', `${ref}:./${path}`], {
               cwd: root,
               encoding: 'utf8',
               maxBuffer: 1 << 28
@@ -307,7 +307,8 @@ function baselineAt(root, ref, path) {
   } catch {
     throw new Error(`${ref}: not a revision in this repository`)
   }
-  const spec = `${ref}:${relative(root, path).split('\\').join('/')}`
+  // `./` reads the path from `root`; without it git reads it from the top of the repository.
+  const spec = `${ref}:./${relative(root, path).split('\\').join('/')}`
   try {
     execFileSync('git', ['cat-file', '-e', spec], { cwd: root, stdio: 'ignore' })
   } catch {
