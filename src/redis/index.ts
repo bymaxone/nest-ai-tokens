@@ -217,6 +217,12 @@ export class RedisBudgetCounterStore implements IBudgetCounterStore {
     ): RedisBudgetCounterStoreOptions[K] | undefined =>
       Object.hasOwn(options, key) ? options[key] : undefined
     this.keyPrefix = own('keyPrefix') ?? ''
+    // The prefix is part of every key, so it is held to the same rule as the key itself, and is never repeated in the reason.
+    if (!isWellFormedText(this.keyPrefix)) {
+      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+        reason: 'keyPrefix must be well-formed UTF-16'
+      })
+    }
     this.closeTimeoutMs = requireMillis(
       'closeTimeoutMs',
       own('closeTimeoutMs'),

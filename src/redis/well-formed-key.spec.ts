@@ -54,10 +54,46 @@ describe('RedisBudgetCounterStore with an ill-formed key', () => {
           }
         }
       })
-      expect(JSON.stringify(error)).not.toContain('\ud800')
+      expect(JSON.stringify(error)).not.toMatch(/\\ud800|\\udc00/i)
       expect(recorder.keys).toEqual([])
     }
   )
+
+  it.each([
+    ['a lone high surrogate', 'p\ud800:'],
+    ['a lone low surrogate', '\udc00p:']
+  ])(
+    'refuses a key prefix with %s when the store is built, without repeating it',
+    (_label, keyPrefix) => {
+      const recorder = new KeyRecorder()
+      let error: unknown
+      try {
+        new RedisBudgetCounterStore(recorder as unknown as Redis, { keyPrefix })
+      } catch (caught) {
+        error = caught
+      }
+      expect(error).toMatchObject({
+        response: {
+          error: {
+            code: 'AI_TOKENS_INVALID_CONFIG',
+            details: { reason: 'keyPrefix must be well-formed UTF-16' }
+          }
+        }
+      })
+      expect(JSON.stringify(error)).not.toMatch(/\\ud800|\\udc00/i)
+      expect(recorder.keys).toEqual([])
+    }
+  )
+
+  it.each([
+    ['U+FFFD', 'p�:'],
+    ['a valid pair', 'p😀:']
+  ])('takes a key prefix with %s', async (_label, keyPrefix) => {
+    const recorder = new KeyRecorder()
+    const store = new RedisBudgetCounterStore(recorder as unknown as Redis, { keyPrefix })
+    await store.reset('b')
+    expect(recorder.keys).toEqual([`${keyPrefix}b`])
+  })
 
   it.each(CALLS)('%s takes U+FFFD and a valid pair as distinct keys', async (_name, call) => {
     const recorder = new KeyRecorder()
