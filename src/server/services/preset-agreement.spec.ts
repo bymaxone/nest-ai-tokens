@@ -16,6 +16,7 @@ import type { IAiTokensStore, MeteringContext } from '../interfaces'
 import type { LedgerAppendInput } from './ledger.service'
 import { LedgerService } from './ledger.service'
 import { MeteringService } from './metering.service'
+import { initForTest } from '../../../test/fakes/booted-modules'
 
 /** A store with working ledger and pricing halves; the wallet and budget halves are unused here. */
 function makeStore(): IAiTokensStore {
@@ -145,7 +146,7 @@ async function boot(
   const moduleRef = await Test.createTestingModule({
     imports: [BymaxAiTokensModule.forRoot({ store, pricing: { strict } })]
   }).compile()
-  await moduleRef.init()
+  await initForTest(moduleRef)
   return { metering: moduleRef.get(MeteringService), ledger: moduleRef.get(LedgerService), store }
 }
 

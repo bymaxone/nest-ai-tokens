@@ -18,6 +18,7 @@ import { providerPresets } from '../server/config/provider-presets'
 import type { IAiTokensStore, MeteringContext } from '../server/interfaces'
 import { LedgerService, MeteringService, PricingService, WalletService } from '../server/services'
 import type { AiTokensException } from '../server/errors'
+import { initForTest } from '../../test/fakes/booted-modules'
 
 /** A store with working ledger and pricing halves; the wallet and budget halves are unused here. */
 function makeStore(): IAiTokensStore {
@@ -112,7 +113,7 @@ async function bootQuickStart(): Promise<{
     imports: [BymaxAiTokensModule.forRoot({ store: makeStore() })],
     providers: [WorkoutAiService]
   }).compile()
-  await moduleRef.init()
+  await initForTest(moduleRef)
   return {
     workout: moduleRef.get(WorkoutAiService),
     ledger: moduleRef.get(LedgerService),
@@ -206,7 +207,7 @@ async function bootRegistered(
       })
     ]
   }).compile()
-  await moduleRef.init()
+  await initForTest(moduleRef)
   return { metering: moduleRef.get(MeteringService), wallets: moduleRef.get(WalletService) }
 }
 

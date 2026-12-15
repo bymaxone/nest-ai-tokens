@@ -23,6 +23,7 @@ import {
   WalletService
 } from '../../src/server/services/index'
 import type { LedgerAppendInput } from '../../src/server/services/ledger.service'
+import { initForTest } from './booted-modules'
 
 export const SCOPE = { type: 'user' as const, id: 'u' }
 export const WALLET: WalletRef = { tenantId: 't', ownerType: 'user', ownerId: 'u' }
@@ -109,7 +110,7 @@ export async function boot(
   const moduleRef = await Test.createTestingModule({
     imports: [BymaxAiTokensModule.forRoot(options)]
   }).compile()
-  await moduleRef.init()
+  await initForTest(moduleRef)
   const booted: Booted = {
     metering: moduleRef.get(MeteringService),
     ledger: moduleRef.get(LedgerService),

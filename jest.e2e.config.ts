@@ -12,6 +12,8 @@ import base from './jest.config.ts'
 const config: Config = {
   ...base,
   rootDir: '.',
+  // The timer check of the unit run does not apply: these specs drive real servers and their clients.
+  testEnvironment: 'node',
   // Root at the repository; specs are scoped to `test/e2e` via `testMatch`.
   roots: ['<rootDir>'],
   testMatch: ['<rootDir>/test/e2e/**/*.e2e-spec.ts'],
