@@ -34,7 +34,7 @@ export interface ReportFilter {
 
 /** One aggregated row of a usage report. */
 export interface UsageSummary {
-  /** groupBy key → value; empty groupBy = one grand-total row. */
+  /** groupBy key → value; empty groupBy = one grand-total row, none when nothing matches. */
   group: Record<string, string>
   records: number
   totalTokens: number

@@ -33,7 +33,7 @@ export const EXPECTED = {
     'src/prisma/index.ts',
     'src/observability/index.ts'
   ],
-  shipped: 191
+  shipped: 192
 } as const
 
 /** The end-to-end suites that exercise the subpath of the end-to-end-owned files. */

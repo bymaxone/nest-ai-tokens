@@ -118,7 +118,7 @@ export class UsageReportService {
    * fallback REFUSES to emit partial totals: like `export()` it throws when the
    * filter matches more than `reporting.maxExportRows` rows (paginate instead) — a
    * silent truncation would hand callers incorrect aggregates. An empty `groupBy`
-   * yields one grand-total row.
+   * yields one grand-total row when something matches and none when nothing does.
    *
    * @param input The report filter plus the group-by dimensions.
    * @returns One {@link UsageSummary} per group.

@@ -75,7 +75,7 @@ const BUDGETS = [
   // 70_206 (server) is the measured size plus 30: the bundle measures 70_176, which includes the store the guard hands its state to the interceptor in.
   // 70_311 (server) is the measured size plus 30: the bundle measures 70_281, which includes the refusal of an id with a lone surrogate in the ledger, wallet and budget services.
   { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 70_311 },
-  // 5_933 (shared) and 20_637 (prisma) are the measured sizes plus 30: 5_903 and 20_607.
+  // 5_933 (shared) is the measured size plus 30: the bundle measures 5_903.
   // The server, prisma and redis budgets also hold the refusal of an id that carries a lone surrogate, at each place an id reaches a hash, a lock or a key.
   // 3_830 (redis) is the measured size plus 30: the bundle measures 3_800, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
   {
@@ -83,7 +83,8 @@ const BUDGETS = [
     path: 'dist/shared/index.mjs',
     brotli: 5_933
   },
-  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 20_637 },
+  // 21_592 (prisma) is the measured size plus 30: the bundle measures 21_562, which includes the SQL `GROUP BY` of `summarize`.
+  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 21_592 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_830 },
   // 3_590 is the measured size of the observability subpath (3_560) plus 30.
   {
