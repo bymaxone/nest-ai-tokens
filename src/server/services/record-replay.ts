@@ -127,11 +127,11 @@ export async function rowAfterFailure(
   // A native wait, never a chain: the species a chain reads is live, and a host that plants it would answer for the ledger. The realm is
   // not re-checked here, since a refusal from the lookup is one of the failures this folds.
   const pending = find()
-  let row: UsageRecord | null | undefined = null
+  let row: UsageRecord | null | undefined
   try {
     row = await pending
   } catch {
-    row = undefined
+    // The lookup failed as well: `row` stays undefined.
   }
   return row
 }

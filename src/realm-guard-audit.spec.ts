@@ -65,7 +65,7 @@ describe('the realm guard and the iterators', () => {
       const name = Object.hasOwn(target, 'next') ? 'next' : Symbol.iterator
       expect(BUILT_INS.some((entry) => entry.owner === target && entry.name === name)).toBe(true)
       const kept = defined(Object.getOwnPropertyDescriptor(target, name))
-      let counted = -1
+      let counted: number
       try {
         Object.defineProperty(target, name, { ...kept, value: (): object => ({ done: true }) })
         counted = pollutedNames()
@@ -86,7 +86,7 @@ describe('the realm guard and the iterators', () => {
     'counts Symbol.iterator replaced on the %s prototype',
     (_name, owner) => {
       const kept = defined(Object.getOwnPropertyDescriptor(owner, Symbol.iterator))
-      let counted = -1
+      let counted: number
       try {
         Object.defineProperty(owner, Symbol.iterator, {
           ...kept,
@@ -124,7 +124,7 @@ describe('the realm guard and the iterators', () => {
 describe('the realm guard and the global Date', () => {
   it('counts the global Date replaced by a subclass of it', () => {
     const kept = globalThis.Date
-    let counted = -1
+    let counted: number
     try {
       ;(globalThis as { Date: unknown }).Date = class extends kept {}
       counted = pollutedNames()
@@ -348,7 +348,7 @@ describe('the realm guard and the symbol-keyed methods', () => {
     (_label, owner, key) => {
       expect(BUILT_INS.some((entry) => entry.owner === owner && entry.name === key)).toBe(true)
       const kept = defined(Object.getOwnPropertyDescriptor(owner, key))
-      let counted = -1
+      let counted: number
       try {
         Object.defineProperty(owner, key, {
           ...kept,
@@ -370,7 +370,7 @@ describe('the realm guard and Function.prototype', () => {
   /** `call`, `apply` and `bind` run every call the library makes, so a replaced one rewrites the arguments and the results of each. */
   it.each(['call', 'apply', 'bind'] as const)('counts Function.prototype.%s replaced', (name) => {
     const kept = defined(Object.getOwnPropertyDescriptor(Function.prototype, name))
-    let counted = -1
+    let counted: number
     try {
       Object.defineProperty(Function.prototype, name, {
         ...kept,
@@ -457,8 +457,8 @@ describe('the realm guard and Promise', () => {
       resolve: Reflect.get(Promise, 'resolve'),
       all: Reflect.get(Promise, 'all')
     }
-    let counted = -1
-    let code: string | undefined = 'unset'
+    let counted: number
+    let code: string | undefined
     try {
       Promise.prototype.then = function wrapped(
         this: Promise<unknown>,
@@ -558,8 +558,8 @@ describe('the reason of the refusal', () => {
       enumerable: false
     })
     const values = Object.values
-    let planted = ''
-    let replaced = ''
+    let planted: string
+    let replaced: string
     try {
       planted = await reasonOf()
     } finally {
@@ -589,10 +589,10 @@ describe('the realm guard and JSON', () => {
     const holdArgs = await hold.base()
     const before = deriveIdempotencyKey({ b: 1n, a: [new Date(0), 'x'] })
     const original = JSON.stringify
-    let counted = -1
-    let after = ''
-    let recordCode: string | undefined = 'unset'
-    let holdCode: string | undefined = 'unset'
+    let counted: number
+    let after: string
+    let recordCode: string | undefined
+    let holdCode: string | undefined
     try {
       JSON.stringify = ((): string => {
         throw new Error('a host spy ran')

@@ -233,7 +233,7 @@ describe('the realm guard', () => {
   it('counts a standard function swapped for the same native function of another realm, which has the same text and not the same identity', () => {
     const original = defined(Object.getOwnPropertyDescriptor(Object.prototype, 'valueOf'))
     const foreign = runInNewContext('Object.prototype.valueOf') as () => boolean
-    let counted = 0
+    let counted: number
     try {
       Object.defineProperty(Object.prototype, 'valueOf', { ...original, value: foreign })
       counted = pollutedNames()
@@ -272,8 +272,8 @@ describe('the realm guard', () => {
   it('counts a built-in that is not the one the library met', () => {
     const keys = Object.keys
     const includes = Array.prototype.includes
-    let afterKeys = -1
-    let afterBoth = -1
+    let afterKeys: number
+    let afterBoth: number
     try {
       ;(Object as { keys: unknown }).keys = (): string[] => []
       afterKeys = pollutedNames()
@@ -332,7 +332,7 @@ describe('the realm guard', () => {
         writable: true,
         enumerable: false
       })
-      let counted = 0
+      let counted: number
       try {
         Reflect.set(owner, name, lie)
         counted = pollutedNames()
@@ -365,7 +365,7 @@ describe('the realm guard', () => {
         writable: true,
         enumerable: false
       })
-      let counted = 0
+      let counted: number
       try {
         counted = pollutedNames()
       } finally {
@@ -417,7 +417,7 @@ describe('the realm guard', () => {
     'Date'
   ])('counts the global %s rebound to another object, with nothing planted', (name) => {
     const original = getOf(globalThis, name) as unknown
-    let counted = -1
+    let counted: number
     try {
       setOf(globalThis, name, { prototype: {} })
       counted = pollutedNames()
@@ -438,7 +438,7 @@ describe('the realm guard', () => {
     for (const { owner, name } of BUILT_INS) {
       const original = descriptorOf(owner, name)
       if (!original?.configurable) continue
-      let counted = -1
+      let counted: number
       try {
         defineOf(owner, name, {
           ...original,
@@ -473,7 +473,7 @@ describe('the realm guard', () => {
       const owner = (path.startsWith('types.') ? loaded.types : loaded) as Record<string, unknown>
       const name = path.replace('types.', '')
       const original = owner[name]
-      let counted = -1
+      let counted: number
       try {
         owner[name] = (): string => 'replaced'
         counted = pollutedNames()

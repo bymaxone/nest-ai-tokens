@@ -9,6 +9,9 @@ const config: Config = {
   ...base,
   collectCoverage: false,
   coverageThreshold: undefined,
+  // A watchman that stalls on its cookie file holds the run past the mutant timeout, and a mutant a test
+  // fails on is then reported as a Timeout.
+  watchman: false,
   // The mutation run keeps to `src`: the specs of `test/tooling` read the source text or run it in another process.
   roots: ['<rootDir>/src'],
   testMatch: ['<rootDir>/src/**/*.spec.ts'],

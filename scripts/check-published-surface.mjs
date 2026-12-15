@@ -437,7 +437,7 @@ function checkChangelog() {
   } catch {
     // No network or no remote — the local tags below are then all there is.
   }
-  let released = []
+  let released
   try {
     released = execFileSync('git', ['tag', '--list', 'v*.*.*'], { cwd: ROOT, encoding: 'utf8' })
       .split('\n')
@@ -685,7 +685,7 @@ function internalNames() {
 /** Declarations a consumer installs must not carry anything the sources tag `@internal`. */
 function checkDeclarations() {
   const names = internalNames()
-  const files = filesUnder(join(ROOT, 'dist'), ['.d.ts', '.d.cts'])
+  const files = filesUnder(join(ROOT, 'dist'), ['.d.ts'])
   const leaks = []
   for (const file of files) {
     const text = readFileSync(file, 'utf8')

@@ -1,7 +1,7 @@
 {
   "name": "@bymax-one/nest-ai-tokens",
-  "version": "1.3.3",
-  "description": "AI token metering & usage-based billing for NestJS 11: provider usage normalizer (×9), versioned effective-dated pricing, immutable append-only ledger, prepaid wallets, multi-dimension budgets, and markup/margin. Zero runtime dependencies.",
+  "version": "1.4.0",
+  "description": "AI token metering & usage-based billing for NestJS 12: provider usage normalizer (×9), versioned effective-dated pricing, immutable append-only ledger, prepaid wallets, multi-dimension budgets, and markup/margin. Zero runtime dependencies.",
   "author": "Bymax One <support@bymax.one>",
   "license": "MIT",
   "homepage": "https://github.com/bymaxone/nest-ai-tokens#readme",
@@ -22,70 +22,34 @@
   ],
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/server/index.d.ts",
-        "default": "./dist/server/index.mjs"
-      },
-      "require": {
-        "types": "./dist/server/index.d.cts",
-        "default": "./dist/server/index.cjs"
-      }
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.mjs"
     },
     "./shared": {
-      "import": {
-        "types": "./dist/shared/index.d.ts",
-        "default": "./dist/shared/index.mjs"
-      },
-      "require": {
-        "types": "./dist/shared/index.d.cts",
-        "default": "./dist/shared/index.cjs"
-      }
+      "types": "./dist/shared/index.d.ts",
+      "default": "./dist/shared/index.mjs"
     },
     "./prices": {
-      "import": {
-        "types": "./dist/prices/index.d.ts",
-        "default": "./dist/prices/index.mjs"
-      },
-      "require": {
-        "types": "./dist/prices/index.d.cts",
-        "default": "./dist/prices/index.cjs"
-      }
+      "types": "./dist/prices/index.d.ts",
+      "default": "./dist/prices/index.mjs"
     },
     "./prisma": {
-      "import": {
-        "types": "./dist/prisma/index.d.ts",
-        "default": "./dist/prisma/index.mjs"
-      },
-      "require": {
-        "types": "./dist/prisma/index.d.cts",
-        "default": "./dist/prisma/index.cjs"
-      }
+      "types": "./dist/prisma/index.d.ts",
+      "default": "./dist/prisma/index.mjs"
     },
     "./redis": {
-      "import": {
-        "types": "./dist/redis/index.d.ts",
-        "default": "./dist/redis/index.mjs"
-      },
-      "require": {
-        "types": "./dist/redis/index.d.cts",
-        "default": "./dist/redis/index.cjs"
-      }
+      "types": "./dist/redis/index.d.ts",
+      "default": "./dist/redis/index.mjs"
     },
     "./observability": {
-      "import": {
-        "types": "./dist/observability/index.d.ts",
-        "default": "./dist/observability/index.mjs"
-      },
-      "require": {
-        "types": "./dist/observability/index.d.cts",
-        "default": "./dist/observability/index.cjs"
-      }
+      "types": "./dist/observability/index.d.ts",
+      "default": "./dist/observability/index.mjs"
     },
     "./package.json": "./package.json"
   },
   "scripts": {
     "build": "pnpm clean && tsup",
-    "check:exports": "attw --pack . --profile strict",
+    "check:exports": "attw --pack . --profile esm-only",
     "check:file-length": "node scripts/check-file-length.mjs",
     "check:function-length": "node scripts/check-function-length.mjs",
     "check:mutants": "node scripts/check-mutation-directives.mjs",
@@ -106,23 +70,23 @@
     "prepublishOnly": "pnpm clean && pnpm typecheck && pnpm lint && pnpm check:mutants && pnpm test:cov:all && pnpm build && pnpm size && pnpm check:published",
     "release": "npm publish --provenance --access public",
     "size": "node scripts/check-dist-fresh.mjs --also tsup.config.ts --also package.json --also tsconfig.json --also tsconfig.build.json --tarball-ok && node scripts/check-size.mjs",
-    "test": "jest",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:all": "pnpm test && pnpm test:e2e",
-    "test:cov": "jest --coverage",
-    "test:cov:all": "jest --config jest.coverage.config.ts --coverage",
-    "test:e2e": "jest --config jest.e2e.config.ts",
-    "test:watch": "jest --watch",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json"
+    "test:cov": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",
+    "test:cov:all": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.coverage.config.ts --coverage",
+    "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.e2e.config.ts",
+    "test:watch": "node --experimental-vm-modules node_modules/jest/bin/jest.js --watch",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json && tsc6 --noEmit && tsc6 --noEmit -p tsconfig.server.json"
   },
   "peerDependencies": {
-    "@bymax-one/nest-core": "^1.6.8",
-    "@nestjs/common": "^11.0.16",
-    "@nestjs/core": "^11.1.18",
-    "@nestjs/event-emitter": ">=3.0.0 <13.0.0",
-    "@opentelemetry/api": "^1.9.0",
-    "@prisma/client": "^6.0.0 || ^7.0.0",
+    "@bymax-one/nest-core": "^1.8.0",
+    "@nestjs/common": "^12.6.0",
+    "@nestjs/core": "^12.6.0",
+    "@nestjs/event-emitter": "^12.0.1",
+    "@opentelemetry/api": "^1.10.0",
+    "@prisma/client": "^7.0.0",
+    "@prometheus-io/client": "^0.16.1",
     "ioredis": "^6.0.0",
-    "prom-client": "^15.0.0",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.0"
   },
@@ -154,60 +118,61 @@
     "@opentelemetry/api": {
       "optional": true
     },
-    "prom-client": {
+    "@prometheus-io/client": {
       "optional": true
     }
   },
   "devDependencies": {
     "@apollo/server": "^5.5.4",
-    "@arethetypeswrong/cli": "^0.18.2",
+    "@arethetypeswrong/cli": "^0.18.5",
     "@as-integrations/express5": "^1.1.2",
-    "@bymax-one/nest-core": "^1.7.2",
-    "@commitlint/cli": "^21.2.1",
-    "@commitlint/config-conventional": "^21.2.0",
-    "@eslint/js": "^9.39.4",
-    "@nestjs/apollo": "^13.4.5",
-    "@nestjs/common": "^11.1.28",
-    "@nestjs/core": "^11.1.28",
-    "@nestjs/event-emitter": "^3.0.1",
-    "@nestjs/graphql": "^13.4.5",
-    "@nestjs/microservices": "^11.2.12",
-    "@nestjs/platform-express": "^11.1.28",
-    "@nestjs/platform-ws": "^11.2.12",
-    "@nestjs/testing": "^11.1.28",
-    "@nestjs/websockets": "^11.2.12",
+    "@bymax-one/nest-core": "^1.8.0",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@eslint/js": "^10.0.1",
+    "@nestjs/apollo": "^14.2.2",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/event-emitter": "^12.0.3",
+    "@nestjs/graphql": "^14.2.2",
+    "@nestjs/microservices": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "@nestjs/platform-ws": "^12.6.3",
+    "@nestjs/testing": "^12.6.3",
+    "@nestjs/websockets": "^12.6.3",
     "@opentelemetry/api": "^1.10.0",
-    "@prisma/adapter-pg": "^7.9.1",
-    "@prisma/client": "^7.9.1",
-    "@stryker-mutator/core": "^9",
-    "@stryker-mutator/jest-runner": "^9",
-    "@stryker-mutator/typescript-checker": "^9",
-    "@testcontainers/postgresql": "^12",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "@prometheus-io/client": "^0.16.1",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/jest-runner": "^10.1.1",
+    "@stryker-mutator/typescript-checker": "^10.1.1",
+    "@testcontainers/postgresql": "^12.2.2",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
-    "@types/node": "^24.13.3",
+    "@types/node": "^26.6.11",
     "@types/redis-errors": "^1.2.3",
     "@types/supertest": "^7.2.1",
-    "eslint": "^9.39.5",
-    "eslint-config-prettier": "^10.1.8",
-    "fast-check": "^4.9.0",
-    "globals": "^17.14.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
+    "fast-check": "^4.11.0",
+    "globals": "^17.15.0",
     "graphql": "^16.15.0",
     "husky": "^9.1.7",
     "ioredis": "^6.0.0",
-    "jest": "^30.4.2",
-    "prettier": "^3.9.6",
-    "prisma": "^7.9.1",
-    "prom-client": "^15.1.3",
+    "jest": "^30.5.2",
+    "prettier": "^3.10.2",
+    "prisma": "^7.10.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "supertest": "^7.2.2",
-    "testcontainers": "^12",
-    "ts-jest": "^29.4.12",
+    "supertest": "^7.3.2",
+    "testcontainers": "^12.2.2",
+    "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "tsup": "^9.0.0",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.65.0"
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8.75.0"
   },
   "keywords": [
     "nestjs",
@@ -226,34 +191,33 @@
     "budget",
     "markup"
   ],
-  "packageManager": "pnpm@11.20.0",
+  "packageManager": "pnpm@12.28.0",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=26.0.0"
   },
   "publishConfig": {
     "access": "public",
     "provenance": true,
     "registry": "https://registry.npmjs.org/"
   },
-  "main": "./dist/server/index.cjs",
   "module": "./dist/server/index.mjs",
-  "types": "./dist/server/index.d.cts",
+  "types": "./dist/server/index.d.ts",
   "typesVersions": {
     "*": {
       "shared": [
-        "./dist/shared/index.d.cts"
+        "./dist/shared/index.d.ts"
       ],
       "prices": [
-        "./dist/prices/index.d.cts"
+        "./dist/prices/index.d.ts"
       ],
       "prisma": [
-        "./dist/prisma/index.d.cts"
+        "./dist/prisma/index.d.ts"
       ],
       "redis": [
-        "./dist/redis/index.d.cts"
+        "./dist/redis/index.d.ts"
       ],
       "observability": [
-        "./dist/observability/index.d.cts"
+        "./dist/observability/index.d.ts"
       ]
     }
   }

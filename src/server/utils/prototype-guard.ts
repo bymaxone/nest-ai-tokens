@@ -156,12 +156,11 @@ export const BUILT_INS: readonly Met[] = (() => {
   owners.push(typedArray, typedArray.prototype)
   const arrayIteratorPrototype: unknown = Object.getPrototypeOf(Array.prototype[Symbol.iterator]())
   const arrayIterator = arrayIteratorPrototype as object
-  // A generator is started once, so that its body is a function the engine has run; only its prototypes are read.
-  const generated = function* (): Generator {
-    // Empty on purpose: running it once is what the engine needs.
+  // The generator yields the two Node modules, so its body runs while the list is built; its prototypes are read from the function itself.
+  const generated = function* (): Generator<object> {
+    yield types
+    yield nodeCrypto
   }
-  const started = generated()
-  started.next()
   const stringIterator: unknown = Object.getPrototypeOf(String.prototype[Symbol.iterator]())
   const matchAllIterator: unknown = Object.getPrototypeOf(String.prototype.matchAll(/a/g))
   owners.push(
@@ -172,9 +171,8 @@ export const BUILT_INS: readonly Met[] = (() => {
     stringIterator as object,
     matchAllIterator as object,
     Object.getPrototypeOf(generated) as object,
-    Object.getPrototypeOf(Object.getPrototypeOf(started)) as object,
-    types,
-    nodeCrypto
+    Object.getPrototypeOf(generated.prototype) as object,
+    ...generated()
   )
   const found = recordFunctions(owners)
   for (const met of recordFunctions([Reflect]))
