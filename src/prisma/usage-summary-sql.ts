@@ -125,8 +125,7 @@ export function usageSummarySql(filter: LedgerFilter, groupBy: readonly ReportGr
 export type UsageSummaryRow = Record<string, string>
 
 /** Reads a total that a `number` field of the summary holds, refusing one a `number` would round. */
-function safeCount(text: string): number {
-  const value = BigInt(text)
+function safeCount(value: bigint): number {
   if (value > BigInt(Number.MAX_SAFE_INTEGER))
     throw new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, {})
   return Number(value)
@@ -144,22 +143,21 @@ export function mapUsageSummaryRow(
   row: UsageSummaryRow,
   groupBy: readonly ReportGroupBy[]
 ): UsageSummary {
-  // Stryker disable next-line StringLiteral: equivalent: BigInt('') and Number('') are 0, the same as '0'
-  const text = (name: string): string => row[name] ?? '0'
+  const figure = (name: string): bigint => BigInt(row[name] ?? 0)
   const group = Object.fromEntries(
     distinctGroups(groupBy).map((dimension) => [dimension, row[groupAlias(dimension)] ?? ''])
   )
   const tokens = Object.fromEntries(
-    TOKEN_CATEGORIES.map((category) => [category, safeCount(text(tokenAlias(category)))])
+    TOKEN_CATEGORIES.map((category) => [category, safeCount(figure(tokenAlias(category)))])
   ) as Record<TokenCategory, number>
   return {
     group,
-    records: safeCount(text('records')),
-    totalTokens: safeCount(text('totalTokens')),
+    records: safeCount(figure('records')),
+    totalTokens: safeCount(figure('totalTokens')),
     tokens,
-    rawCostNanoUsd: BigInt(text('rawCost')),
-    surchargeNanoUsd: BigInt(text('surcharge')),
-    billedCostNanoUsd: BigInt(text('billedCost')),
-    cacheSavingsNanoUsd: BigInt(text('cacheSavings'))
+    rawCostNanoUsd: figure('rawCost'),
+    surchargeNanoUsd: figure('surcharge'),
+    billedCostNanoUsd: figure('billedCost'),
+    cacheSavingsNanoUsd: figure('cacheSavings')
   }
 }

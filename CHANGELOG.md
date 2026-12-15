@@ -22,7 +22,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Added
 
-- `PrismaAiTokensStore.summarize(filter, groupBy)` aggregates a usage summary in one SQL `GROUP BY`, so `UsageReportService.summarize` no longer loads every matching ledger row and is not bound by `reporting.maxExportRows` on the official adapter. Group keys and totals equal the in-memory path. **Apply:** none required; a summary on the Prisma adapter now ignores `limit` and `offset` and refuses a token total above `Number.MAX_SAFE_INTEGER` with `AI_TOKENS_STORE_ERROR`. Cache savings are priced at each record's `occurredAt` on both paths.
+- `PrismaAiTokensStore.summarize(filter, groupBy)` aggregates a usage summary in one SQL `GROUP BY`, so `UsageReportService.summarize` no longer loads every matching ledger row and is not bound by `reporting.maxExportRows` on the official adapter. Group keys and totals equal the in-memory path. **Apply:** none required; a summary on the Prisma adapter is no longer refused above `reporting.maxExportRows` and refuses a token total above `Number.MAX_SAFE_INTEGER` with `AI_TOKENS_STORE_ERROR`. Cache savings are priced at each record's `occurredAt` on both paths.
 
 ## [1.4.0] - 2026-12-15
 
