@@ -40,6 +40,7 @@ import {
   WalletService
 } from './services'
 import { defined } from '../../test/fakes/defined'
+import { initForTest } from '../../test/fakes/booted-modules'
 
 const ORPHAN_WALLET = { tenantId: 't1', ownerType: 'user', ownerId: 'u1' } as const
 
@@ -207,7 +208,7 @@ describe('BymaxAiTokensModule', () => {
         })
       ]
     }).compile()
-    await moduleRef.init()
+    await initForTest(moduleRef)
 
     await moduleRef.get(PricingService).upsertPrice({
       provider: 'openai',
@@ -362,7 +363,7 @@ describe('BymaxAiTokensModule', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [BymaxAiTokensModule.forRoot({ store: makeStore() })]
     }).compile()
-    await moduleRef.init()
+    await initForTest(moduleRef)
     const pricing = moduleRef.get(PricingService)
     const history = await pricing.getPriceHistory('openai', 'gpt-5', 'chat', 'standard')
     expect(history).toHaveLength(1)

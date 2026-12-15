@@ -10,7 +10,9 @@ import type { Config } from 'jest'
  */
 const config: Config = {
   rootDir: '.',
-  testEnvironment: 'node',
+  // `node`, plus a failure for a timer of `src` a spec file leaves pending. The path is relative: the Stryker runner
+  // loads the environment itself and does not expand `<rootDir>`.
+  testEnvironment: './test/environment/timer-guard.mjs',
   // `test/tooling` holds the specs that read the source text or run it in another process: they judge no mutant, so the
   // mutation run leaves that root out.
   roots: ['<rootDir>/src', '<rootDir>/test/tooling'],

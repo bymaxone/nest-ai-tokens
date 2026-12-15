@@ -12,6 +12,9 @@ const config: Config = {
   // A watchman that stalls on its cookie file holds the run past the mutant timeout, and a mutant a test
   // fails on is then reported as a Timeout.
   watchman: false,
+  // A mutant that keeps a timer running is for a test to kill: here the environment only clears it, so that the file's
+  // context is freed between the runs one test runner makes.
+  testEnvironmentOptions: { failOnSrcTimer: false },
   // The mutation run keeps to `src`: the specs of `test/tooling` read the source text or run it in another process.
   roots: ['<rootDir>/src'],
   testMatch: ['<rootDir>/src/**/*.spec.ts'],

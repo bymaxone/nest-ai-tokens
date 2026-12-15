@@ -30,6 +30,7 @@ import { providerPresets } from './config/provider-presets'
 import { BudgetGuard } from './enforcement'
 import type { IAiTokensStore, IBudgetCounterStore } from './interfaces'
 import { BudgetService, MeteringService, PricingService, WalletService } from './services'
+import { initForTest } from '../../test/fakes/booted-modules'
 
 /** A factory class supplying the module options (useClass/useExisting). */
 class OptionsFactory {
@@ -161,7 +162,7 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
         })
       ]
     }).compile()
-    await moduleRef.init()
+    await initForTest(moduleRef)
     const providers = moduleRef.get(DiscoveryService).getProviders()
     const walked = providers.flatMap((wrapper) => {
       const instance = wrapper.instance as { constructor: object } | null | undefined
@@ -180,7 +181,7 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
         })
       ]
     }).compile()
-    await moduleRef.init()
+    await initForTest(moduleRef)
     await moduleRef.get(PricingService).upsertPrice({
       provider: 'openai',
       model: 'gpt-5',
