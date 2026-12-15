@@ -3,7 +3,8 @@
   "packageManager": "pnpm",
   "testRunner": "jest",
   "testRunnerNodeArgs": [
-    "--experimental-vm-modules"
+    "--experimental-vm-modules",
+    "--no-compilation-cache"
   ],
   "plugins": [
     "@stryker-mutator/jest-runner",
@@ -58,7 +59,7 @@
     "break": 100
   },
   "concurrency": 1,
-  "maxTestRunnerReuse": 2,
+  "maxTestRunnerReuse": 0,
   "incremental": true,
   "incrementalFile": "reports/stryker-incremental.json"
 }
