@@ -144,6 +144,7 @@ export function mapUsageSummaryRow(
   row: UsageSummaryRow,
   groupBy: readonly ReportGroupBy[]
 ): UsageSummary {
+  // Stryker disable next-line StringLiteral: equivalent: BigInt('') and Number('') are 0, the same as '0'
   const text = (name: string): string => row[name] ?? '0'
   const group = Object.fromEntries(
     distinctGroups(groupBy).map((dimension) => [dimension, row[groupAlias(dimension)] ?? ''])

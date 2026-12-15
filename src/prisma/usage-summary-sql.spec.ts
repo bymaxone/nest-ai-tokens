@@ -34,7 +34,12 @@ describe('usageSummarySql', () => {
     ['scope', `"scopeType" || ':' || "scopeId"`],
     ['beneficiary', `COALESCE("beneficiaryType" || ':' || "beneficiaryId", '')`],
     ['systemCostCategory', `COALESCE("systemCostCategory", '')`],
-    ['feature', '"feature"']
+    ['feature', '"feature"'],
+    ['provider', '"provider"'],
+    ['model', '"model"'],
+    ['operation', '"operation"'],
+    ['serviceTier', '"serviceTier"'],
+    ['tag', '"tag"']
   ])('groups %s by its key', (dimension, expression) => {
     const text = usageSummarySql(FILTER, [dimension]).text
     expect(text).toContain(`${expression} AS "g${dimension}"`)
@@ -85,6 +90,17 @@ describe('usageSummarySql', () => {
     const text = usageSummarySql(FILTER, []).text
     for (const category of TOKEN_CATEGORIES)
       expect(text).toContain(`SUM("${category}Tokens"), 0)::text AS "t${category}"`)
+  })
+
+  /** Invariant: every money and count column is summed to text from its own column, so none reaches a `number`. */
+  it.each([
+    ['totalTokens', 'SUM("totalTokens")'],
+    ['rawCost', 'SUM("rawCostNanoUsd")'],
+    ['surcharge', 'SUM("surchargeNanoUsd")'],
+    ['billedCost', 'SUM("billedCostNanoUsd")'],
+    ['cacheSavings', 'SUM("cacheSavings")']
+  ])('sums %s as text from its own column', (alias, sum) => {
+    expect(usageSummarySql(FILTER, []).text).toContain(`COALESCE(${sum}, 0)::text AS "${alias}"`)
   })
 
   /** Invariant: naming a dimension twice groups as naming it once. */
