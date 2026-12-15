@@ -46,7 +46,32 @@ const ID_ROWS: Row[] = [
   ['ledger.query', [0, 'beneficiary'], 'filter.beneficiary'],
   ['ledger.sumCost', [0, 'scope'], 'filter.scope'],
   ['reports.summarize', [0, 'scope'], 'filter.scope'],
-  ['reports.summarize', [0, 'beneficiary'], 'filter.beneficiary']
+  ['reports.summarize', [0, 'beneficiary'], 'filter.beneficiary'],
+  ['wallets.debit', [1, 'idempotencyKey'], 'idempotencyKey'],
+  ['wallets.debit', [1, 'reason'], 'reason'],
+  ['wallets.debit', [1, 'usageRecordId'], 'usageRecordId'],
+  ['wallets.refund', [1, 'idempotencyKey'], 'idempotencyKey'],
+  ['wallets.refund', [1, 'usageRecordId'], 'usageRecordId'],
+  ['wallets.refund', [1, 'debitEntryId'], 'debitEntryId'],
+  ['wallets.adjust', [1, 'idempotencyKey'], 'idempotencyKey'],
+  ['wallets.adjust', [1, 'reason'], 'reason'],
+  ['wallets.settleAdjustment', [1, 'idempotencyKey'], 'idempotencyKey'],
+  ['wallets.settleAdjustment', [1, 'usageRecordId'], 'usageRecordId'],
+  ['wallets.settleAdjustment', [1, 'reason'], 'reason'],
+  ['wallets.reconcile', [0, 'ownerId'], 'wallet.ownerId'],
+  ['wallets.getEntries', [0, 'tenantId'], 'wallet.tenantId'],
+  ['budgets.rotateWindow', [0], 'budgetId'],
+  ['budgets.rotateWindow', [1], 'tenantId'],
+  ['budgets.reconcileWindow', [0], 'budgetId'],
+  ['budgets.status', [0], 'tenantId'],
+  ['budgets.status', [1, 'id'], 'scope.id'],
+  ['metering.reverse', [0], 'usageRecordId'],
+  ['metering.reverse', [1], 'reason'],
+  ['metering.release', [0, 'id'], 'hold.id'],
+  ['metering.release', [2], 'reason'],
+  ['metering.capture', [0, 'id'], 'hold.id'],
+  ['metering.estimateCost', [0, 'model'], 'model'],
+  ['pricing.resolveRate', [0, 'model'], 'model']
 ]
 
 /** The value to plant: a scope filter takes an object, every other row takes the text. */
