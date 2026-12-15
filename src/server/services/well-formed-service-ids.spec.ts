@@ -220,6 +220,19 @@ describe('the input of ledger.append', () => {
   })
 })
 
+describe('the reason of wallets.settleAdjustment', () => {
+  it('is required, and refused as text when it is missing', async () => {
+    const w = world()
+    const run = (): Promise<unknown> =>
+      w.wallets.settleAdjustment(
+        { tenantId: TENANT, ownerType: 'user', ownerId: 'u1' },
+        { amountNanoUsd: 5n, idempotencyKey: 'sk', reason: undefined as unknown as string }
+      )
+    expect(await reasonOf(run)).toMatch(/reason/)
+    expect(w.reached()).toBe(0)
+  })
+})
+
 describe('two ids that differ only in a lone surrogate', () => {
   it('are never one ledger row: the key with the lone surrogate is refused, the key with U+FFFD is stored once', async () => {
     const { ledger, ledgerStore } = world()
