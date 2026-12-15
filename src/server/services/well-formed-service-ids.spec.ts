@@ -210,6 +210,16 @@ describe('a lone surrogate in an id of an unregistered service method', () => {
   })
 })
 
+describe('the input of ledger.append', () => {
+  it('is refused with the name of the argument when it is not an object', async () => {
+    const { ledger, reached } = world()
+    expect(await reasonOf(() => ledger.append(null as unknown as LedgerAppendInput))).toBe(
+      'AI_TOKENS_INVALID_CONFIG input must be an object'
+    )
+    expect(reached()).toBe(0)
+  })
+})
+
 describe('two ids that differ only in a lone surrogate', () => {
   it('are never one ledger row: the key with the lone surrogate is refused, the key with U+FFFD is stored once', async () => {
     const { ledger, ledgerStore } = world()
