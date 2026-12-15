@@ -36,8 +36,9 @@ const GROUP_EXPRESSIONS: Record<ReportGroupBy, Sql> = {
  * The cache savings of one record: `cacheReadTokens × (inputRate − cacheReadRate) / 1e6`, truncated toward zero per
  * record before the sum, as `BigInt` division does. The rate is the one in force at the record's `occurredAt`, found by
  * the rule of `resolveRateSql` and of the in-memory report, so both paths price a ledger alike even after a price
- * change inside the period. A record with no `priceVersionId`, or with no price row in force, adds 0. The product is
- * `numeric` because it can pass the range of `bigint`.
+ * change inside the period. That rate can differ from the one the record was charged at if a retroactive price is added
+ * later. A record with no `priceVersionId`, or with no price row in force, adds 0. The product is `numeric` because it
+ * can pass the range of `bigint`.
  */
 const CACHE_SAVINGS = sql`CASE WHEN "ai_usage_records"."priceVersionId" IS NULL THEN 0 ELSE COALESCE((
           SELECT div(
