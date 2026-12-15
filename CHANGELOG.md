@@ -16,7 +16,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Changed
 
-- Text arguments, the entries of the `features` of a budget, the `scope`, `beneficiary`, `features`, `tags` and text filters of the ledger and report reads (the `tags` of a metering context are not text arguments and are not checked), the key and attempt of the budget movements, the `idempotencyKey` and tenant of `LedgerService.append`, the fields of `WalletService.settleAdjustment`, the key of `acquireSeedLock` and the keys of `RedisBudgetCounterStore` must be well-formed UTF-16. **Apply:** a host that passes text with a lone surrogate gets `AI_TOKENS_INVALID_CONFIG`; U+FFFD and valid surrogate pairs are still accepted and stay distinct.
+- Text that reaches a store, a lock or a counter key (arguments, read filters, budget features, budget movement keys, `acquireSeedLock` and `RedisBudgetCounterStore` keys) must be well-formed UTF-16. **Apply:** a host that passes text with a lone surrogate gets `AI_TOKENS_INVALID_CONFIG`; U+FFFD and valid surrogate pairs are still accepted and stay distinct.
 
 ## [1.4.0] - 2026-12-15
 
