@@ -332,14 +332,17 @@ describe.each(ZONES)('summarize on a database whose session zone is %s', (zone) 
     expect(edge?.totalTokens).toBe(24)
   })
 
-  /** Invariant: nothing matching still gives one zero grand-total row, and no group row. */
-  it('returns one zero row for an empty grand total and none for an empty grouping', async () => {
+  /** Invariant: nothing matching gives no row, grand total or group, and the two paths agree on it. */
+  it('returns no row for an empty match on either path', async () => {
     const store = await seededStore(zone)
     const nothing = { tenantId: 'nobody', ...WINDOW }
-    const [total] = await store.summarize(nothing, [])
-    expect(total?.records).toBe(0)
-    expect(total?.billedCostNanoUsd).toBe(0n)
+    expect(await store.summarize(nothing, [])).toEqual([])
     expect(await store.summarize(nothing, ['day'])).toEqual([])
+    for (const ledger of [store, withoutSummarize(store)]) {
+      const service = serviceOver(ledger, store)
+      expect(await service.summarize({ ...nothing, groupBy: [] })).toEqual([])
+      expect(await service.summarize({ ...nothing, groupBy: ['feature'] })).toEqual([])
+    }
   })
 })
 

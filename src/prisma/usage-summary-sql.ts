@@ -81,8 +81,8 @@ export function distinctGroups(groupBy: readonly ReportGroupBy[]): ReportGroupBy
 }
 
 /**
- * The statement that totals the records a filter selects, one row per group. An empty list gives one grand-total row,
- * all zeros when nothing matches; a list that names `tag` gives a record one row per tag and a record with no tag none.
+ * The statement that totals the records a filter selects, one row per group. An empty list gives one grand-total row
+ * when something matches and none when nothing does; a list that names `tag` gives a record one row per tag and a record with no tag none.
  * `limit` and `offset` of the filter are not read: a summary covers every matching record.
  *
  * @param filter The ledger filter; its tenant is always part of the `WHERE`.
@@ -110,7 +110,7 @@ export function usageSummarySql(filter: LedgerFilter, groupBy: readonly ReportGr
   const fanOut = dimensions.includes('tag')
     ? sql`CROSS JOIN LATERAL unnest("matched"."tags") AS "fan"("tag")`
     : empty
-  const grouping = dimensions.length === 0 ? empty : groupingOf(dimensions)
+  const grouping = dimensions.length === 0 ? sql`HAVING COUNT(*) > 0` : groupingOf(dimensions)
   return sql`
       SELECT ${join([...keys, ...totals], ', ')}
       FROM (

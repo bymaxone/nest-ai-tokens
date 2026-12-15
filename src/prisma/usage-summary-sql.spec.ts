@@ -54,10 +54,11 @@ describe('usageSummarySql', () => {
     expect(text).toContain('CROSS JOIN LATERAL unnest("matched"."tags") AS "fan"("tag")')
   })
 
-  /** Invariant: no group list gives one grand-total statement, with no grouping. */
-  it('has no GROUP BY for an empty list', () => {
+  /** Invariant: no group list gives one grand-total statement that returns no row when nothing matches. */
+  it('has no GROUP BY and a HAVING over the count for an empty list', () => {
     const text = usageSummarySql(FILTER, []).text
     expect(text).not.toContain('GROUP BY')
+    expect(text).toContain('HAVING COUNT(*) > 0')
     expect(text).not.toMatch(/ORDER BY "[a-zA-Z0-9]+"\s*$/)
     expect(text).toContain('COUNT(*)::text AS "records"')
   })
