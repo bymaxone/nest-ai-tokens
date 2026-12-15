@@ -10,6 +10,14 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Security
+
+- An id that reaches a hash, an advisory lock or a Redis key can no longer collide with another id through a lone surrogate. UTF-8 writes a lone surrogate as U+FFFD, so two ids that differed only there reached the same hash input, lock, counter or unique column. They are now refused at the boundary with `AI_TOKENS_INVALID_CONFIG`, naming the argument and never repeating the value.
+
+### Changed
+
+- Text arguments, the entries of `features` and `tags` lists, the `scope` and `beneficiary` filters of the ledger and report reads, the key of `acquireSeedLock` and the keys of `RedisBudgetCounterStore` must be well-formed UTF-16. **Apply:** a host that passes text with a lone surrogate gets `AI_TOKENS_INVALID_CONFIG`; U+FFFD and valid surrogate pairs are still accepted and stay distinct.
+
 ## [1.4.0] - 2026-12-15
 
 ### Changed

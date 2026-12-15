@@ -23,7 +23,12 @@ import { MAX_DETAIL_CHARS, suppliedDetails } from '../utils/detail-text'
 import type { ILedgerStore, LedgerCostSummary, OwedEffects, OwedEffectsMarker } from '../interfaces'
 import { guardedStore } from '../utils/guarded-store'
 import { verifyChainRecords, type ChainVerification } from '../utils/hash-chain'
-import { assertObject, assertOptionalCount, assertText } from '../utils/argument-guards'
+import {
+  assertObject,
+  assertOptionalCount,
+  assertReadFilter,
+  assertText
+} from '../utils/argument-guards'
 import { readOptionalDate, withReadDates } from '../utils/date-guards'
 import { LEDGER_FILTER_FIELDS } from '../utils/input-fields'
 import { hashedModelOf } from '../utils/hashed-model'
@@ -231,7 +236,7 @@ export class LedgerService {
   private withBalanceStatuses(filter: LedgerFilter): LedgerFilter {
     assertObject('filter', filter)
     const clean = withReadDates(filter, LEDGER_FILTER_FIELDS, ['from', 'to'])
-    assertText('tenantId', clean.tenantId)
+    assertReadFilter(clean)
     assertOptionalCount('limit', clean.limit)
     assertOptionalCount('offset', clean.offset)
     assertCorrelationFilter(clean.correlationId)

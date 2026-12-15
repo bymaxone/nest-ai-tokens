@@ -28,7 +28,7 @@ import { methodOf } from '../utils/field-names'
 import { settled } from '../utils/host-settled'
 import { ownCopy } from '../utils/own-copy'
 import { guardedStore } from '../utils/guarded-store'
-import { assertObject, assertText } from '../utils/argument-guards'
+import { assertObject, assertReadFilter } from '../utils/argument-guards'
 import { withReadDates } from '../utils/date-guards'
 import { REPORT_FILTER_FIELDS, SUMMARIZE_FIELDS } from '../utils/input-fields'
 import { jsonText } from '../utils/json-text'
@@ -127,7 +127,7 @@ export class UsageReportService {
   async summarize(input: SummarizeInput): Promise<UsageSummary[]> {
     assertObject('input', input)
     const { groupBy, ...filter } = withReadDates(input, SUMMARIZE_FIELDS, ['from', 'to'])
-    assertText('tenantId', filter.tenantId)
+    assertReadFilter(filter)
     assertGroupBy(groupBy)
     const max = this.options.reporting.maxExportRows
     const summarizeMethod = methodOf(this.store, 'summarize')
@@ -161,6 +161,7 @@ export class UsageReportService {
    */
   async export(given: ReportFilter, format: ReportExportFormat): Promise<Readable> {
     const filter = withReadDates(given, REPORT_FILTER_FIELDS, ['from', 'to'])
+    assertReadFilter(filter)
     const max = this.options.reporting.maxExportRows
     const records = await this.store.query(toLedgerFilter(filter, max + 1))
     this.assertWithinMaxRows(records.length, 'export')

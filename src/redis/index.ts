@@ -23,6 +23,7 @@ import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import { Logger } from '@nestjs/common'
 import { types } from 'node:util'
 import { refusesPromise } from '../shared/utils/native-promise'
+import { isWellFormedText } from '../shared/utils/well-formed'
 import { codeOf, commandFailure } from './command-errors'
 
 /** The log key of an error event of a client the store created. */
@@ -318,6 +319,13 @@ export class RedisBudgetCounterStore implements IBudgetCounterStore {
 
   /** Prepend the configured key prefix. */
   private prefixed(key: string): string {
+    // ioredis writes the key as UTF-8, which turns a lone surrogate into U+FFFD: two keys that differ only there would share a counter.
+    // The class is public, so a host can reach it without the server's guards; the key is never repeated in the reason.
+    if (!isWellFormedText(key)) {
+      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+        reason: 'key must be well-formed UTF-16'
+      })
+    }
     return `${this.keyPrefix}${key}`
   }
 

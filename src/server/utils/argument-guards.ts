@@ -11,6 +11,7 @@ import { types } from 'node:util'
 import type { MeteringScope, WalletRef } from '../../shared'
 import { AiTokensException } from '../errors'
 import { isDate } from '../../shared/utils/is-date'
+import { isWellFormedText } from '../../shared/utils/well-formed'
 import { fieldNamesOf, fieldOf } from './field-names'
 import { isView } from './usage-view'
 import { isCount, isNonNegativeBigint } from './numeric-guards'
@@ -231,6 +232,8 @@ export function assertText(name: string, value: unknown): asserts value is strin
   if (typeof value !== 'string') throw refused(`${name} must be a string`)
   // A NUL character is a string a text column of PostgreSQL cannot hold, so it is refused here, naming the argument, and not by the store.
   if (value.includes('\u0000')) throw refused(`${name} must not contain a NUL character`)
+  // UTF-8 writes a lone surrogate as U+FFFD, so two ids that differ only in one would reach the same hash, lock, key or unique column.
+  if (!isWellFormedText(value)) throw refused(`${name} must be well-formed UTF-16`)
 }
 
 /**
@@ -306,6 +309,48 @@ export function assertBudgetShape(value: Record<string, unknown>): void {
 export function assertTextList(name: string, value: unknown): asserts value is string[] {
   if (!Array.isArray(value) || !(value as unknown[]).every((item) => typeof item === 'string'))
     throw refused(`${name} must be a list of strings`)
+  for (const [index, item] of (value as string[]).entries())
+    assertText(`${name}[${String(index)}]`, item)
+}
+
+/** The fields of a read filter this guard reads; a filter type that holds more is accepted as it is. */
+type ReadFilterFields = Partial<
+  Record<
+    | 'tenantId'
+    | 'scope'
+    | 'beneficiary'
+    | 'features'
+    | 'tags'
+    | 'feature'
+    | 'model'
+    | 'systemCostCategory',
+    unknown
+  >
+>
+
+/** The scopes a read filter can match on. */
+const FILTER_SCOPES = ['scope', 'beneficiary'] as const
+/** The lists of text a read filter can match on. */
+const FILTER_TEXT_LISTS = ['features', 'tags'] as const
+/** The single texts a read filter can match on. */
+const FILTER_TEXTS = ['feature', 'model', 'systemCostCategory'] as const
+
+/**
+ * Throw unless the tenant, the scopes and the texts a read filter matches on are text with no NUL and no lone surrogate. A filter
+ * that held one would match the rows of an id written with U+FFFD, since UTF-8 writes a lone surrogate as that character.
+ *
+ * @param filter A copy of the caller's filter, read by field name; a field it does not hold is not checked.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the first field that is not valid.
+ */
+export function assertReadFilter(filter: ReadFilterFields): void {
+  assertText('tenantId', filter.tenantId)
+  for (const field of FILTER_SCOPES) {
+    if (filter[field] !== undefined) assertScope(`filter.${field}`, filter[field])
+  }
+  for (const field of FILTER_TEXT_LISTS) {
+    if (filter[field] !== undefined) assertTextList(`filter.${field}`, filter[field])
+  }
+  for (const field of FILTER_TEXTS) assertOptionalText(`filter.${field}`, filter[field])
 }
 
 /**

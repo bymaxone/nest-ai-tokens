@@ -93,6 +93,7 @@ import {
   LedgerIdempotencyConflict,
   isLedgerIdempotencyConflict
 } from '../server/services/ledger-idempotency-conflict'
+import { isWellFormedText } from '../shared/utils/well-formed'
 import { chainHash } from '../server/utils/hash-chain'
 import { RESERVED_KEY_REASON, isReservedWalletKey } from '../server/utils/wallet-keys'
 import {
@@ -368,6 +369,12 @@ export class PrismaAiTokensStore implements IAiTokensStore {
    * @deprecated Use {@link seedPrice}, which seeds atomically under a transaction-scoped lock.
    */
   async acquireSeedLock(key: string): Promise<boolean> {
+    // The class is public, so a host can reach it without the server's guards; the key is never repeated in the reason.
+    if (!isWellFormedText(key)) {
+      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+        reason: 'key must be well-formed UTF-16'
+      })
+    }
     const rows = await this.prisma.query<{ acquired: boolean }[]>(
       sql`SELECT pg_try_advisory_lock(hashtext(${key})::bigint) AS "acquired"`
     )

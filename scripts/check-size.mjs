@@ -72,17 +72,18 @@ const BUDGETS = [
   // 68_000 (server) is the measured size plus 30: the bundle measures 67_970, which includes the guard that settles a bounded wait and releases a hold when a host rejects with a value whose type cannot be read.
   // 68_107 (server) is the measured size plus 30: the bundle measures 68_077.
   // 69_869 (server) is the measured size plus 30: the bundle measures 69_839.
-  // 69_982 (server) is the measured size plus 30: the bundle measures 69_952, which includes the store the guard hands its state to the interceptor in.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 69_982 },
-  // 5_933 (shared) and 20_551 (prisma) are the measured sizes plus 30: 5_903 and 20_521.
-  // 3_731 (redis) is the measured size plus 30: the bundle measures 3_701, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
+  // 70_206 (server) is the measured size plus 30: the bundle measures 70_176, which includes the store the guard hands its state to the interceptor in.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 70_206 },
+  // 5_933 (shared) and 20_637 (prisma) are the measured sizes plus 30: 5_903 and 20_607.
+  // The server, prisma and redis budgets also hold the refusal of an id that carries a lone surrogate, at each place an id reaches a hash, a lock or a key.
+  // 3_820 (redis) is the measured size plus 30: the bundle measures 3_790, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
   {
     name: 'shared (types + normalizers + cost math)',
     path: 'dist/shared/index.mjs',
     brotli: 5_933
   },
-  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 20_551 },
-  { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_731 },
+  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 20_637 },
+  { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_820 },
   // 3_590 is the measured size of the observability subpath (3_560) plus 30.
   {
     name: 'observability (metrics, health, spans)',
