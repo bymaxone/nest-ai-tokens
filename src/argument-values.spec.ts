@@ -262,7 +262,9 @@ describe('a date that answers once', () => {
     'is accepted by %s at %j and no later read of it throws',
     async (name, path) => {
       const { run, args } = await callOf(name)
-      setAt(args, path, dateThatAnswersOnce(86_400_000))
+      // A price starts now or later, so its date is the clock's; every other date is a day after the epoch.
+      const ms = name === 'pricing.upsertPrice' ? Date.now() : 86_400_000
+      setAt(args, path, dateThatAnswersOnce(ms))
       expect(await reasonOf(() => run(args))).toBeUndefined()
     }
   )

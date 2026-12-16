@@ -36,6 +36,7 @@ import { PrismaAiTokensStore } from '@bymax-one/nest-ai-tokens/prisma'
 import { RedisBudgetCounterStore } from '@bymax-one/nest-ai-tokens/redis'
 import { POSTGRES_IMAGE, REDIS_IMAGE } from './images'
 import { shippedMigrationSql } from './migration-files'
+import { putPrice } from '../fakes/put-price'
 
 /**
  * Build a client for a Testcontainers database.
@@ -147,6 +148,9 @@ export interface Booted {
   close: () => Promise<void>
 }
 
+/** The store each booted `PricingService` sits on: a seeded price is dated before the service would accept, so it goes in by the store. */
+const PRICE_STORES = new WeakMap<PricingService, BootOptions['store']>()
+
 /** Boot a real `BymaxAiTokensModule` over the given store with wallets + budgets enabled. */
 export async function bootMeteringModule(options: BootOptions): Promise<Booted> {
   const moduleRef = await Test.createTestingModule({
@@ -170,6 +174,7 @@ export async function bootMeteringModule(options: BootOptions): Promise<Booted> 
     ]
   }).compile()
   await moduleRef.init()
+  PRICE_STORES.set(moduleRef.get(PricingService), options.store)
   return {
     moduleRef,
     metering: moduleRef.get(MeteringService),
@@ -227,7 +232,9 @@ export async function seedPrice(
     cacheReadNanoUsdPerMillion: bigint
   }> = {}
 ): Promise<void> {
-  await pricing.upsertPrice({
+  const store = PRICE_STORES.get(pricing)
+  if (store === undefined) throw new Error('seedPrice needs a service from bootMeteringModule')
+  await putPrice(store, {
     provider: 'openai',
     model: over.model ?? 'gpt-5',
     operation: 'chat',

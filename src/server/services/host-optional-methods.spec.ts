@@ -60,9 +60,9 @@ async function planted(name: string, run: () => Promise<unknown>): Promise<jest.
 }
 
 describe('the seedPrice method of a pricing store', () => {
-  it('is not found on Object.prototype, so the seed goes through upsertPrice', async () => {
+  it('is not found on Object.prototype, so the seed goes through upsertPriceVersion', async () => {
     const store = new InMemoryPricingStore()
-    const upsert = jest.spyOn(store, 'upsertPrice')
+    const upsert = jest.spyOn(store, 'upsertPriceVersion')
     const service = new PricingService(
       {
         pricing: { strict: false, seedFromSnapshot: false, cacheTtlMs: 300_000, modelAliases: {} }

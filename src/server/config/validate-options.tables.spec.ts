@@ -39,7 +39,7 @@ const LEDGER = [
   'findEffectsOwedFor',
   'clearEffectsOwed'
 ]
-const PRICING = ['resolveRate', 'upsertPrice', 'getPriceHistory', 'listModels']
+const PRICING = ['resolveRate', 'upsertPriceVersion', 'getPriceHistory', 'listModels']
 const WALLET = [
   'getWallet',
   'appendEntry',

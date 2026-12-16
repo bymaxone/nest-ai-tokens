@@ -20,9 +20,18 @@ export interface PricedModel {
   serviceTier: ServiceTier
 }
 
+/**
+ * The rule of one upsert, which the store runs inside its own per-tuple exclusion. It is given every row of the tuple (collapsed rows
+ * included) and answers the date the new row takes effect; it throws to refuse the upsert.
+ */
+export type PriceUpsertDecision = (history: readonly PriceVersion[]) => { effectiveFrom: Date }
+
 /** The effective-dated price registry port. */
 export interface IPricingStore {
-  /** The price row in effect at `at` for the tuple, or `null` when none matches. */
+  /**
+   * The price row in effect at `at` for the tuple, or `null` when none matches. A row answers from `effectiveFrom` up to, but not
+   * including, `effectiveTo`: at the instant a row ends its successor answers, and a row that ends where it began never answers.
+   */
   resolveRate(
     provider: ProviderId,
     model: string,
@@ -30,15 +39,26 @@ export interface IPricingStore {
     serviceTier: ServiceTier,
     at: Date
   ): Promise<PriceVersion | null>
-  /** Close the current open row (`effectiveTo = now`) and insert the new open row. */
-  upsertPrice(input: NewPriceVersion): Promise<PriceVersion>
+  /**
+   * Insert `input` as the new open row at the date `decide` answers. The store, holding whatever excludes every other writer of the
+   * tuple (a row lock, an advisory lock, one critical section), reads the whole history of the tuple there, calls `decide` with it, and
+   * writes the row at the date `decide` answers, ignoring `input.effectiveFrom`. The row in force at that date ends there; a row dated
+   * at or after it ends where it began, so it never answers. After the call no row of the tuple is open but the new one, and every row
+   * has `effectiveFrom <= effectiveTo` or an open end. A `decide` that throws makes the call reject with that error (an
+   * `AiTokensException` unchanged) and write nothing. The read and the write must be one unit, or two upserts may decide from the
+   * same history.
+   *
+   * The method has its own name so that a store written for an earlier version, which has only `upsertPrice`, is refused when
+   * {@link PricingService} is built and never receives a write it cannot decide.
+   */
+  upsertPriceVersion(input: NewPriceVersion, decide: PriceUpsertDecision): Promise<PriceVersion>
   /**
    * Insert `input` only when no row, open or closed, exists for its
    * (provider, model, operation, serviceTier) tuple; resolves `true` when it inserted.
    * Atomic per tuple, so concurrent boots cannot both insert, and it never closes or
    * alters an existing row. The snapshot seed uses it so a restart cannot revert a rate
-   * the host set with {@link IPricingStore.upsertPrice}. A store without it is seeded
-   * from {@link IPricingStore.getPriceHistory} and `upsertPrice`, which is not atomic.
+   * the host set with {@link IPricingStore.upsertPriceVersion}. A store without it is seeded
+   * from {@link IPricingStore.getPriceHistory} and `upsertPriceVersion`, which is not atomic.
    */
   seedPrice?(input: NewPriceVersion): Promise<boolean>
   /** Full effective-dated history for a tuple (newest first). */

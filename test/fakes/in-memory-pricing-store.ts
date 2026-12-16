@@ -14,7 +14,57 @@ import type {
   ProviderId,
   ServiceTier
 } from '@bymax-one/nest-ai-tokens/shared'
-import type { IPricingStore, PricedModel } from '@bymax-one/nest-ai-tokens'
+import type { IPricingStore, PriceUpsertDecision, PricedModel } from '@bymax-one/nest-ai-tokens'
+
+/** Whether a stored row belongs to the tuple of `input`. */
+function sameTuple(row: PriceVersion, input: NewPriceVersion, serviceTier: ServiceTier): boolean {
+  return (
+    row.provider === input.provider &&
+    row.model === input.model &&
+    row.operation === input.operation &&
+    row.serviceTier === serviceTier
+  )
+}
+
+/** The row an upsert inserts. */
+function newRow(
+  id: string,
+  input: NewPriceVersion,
+  serviceTier: ServiceTier,
+  effectiveFrom: Date
+): PriceVersion {
+  return {
+    id,
+    provider: input.provider,
+    model: input.model,
+    operation: input.operation,
+    serviceTier,
+    inputNanoUsdPerMillion: input.inputNanoUsdPerMillion ?? 0n,
+    outputNanoUsdPerMillion: input.outputNanoUsdPerMillion ?? 0n,
+    cacheReadNanoUsdPerMillion: input.cacheReadNanoUsdPerMillion ?? 0n,
+    cacheWrite5mNanoUsdPerMillion: input.cacheWrite5mNanoUsdPerMillion ?? 0n,
+    cacheWrite1hNanoUsdPerMillion: input.cacheWrite1hNanoUsdPerMillion ?? 0n,
+    reasoningNanoUsdPerMillion: input.reasoningNanoUsdPerMillion ?? 0n,
+    audioInNanoUsdPerMillion: input.audioInNanoUsdPerMillion ?? 0n,
+    audioOutNanoUsdPerMillion: input.audioOutNanoUsdPerMillion ?? 0n,
+    imageInNanoUsdPerMillion: input.imageInNanoUsdPerMillion ?? 0n,
+    imageOutNanoUsdPerMillion: input.imageOutNanoUsdPerMillion ?? 0n,
+    ...(input.tierThresholdTokens !== undefined
+      ? { tierThresholdTokens: input.tierThresholdTokens }
+      : {}),
+    ...(input.tierInputNanoUsdPerMillion !== undefined
+      ? { tierInputNanoUsdPerMillion: input.tierInputNanoUsdPerMillion }
+      : {}),
+    ...(input.tierOutputNanoUsdPerMillion !== undefined
+      ? { tierOutputNanoUsdPerMillion: input.tierOutputNanoUsdPerMillion }
+      : {}),
+    ...(input.unitRates !== undefined ? { unitRates: input.unitRates } : {}),
+    currency: 'USD',
+    effectiveFrom,
+    effectiveTo: null,
+    source: input.source ?? 'manual'
+  }
+}
 
 /** An in-memory pricing store, including the optional `seedPrice` the service feature-detects. */
 export class InMemoryPricingStore implements IPricingStore {
@@ -31,7 +81,7 @@ export class InMemoryPricingStore implements IPricingStore {
         row.serviceTier === serviceTier
     )
     if (exists) return Promise.resolve(false)
-    void this.upsertPrice(input)
+    this.write(input, serviceTier, input.effectiveFrom ?? new Date())
     return Promise.resolve(true)
   }
 
@@ -42,63 +92,70 @@ export class InMemoryPricingStore implements IPricingStore {
     serviceTier: ServiceTier,
     at: Date
   ): Promise<PriceVersion | null> {
-    const match = this.rows.find(
-      (row) =>
-        row.provider === provider &&
-        row.model === model &&
-        row.operation === operation &&
-        row.serviceTier === serviceTier &&
-        row.effectiveFrom <= at &&
-        (row.effectiveTo === null || row.effectiveTo >= at)
-    )
-    return Promise.resolve(match ?? null)
+    const matches = this.rows
+      .filter(
+        (row) =>
+          row.provider === provider &&
+          row.model === model &&
+          row.operation === operation &&
+          row.serviceTier === serviceTier &&
+          row.effectiveFrom <= at &&
+          (row.effectiveTo === null || row.effectiveTo > at)
+      )
+      .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())
+    return Promise.resolve(matches[0] ?? null)
   }
 
+  private lock: Promise<void> = Promise.resolve()
+
+  /** Insert `input` at its own date, or now when it has none, with no rule beyond the date. */
   upsertPrice(input: NewPriceVersion): Promise<PriceVersion> {
-    const serviceTier = input.serviceTier ?? 'standard'
-    const effectiveFrom = input.effectiveFrom ?? new Date()
-    const open = this.rows.find(
-      (row) =>
-        row.provider === input.provider &&
-        row.model === input.model &&
-        row.operation === input.operation &&
-        row.serviceTier === serviceTier &&
-        row.effectiveTo === null
+    return this.upsertPriceVersion(input, () => ({
+      effectiveFrom: input.effectiveFrom ?? new Date()
+    }))
+  }
+
+  upsertPriceVersion(input: NewPriceVersion, decide: PriceUpsertDecision): Promise<PriceVersion> {
+    // The lock is a promise chain: a second upsert starts only after the first has written, like the advisory lock.
+    const turn = this.lock.then(() => this.upsertLocked(input, decide))
+    this.lock = turn.then(
+      () => undefined,
+      () => undefined
     )
-    if (open) open.effectiveTo = effectiveFrom
-    const row: PriceVersion = {
-      id: `price-${String(++this.idSeq)}`,
-      provider: input.provider,
-      model: input.model,
-      operation: input.operation,
-      serviceTier,
-      inputNanoUsdPerMillion: input.inputNanoUsdPerMillion ?? 0n,
-      outputNanoUsdPerMillion: input.outputNanoUsdPerMillion ?? 0n,
-      cacheReadNanoUsdPerMillion: input.cacheReadNanoUsdPerMillion ?? 0n,
-      cacheWrite5mNanoUsdPerMillion: input.cacheWrite5mNanoUsdPerMillion ?? 0n,
-      cacheWrite1hNanoUsdPerMillion: input.cacheWrite1hNanoUsdPerMillion ?? 0n,
-      reasoningNanoUsdPerMillion: input.reasoningNanoUsdPerMillion ?? 0n,
-      audioInNanoUsdPerMillion: input.audioInNanoUsdPerMillion ?? 0n,
-      audioOutNanoUsdPerMillion: input.audioOutNanoUsdPerMillion ?? 0n,
-      imageInNanoUsdPerMillion: input.imageInNanoUsdPerMillion ?? 0n,
-      imageOutNanoUsdPerMillion: input.imageOutNanoUsdPerMillion ?? 0n,
-      ...(input.tierThresholdTokens !== undefined
-        ? { tierThresholdTokens: input.tierThresholdTokens }
-        : {}),
-      ...(input.tierInputNanoUsdPerMillion !== undefined
-        ? { tierInputNanoUsdPerMillion: input.tierInputNanoUsdPerMillion }
-        : {}),
-      ...(input.tierOutputNanoUsdPerMillion !== undefined
-        ? { tierOutputNanoUsdPerMillion: input.tierOutputNanoUsdPerMillion }
-        : {}),
-      ...(input.unitRates !== undefined ? { unitRates: input.unitRates } : {}),
-      currency: 'USD',
-      effectiveFrom,
-      effectiveTo: null,
-      source: input.source ?? 'manual'
+    return turn
+  }
+
+  private async upsertLocked(
+    input: NewPriceVersion,
+    decide: PriceUpsertDecision
+  ): Promise<PriceVersion> {
+    const serviceTier = input.serviceTier ?? 'standard'
+    const history = this.rows
+      .filter((row) => sameTuple(row, input, serviceTier))
+      .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())
+    // Yield between the history read and the write, so an upsert that was not held back would plan on a stale history.
+    await Promise.resolve()
+    const { effectiveFrom } = decide(history)
+    return this.write(input, serviceTier, effectiveFrom)
+  }
+
+  /** Close the rows the new one supersedes and append it; synchronous, so it cannot interleave. */
+  private write(
+    input: NewPriceVersion,
+    serviceTier: ServiceTier,
+    effectiveFrom: Date
+  ): PriceVersion {
+    for (const row of this.rows) {
+      if (
+        !sameTuple(row, input, serviceTier) ||
+        (row.effectiveTo !== null && row.effectiveTo <= effectiveFrom)
+      )
+        continue
+      row.effectiveTo = row.effectiveFrom >= effectiveFrom ? row.effectiveFrom : effectiveFrom
     }
+    const row = newRow(`price-${String(++this.idSeq)}`, input, serviceTier, effectiveFrom)
     this.rows.push(row)
-    return Promise.resolve(row)
+    return row
   }
 
   getPriceHistory(

@@ -310,7 +310,7 @@ describe('the dates of a filter, an estimate, a reconciliation and a price', () 
         serviceTier: 'standard',
         inputNanoUsdPerMillion: 1n,
         outputNanoUsdPerMillion: 1n,
-        effectiveFrom: from
+        effectiveFrom: new Date()
       })
     ).resolves.toBeDefined()
   })

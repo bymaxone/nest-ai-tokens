@@ -14,6 +14,12 @@ export const MAX_ACTOR_LENGTH = 256
 /** A control character: a line break or an escape in an actor would forge a second line in a log that prints it. */
 const CONTROL_CHARACTER = /\p{Cc}/u
 
+/**
+ * A character that breaks a line or reorders the text around it without being a `Cc`: the line and paragraph separators
+ * (U+2028, U+2029) and the bidirectional embeddings, overrides and isolates (U+202A to U+202E, U+2066 to U+2069).
+ */
+const LINE_OR_ORDER_CHARACTER = /[\u2028\u2029\u202A-\u202E\u2066-\u2069]/u
+
 /** The typed refusal of an actor, which never repeats it. */
 function refused(reason: string): AiTokensException {
   return new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason })
@@ -25,7 +31,7 @@ function refused(reason: string): AiTokensException {
  * @param value The `actor` the caller passed, or `undefined`.
  * @returns The actor, or `undefined` when none was given.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when it is not a string of 1 to 256 characters, holds a control character
- * (NUL included), or is not well-formed UTF-16.
+ * (NUL included), a line or paragraph separator or a text-direction control, or is not well-formed UTF-16.
  */
 export function readActor(value: unknown): string | undefined {
   if (value === undefined) return undefined
@@ -33,6 +39,8 @@ export function readActor(value: unknown): string | undefined {
   if (value.length === 0 || value.length > MAX_ACTOR_LENGTH)
     throw refused(`actor must be from 1 to ${String(MAX_ACTOR_LENGTH)} characters`)
   if (CONTROL_CHARACTER.test(value)) throw refused('actor must not contain a control character')
+  if (LINE_OR_ORDER_CHARACTER.test(value))
+    throw refused('actor must not contain a line separator or a text-direction control')
   return value
 }
 

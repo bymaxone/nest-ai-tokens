@@ -103,7 +103,7 @@ async function world(): Promise<World> {
     currency: 'USD',
     reporting: { maxExportRows: 1000 }
   })
-  await pricing.upsertPrice({
+  await pricingStore.upsertPrice({
     provider: 'openai',
     model: 'gpt-4o',
     operation: 'chat',

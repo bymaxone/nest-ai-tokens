@@ -35,7 +35,7 @@ function store(): IAiTokensStore {
     'findEffectsOwedFor',
     'clearEffectsOwed',
     'resolveRate',
-    'upsertPrice',
+    'upsertPriceVersion',
     'getPriceHistory',
     'listModels',
     'getWallet',

@@ -22,6 +22,7 @@ import {
   snapshot
 } from '../../../test/fakes/metering-replay-fixtures'
 import type { Booted } from '../../../test/fakes/metering-replay-fixtures'
+import { putPrice } from '../../../test/fakes/put-price'
 
 describe('record(): a retry of the same request', () => {
   /**
@@ -66,7 +67,7 @@ describe('record(): a retry of the same request', () => {
       context: CONTEXT,
       occurredAt: OCCURRED_AT
     })
-    await booted.pricing.upsertPrice({
+    await putPrice(booted.store, {
       provider: 'openai',
       model: 'gpt-5-mini',
       operation: 'chat',

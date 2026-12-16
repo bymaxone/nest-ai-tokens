@@ -38,7 +38,7 @@ function makeStore(): IAiTokensStore {
     findEffectsOwedFor: ledger.findEffectsOwedFor.bind(ledger),
     clearEffectsOwed: ledger.clearEffectsOwed.bind(ledger),
     resolveRate: pricing.resolveRate.bind(pricing),
-    upsertPrice: pricing.upsertPrice.bind(pricing),
+    upsertPriceVersion: pricing.upsertPriceVersion.bind(pricing),
     seedPrice: pricing.seedPrice.bind(pricing),
     getPriceHistory: pricing.getPriceHistory.bind(pricing),
     listModels: pricing.listModels.bind(pricing),
@@ -168,8 +168,7 @@ describe('README Quick Start: record usage', () => {
       operation: 'chat',
       serviceTier: 'standard',
       inputNanoUsdPerMillion: 2_000_000_000n,
-      outputNanoUsdPerMillion: 10_000_000_000n,
-      effectiveFrom: new Date('2026-02-01T00:00:00.000Z')
+      outputNanoUsdPerMillion: 10_000_000_000n
     })
 
     await expect(workout.generate('tenant-1', 'user-1', 'job-1')).resolves.toBe('Squat 3x5.')

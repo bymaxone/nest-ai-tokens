@@ -58,21 +58,26 @@ export function resolveRateSql(
       SELECT * FROM "ai_model_prices"
       WHERE "provider" = ${provider} AND "model" = ${model} AND "operation" = ${operation}
         AND "serviceTier" = ${serviceTier} AND "effectiveFrom" <= ${at}
-        AND ("effectiveTo" IS NULL OR "effectiveTo" >= ${at})
+        AND ("effectiveTo" IS NULL OR "effectiveTo" > ${at})
       ORDER BY "effectiveFrom" DESC LIMIT 1
     `
 }
 
-/** Ends the open price row of a tuple at the instant its successor takes effect. */
+/**
+ * Makes room for a price taking effect at `effectiveFrom`: the row in force at that instant ends there, and a row dated at or after
+ * it ends where it began, so it never answers. A row already ended at or before `effectiveFrom` is untouched, so after the
+ * statement no row of the tuple is open and none is inverted.
+ */
 export function closeOpenPriceSql(
   input: NewPriceVersion,
   serviceTier: ServiceTier,
   effectiveFrom: Date
 ): Sql {
   return sql`
-        UPDATE "ai_model_prices" SET "effectiveTo" = ${effectiveFrom}
+        UPDATE "ai_model_prices"
+        SET "effectiveTo" = CASE WHEN "effectiveFrom" >= ${effectiveFrom} THEN "effectiveFrom" ELSE ${effectiveFrom} END
         WHERE "provider" = ${input.provider} AND "model" = ${input.model} AND "operation" = ${input.operation}
-          AND "serviceTier" = ${serviceTier} AND "effectiveTo" IS NULL
+          AND "serviceTier" = ${serviceTier} AND ("effectiveTo" IS NULL OR "effectiveTo" > ${effectiveFrom})
       `
 }
 

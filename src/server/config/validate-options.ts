@@ -30,7 +30,12 @@ const LEDGER_METHODS = [
   'findEffectsOwedFor',
   'clearEffectsOwed'
 ] as const
-const PRICING_METHODS = ['resolveRate', 'upsertPrice', 'getPriceHistory', 'listModels'] as const
+const PRICING_METHODS = [
+  'resolveRate',
+  'upsertPriceVersion',
+  'getPriceHistory',
+  'listModels'
+] as const
 const WALLET_METHODS = [
   'getWallet',
   'appendEntry',

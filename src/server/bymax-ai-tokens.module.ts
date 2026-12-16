@@ -36,6 +36,7 @@ import { EventDispatcher } from './events/event-dispatcher'
 import { ObservabilityTap } from './events/observability-tap'
 import {
   createBudgetEventHooks,
+  createPricingEventHooks,
   createLedgerAuditHook,
   createMeteringEventHooks,
   createWalletEventHooks
@@ -132,9 +133,13 @@ function buildInfraProviders(): Provider[] {
     { provide: BYMAX_AI_TOKENS_LOGGER, useValue: null },
     {
       provide: PricingService,
-      useFactory: (options: ResolvedAiTokensOptions, store: IPricingStore): PricingService =>
-        new PricingService(options, store),
-      inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_PRICING_STORE]
+      useFactory: (
+        options: ResolvedAiTokensOptions,
+        store: IPricingStore,
+        dispatcher: EventDispatcher
+      ): PricingService =>
+        new PricingService(options, store, undefined, createPricingEventHooks(dispatcher)),
+      inject: [BYMAX_AI_TOKENS_OPTIONS, BYMAX_AI_TOKENS_PRICING_STORE, EventDispatcher]
     },
     { provide: ObservabilityTap, useClass: ObservabilityTap },
     { provide: BYMAX_AI_TOKENS_OBSERVABILITY, useExisting: ObservabilityTap },

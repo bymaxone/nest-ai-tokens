@@ -77,7 +77,7 @@ describe('usageSummarySql', () => {
     expect(text).toContain('"ai_usage_records"."priceVersionId" IS NULL THEN 0')
     expect(text).toContain('"p"."effectiveFrom" <= "ai_usage_records"."occurredAt"')
     expect(text).toContain(
-      '"p"."effectiveTo" IS NULL OR "p"."effectiveTo" >= "ai_usage_records"."occurredAt"'
+      '"p"."effectiveTo" IS NULL OR "p"."effectiveTo" > "ai_usage_records"."occurredAt"'
     )
     expect(text).toContain('ORDER BY "p"."effectiveFrom" DESC LIMIT 1')
     for (const column of ['provider', 'model', 'operation', 'serviceTier'])

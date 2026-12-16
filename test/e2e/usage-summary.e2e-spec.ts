@@ -8,7 +8,11 @@
 
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from '@prisma/client'
-import type { NewUsageRecord, UsageSummary } from '@bymax-one/nest-ai-tokens/shared'
+import type {
+  NewPriceVersion,
+  NewUsageRecord,
+  UsageSummary
+} from '@bymax-one/nest-ai-tokens/shared'
 import { PrismaAiTokensStore } from '@bymax-one/nest-ai-tokens/prisma'
 import { usageSummarySql } from '../../src/prisma/usage-summary-sql'
 import type { ReportGroupBy } from '../../src/server/interfaces/ledger-store.interface'
@@ -330,6 +334,56 @@ describe.each(ZONES)('summarize on a database whose session zone is %s', (zone) 
     expect(total?.records).toBe(6)
     const [edge] = await store.summarize({ tenantId: TENANT, ...WINDOW, feature: 'edge' }, [])
     expect(edge?.totalTokens).toBe(24)
+  })
+
+  /** Invariant: a price replaced before it began (a zero-length row) never prices a record at its instant; the row in force does, on both paths. */
+  it('prices a record at the instant of a replaced scheduled price by the row in force', async () => {
+    const store = new PrismaAiTokensStore(await clientInZone(zone))
+    const T = new Date('2026-06-10T00:00:00.000Z')
+    const tuple = {
+      provider: 'openai',
+      model: 'gpt-5-replaced',
+      operation: 'chat',
+      serviceTier: 'standard',
+      outputNanoUsdPerMillion: 10_000_000_000n
+    } as const
+    const rates = (input: bigint, cacheRead: bigint): NewPriceVersion => ({
+      ...tuple,
+      inputNanoUsdPerMillion: input,
+      cacheReadNanoUsdPerMillion: cacheRead
+    })
+    const first = await store.upsertPrice({
+      ...rates(1_000_000_000n, 100_000_000n),
+      effectiveFrom: new Date(0)
+    })
+    // B is scheduled at T; C then starts earlier and replaces it, so B collapses to a zero-length row [T, T).
+    await store.upsertPrice({ ...rates(9_000_000_000n, 1_000_000_000n), effectiveFrom: T })
+    await store.upsertPrice({
+      ...rates(2_000_000_000n, 200_000_000n),
+      effectiveFrom: new Date('2026-06-05T00:00:00.000Z')
+    })
+    await store.append(
+      usageRecord({
+        tenantId: TENANT,
+        priceVersionId: first.id,
+        idempotencyKey: 'z1',
+        occurredAt: T,
+        model: 'gpt-5-replaced',
+        feature: 'replaced',
+        cacheReadTokens: 1_000_000,
+        totalTokens: 1_000_000
+      }),
+      'hash-z1'
+    )
+    // C is in force at T: 1e6 × (2e9 − 2e8) / 1e6 = 1_800_000_000. B's rates would give 8_000_000_000.
+    const filter = { tenantId: TENANT, ...WINDOW, feature: 'replaced' }
+    const [viaSql] = await store.summarize(filter, [])
+    expect(viaSql?.cacheSavingsNanoUsd).toBe(1_800_000_000n)
+    const memory = await serviceOver(withoutSummarize(store), store).summarize({
+      ...filter,
+      groupBy: []
+    })
+    expect(memory[0]?.cacheSavingsNanoUsd).toBe(1_800_000_000n)
   })
 
   /** Invariant: nothing matching gives no row, grand total or group, and the two paths agree on it. */
