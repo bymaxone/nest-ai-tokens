@@ -7,6 +7,8 @@
  */
 
 export { BymaxAiTokensModule } from './bymax-ai-tokens.module'
+export { BYMAX_AI_TOKENS_CAPABILITIES } from './capabilities'
+export type { AiTokensCapabilityName } from './capabilities'
 export * from './bymax-ai-tokens.constants'
 export {
   PricingService,

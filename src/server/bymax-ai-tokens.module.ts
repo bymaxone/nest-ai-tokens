@@ -40,6 +40,7 @@ import {
   createMeteringEventHooks,
   createWalletEventHooks
 } from './events/event-hooks'
+import { AiTokensCapabilitiesContributor } from './capabilities'
 import { BudgetGuard, MeteringInterceptor } from './enforcement'
 import { disabledService, liveService } from './disabled-service'
 import { BudgetReferenceSweeper } from './enforcement/budget-reference-sweeper'
@@ -116,7 +117,7 @@ function fromOptions(
  * differs — `useValue` vs `useFactory`).
  */
 function buildCoreProviders(): Provider[] {
-  return [...buildInfraProviders(), ...buildServiceProviders()]
+  return [...buildInfraProviders(), ...buildServiceProviders(), AiTokensCapabilitiesContributor]
 }
 
 /** The fanned-out store/port tokens plus the pricing/ledger/markup/dispatcher primitives. */

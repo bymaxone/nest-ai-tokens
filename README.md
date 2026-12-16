@@ -1147,6 +1147,22 @@ known date shift, not tampering; see the 1.1.12 entry of the [changelog](./CHANG
 | `PROVIDER_IDS` · `SERVICE_TIERS` · `AI_OPERATIONS` · `TOKEN_CATEGORIES` · `WALLET_ENTRY_TYPES` | The catalogs the types are derived from                                                                                    |
 | `CounterValueOutOfRangeError` (`./redis`)                                                      | Thrown when a counter value leaves the safe-integer range; the budget service then falls back to the database consume      |
 
+### Capabilities
+
+The module registers one contributor of the `@bymax-one/nest-core` capability contract, so a host that boots `BymaxCoreModule.forRoot({ capabilities: { enabled: true } })` can list what this package provides. The contract is declared inside this package; nothing is imported from `@bymax-one/nest-core`, which stays optional. `BYMAX_AI_TOKENS_CAPABILITIES` lists the names and `AiTokensCapabilityName` is their union. Every name is always reported, switched on or off, and the contribution carries names and flags only: no option value, store, currency, rate or identifier.
+
+| Name                  | Enabled when                         | Public |
+| --------------------- | ------------------------------------ | ------ |
+| `aiTokens`            | the module is registered             | no     |
+| `aiTokens.wallets`    | the `wallets` options block is set   | yes    |
+| `aiTokens.budgets`    | the `budgets` options block is set   | no     |
+| `aiTokens.settlement` | `settlement.enabled` (on by default) | no     |
+| `aiTokens.hashChain`  | `ledger.hashChain` is `true`         | no     |
+| `aiTokens.content`    | the `content` options block is set   | no     |
+| `aiTokens.telemetry`  | the `telemetry` options block is set | no     |
+
+Only `aiTokens.wallets` is public, because a client uses it to decide whether to render balance screens. The budgets name stays hidden: a public "budgets off" would tell an outsider that spend is uncapped. A client reads limit screens through its own authenticated route. Register `BymaxAiTokensModule` once per application: a second `forRoot` registers a second contributor for the first segment `aiTokens`, and the core refuses to boot with it.
+
 ### Injection tokens
 
 `BYMAX_AI_TOKENS_OPTIONS` (the resolved options) and the port tokens `BYMAX_AI_TOKENS_LEDGER_STORE`,
