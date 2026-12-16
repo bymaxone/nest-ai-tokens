@@ -7,6 +7,7 @@
 
 import type { NewPriceVersion, PriceVersion } from '../../shared'
 import type { AiTokensException } from '../errors'
+import type { IPricingStore } from '../interfaces/pricing-store.interface'
 import type { ResolvedAiTokensOptions } from '../config'
 import { InMemoryPricingStore } from '../../../test/fakes/in-memory-pricing-store'
 import { PricingService } from './pricing.service'
@@ -433,6 +434,83 @@ describe('PricingService — what a cached answer is bound to', () => {
     await service.upsertPrice(tier(20n, new Date(NOW + DAY_MS)))
     const refused = await refusal(service.upsertPrice(tier(30n)))
     expect(refused.reason).toBe('a scheduled price exists')
+  })
+})
+
+describe('PricingService — a price scheduled after a miss', () => {
+  /** A miss holds no interval, so a price scheduled to start later must answer from its own instant. */
+  it('answers with the scheduled price at its start, though a miss was cached just before', async () => {
+    const { service } = build()
+    await service.upsertPrice(price(10n, new Date(NOW + 60_000)))
+    expect(await rateAt(service, NOW)).toBeUndefined()
+    expect(await rateAt(service, NOW + 60_000)).toBe(10n)
+  })
+
+  /** A miss answers the instant it was resolved for, and a later instant is asked of the store. */
+  it('serves a cached miss only at the instant it was resolved for', async () => {
+    const { service, store } = build()
+    expect(await rateAt(service, NOW)).toBeUndefined()
+    await store.upsertPrice(price(10n, new Date(NOW + 1)))
+    expect(await rateAt(service, NOW)).toBeUndefined()
+    expect(await rateAt(service, NOW + 1)).toBe(10n)
+  })
+})
+
+describe('PricingService.upsertPrice — the rule runs where the history is read', () => {
+  /** Two calls for one date both read the history before either writes; the store makes the second read see the first row. */
+  it('refuses the second of two concurrent prices for one date', async () => {
+    const { service, store, heard } = build()
+    const date = new Date(NOW + DAY_MS)
+    const settled = await Promise.allSettled([
+      service.upsertPrice(price(1n, date)),
+      service.upsertPrice(price(2n, date))
+    ])
+    expect(settled.map((each) => each.status)).toEqual(['fulfilled', 'rejected'])
+    expect(await rateAt(service, NOW + DAY_MS)).toBe(1n)
+    expect((await rows(store)).filter((row) => row.effectiveTo === null)).toHaveLength(1)
+    expect(heard).toHaveLength(1)
+  })
+
+  /** With `replaceScheduled` both succeed, and the second audit names the row the first one wrote. */
+  it('audits the row a concurrent replacement ended', async () => {
+    const { service, heard } = build()
+    const date = new Date(NOW + DAY_MS)
+    const first = await service.upsertPrice(price(1n, date))
+    const second = await service.upsertPrice(price(2n, date), { replaceScheduled: true })
+    expect(heard[1]?.details.replacedScheduledPriceVersionIds).toEqual([first.id])
+    expect(await rateAt(service, NOW + DAY_MS)).toBe(2n)
+    expect(second.effectiveTo).toBeNull()
+  })
+
+  /** The date written is the one the rule answered, whatever the store was handed. */
+  it('writes the row at the date the rule decided', async () => {
+    const { service } = build()
+    const row = await service.upsertPrice(price(1n, new Date(NOW + 1000)))
+    expect(row.effectiveFrom.getTime()).toBe(NOW)
+  })
+
+  /** A store that never runs the rule wrote the row unchecked: the call fails loudly and the cache is not kept. */
+  it('fails when the store did not run the rule', async () => {
+    const { service, store } = build()
+    const ignoring: IPricingStore = {
+      upsertPrice: (input: NewPriceVersion): Promise<PriceVersion> => store.upsertPrice(input),
+      resolveRate: store.resolveRate.bind(store),
+      getPriceHistory: store.getPriceHistory.bind(store),
+      listModels: store.listModels.bind(store)
+    }
+    const legacy = new PricingService(
+      {
+        pricing: { seedFromSnapshot: false, strict: false, cacheTtlMs: 300_000, modelAliases: {} }
+      } as ResolvedAiTokensOptions,
+      ignoring,
+      () => NOW
+    )
+    const refused = await refusal(legacy.upsertPrice(price(1n)))
+    expect(refused).toEqual({
+      code: 'AI_TOKENS_INVALID_CONFIG',
+      reason: 'the pricing store did not apply the upsert rule'
+    })
+    expect(service).toBeDefined()
   })
 })
 

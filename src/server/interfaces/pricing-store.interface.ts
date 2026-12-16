@@ -20,6 +20,12 @@ export interface PricedModel {
   serviceTier: ServiceTier
 }
 
+/**
+ * The rule of one upsert, which the store runs inside its own per-tuple exclusion. It is given every row of the tuple (collapsed rows
+ * included) and answers the date the new row takes effect; it throws to refuse the upsert.
+ */
+export type PriceUpsertDecision = (history: readonly PriceVersion[]) => { effectiveFrom: Date }
+
 /** The effective-dated price registry port. */
 export interface IPricingStore {
   /**
@@ -34,11 +40,17 @@ export interface IPricingStore {
     at: Date
   ): Promise<PriceVersion | null>
   /**
-   * Insert `input` as the new open row, taking effect at `input.effectiveFrom` (the caller has already settled that date). The row in
-   * force at that instant ends there; a row dated at or after it ends where it began, so it never answers. After the call no row
-   * of the tuple is open but the new one, and every row has `effectiveFrom <= effectiveTo` or an open end.
+   * Insert `input` as the new open row. The row in force at its date ends there; a row dated at or after it ends where it began, so it
+   * never answers. After the call no row of the tuple is open but the new one, and every row has `effectiveFrom <= effectiveTo` or an
+   * open end.
+   *
+   * Without `decide` the date is `input.effectiveFrom`, or now when it is absent. With `decide` the store, holding whatever excludes
+   * every other writer of the tuple (a row lock, an advisory lock, one critical section), reads the whole history of the tuple there,
+   * calls `decide` with it, and writes the row at the date `decide` answers, ignoring `input.effectiveFrom`. A `decide` that throws
+   * makes the call reject with that error (an `AiTokensException` unchanged) and write nothing. The read and the write must be one unit, or two upserts may decide
+   * from the same history. A store that never calls `decide` has not applied the rule: `PricingService.upsertPrice` throws.
    */
-  upsertPrice(input: NewPriceVersion): Promise<PriceVersion>
+  upsertPrice(input: NewPriceVersion, decide?: PriceUpsertDecision): Promise<PriceVersion>
   /**
    * Insert `input` only when no row, open or closed, exists for its
    * (provider, model, operation, serviceTier) tuple; resolves `true` when it inserted.

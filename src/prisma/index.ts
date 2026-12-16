@@ -55,6 +55,7 @@ import type {
   OwedEffects,
   OwedEffectsMarker,
   PricedModel,
+  PriceUpsertDecision,
   WalletDebit,
   WalletDebitQuery,
   AppendEntryOptions,
@@ -314,12 +315,22 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     return rows[0] === undefined ? null : mapPriceRow(rows[0])
   }
 
-  async upsertPrice(input: NewPriceVersion): Promise<PriceVersion> {
+  async upsertPrice(input: NewPriceVersion, decide?: PriceUpsertDecision): Promise<PriceVersion> {
     const serviceTier: ServiceTier = input.serviceTier ?? 'standard'
-    const effectiveFrom = input.effectiveFrom ?? new Date()
     const key = priceLockKey(input.provider, input.model, input.operation, serviceTier)
     return this.prisma.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key})::bigint)`)
+      // Read after the lock, in the same transaction: a writer that held it has committed, so `decide` sees its rows.
+      const effectiveFrom =
+        decide === undefined
+          ? (input.effectiveFrom ?? new Date())
+          : decide(
+              (
+                await tx.query<PriceRow[]>(
+                  priceHistorySql(input.provider, input.model, input.operation, serviceTier)
+                )
+              ).map(mapPriceRow)
+            ).effectiveFrom
       await tx.execute(closeOpenPriceSql(input, serviceTier, effectiveFrom))
       const rows = await tx.query<PriceRow[]>(insertPriceSql(input, serviceTier, effectiveFrom))
       return mapPriceRow(firstOrThrow(rows))

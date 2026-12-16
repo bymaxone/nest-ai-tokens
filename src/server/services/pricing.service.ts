@@ -38,7 +38,7 @@ import { auditOf } from '../utils/actor'
 import type { PricingEventHooks } from './pricing-hooks'
 import { NOOP_PRICING_HOOKS } from './pricing-hooks'
 import { planUpsert, priceAuditDetails, readUpsertOptions } from './pricing-upsert'
-import type { UpsertPriceOptions } from './pricing-upsert'
+import type { UpsertPlan, UpsertPriceOptions } from './pricing-upsert'
 
 /** Inputs to {@link PricingService.resolveRate}. */
 export interface ResolveRateInput {
@@ -54,10 +54,11 @@ export interface ResolveRateInput {
 
 /**
  * Whether a cached answer is still the answer at `at`: a row is served only inside the interval it was in force, so the key's time
- * bucket never carries it across the date its successor takes over. A cached miss has no interval.
+ * bucket never carries it across the date its successor takes over. A cached miss has no interval, and a price may be scheduled to
+ * start after it, so it answers only the instant it was resolved for (`missedAt`).
  */
-function holds(row: PriceVersion | null, at: Date): boolean {
-  if (row === null) return true
+function holds(row: PriceVersion | null, at: Date, missedAt: number): boolean {
+  if (row === null) return at.getTime() === missedAt
   return (
     row.effectiveFrom.getTime() <= at.getTime() &&
     (row.effectiveTo === null || row.effectiveTo.getTime() > at.getTime())
@@ -90,7 +91,10 @@ const RATE_FIELDS = [
  */
 @Injectable()
 export class PricingService implements OnModuleInit {
-  private readonly cache = new Map<string, { value: PriceVersion | null; expiresAt: number }>()
+  private readonly cache = new Map<
+    string,
+    { value: PriceVersion | null; expiresAt: number; at: number }
+  >()
 
   /**
    * @param options The resolved module options (pricing config lives here).
@@ -130,7 +134,11 @@ export class PricingService implements OnModuleInit {
 
     let resolved: PriceVersion | null
     const cached = this.cache.get(cacheKey)
-    if (cached !== undefined && this.now() < cached.expiresAt && holds(cached.value, at)) {
+    if (
+      cached !== undefined &&
+      this.now() < cached.expiresAt &&
+      holds(cached.value, at, cached.at)
+    ) {
       resolved = cached.value
     } else {
       resolved = await this.resolveUncached(
@@ -143,7 +151,8 @@ export class PricingService implements OnModuleInit {
       )
       this.cache.set(cacheKey, {
         value: resolved,
-        expiresAt: this.expiryOf(resolved)
+        expiresAt: this.expiryOf(resolved),
+        at: at.getTime()
       })
     }
 
@@ -229,19 +238,21 @@ export class PricingService implements OnModuleInit {
     for (const field of RATE_FIELDS) assertOptionalAmount(field, input[field])
     assertOptionalCount('tierThresholdTokens', input.tierThresholdTokens)
     const { actor, reason, replaceScheduled } = readUpsertOptions(options)
-    const history = await this.store.getPriceHistory(
-      input.provider,
-      input.model,
-      input.operation,
-      input.serviceTier ?? 'standard'
-    )
-    const plan = planUpsert(history, input.effectiveFrom, this.now(), replaceScheduled)
-    const row = await this.store.upsertPrice({ ...input, effectiveFrom: plan.effectiveFrom })
+    // The store calls this inside its per-tuple lock with the history it read there, so two concurrent upserts never plan from the same history.
+    const decided: { plan?: UpsertPlan } = {}
+    const row = await this.store.upsertPrice(input, (history) => {
+      decided.plan = planUpsert(history, input.effectiveFrom, this.now(), replaceScheduled)
+      return decided.plan
+    })
     this.cache.clear()
+    if (decided.plan === undefined)
+      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+        reason: 'the pricing store did not apply the upsert rule'
+      })
     await auditOf(
       this.events,
       'ai_tokens.price.upserted',
-      priceAuditDetails(row, plan, reason),
+      priceAuditDetails(row, decided.plan, reason),
       actor
     )
     return row

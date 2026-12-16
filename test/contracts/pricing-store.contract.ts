@@ -147,6 +147,66 @@ async function case7(store: IPricingStore): Promise<void> {
   expect(await rateAt(store, day(40))).toBe(60n)
 }
 
+/**
+ * A rule that refuses an upsert while the tuple holds a row dated `day(10)`, and otherwise answers the given date. It refuses with the
+ * library's own exception, which a store lets through unchanged. The package is loaded here, when a case runs, so the file loads no package code.
+ */
+async function refuseWhenScheduled(
+  effectiveFrom: Date
+): Promise<(history: readonly PriceVersion[]) => { effectiveFrom: Date }> {
+  const { AiTokensException } = await import('@bymax-one/nest-ai-tokens')
+  return (history) => {
+    if (history.some((row) => row.effectiveFrom.getTime() === day(10).getTime()))
+      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+        reason: 'scheduled row exists'
+      })
+    return { effectiveFrom }
+  }
+}
+
+/** The rule runs on the whole history the store holds, and its answer is the date the row is written at. */
+async function case8(store: IPricingStore): Promise<void> {
+  await store.upsertPrice(price(10n, day(0)))
+  await store.upsertPrice(price(20n, day(10)))
+  await store.upsertPrice(price(30n, day(10)))
+  let seen: readonly PriceVersion[] = []
+  await store.upsertPrice(price(40n, day(99)), (history) => {
+    seen = history
+    return { effectiveFrom: day(20) }
+  })
+  expect(seen.map((row) => row.inputNanoUsdPerMillion).sort()).toEqual([10n, 20n, 30n])
+  expect((await historyByRate(store)).get(40n)?.effectiveFrom).toEqual(day(20))
+  expect(await rateAt(store, day(25))).toBe(40n)
+}
+
+/** A rule that refuses leaves the history as it was and rejects with the rule's own error. */
+async function case9(store: IPricingStore): Promise<void> {
+  await store.upsertPrice(price(10n, day(0)))
+  await store.upsertPrice(price(20n, day(10)))
+  const before = await store.getPriceHistory('openai', 'gpt-5', 'chat', 'standard')
+  await expect(
+    store.upsertPrice(price(30n, day(10)), await refuseWhenScheduled(day(10)))
+  ).rejects.toMatchObject({
+    response: { error: { details: { reason: 'scheduled row exists' } } }
+  })
+  expect(await store.getPriceHistory('openai', 'gpt-5', 'chat', 'standard')).toEqual(before)
+}
+
+/** Two upserts racing for one date: the rule of the second sees the row of the first, so exactly one is written. */
+async function case10(store: IPricingStore): Promise<void> {
+  await store.upsertPrice(price(10n, day(0)))
+  const rule = await refuseWhenScheduled(day(10))
+  const settled = await Promise.allSettled([
+    store.upsertPrice(price(20n, day(10)), rule),
+    store.upsertPrice(price(30n, day(10)), rule)
+  ])
+  expect(settled.filter((each) => each.status === 'fulfilled')).toHaveLength(1)
+  expect(settled.filter((each) => each.status === 'rejected')).toHaveLength(1)
+  const rows = await store.getPriceHistory('openai', 'gpt-5', 'chat', 'standard')
+  expect(rows.filter((row) => row.effectiveFrom.getTime() === day(10).getTime())).toHaveLength(1)
+  await expectSoundHistory(store, PROBES)
+}
+
 /** Each contract case: its title and the body it runs against a fresh store. */
 const CASES: readonly (readonly [string, (store: IPricingStore) => Promise<void>])[] = [
   ['closes the open row at the new row effectiveFrom and answers each side', case1],
@@ -155,7 +215,10 @@ const CASES: readonly (readonly [string, (store: IPricingStore) => Promise<void>
   ['lets a row dated before the scheduled row take over from its own date', case4],
   ['answers with the successor exactly at the instant a row ends', case5],
   ['ends a replaced scheduled row where it began, and never answers with it', case6],
-  ['keeps every row ordered and at most one answering after any upsert', case7]
+  ['keeps every row ordered and at most one answering after any upsert', case7],
+  ['runs the rule on the whole history and writes at the date it answers', case8],
+  ['writes nothing and rejects with the error of a rule that refuses', case9],
+  ['lets exactly one of two racing upserts for one date through its rule', case10]
 ]
 
 /**

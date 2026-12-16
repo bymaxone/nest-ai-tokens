@@ -14,7 +14,57 @@ import type {
   ProviderId,
   ServiceTier
 } from '@bymax-one/nest-ai-tokens/shared'
-import type { IPricingStore, PricedModel } from '@bymax-one/nest-ai-tokens'
+import type { IPricingStore, PriceUpsertDecision, PricedModel } from '@bymax-one/nest-ai-tokens'
+
+/** Whether a stored row belongs to the tuple of `input`. */
+function sameTuple(row: PriceVersion, input: NewPriceVersion, serviceTier: ServiceTier): boolean {
+  return (
+    row.provider === input.provider &&
+    row.model === input.model &&
+    row.operation === input.operation &&
+    row.serviceTier === serviceTier
+  )
+}
+
+/** The row an upsert inserts. */
+function newRow(
+  id: string,
+  input: NewPriceVersion,
+  serviceTier: ServiceTier,
+  effectiveFrom: Date
+): PriceVersion {
+  return {
+    id,
+    provider: input.provider,
+    model: input.model,
+    operation: input.operation,
+    serviceTier,
+    inputNanoUsdPerMillion: input.inputNanoUsdPerMillion ?? 0n,
+    outputNanoUsdPerMillion: input.outputNanoUsdPerMillion ?? 0n,
+    cacheReadNanoUsdPerMillion: input.cacheReadNanoUsdPerMillion ?? 0n,
+    cacheWrite5mNanoUsdPerMillion: input.cacheWrite5mNanoUsdPerMillion ?? 0n,
+    cacheWrite1hNanoUsdPerMillion: input.cacheWrite1hNanoUsdPerMillion ?? 0n,
+    reasoningNanoUsdPerMillion: input.reasoningNanoUsdPerMillion ?? 0n,
+    audioInNanoUsdPerMillion: input.audioInNanoUsdPerMillion ?? 0n,
+    audioOutNanoUsdPerMillion: input.audioOutNanoUsdPerMillion ?? 0n,
+    imageInNanoUsdPerMillion: input.imageInNanoUsdPerMillion ?? 0n,
+    imageOutNanoUsdPerMillion: input.imageOutNanoUsdPerMillion ?? 0n,
+    ...(input.tierThresholdTokens !== undefined
+      ? { tierThresholdTokens: input.tierThresholdTokens }
+      : {}),
+    ...(input.tierInputNanoUsdPerMillion !== undefined
+      ? { tierInputNanoUsdPerMillion: input.tierInputNanoUsdPerMillion }
+      : {}),
+    ...(input.tierOutputNanoUsdPerMillion !== undefined
+      ? { tierOutputNanoUsdPerMillion: input.tierOutputNanoUsdPerMillion }
+      : {}),
+    ...(input.unitRates !== undefined ? { unitRates: input.unitRates } : {}),
+    currency: 'USD',
+    effectiveFrom,
+    effectiveTo: null,
+    source: input.source ?? 'manual'
+  }
+}
 
 /** An in-memory pricing store, including the optional `seedPrice` the service feature-detects. */
 export class InMemoryPricingStore implements IPricingStore {
@@ -56,49 +106,29 @@ export class InMemoryPricingStore implements IPricingStore {
     return Promise.resolve(matches[0] ?? null)
   }
 
-  upsertPrice(input: NewPriceVersion): Promise<PriceVersion> {
+  upsertPrice(input: NewPriceVersion, decide?: PriceUpsertDecision): Promise<PriceVersion> {
     const serviceTier = input.serviceTier ?? 'standard'
-    const effectiveFrom = input.effectiveFrom ?? new Date()
+    let effectiveFrom = input.effectiveFrom ?? new Date()
+    if (decide !== undefined) {
+      // One synchronous section: the history read and the write below cannot be interleaved with another upsert.
+      const history = this.rows
+        .filter((row) => sameTuple(row, input, serviceTier))
+        .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())
+      try {
+        effectiveFrom = decide(history).effectiveFrom
+      } catch (error) {
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    }
     for (const row of this.rows) {
-      const sameTuple =
-        row.provider === input.provider &&
-        row.model === input.model &&
-        row.operation === input.operation &&
-        row.serviceTier === serviceTier
-      if (!sameTuple || (row.effectiveTo !== null && row.effectiveTo <= effectiveFrom)) continue
+      if (
+        !sameTuple(row, input, serviceTier) ||
+        (row.effectiveTo !== null && row.effectiveTo <= effectiveFrom)
+      )
+        continue
       row.effectiveTo = row.effectiveFrom >= effectiveFrom ? row.effectiveFrom : effectiveFrom
     }
-    const row: PriceVersion = {
-      id: `price-${String(++this.idSeq)}`,
-      provider: input.provider,
-      model: input.model,
-      operation: input.operation,
-      serviceTier,
-      inputNanoUsdPerMillion: input.inputNanoUsdPerMillion ?? 0n,
-      outputNanoUsdPerMillion: input.outputNanoUsdPerMillion ?? 0n,
-      cacheReadNanoUsdPerMillion: input.cacheReadNanoUsdPerMillion ?? 0n,
-      cacheWrite5mNanoUsdPerMillion: input.cacheWrite5mNanoUsdPerMillion ?? 0n,
-      cacheWrite1hNanoUsdPerMillion: input.cacheWrite1hNanoUsdPerMillion ?? 0n,
-      reasoningNanoUsdPerMillion: input.reasoningNanoUsdPerMillion ?? 0n,
-      audioInNanoUsdPerMillion: input.audioInNanoUsdPerMillion ?? 0n,
-      audioOutNanoUsdPerMillion: input.audioOutNanoUsdPerMillion ?? 0n,
-      imageInNanoUsdPerMillion: input.imageInNanoUsdPerMillion ?? 0n,
-      imageOutNanoUsdPerMillion: input.imageOutNanoUsdPerMillion ?? 0n,
-      ...(input.tierThresholdTokens !== undefined
-        ? { tierThresholdTokens: input.tierThresholdTokens }
-        : {}),
-      ...(input.tierInputNanoUsdPerMillion !== undefined
-        ? { tierInputNanoUsdPerMillion: input.tierInputNanoUsdPerMillion }
-        : {}),
-      ...(input.tierOutputNanoUsdPerMillion !== undefined
-        ? { tierOutputNanoUsdPerMillion: input.tierOutputNanoUsdPerMillion }
-        : {}),
-      ...(input.unitRates !== undefined ? { unitRates: input.unitRates } : {}),
-      currency: 'USD',
-      effectiveFrom,
-      effectiveTo: null,
-      source: input.source ?? 'manual'
-    }
+    const row = newRow(`price-${String(++this.idSeq)}`, input, serviceTier, effectiveFrom)
     this.rows.push(row)
     return Promise.resolve(row)
   }
