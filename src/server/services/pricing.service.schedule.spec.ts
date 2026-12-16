@@ -378,6 +378,64 @@ describe('PricingService — the rate cache and a scheduled price', () => {
   })
 })
 
+describe('PricingService — what a cached answer is bound to', () => {
+  /** The instant a row began is inside its interval, so a cached answer is served at exactly that instant. */
+  it('serves a cached row at the instant it began', async () => {
+    const { service, store } = build(DAY_MS)
+    await service.upsertPrice(price(10n))
+    expect(await rateAt(service, NOW)).toBe(10n)
+    await store.upsertPrice(price(20n, new Date(NOW)))
+    expect(await rateAt(service, NOW)).toBe(10n)
+  })
+
+  /** A row that ended exactly now still answers an earlier instant, and that answer is cached for the TTL. */
+  it('caches the answer of a row that ended exactly now', async () => {
+    const { service, store, clock } = build(DAY_MS)
+    await service.upsertPrice(price(10n))
+    clock.now = NOW + 3_600_000
+    await service.upsertPrice(price(20n))
+    expect(await rateAt(service, NOW + 10)).toBe(10n)
+    await store.upsertPrice(price(30n, new Date(NOW + 5)))
+    expect(await rateAt(service, NOW + 10)).toBe(10n)
+  })
+
+  /** A row that ended long ago answers an earlier instant, and that answer is cached for the TTL too. */
+  it('caches the answer of a row that ended before now', async () => {
+    const { service, store, clock } = build(DAY_MS)
+    await service.upsertPrice(price(10n))
+    clock.now = NOW + 3_600_000
+    await service.upsertPrice(price(20n))
+    clock.now = NOW + 7_200_000
+    expect(await rateAt(service, NOW + 10)).toBe(10n)
+    await store.upsertPrice(price(30n, new Date(NOW + 5)))
+    expect(await rateAt(service, NOW + 10)).toBe(10n)
+  })
+
+  /** A row that ends beyond the TTL is still bounded by the TTL. */
+  it('drops the answer of a row that ends far ahead once the TTL has passed', async () => {
+    const { service, store, clock } = build(1000)
+    await service.upsertPrice(price(10n))
+    await service.upsertPrice(price(20n, new Date(NOW + DAY_MS)))
+    expect(await rateAt(service, NOW)).toBe(10n)
+    await store.upsertPrice(price(30n, new Date(NOW)))
+    clock.now = NOW + 1000
+    expect(await rateAt(service, NOW)).toBe(30n)
+  })
+
+  /** A price with a service tier is checked against the history of that tier, not the standard one. */
+  it('refuses a price now while one is scheduled in the same service tier', async () => {
+    const { service } = build()
+    const tier = (input: bigint, at?: Date): NewPriceVersion => ({
+      ...price(input, at),
+      serviceTier: 'priority'
+    })
+    await service.upsertPrice(tier(10n))
+    await service.upsertPrice(tier(20n, new Date(NOW + DAY_MS)))
+    const refused = await refusal(service.upsertPrice(tier(30n)))
+    expect(refused.reason).toBe('a scheduled price exists')
+  })
+})
+
 describe('PricingService.seedFromSnapshot — a scheduled price', () => {
   /** A later boot adds nothing to a tuple that has a scheduled or a replaced row. */
   it('leaves scheduled and replaced rows as they are', async () => {
