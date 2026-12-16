@@ -95,4 +95,21 @@ describe.each(ZONES)('price effective dates on a database whose session zone is 
       history.find((row) => row.inputNanoUsdPerMillion === 10n)?.effectiveTo?.toISOString()
     ).toBe(next.toISOString())
   })
+
+  /** The next start is the instant a later price begins, read back as the instant it was given, and null once none is later. */
+  it('names the instant the next price starts', async () => {
+    const store = await storeInZone(zone)
+    const next = new Date(FROM.getTime() + 24 * HOUR_MS)
+    await store.upsertPrice(price(10n, FROM))
+    await store.upsertPrice(price(20n, next))
+    const after = (at: Date): ReturnType<typeof store.nextPriceFrom> =>
+      store.nextPriceFrom('openai', 'gpt-5', 'chat', 'standard', at)
+    expect((await after(new Date(FROM.getTime() - HOUR_MS)))?.toISOString()).toBe(
+      FROM.toISOString()
+    )
+    expect((await after(new Date(next.getTime() - HOUR_MS)))?.toISOString()).toBe(
+      next.toISOString()
+    )
+    expect(await after(next)).toBeNull()
+  })
 })

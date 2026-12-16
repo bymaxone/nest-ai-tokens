@@ -317,17 +317,17 @@ export class PricingService implements OnModuleInit {
       return { from: value.effectiveFrom.getTime(), until: value.effectiveTo?.getTime() ?? null }
     const instant = at.getTime()
     // Every probe is in flight before the first is awaited, and none rejects, so a failed one leaves nothing unhandled behind it.
-    const probes = missed.map(async (candidate): Promise<Date | null | undefined> => {
+    const probes = missed.map(async (candidate): Promise<Date | null | 'failed'> => {
       try {
         return await this.store.nextPriceFrom(provider, candidate, operation, serviceTier, at)
       } catch {
-        return undefined
+        return 'failed'
       }
     })
     let until = value?.effectiveTo?.getTime() ?? null
     for (const probe of probes) {
       const start = await probe
-      if (start === undefined) return { from: instant, until: instant + 1 }
+      if (start === 'failed') return { from: instant, until: instant + 1 }
       if (start !== null)
         until = until === null ? start.getTime() : Math.min(until, start.getTime())
     }
