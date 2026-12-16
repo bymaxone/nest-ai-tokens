@@ -440,9 +440,9 @@ now or later:
 - A second upsert for a tuple that already has a scheduled row is refused (reason `a scheduled price exists`) unless its
   `effectiveFrom` is later than the scheduled row's. With `replaceScheduled: true` it supersedes the scheduled row at the new
   date instead; the superseded row stays in the history, ending where it began, and never answers.
-- `reason` (1 to 500 characters) and `actor` reach the `ai_tokens.price.upserted` audit event, never the price row.
+- `reason` (1 to 500 characters) and `actor` reach the `ai_tokens.audit` event of action `ai_tokens.price.upserted`, never the price row.
 
-Every upsert emits `ai_tokens.price.upserted` with the tuple, the new `priceVersionId`, `effectiveFrom`, the row it superseded
+Every upsert emits an `ai_tokens.audit` event of action `ai_tokens.price.upserted` with the tuple, the new `priceVersionId`, `effectiveFrom`, the row it superseded
 (`supersededPriceVersionId`, or `null`), every row it closed or replaced, and the rates as decimal strings. A price event has no
 tenant: an empty `tenantId` on an audit event means platform-wide. The route that calls `upsertPrice` changes what every tenant
 is billed, so restrict it to platform operators. A later boot with `seedFromSnapshot` leaves scheduled and superseded rows
@@ -680,8 +680,7 @@ When `@nestjs/event-emitter` is installed and `EventEmitterModule.forRoot()` is 
 | `ai_tokens.wallet.depleted`           | A wallet balance reaches zero                                                                                                                                                                                                                                                 |
 | `ai_tokens.wallet.insufficient`       | A debit was refused for lack of credit                                                                                                                                                                                                                                        |
 | `ai_tokens.price.missing`             | No rate is in effect for a model at the call timestamp                                                                                                                                                                                                                        |
-| `ai_tokens.price.upserted`            | A price version is written or scheduled. `tenantId` is empty: the change is platform-wide                                                                                                                                                                                     |
-| `ai_tokens.audit`                     | An auditable operation completed. Carries `actor` when the admin call was given one (see below)                                                                                                                                                                               |
+| `ai_tokens.audit`                     | An auditable operation completed. Carries `actor` when the admin call was given one (see below). A price change has the action `ai_tokens.price.upserted` and an empty `tenantId`, meaning platform-wide                                                                      |
 
 All event payloads use `bigint` nano-USD internally and `string` decimal at JSON boundaries.
 
