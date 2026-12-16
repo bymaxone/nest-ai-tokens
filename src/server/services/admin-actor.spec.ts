@@ -8,6 +8,7 @@ import { BudgetService } from './budget.service'
 import { LedgerService } from './ledger.service'
 import { UsageReportService } from './usage-report.service'
 import { readActor, readActorOption } from '../utils/actor'
+import { AiTokensException } from '../errors'
 import { InMemoryBudgetStore } from '../../../test/fakes/in-memory-budget-store'
 import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import { InMemoryPricingStore } from '../../../test/fakes/in-memory-pricing-store'
@@ -279,6 +280,38 @@ describe('readActor and readActorOption', () => {
       }
     }
     expect(() => readActorOption(hostile)).toThrow()
+  })
+
+  /** The reason of a refusal names the argument and the rule, and never repeats the actor. */
+  it('names the argument and the rule in the reason of each refusal', () => {
+    const reasonOf = (run: () => unknown): unknown => {
+      try {
+        run()
+      } catch (error) {
+        const body = (error as AiTokensException).getResponse() as {
+          error: { code: string; details?: Record<string, unknown> }
+        }
+        expect(body.error.code).toBe('AI_TOKENS_INVALID_CONFIG')
+        return body.error.details?.reason
+      }
+      return undefined
+    }
+    expect(reasonOf(() => readActor(7))).toBe('actor must be a string')
+    expect(reasonOf(() => readActor(''))).toBe('actor must be from 1 to 256 characters')
+    expect(reasonOf(() => readActor('x'.repeat(257)))).toBe(
+      'actor must be from 1 to 256 characters'
+    )
+    expect(reasonOf(() => readActor('a\nb'))).toBe('actor must not contain a control character')
+    expect(reasonOf(() => readActorOption('ops'))).toBe('options must be an object')
+    expect(
+      reasonOf(() =>
+        readActorOption({
+          get actor(): string {
+            throw new Error('getter')
+          }
+        })
+      )
+    ).toBe('options.actor could not be read')
   })
 
   /** The limits are inclusive. */
