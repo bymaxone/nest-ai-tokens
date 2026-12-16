@@ -1,6 +1,8 @@
 import { cpSync } from 'node:fs'
 import { defineConfig, type Options } from 'tsup'
 
+import manifest from './package.json' with { type: 'json' }
+
 /**
  * Bundling configuration for the six published subpaths. Every `@nestjs/*`
  * package, `reflect-metadata`, and the optional peers (`@prisma/client`,
@@ -41,7 +43,12 @@ const base: Omit<Options, 'entry'> = {
 }
 
 export default defineConfig([
-  { ...base, entry: { 'server/index': 'src/server/index.ts' } },
+  {
+    ...base,
+    entry: { 'server/index': 'src/server/index.ts' },
+    // The capability contribution reports the package version; the build writes it in, so nothing reads a file at run time.
+    define: { __PACKAGE_VERSION__: JSON.stringify(manifest.version) },
+  },
   { ...base, entry: { 'shared/index': 'src/shared/index.ts' } },
   { ...base, entry: { 'prices/index': 'src/prices/index.ts' } },
   {

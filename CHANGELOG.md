@@ -10,6 +10,11 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Added
+
+- The module now tells a host that collects capabilities what it provides. `BymaxAiTokensModule` registers one contributor of the `@bymax-one/nest-core` capability contract, declared locally, so the package still loads without that package installed. Every name is always reported, switched on or off. The list is exported as `BYMAX_AI_TOKENS_CAPABILITIES`, with the type `AiTokensCapabilityName`. The contribution carries names and flags only.
+- A build check, `check:published`, now fails when any built file outside `dist/observability/` names `@bymax-one/nest-core`.
+
 ## [1.4.1] - 2026-12-15
 
 ### Security
@@ -579,6 +584,7 @@ ledger until the reaper's budget-reference sweep deletes a row that was given ba
   the wallet is debited once. A keyed call whose append failed keeps its wallet debit for the retry to replay, so if the
   price or the markup changes before the retry, the retry's amount differs and it fails with the key conflict while the
   debit stays without a record.
+
 - **Two `hold()` calls with one idempotency key could erase the winner's wallet reservation, or credit the wallet above
   its balance.** The loser of the key conflict refunded its wallet debit under a key nobody replays, although that debit
   was the winner's entry (the wallet key is per wallet and the same for both). Measured on PostgreSQL with two

@@ -73,8 +73,8 @@ const BUDGETS = [
   // 68_107 (server) is the measured size plus 30: the bundle measures 68_077.
   // 69_869 (server) is the measured size plus 30: the bundle measures 69_839.
   // 70_206 (server) is the measured size plus 30: the bundle measures 70_176, which includes the store the guard hands its state to the interceptor in.
-  // 70_296 (server) is the measured size plus 30: the bundle measures 70_266, which includes the refusal of an id with a lone surrogate in the ledger, wallet and budget services.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 70_296 },
+  // 70_658 (server) is the measured size plus 30: the bundle measures 70_628, which includes the capability contribution.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 70_658 },
   // 5_933 (shared) is the measured size plus 30: the bundle measures 5_903.
   // The server, prisma and redis budgets also hold the refusal of an id that carries a lone surrogate, at each place an id reaches a hash, a lock or a key.
   // 3_830 (redis) is the measured size plus 30: the bundle measures 3_800, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
