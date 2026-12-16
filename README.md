@@ -1165,7 +1165,7 @@ The module registers one contributor of the `@bymax-one/nest-core` capability co
 | `aiTokens.content`    | the `content` options block is set   | no     |
 | `aiTokens.telemetry`  | the `telemetry` block has a `sink`   | no     |
 
-Only `aiTokens.wallets` is public, because a client uses it to decide whether to render balance screens. The budgets name stays hidden: a public "budgets off" would tell an outsider that spend is uncapped. A client reads limit screens through its own authenticated route. Register `BymaxAiTokensModule` once per application: a second `forRoot` registers a second contributor for the first segment `aiTokens`, and when the host runs `@bymax-one/nest-core` with capabilities on, core refuses the application at bootstrap with `[BymaxCoreModule] two capability contributors claim one capability name` (the error carries `contributors` and `claimed: 'aiTokens'`).
+Only `aiTokens.wallets` is public, because a client uses it to decide whether to render balance screens. The budgets name stays hidden: a public "budgets off" would tell an outsider that spend is uncapped. A client reads limit screens through its own authenticated route. Register `BymaxAiTokensModule` once per application: a second `forRoot` would claim the capability name `aiTokens` twice, and `@bymax-one/nest-core` refuses that at bootstrap.
 
 ### Injection tokens
 
