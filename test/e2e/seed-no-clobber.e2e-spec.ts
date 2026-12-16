@@ -51,7 +51,8 @@ describe('E2E — a later boot leaves price history alone (§6.4)', () => {
     if (seeded === undefined) throw new Error('seed row for gpt-5 not found')
     const host = await bootMeteringModule({ store: pg.store, seedFromSnapshot: true })
     const overrideFrom = new Date('2026-09-01T00:00:00.000Z')
-    await host.pricing.upsertPrice({
+    // The service refuses a past date, so the host's earlier override is written through the store.
+    await pg.store.upsertPrice({
       ...seeded,
       inputNanoUsdPerMillion: 999n,
       effectiveFrom: overrideFrom,
