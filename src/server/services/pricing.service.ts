@@ -53,12 +53,14 @@ export interface ResolveRateInput {
 }
 
 /**
- * Whether a cached answer is still the answer at `at`: a row is served only inside the interval it was in force, so the key's time
- * bucket never carries it across the date its successor takes over. A cached miss has no interval, and a price may be scheduled to
- * start after it, so it answers only the instant it was resolved for (`missedAt`).
+ * Whether a cached answer is still the answer at `at`: a row of the requested model is served only inside the interval it was in
+ * force, so the key's time bucket never carries it across the date its successor takes over. A cached miss has no interval, and
+ * a row reached through a fallback (baseModel, alias, normalized id, prefix) answers only after every higher-priority candidate
+ * missed, and one of them may be scheduled to start inside this interval; both answer only the instant they were resolved for
+ * (`resolvedAt`).
  */
-function holds(row: PriceVersion | null, at: Date, missedAt: number): boolean {
-  if (row === null) return at.getTime() === missedAt
+function holds(row: PriceVersion | null, at: Date, resolvedAt: number, model: string): boolean {
+  if (row?.model !== model) return at.getTime() === resolvedAt
   return (
     row.effectiveFrom.getTime() <= at.getTime() &&
     (row.effectiveTo === null || row.effectiveTo.getTime() > at.getTime())
@@ -141,7 +143,7 @@ export class PricingService implements OnModuleInit {
     if (
       cached !== undefined &&
       this.now() < cached.expiresAt &&
-      holds(cached.value, at, cached.at)
+      holds(cached.value, at, cached.at, input.model)
     ) {
       resolved = cached.value
     } else {

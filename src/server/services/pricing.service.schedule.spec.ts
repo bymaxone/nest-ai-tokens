@@ -23,7 +23,10 @@ interface Heard {
 }
 
 /** A service on a clock the test moves, an audit hook that records, and the store behind it. */
-function build(cacheTtlMs = 300_000): {
+function build(
+  cacheTtlMs = 300_000,
+  modelAliases: Record<string, string> = {}
+): {
   service: PricingService
   store: InMemoryPricingStore
   heard: Heard[]
@@ -33,7 +36,7 @@ function build(cacheTtlMs = 300_000): {
   const heard: Heard[] = []
   const store = new InMemoryPricingStore()
   const resolved = {
-    pricing: { seedFromSnapshot: false, strict: false, cacheTtlMs, modelAliases: {} }
+    pricing: { seedFromSnapshot: false, strict: false, cacheTtlMs, modelAliases }
   } as ResolvedAiTokensOptions
   const service = new PricingService(resolved, store, () => clock.now, {
     audit: (action, details, ...rest): void => {
@@ -573,5 +576,59 @@ describe('PricingService.seedFromSnapshot — a scheduled price', () => {
     const before = await rows(store)
     await service.seedFromSnapshot()
     expect(await rows(store)).toEqual(before)
+  })
+})
+
+describe('PricingService — a fallback row cached before a higher-priority price starts', () => {
+  const START = NOW + 60_000
+
+  /** The input rate for `model` (with an optional `baseModel`) at `at`. */
+  async function rate(
+    service: PricingService,
+    model: string,
+    at: number,
+    baseModel?: string
+  ): Promise<bigint | undefined> {
+    const row = await service.resolveRate({
+      provider: 'openai',
+      model,
+      operation: 'chat',
+      at: new Date(at),
+      ...(baseModel === undefined ? {} : { baseModel })
+    })
+    return row?.inputNanoUsdPerMillion
+  }
+
+  /** A baseModel row is a fallback below the exact model, so the exact price answers from its own start. */
+  it('answers with the exact price at its start though the baseModel row was cached before', async () => {
+    const { service } = build()
+    await service.upsertPrice({ ...price(5n), model: 'base-m' })
+    await service.upsertPrice({ ...price(10n, new Date(START)), model: 'exact-m' })
+    expect(await rate(service, 'exact-m', NOW, 'base-m')).toBe(5n)
+    expect(await rate(service, 'exact-m', START, 'base-m')).toBe(10n)
+  })
+
+  /** An alias row is a fallback below the baseModel and the exact model, and above the prefix match. */
+  it('answers with the alias price at its start though a prefix row was cached before', async () => {
+    const { service } = build(300_000, { 'gpt-5-turbo': 'alias-m' })
+    await service.upsertPrice(price(5n))
+    await service.upsertPrice({ ...price(10n, new Date(START)), model: 'alias-m' })
+    expect(await rate(service, 'gpt-5-turbo', NOW)).toBe(5n)
+    expect(await rate(service, 'gpt-5-turbo', START)).toBe(10n)
+  })
+
+  /** The exact model's own row keeps its interval, and a fallback answers the instant it was resolved for from the cache. */
+  it('keeps an exact row cached across instants and a fallback row at its own instant', async () => {
+    const { service, store } = build()
+    await service.upsertPrice(price(5n))
+    await service.upsertPrice({ ...price(7n), model: 'base-m' })
+    const reads = jest.spyOn(store, 'resolveRate')
+    await rate(service, 'gpt-5', NOW)
+    await rate(service, 'gpt-5', NOW + 1000)
+    expect(reads).toHaveBeenCalledTimes(1)
+    reads.mockClear()
+    await rate(service, 'unlisted', NOW, 'base-m')
+    await rate(service, 'unlisted', NOW, 'base-m')
+    expect(reads).toHaveBeenCalledTimes(2)
   })
 })
