@@ -1,7 +1,8 @@
 /**
  * @fileoverview E2E (spec §6.4): a later boot never touches price history. A sequential
- * second boot adds no rows, and a rate the host set with `upsertPrice` stays the open
- * row. Against real PostgreSQL.
+ * second boot adds no rows, a rate the host set with `upsertPrice` stays the open
+ * row, and a scheduled row and the rows it superseded are left exactly as they were.
+ * Against real PostgreSQL.
  * @layer test
  */
 
@@ -26,6 +27,18 @@ async function priceCounts(): Promise<{ total: bigint; closed: bigint; open: big
            COUNT(*) FILTER (WHERE "effectiveTo" IS NULL)::bigint AS open
     FROM "ai_model_prices"`
   return rows[0] ?? { total: -1n, closed: -1n, open: -1n }
+}
+
+/** Every row of one provider/model key in a stable order, with the columns a boot must not touch. */
+async function keyRows(
+  provider: string,
+  model: string
+): Promise<{ id: string; effectiveFrom: Date; effectiveTo: Date | null; input: bigint }[]> {
+  return pg.prisma.$queryRaw`
+    SELECT "id", "effectiveFrom", "effectiveTo", "inputNanoUsdPerMillion" AS "input"
+    FROM "ai_model_prices"
+    WHERE "provider" = ${provider} AND "model" = ${model} AND "serviceTier" = 'standard'
+    ORDER BY "effectiveFrom", "id"`
 }
 
 describe('E2E — a later boot leaves price history alone (§6.4)', () => {
@@ -80,6 +93,36 @@ describe('E2E — a later boot leaves price history alone (§6.4)', () => {
     })
     expect(rate?.inputNanoUsdPerMillion).toBe(999n)
     expect(history.filter((h) => h.effectiveTo === null)).toHaveLength(1)
+    expect(after).toEqual(before)
+  })
+
+  /** A scheduled row and the row it closed survive a boot untouched: same ids, bounds and rates. */
+  it('leaves a scheduled row and the superseded rows of its key as they were', async () => {
+    const seeded = MODEL_PRICES_SEED.find(
+      (row) => row.model !== 'gpt-5' && row.serviceTier === 'standard'
+    )
+    if (seeded === undefined) throw new Error('seed row for a second model not found')
+    const host = await bootMeteringModule({ store: pg.store, seedFromSnapshot: true })
+    const past = new Date('2026-09-01T00:00:00.000Z')
+    const scheduled = new Date(Date.now() + 30 * 86_400_000)
+    // Written through the store: the service refuses a past date. The past row closes the seed row;
+    // the scheduled row closes the past one at a future instant.
+    await pg.store.upsertPrice({ ...seeded, inputNanoUsdPerMillion: 111n, effectiveFrom: past })
+    await pg.store.upsertPrice({
+      ...seeded,
+      inputNanoUsdPerMillion: 222n,
+      effectiveFrom: scheduled
+    })
+    await host.close()
+    const before = await keyRows(seeded.provider, seeded.model)
+
+    const restarted = await bootMeteringModule({ store: pg.store, seedFromSnapshot: true })
+    await restarted.close()
+    const after = await keyRows(seeded.provider, seeded.model)
+
+    expect(before).toHaveLength(3)
+    expect(before.filter((row) => row.effectiveTo !== null)).toHaveLength(2)
+    expect(before.filter((row) => row.effectiveFrom.getTime() > Date.now())).toHaveLength(1)
     expect(after).toEqual(before)
   })
 })
