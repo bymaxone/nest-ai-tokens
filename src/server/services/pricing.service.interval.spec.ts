@@ -192,7 +192,7 @@ describe('PricingService — a store without nextPriceFrom', () => {
       resolveRate: old.resolveRate.bind(old),
       getPriceHistory: old.getPriceHistory.bind(old),
       listModels: old.listModels.bind(old)
-    } as unknown as ConstructorParameters<typeof PricingService>[1]
+    } as ConstructorParameters<typeof PricingService>[1]
     const options = {
       pricing: { seedFromSnapshot: false, strict: false, cacheTtlMs: 1000, modelAliases: {} }
     } as ResolvedAiTokensOptions
