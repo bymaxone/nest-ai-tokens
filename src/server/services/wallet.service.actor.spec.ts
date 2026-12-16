@@ -137,7 +137,7 @@ describe('WalletService actor', () => {
     ['a lone low surrogate', 'a\udc00b']
   ])('refuses an actor that is %s before it writes', async (_label, actor) => {
     const { service, store, audits } = makeService()
-    const bad = actor as unknown as string
+    const bad = actor as string
     await expectRejectCode(service.grant(REF, { ...GRANT, actor: bad }), 'AI_TOKENS_INVALID_CONFIG')
     await expectRejectCode(
       service.adjust(REF, { ...ADJUST, actor: bad }),
