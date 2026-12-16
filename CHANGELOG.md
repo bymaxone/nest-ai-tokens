@@ -10,10 +10,18 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-15
+
 ### Added
 
 - The module now tells a host that collects capabilities what it provides. `BymaxAiTokensModule` registers one contributor of the `@bymax-one/nest-core` capability contract, declared locally, so the package still loads without that package installed. Every name is always reported, switched on or off. The list is exported as `BYMAX_AI_TOKENS_CAPABILITIES`, with the type `AiTokensCapabilityName`. The contribution carries names and flags only.
 - A build check, `check:published`, now fails when any built file outside `dist/observability/` names `@bymax-one/nest-core`.
+- `PrismaAiTokensStore.summarize(filter, groupBy)` aggregates a usage summary in one SQL `GROUP BY`, so `UsageReportService.summarize` no longer loads every matching ledger row and is not bound by `reporting.maxExportRows` on the official adapter. Group keys and totals equal the in-memory path, and nothing matching gives no row on both. **Apply:** none required; a summary on the Prisma adapter is no longer refused above `reporting.maxExportRows` and refuses a token total above `Number.MAX_SAFE_INTEGER` with `AI_TOKENS_STORE_ERROR`. Cache savings are priced at each record's `occurredAt` on both paths. Row order is not guaranteed equal between the two paths, so sort when order matters.
+
+### Changed
+
+- The `server` and `observability` size budgets in `check:size` are the measured brotli size plus 30 bytes, and each comment states the measure. The `server` bundle is 70,628 bytes brotli, up 362 bytes for the capability contributor.
+- `@bymax-one/nest-core` `^1.8.4` is a development dependency, read only by the spec that pins the local capability contract to the published one. The optional peer stays `^1.8.0`. **Apply:** none; no existing API changed.
 
 ## [1.4.1] - 2026-12-15
 
@@ -24,10 +32,6 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 ### Changed
 
 - Text that reaches a store, a lock or a counter key (arguments, read filters, budget features, budget movement keys, `acquireSeedLock` and `RedisBudgetCounterStore` keys) must be well-formed UTF-16. **Apply:** a host that passes text with a lone surrogate gets `AI_TOKENS_INVALID_CONFIG`; U+FFFD and valid surrogate pairs are still accepted and stay distinct.
-
-### Added
-
-- `PrismaAiTokensStore.summarize(filter, groupBy)` aggregates a usage summary in one SQL `GROUP BY`, so `UsageReportService.summarize` no longer loads every matching ledger row and is not bound by `reporting.maxExportRows` on the official adapter. Group keys and totals equal the in-memory path, and nothing matching gives no row on both. **Apply:** none required; a summary on the Prisma adapter is no longer refused above `reporting.maxExportRows` and refuses a token total above `Number.MAX_SAFE_INTEGER` with `AI_TOKENS_STORE_ERROR`. Cache savings are priced at each record's `occurredAt` on both paths. Row order is not guaranteed equal between the two paths, so sort when order matters.
 
 ## [1.4.0] - 2026-12-15
 
@@ -1624,4 +1628,5 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.3.3]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.2...v1.3.3
 [1.4.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.3.3...v1.4.0
 [1.4.1]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.4.0...v1.4.1
-[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.4.1...HEAD
+[1.5.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.4.1...v1.5.0
+[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.5.0...HEAD
