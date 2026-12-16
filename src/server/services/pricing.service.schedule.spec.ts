@@ -471,15 +471,23 @@ describe('PricingService.upsertPrice — the rule runs where the history is read
     expect(heard).toHaveLength(1)
   })
 
-  /** With `replaceScheduled` both succeed, and the second audit names the row the first one wrote. */
+  /** With `replaceScheduled` both succeed, and whichever wrote second names the row the other one wrote. */
   it('audits the row a concurrent replacement ended', async () => {
-    const { service, heard } = build()
+    const { service, store, heard } = build()
     const date = new Date(NOW + DAY_MS)
-    const first = await service.upsertPrice(price(1n, date))
-    const second = await service.upsertPrice(price(2n, date), { replaceScheduled: true })
-    expect(heard[1]?.details.replacedScheduledPriceVersionIds).toEqual([first.id])
-    expect(await rateAt(service, NOW + DAY_MS)).toBe(2n)
-    expect(second.effectiveTo).toBeNull()
+    const [one, other] = await Promise.all([
+      service.upsertPrice(price(1n, date), { replaceScheduled: true }),
+      service.upsertPrice(price(2n, date), { replaceScheduled: true })
+    ])
+    const open = (await rows(store)).filter((row) => row.effectiveTo === null)
+    expect(open).toHaveLength(1)
+    const survivor = open[0]?.id === one.id ? one : other
+    const ended = survivor === one ? other : one
+    expect(heard).toHaveLength(2)
+    expect(heard.flatMap((event) => event.details.replacedScheduledPriceVersionIds)).toEqual([
+      ended.id
+    ])
+    expect(await rateAt(service, NOW + DAY_MS)).toBe(survivor === one ? 1n : 2n)
   })
 
   /** The date written is the one the rule answered, whatever the store was handed. */

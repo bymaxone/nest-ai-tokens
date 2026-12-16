@@ -107,6 +107,8 @@ export class InMemoryPricingStore implements IPricingStore {
   }
 
   /** Insert `input` at its own date, or now when it has none, with no rule beyond the date. */
+  private lock: Promise<void> = Promise.resolve()
+
   upsertPrice(input: NewPriceVersion): Promise<PriceVersion> {
     return this.upsertPriceVersion(input, () => ({
       effectiveFrom: input.effectiveFrom ?? new Date()
@@ -114,17 +116,26 @@ export class InMemoryPricingStore implements IPricingStore {
   }
 
   upsertPriceVersion(input: NewPriceVersion, decide: PriceUpsertDecision): Promise<PriceVersion> {
+    // The lock is a promise chain: a second upsert starts only after the first has written, like the advisory lock.
+    const turn = this.lock.then(() => this.upsertLocked(input, decide))
+    this.lock = turn.then(
+      () => undefined,
+      () => undefined
+    )
+    return turn
+  }
+
+  private async upsertLocked(
+    input: NewPriceVersion,
+    decide: PriceUpsertDecision
+  ): Promise<PriceVersion> {
     const serviceTier = input.serviceTier ?? 'standard'
-    // One synchronous section: the history read and the write below cannot be interleaved with another upsert.
     const history = this.rows
       .filter((row) => sameTuple(row, input, serviceTier))
       .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())
-    let effectiveFrom: Date
-    try {
-      effectiveFrom = decide(history).effectiveFrom
-    } catch (error) {
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
-    }
+    // Yield between the history read and the write, so an upsert that was not held back would plan on a stale history.
+    await Promise.resolve()
+    const { effectiveFrom } = decide(history)
     for (const row of this.rows) {
       if (
         !sameTuple(row, input, serviceTier) ||
@@ -135,7 +146,7 @@ export class InMemoryPricingStore implements IPricingStore {
     }
     const row = newRow(`price-${String(++this.idSeq)}`, input, serviceTier, effectiveFrom)
     this.rows.push(row)
-    return Promise.resolve(row)
+    return row
   }
 
   getPriceHistory(
