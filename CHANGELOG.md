@@ -15,8 +15,14 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 - The admin-plane calls take an optional `actor`: `WalletService.grant` and `adjust` (in the input), `reconcile`, `BudgetService.upsertBudget` (in the input), `removeBudget`, `rotateWindow`, `MeteringService.reverse`, `LedgerService.verifyChain` and `UsageReportService.export` (a trailing `{ actor }` options argument). The `ai_tokens.audit` event carries it; with none given the event has no `actor` key. An invalid actor is refused with `AI_TOKENS_INVALID_CONFIG` before any write, and a replay with another actor is a replay, not a conflict. The actor reaches the audit event only. **Apply:** none required; read the actor from the verified auth context, as for `scopeResolver`.
 - `AppendEntryOptions.onReplay` and an options argument on `IWalletStore.conditionalDebit`: a store calls `onReplay` once when it returns the entry an earlier call stored. **Apply:** none for a custom store; one that never calls it keeps today's behaviour.
 
+- `PricingService.upsertPrice(input, { actor?, reason?, replaceScheduled? })` schedules a price and emits `ai_tokens.price.upserted` (tuple, `priceVersionId`, `effectiveFrom`, superseded, closed and replaced row ids, rates as decimal strings, empty `tenantId` meaning platform-wide). **Apply:** restrict the route that calls it to platform operators; subscribe to the event if you audit price changes.
+
 ### Changed
 
+- `upsertPrice` refuses an `effectiveFrom` more than 5 s in the past (`AI_TOKENS_INVALID_CONFIG`); within 5 s or absent it means now; a future date schedules the row. **Apply:** a caller that back-dated a price must seed it through the store, or stop back-dating. A second upsert for a tuple with a scheduled row is refused unless its `effectiveFrom` is later, or `replaceScheduled: true` is passed.
+- Price intervals are half-open: `IPricingStore.resolveRate` matches `effectiveFrom <= at < effectiveTo`, and `upsertPrice` closes the row in effect at `effectiveFrom` (not only the open row), collapsing rows dated at or after it to zero length. **Apply:** a custom `IPricingStore` must follow the contract in the `IPricingStore` JSDoc; the Prisma adapter does.
+- An audit listener that throws no longer fails `LedgerService.verifyChain` or `UsageReportService.export`; the error is swallowed, as for the other admin calls. **Apply:** none; do not rely on a listener to abort these calls.
+- An unknown key in the options of an admin call is still ignored, as before; no method option in the library refuses unknown keys. **Apply:** none.
 - A `grant`, `adjust` or `debit` replayed under the same idempotency key no longer emits a second `ai_tokens.wallet.granted`, `ai_tokens.wallet.depleted` or `ai_tokens.audit`. **Apply:** a subscriber that counted these events once per call stops receiving the duplicate; a custom `IWalletStore` must call `onReplay` to get the same.
 
 ## [1.5.0] - 2026-12-15

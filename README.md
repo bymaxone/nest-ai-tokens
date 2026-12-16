@@ -87,14 +87,14 @@ needs them is enabled. OpenTelemetry is not a dependency at all: you hand the li
 
 ## 📦 Subpath Exports
 
-| Subpath                            | What it contains                                                                   | Runtime deps       |
-| ---------------------------------- | ---------------------------------------------------------------------------------- | ------------------ |
-| `@bymax-one/nest-ai-tokens`        | Dynamic module, services, guard, interceptor, decorators, collector, ports, errors | NestJS (peer)      |
-| `@bymax-one/nest-ai-tokens/shared` | Normalizers, pure cost math, types, catalogs, error codes                          | Zero               |
-| `@bymax-one/nest-ai-tokens/prices` | `MODEL_PRICES_SEED` — pinned price snapshot (data-only, large; imported lazily)    | Zero               |
-| `@bymax-one/nest-ai-tokens/prisma` | `PrismaAiTokensStore` — the official PostgreSQL adapter                            | Your Prisma client |
-| `@bymax-one/nest-ai-tokens/redis`  | `RedisBudgetCounterStore` — optional fast budget counter                           | `ioredis` (peer)   |
-| `@bymax-one/nest-ai-tokens/observability` | Prometheus metrics, readiness indicator, OpenTelemetry spans                | `@bymax-one/nest-core`, `@prometheus-io/client`, `@opentelemetry/api` (optional peers) |
+| Subpath                                   | What it contains                                                                   | Runtime deps                                                                           |
+| ----------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `@bymax-one/nest-ai-tokens`               | Dynamic module, services, guard, interceptor, decorators, collector, ports, errors | NestJS (peer)                                                                          |
+| `@bymax-one/nest-ai-tokens/shared`        | Normalizers, pure cost math, types, catalogs, error codes                          | Zero                                                                                   |
+| `@bymax-one/nest-ai-tokens/prices`        | `MODEL_PRICES_SEED` — pinned price snapshot (data-only, large; imported lazily)    | Zero                                                                                   |
+| `@bymax-one/nest-ai-tokens/prisma`        | `PrismaAiTokensStore` — the official PostgreSQL adapter                            | Your Prisma client                                                                     |
+| `@bymax-one/nest-ai-tokens/redis`         | `RedisBudgetCounterStore` — optional fast budget counter                           | `ioredis` (peer)                                                                       |
+| `@bymax-one/nest-ai-tokens/observability` | Prometheus metrics, readiness indicator, OpenTelemetry spans                       | `@bymax-one/nest-core`, `@prometheus-io/client`, `@opentelemetry/api` (optional peers) |
 
 > The `./shared` subpath is framework-free and edge-safe — use it in frontends, workers, and edge functions that must not pull NestJS.
 
@@ -184,13 +184,13 @@ import { PrismaAiTokensStore } from '@bymax-one/nest-ai-tokens/prisma'
           return {
             tenantId: user.tenantId,
             scope: { type: 'user', id: user.id },
-            feature: 'workout.generate',
+            feature: 'workout.generate'
           }
         },
-        pricing: { seedFromSnapshot: true }, // seed price table on first boot
-      }),
-    }),
-  ],
+        pricing: { seedFromSnapshot: true } // seed price table on first boot
+      })
+    })
+  ]
 })
 export class AppModule {}
 ```
@@ -209,7 +209,7 @@ import { deriveIdempotencyKey } from '@bymax-one/nest-ai-tokens/shared'
 export class WorkoutAiService {
   constructor(
     private readonly metering: MeteringService,
-    private readonly openai: HostOpenAi, // your own provider client
+    private readonly openai: HostOpenAi // your own provider client
   ) {}
 
   async generate(tenantId: string, userId: string, jobId: string) {
@@ -221,8 +221,8 @@ export class WorkoutAiService {
         tenantId,
         scope: { type: 'user', id: userId },
         feature: 'workout.generate',
-        idempotencyKey: deriveIdempotencyKey({ jobId }), // retry-safe
-      },
+        idempotencyKey: deriveIdempotencyKey({ jobId }) // retry-safe
+      }
     })
     return res.choices[0]?.message.content
   }
@@ -252,7 +252,7 @@ import {
   RequireBudget,
   MeteringService,
   toJsonSafe,
-  providerPresets,
+  providerPresets
 } from '@bymax-one/nest-ai-tokens'
 import { AiService } from './ai.service' // your wrapper over the provider SDK
 
@@ -262,7 +262,7 @@ import { AiService } from './ai.service' // your wrapper over the provider SDK
 export class AiController {
   constructor(
     private readonly metering: MeteringService,
-    private readonly ai: AiService,
+    private readonly ai: AiService
   ) {}
 
   @Post('summarize')
@@ -271,7 +271,13 @@ export class AiController {
     // Name the provider and the model: the settle prices the call with the hold's own. A bare `{ tokens }` or `{ amountNanoUsd }`
     // estimate settles on `context.baseModel` instead (a model listed for the preset's provider), and with none, or with no preset, the guard refuses it under strict pricing on a rate-table mode
     // when the price list has no price for that provider and model (with `pricing.strict: false` it is recorded at 0 USD).
-    estimate: { provider: 'anthropic', model: 'claude-opus-4', operation: 'chat', inputTokens: 2_000, maxOutputTokens: 1_000 },
+    estimate: {
+      provider: 'anthropic',
+      model: 'claude-opus-4',
+      operation: 'chat',
+      inputTokens: 2_000,
+      maxOutputTokens: 1_000
+    }
   })
   @Meter({
     feature: 'doc.summarize',
@@ -279,7 +285,7 @@ export class AiController {
     preset: providerPresets.anthropic,
     // The anthropic normalizer reads the whole provider response (its `usage` and its `model`), so extract that, not `result.usage`.
     extract: (result) => (result as { response: unknown }).response,
-    exposeHeaders: true,
+    exposeHeaders: true
   })
   async summarize(@Body() dto: { content: string }) {
     // Guard checks budget and places a hold; interceptor settles it with the handler's actual usage.
@@ -290,7 +296,7 @@ export class AiController {
   async myUsage(@Req() req: { user: { tenantId: string; id: string } }) {
     const status = await this.metering.getStatus(req.user.tenantId, {
       type: 'user',
-      id: req.user.id,
+      id: req.user.id
     })
     return toJsonSafe(status) // bigint → decimal strings for JSON serialization
   }
@@ -309,31 +315,31 @@ The two work over HTTP, RPC, WebSockets and GraphQL, including root resolvers. Y
 
 `BymaxAiTokensModule.forRoot(options)` / `.forRootAsync({ useFactory })` accept `BymaxAiTokensModuleOptions`:
 
-| Option                      | Type                                  | Default          | Purpose                                                                          |
-| --------------------------- | ------------------------------------- | ---------------- | -------------------------------------------------------------------------------- |
-| `store`                     | `IAiTokensStore`                      | — (required)     | Persistence adapter (use `PrismaAiTokensStore`)                                  |
-| `scopeResolver`             | `(ctx) => MeteringContext`            | —                | Resolves the caller's scope from the request (required for guard/interceptor)    |
-| `ratingMode`                | `'rate-table' \| 'provider-reported'` | `'rate-table'`   | Default cost rating mode                                                         |
-| `markup`                    | `number \| IMarkupPolicy`             | `1.0`            | The resale multiplier (e.g. `4.0` = 4× provider cost)                            |
-| `currency`                  | `string`                              | `'USD'`          | Presentation currency for reports; persisted money is always nano-USD            |
-| `fx`                        | `(date, currency) => bigint`          | —                | USD → `currency` rate; required when `currency` is not `'USD'`                   |
-| `tokenizer`                 | `ITokenizer`                          | —                | Token counter exposed on `BYMAX_AI_TOKENS_TOKENIZER`; `hold()` does not call it  |
-| `pricing.strict`            | `boolean`                             | `true`           | Throw `AI_TOKENS_PRICE_NOT_FOUND` when no rate matches; off stores cost 0        |
-| `ledger.hashChain`          | `boolean`                             | `false`          | Per-tenant hash chain over posted records, checked by `verifyChain`              |
-| `wallets.overdraftNanoUsd`  | `bigint`                              | `0n`             | Negative balance a wallet may reach before a debit fails                         |
-| `budgets.failClosed`        | `boolean`                             | `true`           | Keep enforcing the hard ceiling when the counter store is unavailable            |
-| `content.store`             | `IContentStore`                       | — (off)          | Opt-in sidecar for prompt/response text, via `content.mask`; never in the ledger |
-| `pricing.seedFromSnapshot`  | `boolean`                             | `true`           | Add seed rows only for combinations with no price row; never changes a price     |
-| `wallets.creditRateNanoUsd` | `bigint`                              | `1_000_000_000n` | Exchange rate: 1 credit = this many nano-USD                                     |
-| `wallets.burnOrder`         | `'expiry' \| 'priority' \| 'fifo'`    | `'expiry'`       | Order in which grants are consumed                                               |
-| `budgets.defaultPolicy`     | `'block' \| 'throttle' \| 'allow'`    | `'block'`        | Default enforcement when a budget is exhausted                                   |
-| `budgets.alertThresholds`   | `number[]`                            | `[0.8, 1.0]`     | Soft-threshold events at these fractions                                         |
-| `holds.ttlSeconds`          | `number`                              | `3600`           | Spend-hold TTL; the reaper voids expired holds                                   |
-| `settlement.enabled`        | `boolean`                             | `true`           | Run the settlement sweep with the reaper |
-| `settlement.graceSeconds`   | `number`                              | `300`            | How long a row's effects may stay owed before the sweep runs them (1 to 2,147,483) |
-| `settlement.retentionSeconds` | `number`                            | `604800`         | How long the record of a budget movement is kept after it was given back or its row ended; must exceed `graceSeconds` and `holds.ttlSeconds` |
-| `telemetry.sink`            | `ITelemetrySink`                      | — (off)          | Your OpenTelemetry sink; the library ships none and telemetry is off without it  |
-| `telemetry.metrics`         | `boolean`                             | `true`           | Emit token-usage and duration metrics when a sink is present                     |
+| Option                        | Type                                  | Default          | Purpose                                                                                                                                      |
+| ----------------------------- | ------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `store`                       | `IAiTokensStore`                      | — (required)     | Persistence adapter (use `PrismaAiTokensStore`)                                                                                              |
+| `scopeResolver`               | `(ctx) => MeteringContext`            | —                | Resolves the caller's scope from the request (required for guard/interceptor)                                                                |
+| `ratingMode`                  | `'rate-table' \| 'provider-reported'` | `'rate-table'`   | Default cost rating mode                                                                                                                     |
+| `markup`                      | `number \| IMarkupPolicy`             | `1.0`            | The resale multiplier (e.g. `4.0` = 4× provider cost)                                                                                        |
+| `currency`                    | `string`                              | `'USD'`          | Presentation currency for reports; persisted money is always nano-USD                                                                        |
+| `fx`                          | `(date, currency) => bigint`          | —                | USD → `currency` rate; required when `currency` is not `'USD'`                                                                               |
+| `tokenizer`                   | `ITokenizer`                          | —                | Token counter exposed on `BYMAX_AI_TOKENS_TOKENIZER`; `hold()` does not call it                                                              |
+| `pricing.strict`              | `boolean`                             | `true`           | Throw `AI_TOKENS_PRICE_NOT_FOUND` when no rate matches; off stores cost 0                                                                    |
+| `ledger.hashChain`            | `boolean`                             | `false`          | Per-tenant hash chain over posted records, checked by `verifyChain`                                                                          |
+| `wallets.overdraftNanoUsd`    | `bigint`                              | `0n`             | Negative balance a wallet may reach before a debit fails                                                                                     |
+| `budgets.failClosed`          | `boolean`                             | `true`           | Keep enforcing the hard ceiling when the counter store is unavailable                                                                        |
+| `content.store`               | `IContentStore`                       | — (off)          | Opt-in sidecar for prompt/response text, via `content.mask`; never in the ledger                                                             |
+| `pricing.seedFromSnapshot`    | `boolean`                             | `true`           | Add seed rows only for combinations with no price row; never changes a price                                                                 |
+| `wallets.creditRateNanoUsd`   | `bigint`                              | `1_000_000_000n` | Exchange rate: 1 credit = this many nano-USD                                                                                                 |
+| `wallets.burnOrder`           | `'expiry' \| 'priority' \| 'fifo'`    | `'expiry'`       | Order in which grants are consumed                                                                                                           |
+| `budgets.defaultPolicy`       | `'block' \| 'throttle' \| 'allow'`    | `'block'`        | Default enforcement when a budget is exhausted                                                                                               |
+| `budgets.alertThresholds`     | `number[]`                            | `[0.8, 1.0]`     | Soft-threshold events at these fractions                                                                                                     |
+| `holds.ttlSeconds`            | `number`                              | `3600`           | Spend-hold TTL; the reaper voids expired holds                                                                                               |
+| `settlement.enabled`          | `boolean`                             | `true`           | Run the settlement sweep with the reaper                                                                                                     |
+| `settlement.graceSeconds`     | `number`                              | `300`            | How long a row's effects may stay owed before the sweep runs them (1 to 2,147,483)                                                           |
+| `settlement.retentionSeconds` | `number`                              | `604800`         | How long the record of a budget movement is kept after it was given back or its row ended; must exceed `graceSeconds` and `holds.ttlSeconds` |
+| `telemetry.sink`              | `ITelemetrySink`                      | — (off)          | Your OpenTelemetry sink; the library ships none and telemetry is off without it                                                              |
+| `telemetry.metrics`           | `boolean`                             | `true`           | Emit token-usage and duration metrics when a sink is present                                                                                 |
 
 The options are checked when the module is configured. `budgets.defaultPolicy`, the `policy` of a budget passed to `upsertBudget`
 (checked at that call), and `ratingMode` accept only the values in the table; any other value throws `AI_TOKENS_INVALID_CONFIG`,
@@ -400,8 +406,8 @@ BymaxAiTokensModule.forRootAsync({
   useFactory: (prisma: PrismaService) => ({
     store: new PrismaAiTokensStore(prisma),
     markup: 4.0, // 4× resale margin
-    wallets: { creditRateNanoUsd: 5_000_000_000n }, // sell credits at $5 each
-  }),
+    wallets: { creditRateNanoUsd: 5_000_000_000n } // sell credits at $5 each
+  })
 })
 
 // Example ledger entry:
@@ -420,9 +426,27 @@ await pricing.upsertPrice({
   model: 'my-model', // the model id your calls report
   operation: 'chat',
   inputNanoUsdPerMillion: 3_000_000_000n, // $3 per million input tokens
-  outputNanoUsdPerMillion: 15_000_000_000n, // $15 per million output tokens
+  outputNanoUsdPerMillion: 15_000_000_000n // $15 per million output tokens
 })
 ```
+
+**Scheduling a price.** `upsertPrice(input, { actor?, reason?, replaceScheduled? })` accepts an `effectiveFrom` that is
+now or later:
+
+- Absent, or within 5 s of the clock (the tolerance `WalletService.getBalance` uses for `asOf`), means now. A date further in
+  the past is refused with `AI_TOKENS_INVALID_CONFIG` and nothing is written.
+- A future date schedules the change: the row in effect at that date ends there, the new row starts there, and `resolveRate`
+  answers the old rate until that instant and the new one from it (an interval is half-open: `effectiveFrom <= at < effectiveTo`).
+- A second upsert for a tuple that already has a scheduled row is refused (reason `a scheduled price exists`) unless its
+  `effectiveFrom` is later than the scheduled row's. With `replaceScheduled: true` it supersedes the scheduled row at the new
+  date instead; the superseded row stays in the history, ending where it began, and never answers.
+- `reason` (1 to 500 characters) and `actor` reach the `ai_tokens.price.upserted` audit event, never the price row.
+
+Every upsert emits `ai_tokens.price.upserted` with the tuple, the new `priceVersionId`, `effectiveFrom`, the row it superseded
+(`supersededPriceVersionId`, or `null`), every row it closed or replaced, and the rates as decimal strings. A price event has no
+tenant: an empty `tenantId` on an audit event means platform-wide. The route that calls `upsertPrice` changes what every tenant
+is billed, so restrict it to platform operators. A later boot with `seedFromSnapshot` leaves scheduled and superseded rows
+untouched.
 
 For per-tenant or per-feature pricing, implement `IMarkupPolicy`:
 
@@ -450,8 +474,8 @@ await wallets.grant(
     amountNanoUsd: 25_000_000_000n, // $25 in credits
     expiresAt: nextRenewal,
     idempotencyKey: `allowance:${userId}:${cycle}`,
-    reason: 'monthly plan allowance',
-  },
+    reason: 'monthly plan allowance'
+  }
 )
 
 // Credits are debited automatically when the ledger posts a billed cost.
@@ -492,7 +516,7 @@ await wallets.refund(ref, {
   usageRecordId: 'u-1',
   idempotencyKey: 'refund:u-1',
   reason: 'provider error',
-  restore: 'source',
+  restore: 'source'
 })
 ```
 
@@ -540,7 +564,7 @@ await budgets.upsertBudget({
   window: 'month',
   anchorAt: subscription.renewalDate, // renewal-anchored window
   softThresholds: [0.8, 1.0],
-  policy: 'block',
+  policy: 'block'
 })
 
 // Check status:
@@ -573,7 +597,7 @@ another realm and a subclass of `Date` are dates, at the JSON boundary of `toJso
 const collector = new StreamUsageCollector({
   provider: 'openai',
   model: 'gpt-5-mini',
-  preset: providerPresets.openaiChat,
+  preset: providerPresets.openaiChat
 })
 
 const hold = await metering.hold(ctx, {
@@ -581,7 +605,7 @@ const hold = await metering.hold(ctx, {
   model: 'gpt-5-mini',
   operation: 'chat',
   inputTokens: estimatedInput,
-  maxOutputTokens: 1024,
+  maxOutputTokens: 1024
 })
 
 try {
@@ -589,7 +613,7 @@ try {
     model: 'gpt-5-mini',
     messages,
     stream: true,
-    stream_options: { include_usage: true },
+    stream_options: { include_usage: true }
   })
   for await (const chunk of stream) {
     collector.push(chunk) // accumulates chunks, watches for the final usage object
@@ -621,7 +645,7 @@ const summary = await reports.summarize({
   scope: { type: 'user', id: userId },
   from: thirtyDaysAgo,
   to: now,
-  groupBy: ['feature', 'model'],
+  groupBy: ['feature', 'model']
 })
 
 // Export as CSV (streaming):
@@ -641,26 +665,27 @@ return toJsonSafe(status) // bigint → decimal strings
 
 When `@nestjs/event-emitter` is installed and `EventEmitterModule.forRoot()` is registered, the library emits typed events on the NestJS event bus:
 
-| Event                                 | When                                                      |
-| ------------------------------------- | --------------------------------------------------------- |
-| `ai_tokens.usage.recorded`            | A usage record is posted to the ledger                    |
-| `ai_tokens.usage.reversed`            | A record is reversed by a compensating entry              |
-| `ai_tokens.hold.released`             | A hold is released without charging                       |
-| `ai_tokens.hold.release_failed`       | A hold could not be released after its handler threw      |
-| `ai_tokens.settle.failed`             | The interceptor or `meter()` left a served call unsettled |
-| `ai_tokens.budget.threshold_crossed`  | A soft threshold is crossed                               |
+| Event                                 | When                                                                                                                                                                                                                                                                          |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ai_tokens.usage.recorded`            | A usage record is posted to the ledger                                                                                                                                                                                                                                        |
+| `ai_tokens.usage.reversed`            | A record is reversed by a compensating entry                                                                                                                                                                                                                                  |
+| `ai_tokens.hold.released`             | A hold is released without charging                                                                                                                                                                                                                                           |
+| `ai_tokens.hold.release_failed`       | A hold could not be released after its handler threw                                                                                                                                                                                                                          |
+| `ai_tokens.settle.failed`             | The interceptor or `meter()` left a served call unsettled                                                                                                                                                                                                                     |
+| `ai_tokens.budget.threshold_crossed`  | A soft threshold is crossed                                                                                                                                                                                                                                                   |
 | `ai_tokens.budget.exceeded`           | A budget is exhausted: `policy` is `block`, `allow` or `throttle`. A `block` is announced by the guard when it refuses the request, or at consume time when the charge is refused. The guard's event names the payer's scope; the consume-time event names the budget's scope |
-| `ai_tokens.budget.projected_exceeded` | An estimate would exceed a budget                         |
-| `ai_tokens.wallet.granted`            | Credit is granted to a wallet                             |
-| `ai_tokens.wallet.low_balance`        | _Reserved._ Declared in the catalog; nothing emits it yet |
-| `ai_tokens.wallet.depleted`           | A wallet balance reaches zero                             |
-| `ai_tokens.wallet.insufficient`       | A debit was refused for lack of credit                    |
-| `ai_tokens.price.missing`             | No rate is in effect for a model at the call timestamp    |
-| `ai_tokens.audit`                     | An auditable operation completed. Carries `actor` when the admin call was given one (see below) |
+| `ai_tokens.budget.projected_exceeded` | An estimate would exceed a budget                                                                                                                                                                                                                                             |
+| `ai_tokens.wallet.granted`            | Credit is granted to a wallet                                                                                                                                                                                                                                                 |
+| `ai_tokens.wallet.low_balance`        | _Reserved._ Declared in the catalog; nothing emits it yet                                                                                                                                                                                                                     |
+| `ai_tokens.wallet.depleted`           | A wallet balance reaches zero                                                                                                                                                                                                                                                 |
+| `ai_tokens.wallet.insufficient`       | A debit was refused for lack of credit                                                                                                                                                                                                                                        |
+| `ai_tokens.price.missing`             | No rate is in effect for a model at the call timestamp                                                                                                                                                                                                                        |
+| `ai_tokens.price.upserted`            | A price version is written or scheduled. `tenantId` is empty: the change is platform-wide                                                                                                                                                                                     |
+| `ai_tokens.audit`                     | An auditable operation completed. Carries `actor` when the admin call was given one (see below)                                                                                                                                                                               |
 
 All event payloads use `bigint` nano-USD internally and `string` decimal at JSON boundaries.
 
-**Who did it.** The admin-plane calls take an optional `actor` (1 to 256 characters, no control character, no line or paragraph separator, no text-direction control, no lone surrogate): `WalletService.grant` and `adjust` and `BudgetService.upsertBudget` in the input, and `WalletService.reconcile`, `BudgetService.removeBudget` and `rotateWindow`, `MeteringService.reverse`, `LedgerService.verifyChain` and `UsageReportService.export` in a trailing `{ actor }` options argument. The `ai_tokens.audit` event carries it as `actor`; with none given the event has no `actor` key. The actor is trusted input like `scopeResolver`: read it from the host's **verified** auth context, never from the request body or query. It reaches the audit event and nothing else: not a wallet entry, a budget row, the payload hash, a log line or a metric label. A replay of a call with another actor is a replay, not `AI_TOKENS_IDEMPOTENCY_CONFLICT`. An invalid actor is refused with `AI_TOKENS_INVALID_CONFIG` before anything is written, and an audit listener that throws never fails the call.
+**Who did it.** The admin-plane calls take an optional `actor` (1 to 256 characters, no control character, no line or paragraph separator, no text-direction control, no lone surrogate): `WalletService.grant` and `adjust` and `BudgetService.upsertBudget` in the input, and `WalletService.reconcile`, `BudgetService.removeBudget` and `rotateWindow`, `MeteringService.reverse`, `LedgerService.verifyChain` and `UsageReportService.export` in a trailing `{ actor }` options argument. The `ai_tokens.audit` event carries it as `actor`; with none given the event has no `actor` key. The actor is trusted input like `scopeResolver`: read it from the host's **verified** auth context, never from the request body or query. It reaches the audit event and nothing else: not a wallet entry, a budget row, the payload hash, a log line or a metric label. A replay of a call with another actor is a replay, not `AI_TOKENS_IDEMPOTENCY_CONFLICT`. An invalid actor is refused with `AI_TOKENS_INVALID_CONFIG` before anything is written, and an audit listener that throws never fails the call. `PricingService.upsertPrice` takes the same `actor` in its trailing options. The `reason` of `WalletService.grant` and `adjust` is stored on the wallet entry and shown to the wallet owner wherever entries are listed, so write it for them.
 
 **A replay announces nothing.** A `grant`, `adjust` or `debit` repeated under the same idempotency key returns the stored entry and emits no second `ai_tokens.wallet.granted`, `ai_tokens.wallet.depleted` or `ai_tokens.audit`. A custom `IWalletStore` tells the service about a replay by calling the optional `onReplay` of the options of `appendEntry` and `conditionalDebit` once, when it returns the entry an earlier call stored. The option is additive: a store that never calls it keeps the earlier behaviour, in which every write counts as fresh.
 
@@ -687,24 +712,24 @@ not be read back after the failure, the row may exist all the same: check the le
 
 All errors are `AiTokensException extends HttpException`. Use the exported `AI_TOKENS_ERROR_CODES` catalog in switch/catch:
 
-| Code                             | HTTP | When                                                                             |
-| -------------------------------- | ---- | -------------------------------------------------------------------------------- |
-| `AI_TOKENS_NOT_CONFIGURED`       | 503  | Reserved; nothing raises it                                                      |
+| Code                             | HTTP | When                                                                                                |
+| -------------------------------- | ---- | --------------------------------------------------------------------------------------------------- |
+| `AI_TOKENS_NOT_CONFIGURED`       | 503  | Reserved; nothing raises it                                                                         |
 | `AI_TOKENS_INVALID_CONFIG`       | 500  | Bad markup, negative limits, a date that is not a valid `Date`, missing `scopeResolver`, missing fx |
-| `AI_TOKENS_UNKNOWN_PROVIDER`     | 400  | No preset/normalizer and usage is not already `NormalizedUsage`                  |
-| `AI_TOKENS_USAGE_MALFORMED`      | 422  | Normalizer could not read required token fields                                  |
-| `AI_TOKENS_PRICE_NOT_FOUND`      | 422  | No effective-dated rate after the model-resolution chain (strict mode)           |
-| `AI_TOKENS_FX_REQUIRED`          | 500  | `currency !== 'USD'` with no `fx` resolver                                       |
-| `AI_TOKENS_BUDGET_EXCEEDED`      | 402  | A hard spend budget blocks the call                                              |
-| `AI_TOKENS_QUOTA_EXCEEDED`       | 429  | A hard token/count quota blocks the call                                         |
-| `AI_TOKENS_INSUFFICIENT_CREDITS` | 402  | Wallet debit failed (balance + overdraft below amount)                           |
-| `AI_TOKENS_HOLD_NOT_FOUND`       | 404  | `capture()`/`release()` on an unknown hold or one of another caller              |
-| `AI_TOKENS_HOLD_EXPIRED`         | 410  | `capture()` after the reaper swept the hold (retry via `record()`)               |
-| `AI_TOKENS_HOLD_ALREADY_SETTLED` | 409  | `capture()` after `release()`                                                    |
-| `AI_TOKENS_IDEMPOTENCY_CONFLICT` | 409  | Same idempotency key, different request; or reversing an already-reversed or a compensating record |
-| `AI_TOKENS_STREAM_USAGE_MISSING` | 422  | Stream ended without provider usage and no tokenizer fallback available          |
-| `AI_TOKENS_STORE_ERROR`          | 500  | Persistence adapter raised an error that retrying does not fix                   |
-| `AI_TOKENS_STORE_UNAVAILABLE`    | 503  | Persistence adapter cannot serve the call now; retry it (no `Retry-After` is set) |
+| `AI_TOKENS_UNKNOWN_PROVIDER`     | 400  | No preset/normalizer and usage is not already `NormalizedUsage`                                     |
+| `AI_TOKENS_USAGE_MALFORMED`      | 422  | Normalizer could not read required token fields                                                     |
+| `AI_TOKENS_PRICE_NOT_FOUND`      | 422  | No effective-dated rate after the model-resolution chain (strict mode)                              |
+| `AI_TOKENS_FX_REQUIRED`          | 500  | `currency !== 'USD'` with no `fx` resolver                                                          |
+| `AI_TOKENS_BUDGET_EXCEEDED`      | 402  | A hard spend budget blocks the call                                                                 |
+| `AI_TOKENS_QUOTA_EXCEEDED`       | 429  | A hard token/count quota blocks the call                                                            |
+| `AI_TOKENS_INSUFFICIENT_CREDITS` | 402  | Wallet debit failed (balance + overdraft below amount)                                              |
+| `AI_TOKENS_HOLD_NOT_FOUND`       | 404  | `capture()`/`release()` on an unknown hold or one of another caller                                 |
+| `AI_TOKENS_HOLD_EXPIRED`         | 410  | `capture()` after the reaper swept the hold (retry via `record()`)                                  |
+| `AI_TOKENS_HOLD_ALREADY_SETTLED` | 409  | `capture()` after `release()`                                                                       |
+| `AI_TOKENS_IDEMPOTENCY_CONFLICT` | 409  | Same idempotency key, different request; or reversing an already-reversed or a compensating record  |
+| `AI_TOKENS_STREAM_USAGE_MISSING` | 422  | Stream ended without provider usage and no tokenizer fallback available                             |
+| `AI_TOKENS_STORE_ERROR`          | 500  | Persistence adapter raised an error that retrying does not fix                                      |
+| `AI_TOKENS_STORE_UNAVAILABLE`    | 503  | Persistence adapter cannot serve the call now; retry it (no `Retry-After` is set)                   |
 
 ### Set a connect timeout on the database client
 
@@ -722,47 +747,47 @@ Every operational line the library writes is one object through the Nest `Logger
 code, `message` is fixed library text, and every other key is a closed value or a number. The message and the fields never carry the text of a host's error, a prompt, an amount or a key's value. A line that
 used to carry a dotted tag (`ai_tokens.hold_reaper.tick_stalled`) keeps it at the front of `message`, so a search on it still matches.
 
-| Event                                      | Level | Fields                                           | When |
-| ------------------------------------------ | ----- | ------------------------------------------------ | ---- |
-| `AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR`     | warn  | `code` (when the failure has one)                | An error event of a Redis client the counter store created |
-| `AI_TOKENS_ORPHAN_CLAIM_LATE_APPEND`       | warn  | `claimId`                                        | A ledger append met the claim row the orphan sweep left under its key |
-| `AI_TOKENS_TELEMETRY_SINK_FAILED`          | warn  | `error`                                          | A telemetry sink threw or rejected |
-| `AI_TOKENS_HOLD_RELEASE_FAILED`            | warn  | `holdId`, or `error` when the line itself failed | The interceptor could not release a hold after a handler error; the reaper reclaims it |
-| `AI_TOKENS_REAPER_SCAN_FAILED`             | warn  | `error`                                          | The scan of expired holds or of rows owing effects failed; the tick ends |
-| `AI_TOKENS_REAPER_SETTLEMENT_FAILED`       | warn  | `count`, `first`                                 | Rows the settlement sweep could not finish in a tick |
-| `AI_TOKENS_REAPER_ORPHAN_INACTIVE`         | warn  | none                                             | Once at boot: the wallet store cannot list debits across wallets |
-| `AI_TOKENS_REAPER_TICK_SKIPPED`            | warn  | none                                             | Once per run of ticks that found the previous sweep still running |
-| `AI_TOKENS_REAPER_TICK_STALLED`            | warn  | `seconds`                                        | A sweep ran too long and was abandoned |
-| `AI_TOKENS_REAPER_SWEEP_BLOCKED`           | warn  | none                                             | Once per run of ticks while two sweeps are still running |
-| `AI_TOKENS_REAPER_SWEEP_FAILED`            | warn  | `error`                                          | A timer-driven sweep rejected |
-| `AI_TOKENS_REAPER_HOLD_FAILED`             | warn  | `holdId`                                         | One expired hold could not be reaped |
-| `AI_TOKENS_BUDGET_SWEEP_SCAN_FAILED`       | warn  | `error`                                          | The listing of stale budget references failed |
-| `AI_TOKENS_BUDGET_SWEEP_PRUNE_SKIPPED`     | warn  | `tenants` (when per tenant)                      | Given-back pruning is paused because an owed marker is older than the retention |
-| `AI_TOKENS_BUDGET_SWEEP_SETTLE_FAILED`     | warn  | `count`                                          | References a tick could not settle |
-| `AI_TOKENS_ORPHAN_SWEEP_SCAN_FAILED`       | warn  | `error`                                          | The listing of wallet debits failed |
-| `AI_TOKENS_ORPHAN_SWEEP_SETTLE_FAILED`     | warn  | `count`                                          | Debits a tick could not settle |
-| `AI_TOKENS_SETTLE_FAILED`                  | warn  | `where`, `holdId` (when present), `error`        | A served call was not settled, or its settle-failed event was not delivered |
-| `AI_TOKENS_ON_THROTTLE_FAILED`             | warn  | `error`                                          | The `onThrottle` callback threw or rejected |
-| `AI_TOKENS_EMITTER_LISTENER_FAILED`        | error | `eventType`, `eventId`                           | An event-emitter listener threw |
-| `AI_TOKENS_SINK_DELIVERY_FAILED`           | error | `eventType`, `eventId`                           | The event sink failed to deliver |
-| `AI_TOKENS_SINK_DELIVERY_TIMED_OUT`        | warn  | `eventType`, `eventId`                           | An event sink had not settled after 5 s; it was left running and the call went on |
-| `AI_TOKENS_ROLLBACK_HOLD_REFUND_FAILED`    | warn  | none                                             | The wallet refund of a hold rollback failed |
-| `AI_TOKENS_ROLLBACK_BUDGET_RELEASE_FAILED` | warn  | none                                             | The budget release of a hold rollback failed |
-| `AI_TOKENS_REVERSAL_REFUND_FAILED`         | warn  | none                                             | The wallet refund of a reversal failed |
-| `AI_TOKENS_REVERSAL_BUDGET_RELEASE_FAILED` | warn  | none                                             | The budget release of a reversal failed |
-| `AI_TOKENS_WITHDRAW_REFUND_FAILED`         | warn  | none                                             | The wallet refund of a withdrawn enforcement failed |
-| `AI_TOKENS_WITHDRAW_BUDGET_RELEASE_FAILED` | warn  | none                                             | The budget release of a withdrawn enforcement failed |
-| `AI_TOKENS_OWED_CLEAR_FAILED`              | warn  | `recordId`                                       | The effects-owed marker of a row could not be cleared |
-| `AI_TOKENS_REVERSAL_LEG_FAILED`            | warn  | `recordId`                                       | A leg of a reversal failed; the settlement sweep finishes it |
-| `AI_TOKENS_BUDGET_COUNTER_RESET_FAILED`    | warn  | `budgetId`                                       | A counter reset on rotation failed |
-| `AI_TOKENS_BUDGET_STORE_UNAVAILABLE`       | warn  | `budgetId`                                       | The budget store is unavailable and the call is allowed (`failClosed` off) |
-| `AI_TOKENS_THROTTLE_NO_CALLBACK`           | warn  | `budgetId`                                       | A budget with policy `throttle` was exceeded and no `onThrottle` is set |
-| `AI_TOKENS_BUDGET_COUNTER_ADJUST_FAILED`   | warn  | `counterKey`                                     | A counter could not be adjusted |
+| Event                                      | Level | Fields                                           | When                                                                                                                                                                                          |
+| ------------------------------------------ | ----- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AI_TOKENS_REDIS_COUNTER_CLIENT_ERROR`     | warn  | `code` (when the failure has one)                | An error event of a Redis client the counter store created                                                                                                                                    |
+| `AI_TOKENS_ORPHAN_CLAIM_LATE_APPEND`       | warn  | `claimId`                                        | A ledger append met the claim row the orphan sweep left under its key                                                                                                                         |
+| `AI_TOKENS_TELEMETRY_SINK_FAILED`          | warn  | `error`                                          | A telemetry sink threw or rejected                                                                                                                                                            |
+| `AI_TOKENS_HOLD_RELEASE_FAILED`            | warn  | `holdId`, or `error` when the line itself failed | The interceptor could not release a hold after a handler error; the reaper reclaims it                                                                                                        |
+| `AI_TOKENS_REAPER_SCAN_FAILED`             | warn  | `error`                                          | The scan of expired holds or of rows owing effects failed; the tick ends                                                                                                                      |
+| `AI_TOKENS_REAPER_SETTLEMENT_FAILED`       | warn  | `count`, `first`                                 | Rows the settlement sweep could not finish in a tick                                                                                                                                          |
+| `AI_TOKENS_REAPER_ORPHAN_INACTIVE`         | warn  | none                                             | Once at boot: the wallet store cannot list debits across wallets                                                                                                                              |
+| `AI_TOKENS_REAPER_TICK_SKIPPED`            | warn  | none                                             | Once per run of ticks that found the previous sweep still running                                                                                                                             |
+| `AI_TOKENS_REAPER_TICK_STALLED`            | warn  | `seconds`                                        | A sweep ran too long and was abandoned                                                                                                                                                        |
+| `AI_TOKENS_REAPER_SWEEP_BLOCKED`           | warn  | none                                             | Once per run of ticks while two sweeps are still running                                                                                                                                      |
+| `AI_TOKENS_REAPER_SWEEP_FAILED`            | warn  | `error`                                          | A timer-driven sweep rejected                                                                                                                                                                 |
+| `AI_TOKENS_REAPER_HOLD_FAILED`             | warn  | `holdId`                                         | One expired hold could not be reaped                                                                                                                                                          |
+| `AI_TOKENS_BUDGET_SWEEP_SCAN_FAILED`       | warn  | `error`                                          | The listing of stale budget references failed                                                                                                                                                 |
+| `AI_TOKENS_BUDGET_SWEEP_PRUNE_SKIPPED`     | warn  | `tenants` (when per tenant)                      | Given-back pruning is paused because an owed marker is older than the retention                                                                                                               |
+| `AI_TOKENS_BUDGET_SWEEP_SETTLE_FAILED`     | warn  | `count`                                          | References a tick could not settle                                                                                                                                                            |
+| `AI_TOKENS_ORPHAN_SWEEP_SCAN_FAILED`       | warn  | `error`                                          | The listing of wallet debits failed                                                                                                                                                           |
+| `AI_TOKENS_ORPHAN_SWEEP_SETTLE_FAILED`     | warn  | `count`                                          | Debits a tick could not settle                                                                                                                                                                |
+| `AI_TOKENS_SETTLE_FAILED`                  | warn  | `where`, `holdId` (when present), `error`        | A served call was not settled, or its settle-failed event was not delivered                                                                                                                   |
+| `AI_TOKENS_ON_THROTTLE_FAILED`             | warn  | `error`                                          | The `onThrottle` callback threw or rejected                                                                                                                                                   |
+| `AI_TOKENS_EMITTER_LISTENER_FAILED`        | error | `eventType`, `eventId`                           | An event-emitter listener threw                                                                                                                                                               |
+| `AI_TOKENS_SINK_DELIVERY_FAILED`           | error | `eventType`, `eventId`                           | The event sink failed to deliver                                                                                                                                                              |
+| `AI_TOKENS_SINK_DELIVERY_TIMED_OUT`        | warn  | `eventType`, `eventId`                           | An event sink had not settled after 5 s; it was left running and the call went on                                                                                                             |
+| `AI_TOKENS_ROLLBACK_HOLD_REFUND_FAILED`    | warn  | none                                             | The wallet refund of a hold rollback failed                                                                                                                                                   |
+| `AI_TOKENS_ROLLBACK_BUDGET_RELEASE_FAILED` | warn  | none                                             | The budget release of a hold rollback failed                                                                                                                                                  |
+| `AI_TOKENS_REVERSAL_REFUND_FAILED`         | warn  | none                                             | The wallet refund of a reversal failed                                                                                                                                                        |
+| `AI_TOKENS_REVERSAL_BUDGET_RELEASE_FAILED` | warn  | none                                             | The budget release of a reversal failed                                                                                                                                                       |
+| `AI_TOKENS_WITHDRAW_REFUND_FAILED`         | warn  | none                                             | The wallet refund of a withdrawn enforcement failed                                                                                                                                           |
+| `AI_TOKENS_WITHDRAW_BUDGET_RELEASE_FAILED` | warn  | none                                             | The budget release of a withdrawn enforcement failed                                                                                                                                          |
+| `AI_TOKENS_OWED_CLEAR_FAILED`              | warn  | `recordId`                                       | The effects-owed marker of a row could not be cleared                                                                                                                                         |
+| `AI_TOKENS_REVERSAL_LEG_FAILED`            | warn  | `recordId`                                       | A leg of a reversal failed; the settlement sweep finishes it                                                                                                                                  |
+| `AI_TOKENS_BUDGET_COUNTER_RESET_FAILED`    | warn  | `budgetId`                                       | A counter reset on rotation failed                                                                                                                                                            |
+| `AI_TOKENS_BUDGET_STORE_UNAVAILABLE`       | warn  | `budgetId`                                       | The budget store is unavailable and the call is allowed (`failClosed` off)                                                                                                                    |
+| `AI_TOKENS_THROTTLE_NO_CALLBACK`           | warn  | `budgetId`                                       | A budget with policy `throttle` was exceeded and no `onThrottle` is set                                                                                                                       |
+| `AI_TOKENS_BUDGET_COUNTER_ADJUST_FAILED`   | warn  | `counterKey`                                     | A counter could not be adjusted                                                                                                                                                               |
 | `AI_TOKENS_BUDGET_COUNTER_OVERFLOW`        | warn  | `counterKey`                                     | A counter overflowed its ceiling (2^53 − 1) and was resynced from the database. The official Redis store throws on a value above it and logs `AI_TOKENS_BUDGET_COUNTER_ADJUST_FAILED` instead |
-| `AI_TOKENS_BUDGET_COUNTER_FALLBACK`        | warn  | `budgetId`                                       | A counter is unavailable; the database answers |
-| `AI_TOKENS_BUDGET_COUNTER_ROLLBACK_FAILED` | warn  | `counterKey`                                     | A counter rollback failed |
-| `AI_TOKENS_CONTENT_SIDECAR_FAILED`         | error | `recordId`                                       | A content sidecar could not be written |
-| `AI_TOKENS_RELEASE_CAPTURED_HOLD`          | warn  | `holdId`                                         | `release()` was called on an already-captured hold and ignored |
+| `AI_TOKENS_BUDGET_COUNTER_FALLBACK`        | warn  | `budgetId`                                       | A counter is unavailable; the database answers                                                                                                                                                |
+| `AI_TOKENS_BUDGET_COUNTER_ROLLBACK_FAILED` | warn  | `counterKey`                                     | A counter rollback failed                                                                                                                                                                     |
+| `AI_TOKENS_CONTENT_SIDECAR_FAILED`         | error | `recordId`                                       | A content sidecar could not be written                                                                                                                                                        |
+| `AI_TOKENS_RELEASE_CAPTURED_HOLD`          | warn  | `holdId`                                         | `release()` was called on an already-captured hold and ignored                                                                                                                                |
 
 ### Logging the cause of a store error
 
@@ -796,7 +821,9 @@ import { AiTokensObservabilityModule } from '@bymax-one/nest-ai-tokens/observabi
 
 @Module({
   imports: [
-    BymaxAiTokensModule.forRootAsync({ useFactory: (prisma: PrismaService) => ({ store: new PrismaAiTokensStore(prisma) }) }),
+    BymaxAiTokensModule.forRootAsync({
+      useFactory: (prisma: PrismaService) => ({ store: new PrismaAiTokensStore(prisma) })
+    }),
     AiTokensObservabilityModule
   ]
 })
@@ -807,12 +834,12 @@ The metrics are counted from the library's own typed events, through a sink adde
 
 ### Metrics
 
-| Name                                  | Type    | Labels    | Meaning |
-| ------------------------------------- | ------- | --------- | ------- |
-| `bymax_ai_tokens_consumptions_total`  | counter | `outcome` | Metered consumptions. `outcome` is `ok` (a usage was recorded), `blocked` (a budget with policy `block` refused the call, at the guard or while it was being consumed), `throttled` (a budget with policy `throttle` was exceeded; it is also counted `ok` when the call is served and its usage recorded, and `insufficient_funds` or `blocked` when the call is then refused), `insufficient_funds` (a wallet debit was refused for lack of credit; a refusal after the call was served is also counted `error`) or `error` (the call was served but its settlement failed). A usage already counted is not counted again while its id is remembered |
-| `bymax_ai_tokens_spend_nano_usd_total` | counter | none      | Billed cost of the recorded usages, in nano-USD. A system cost (`isSystemCost`) is observed but not added, as it consumes nothing |
-| `bymax_ai_tokens_holds_reaped_total`  | counter | none      | Holds the reaper released after they expired |
-| `bymax_ai_tokens_holds_active`        | gauge   | none      | Holds that are pending now. Registered only when the store implements `countActiveHolds()`; one read at a time, bounded by a deadline, and its outcome answers the scrapes of a short window. A count that is not a finite non-negative number is refused. On a failure or a refusal the scrape carries no sample and the failure is logged. While a count is still running past its deadline, the scrape carries no sample and logs nothing |
+| Name                                   | Type    | Labels    | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------------------- | ------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bymax_ai_tokens_consumptions_total`   | counter | `outcome` | Metered consumptions. `outcome` is `ok` (a usage was recorded), `blocked` (a budget with policy `block` refused the call, at the guard or while it was being consumed), `throttled` (a budget with policy `throttle` was exceeded; it is also counted `ok` when the call is served and its usage recorded, and `insufficient_funds` or `blocked` when the call is then refused), `insufficient_funds` (a wallet debit was refused for lack of credit; a refusal after the call was served is also counted `error`) or `error` (the call was served but its settlement failed). A usage already counted is not counted again while its id is remembered |
+| `bymax_ai_tokens_spend_nano_usd_total` | counter | none      | Billed cost of the recorded usages, in nano-USD. A system cost (`isSystemCost`) is observed but not added, as it consumes nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `bymax_ai_tokens_holds_reaped_total`   | counter | none      | Holds the reaper released after they expired                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `bymax_ai_tokens_holds_active`         | gauge   | none      | Holds that are pending now. Registered only when the store implements `countActiveHolds()`; one read at a time, bounded by a deadline, and its outcome answers the scrapes of a short window. A count that is not a finite non-negative number is refused. On a failure or a refusal the scrape carries no sample and the failure is logged. While a count is still running past its deadline, the scrape carries no sample and logs nothing                                                                                                                                                                                                           |
 
 Precision: the spend counter is a float64, so it is exact up to 2^53 nano-USD, about 9 million USD per process lifetime. It is not clamped. The ledger, not this counter, is the record of money.
 
@@ -830,11 +857,11 @@ When `@opentelemetry/api` is installed, one span is opened per operation: `ai_to
 
 ### Observability log events
 
-| Event                                   | Level | When |
-| --------------------------------------- | ----- | ---- |
+| Event                                   | Level | When                                                                                 |
+| --------------------------------------- | ----- | ------------------------------------------------------------------------------------ |
 | `AI_TOKENS_OBS_HOLDS_GAUGE_UNSUPPORTED` | warn  | Once at boot: the store has no `countActiveHolds()`, so no holds gauge is registered |
-| `AI_TOKENS_OBS_HOLDS_COUNT_FAILED`      | warn  | Counting the active holds failed or ran out of time; the scrape carries no sample |
-| `AI_TOKENS_OBS_METRIC_RECORD_FAILED`    | warn  | A metric could not be recorded from an event |
+| `AI_TOKENS_OBS_HOLDS_COUNT_FAILED`      | warn  | Counting the active holds failed or ran out of time; the scrape carries no sample    |
+| `AI_TOKENS_OBS_METRIC_RECORD_FAILED`    | warn  | A metric could not be recorded from an event                                         |
 
 ---
 
@@ -1259,9 +1286,9 @@ Limits you can rely on:
   are kept, because a retry of that row's release or reversal needs them to give nothing back twice; the deletion resumes when
   the marker clears. The other tenants are pruned as usual. A marker that never clears keeps its tenant's records until it is
   settled, and the tick says so in one line, `given-back pruning skipped for <n> tenant(s): an owed marker is older than the
-  retention`, so the tables do not grow unseen. A store without the optional `pruneGivenBackExcept`, or a tick whose listing of
+retention`, so the tables do not grow unseen. A store without the optional `pruneGivenBackExcept`, or a tick whose listing of
   markers may be cut at a page, pauses the deletion for every tenant and logs `given-back pruning skipped: an owed marker is older
-  than the retention`.
+than the retention`.
 - For `record({ enforce: true })` and `hold()` with a key, the grace is a correctness bound: it must exceed the longest wallet
   debit or ledger append of a call. A call whose append lands after the sweep claimed its key is refused with the idempotency
   conflict, and the library logs `AI_TOKENS_ORPHAN_CLAIM_LATE_APPEND` with the `claimId`; the debit was already given back. No
