@@ -63,6 +63,22 @@ export function resolveRateSql(
     `
 }
 
+/** The earliest start after an instant among the rows of a tuple that can answer; a row that ends where it began never does. */
+export function nextPriceFromSql(
+  provider: ProviderId,
+  model: string,
+  operation: AiOperation,
+  serviceTier: ServiceTier,
+  after: Date
+): Sql {
+  return sql`
+      SELECT MIN("effectiveFrom") AS "next" FROM "ai_model_prices"
+      WHERE "provider" = ${provider} AND "model" = ${model} AND "operation" = ${operation}
+        AND "serviceTier" = ${serviceTier} AND "effectiveFrom" > ${after}
+        AND ("effectiveTo" IS NULL OR "effectiveTo" > "effectiveFrom")
+    `
+}
+
 /**
  * Makes room for a price taking effect at `effectiveFrom`: the row in force at that instant ends there, and a row dated at or after
  * it ends where it began, so it never answers. A row already ended at or before `effectiveFrom` is untouched, so after the

@@ -30,6 +30,7 @@ export function makeFullStore(settlement = false): IAiTokensStore {
     sumCost: ledger.sumCost.bind(ledger),
     lastHash: ledger.lastHash.bind(ledger),
     resolveRate: pricing.resolveRate.bind(pricing),
+    nextPriceFrom: pricing.nextPriceFrom.bind(pricing),
     upsertPriceVersion: pricing.upsertPriceVersion.bind(pricing),
     seedPrice: pricing.seedPrice.bind(pricing),
     getPriceHistory: pricing.getPriceHistory.bind(pricing),

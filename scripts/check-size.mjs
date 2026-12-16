@@ -76,8 +76,8 @@ const BUDGETS = [
   // 70_658 (server) is the measured size plus 30: the bundle measures 70_628, which includes the capability contribution.
   // 70_688 (server) is the measured size plus 30: the bundle measures 70_658.
   // 71_206 (server) is the measured size plus 30: the bundle measures 71_176, which includes the optional actor of the admin calls, its checks, and the replay signal of a wallet write.
-  // 72_382 (server) is the measured size plus 30: the bundle measures 72_352, which includes the scheduling of a price, its plan, its audit event, the rate the store decides inside its lock, the rate cache's interval check and the refusal of a store without the locked upsert.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 72_382 },
+  // 72_869 (server) is the measured size plus 30: the bundle measures 72_839, which includes the scheduling of a price, its plan, its audit event, the rate the store decides inside its lock, the rate cache's interval for a row, a miss and a fallback row with the reads that find it, and the refusal of a store without the locked upsert or the next-price read.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 72_869 },
   // 5_933 (shared) is the measured size plus 30: the bundle measures 5_903.
   // The server, prisma and redis budgets also hold the refusal of an id that carries a lone surrogate, at each place an id reaches a hash, a lock or a key.
   // 3_830 (redis) is the measured size plus 30: the bundle measures 3_800, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
@@ -87,8 +87,8 @@ const BUDGETS = [
     brotli: 5_933
   },
   // 21_592 (prisma) is the measured size plus 30: the bundle measures 21_562, which includes the SQL `GROUP BY` of `summarize`.
-  // 21_774 (prisma) is the measured size plus 30: the bundle measures 21_744, which includes the replay signal a wallet write gives the service and the history read the price rule runs on inside the lock and the plain upsertPrice write beside the port method.
-  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 21_774 },
+  // 21_808 (prisma) is the measured size plus 30: the bundle measures 21_778, which includes the next-price read,  the replay signal a wallet write gives the service and the history read the price rule runs on inside the lock and the plain upsertPrice write beside the port method.
+  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 21_808 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_830 },
   // 3_612 is the measured size of the observability subpath (3_582) plus 30.
   {

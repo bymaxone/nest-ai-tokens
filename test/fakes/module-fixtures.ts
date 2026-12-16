@@ -65,6 +65,7 @@ export function makeLiveStore(): IAiTokensStore {
     findEffectsOwedFor: ledger.findEffectsOwedFor.bind(ledger),
     clearEffectsOwed: ledger.clearEffectsOwed.bind(ledger),
     resolveRate: pricing.resolveRate.bind(pricing),
+    nextPriceFrom: pricing.nextPriceFrom.bind(pricing),
     upsertPriceVersion: pricing.upsertPriceVersion.bind(pricing),
     getPriceHistory: pricing.getPriceHistory.bind(pricing),
     listModels: pricing.listModels.bind(pricing),

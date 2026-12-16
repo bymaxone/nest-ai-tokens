@@ -128,6 +128,24 @@ async function case6(store: IPricingStore): Promise<void> {
   await expectSoundHistory(store, PROBES)
 }
 
+/** The next start after an instant is the earliest later `effectiveFrom` of the tuple, and null when none is later. */
+async function case11(store: IPricingStore): Promise<void> {
+  const next = (after: Date): Promise<Date | null> =>
+    store.nextPriceFrom('openai', 'gpt-5', 'chat', 'standard', after)
+  expect(await next(day(0))).toBeNull()
+  await putPrice(store, price(10n, day(0)))
+  await putPrice(store, price(20n, day(10)))
+  await putPrice(store, price(30n, day(10)))
+  await putPrice(store, price(40n, day(20)))
+  expect(await next(day(-1))).toEqual(day(0))
+  expect(await next(day(0))).toEqual(day(10))
+  expect(await next(day(5))).toEqual(day(10))
+  expect(await next(day(10))).toEqual(day(20))
+  expect(await next(day(20))).toBeNull()
+  expect(await store.nextPriceFrom('openai', 'other', 'chat', 'standard', day(-1))).toBeNull()
+  expect(await store.nextPriceFrom('openai', 'gpt-5', 'chat', 'flex', day(-1))).toBeNull()
+}
+
 /** After any sequence of upserts every row is well ordered and at most one row answers any instant. */
 async function case7(store: IPricingStore): Promise<void> {
   await putPrice(store, price(10n, day(0)))
@@ -220,7 +238,8 @@ const CASES: readonly (readonly [string, (store: IPricingStore) => Promise<void>
   ['keeps every row ordered and at most one answering after any upsert', case7],
   ['runs the rule on the whole history and writes at the date it answers', case8],
   ['writes nothing and rejects with the error of a rule that refuses', case9],
-  ['lets exactly one of two racing upserts for one date through its rule', case10]
+  ['lets exactly one of two racing upserts for one date through its rule', case10],
+  ['names the earliest start after an instant, within the tuple only', case11]
 ]
 
 /**

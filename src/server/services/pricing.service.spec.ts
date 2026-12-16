@@ -624,6 +624,7 @@ describe('PricingService.seedFromSnapshot', () => {
     )
     const plainStore: IPricingStore = {
       resolveRate: () => Promise.resolve(null),
+      nextPriceFrom: () => Promise.resolve(null),
       upsertPriceVersion: upsert,
       getPriceHistory: history,
       listModels: () => Promise.resolve([])

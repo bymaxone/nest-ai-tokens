@@ -106,6 +106,27 @@ export class InMemoryPricingStore implements IPricingStore {
     return Promise.resolve(matches[0] ?? null)
   }
 
+  nextPriceFrom(
+    provider: ProviderId,
+    model: string,
+    operation: AiOperation,
+    serviceTier: ServiceTier,
+    after: Date
+  ): Promise<Date | null> {
+    const starts = this.rows
+      .filter(
+        (row) =>
+          row.provider === provider &&
+          row.model === model &&
+          row.operation === operation &&
+          row.serviceTier === serviceTier &&
+          row.effectiveFrom > after &&
+          (row.effectiveTo === null || row.effectiveTo > row.effectiveFrom)
+      )
+      .map((row) => row.effectiveFrom.getTime())
+    return Promise.resolve(starts.length === 0 ? null : new Date(Math.min(...starts)))
+  }
+
   private lock: Promise<void> = Promise.resolve()
 
   /** Insert `input` at its own date, or now when it has none, with no rule beyond the date. */

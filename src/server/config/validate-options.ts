@@ -32,6 +32,7 @@ const LEDGER_METHODS = [
 ] as const
 const PRICING_METHODS = [
   'resolveRate',
+  'nextPriceFrom',
   'upsertPriceVersion',
   'getPriceHistory',
   'listModels'

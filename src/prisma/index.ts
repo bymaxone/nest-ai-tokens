@@ -139,6 +139,7 @@ import {
   pingSql,
   priceHistorySql,
   resolveRateSql,
+  nextPriceFromSql,
   usageQuerySql
 } from './ledger-statements'
 import {
@@ -313,6 +314,19 @@ export class PrismaAiTokensStore implements IAiTokensStore {
       resolveRateSql(provider, model, operation, serviceTier, at)
     )
     return rows[0] === undefined ? null : mapPriceRow(rows[0])
+  }
+
+  async nextPriceFrom(
+    provider: ProviderId,
+    model: string,
+    operation: AiOperation,
+    serviceTier: ServiceTier,
+    after: Date
+  ): Promise<Date | null> {
+    const rows = await this.prisma.query<{ next: Date | null }[]>(
+      nextPriceFromSql(provider, model, operation, serviceTier, after)
+    )
+    return rows[0]?.next ?? null
   }
 
   /** Insert `input` as the new open row at its own date, or now when it has none, with no rule beyond the date. */

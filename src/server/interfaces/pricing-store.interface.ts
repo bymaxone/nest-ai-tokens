@@ -40,6 +40,18 @@ export interface IPricingStore {
     at: Date
   ): Promise<PriceVersion | null>
   /**
+   * The earliest `effectiveFrom` strictly after `after` among the rows of the tuple that can answer an instant, or `null` when none
+   * does. A row that ends where it began never answers, so it is not counted. {@link PricingService} reads it for a candidate that
+   * has no row at an instant, to cache that miss until the candidate's price starts instead of for one instant.
+   */
+  nextPriceFrom(
+    provider: ProviderId,
+    model: string,
+    operation: AiOperation,
+    serviceTier: ServiceTier,
+    after: Date
+  ): Promise<Date | null>
+  /**
    * Insert `input` as the new open row at the date `decide` answers. The store, holding whatever excludes every other writer of the
    * tuple (a row lock, an advisory lock, one critical section), reads the whole history of the tuple there, calls `decide` with it, and
    * writes the row at the date `decide` answers, ignoring `input.effectiveFrom`. The row in force at that date ends there; a row dated
