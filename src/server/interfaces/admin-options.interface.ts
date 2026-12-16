@@ -8,7 +8,7 @@
 /** Who performed an admin-plane call, for the `ai_tokens.audit` event that records it. */
 export interface AdminCallOptions {
   /**
-   * The operator behind the call: 1 to 256 characters, no control character, well-formed UTF-16. It reaches the audit event and
+   * The operator behind the call: 1 to 256 characters, no control character, no line or paragraph separator, no text-direction control, well-formed UTF-16. It reaches the audit event and
    * nothing else: no ledger row, wallet entry, budget row, price row, log line or metric label holds it, and the idempotency of a
    * write ignores it, so a replay with another actor is still a replay. Absent from the event when not given.
    */

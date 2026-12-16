@@ -58,6 +58,12 @@ const BAD_ACTORS: [string, unknown][] = [
   ['a NUL character', 'a\u0000b'],
   ['a line break', 'a\nb'],
   ['a C1 control character', 'a\u0085b'],
+  ['a line separator', 'a\u2028b'],
+  ['a paragraph separator', 'a\u2029b'],
+  ['a bidirectional embedding', 'a\u202Ab'],
+  ['a bidirectional override', 'a\u202Eb'],
+  ['a bidirectional isolate', 'a\u2066b'],
+  ['the end of a bidirectional isolate', 'a\u2069b'],
   ['a lone surrogate', 'a\ud800b']
 ]
 
@@ -302,6 +308,9 @@ describe('readActor and readActorOption', () => {
       'actor must be from 1 to 256 characters'
     )
     expect(reasonOf(() => readActor('a\nb'))).toBe('actor must not contain a control character')
+    expect(reasonOf(() => readActor('a\u2028b'))).toBe(
+      'actor must not contain a line separator or a text-direction control'
+    )
     expect(reasonOf(() => readActorOption('ops'))).toBe('options must be an object')
     expect(
       reasonOf(() =>
