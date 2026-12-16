@@ -29,16 +29,21 @@ async function priceCounts(): Promise<{ total: bigint; closed: bigint; open: big
   return rows[0] ?? { total: -1n, closed: -1n, open: -1n }
 }
 
-/** Every row of one provider/model key in a stable order, with the columns a boot must not touch. */
-async function keyRows(
-  provider: string,
-  model: string
-): Promise<{ id: string; effectiveFrom: Date; effectiveTo: Date | null; input: bigint }[]> {
-  return pg.prisma.$queryRaw`
-    SELECT "id", "effectiveFrom", "effectiveTo", "inputNanoUsdPerMillion" AS "input"
-    FROM "ai_model_prices"
+/** A price row as `to_jsonb` prints it: every column, the bounds as ISO text or null. */
+interface PriceRow {
+  effectiveFrom: string
+  effectiveTo: string | null
+  [column: string]: unknown
+}
+
+/** Every column of every row of one provider/model key, in a stable order: a boot must change none of them. */
+async function keyRows(provider: string, model: string): Promise<PriceRow[]> {
+  const rows = await pg.prisma.$queryRaw<{ row: PriceRow }[]>`
+    SELECT to_jsonb(t) AS "row"
+    FROM "ai_model_prices" t
     WHERE "provider" = ${provider} AND "model" = ${model} AND "serviceTier" = 'standard'
     ORDER BY "effectiveFrom", "id"`
+  return rows.map((entry) => entry.row)
 }
 
 describe('E2E — a later boot leaves price history alone (§6.4)', () => {
@@ -96,7 +101,7 @@ describe('E2E — a later boot leaves price history alone (§6.4)', () => {
     expect(after).toEqual(before)
   })
 
-  /** A scheduled row and the row it closed survive a boot untouched: same ids, bounds and rates. */
+  /** A scheduled row and the row it closed survive a boot untouched: every column. */
   it('leaves a scheduled row and the superseded rows of its key as they were', async () => {
     const seeded = MODEL_PRICES_SEED.find(
       (row) => row.model !== 'gpt-5' && row.serviceTier === 'standard'
@@ -122,7 +127,7 @@ describe('E2E — a later boot leaves price history alone (§6.4)', () => {
 
     expect(before).toHaveLength(3)
     expect(before.filter((row) => row.effectiveTo !== null)).toHaveLength(2)
-    expect(before.filter((row) => row.effectiveFrom.getTime() > Date.now())).toHaveLength(1)
+    expect(before.filter((row) => Date.parse(row.effectiveFrom) > Date.now())).toHaveLength(1)
     expect(after).toEqual(before)
   })
 })
