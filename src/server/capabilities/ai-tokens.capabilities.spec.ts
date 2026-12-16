@@ -240,42 +240,21 @@ describe('the contribution', () => {
 
   it('reads each flag once', () => {
     const reads: string[] = []
-    const count = (name: string) => (): boolean => {
-      reads.push(name)
-      return true
+    const options = ALL_ON_OPTIONS()
+    const counting = (target: object, key: string, name: string): void => {
+      Object.defineProperty(target, key, {
+        get: (): boolean => {
+          reads.push(name)
+          return true
+        }
+      })
     }
-    const options = {
-      wallets: {
-        get enabled() {
-          return count('wallets')()
-        }
-      },
-      budgets: {
-        get enabled() {
-          return count('budgets')()
-        }
-      },
-      settlement: {
-        get enabled() {
-          return count('settlement')()
-        }
-      },
-      ledger: {
-        get hashChain() {
-          return count('hashChain')()
-        }
-      },
-      content: {
-        get enabled() {
-          return count('content')()
-        }
-      },
-      telemetry: {
-        get enabled() {
-          return count('telemetry')()
-        }
-      }
-    } as unknown as ResolvedAiTokensOptions
+    counting(defined(options.wallets), 'enabled', 'wallets')
+    counting(defined(options.budgets), 'enabled', 'budgets')
+    counting(options.settlement, 'enabled', 'settlement')
+    counting(options.ledger, 'hashChain', 'hashChain')
+    counting(defined(options.content), 'enabled', 'content')
+    counting(defined(options.telemetry), 'enabled', 'telemetry')
 
     contribute(options)
 
@@ -290,10 +269,8 @@ describe('the contribution', () => {
   })
 
   it('carries no option value, store, identifier or rate', () => {
-    const marked = Object.assign(() => SENTINEL, { secret: SENTINEL })
-    const text = JSON.stringify(
-      contribute({ ...ALL_ON_OPTIONS(), marked } as unknown as ResolvedAiTokensOptions)
-    )
+    const marked = { secret: SENTINEL }
+    const text = JSON.stringify(contribute(Object.assign({}, ALL_ON_OPTIONS(), { marked })))
 
     expect(text).not.toContain(SENTINEL)
     expect(Object.keys(JSON.parse(text) as object).sort()).toEqual([

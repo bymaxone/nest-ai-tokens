@@ -25,7 +25,7 @@ allowBuilds:
   # postinstall is not needed to run them.
   '@apollo/protobufjs': false
 # The devDependency the capability drift spec reads, a release of this organisation's own package that is
-# younger than the release-age window. Remove the entry once the window has passed.
+# younger than the release-age window. Remove the entry once the window has passed (#419).
 minimumReleaseAgeExclude:
   - '@bymax-one/nest-core@1.8.4'
 # Forced versions for vulnerable transitive dev dependencies. These live here and
