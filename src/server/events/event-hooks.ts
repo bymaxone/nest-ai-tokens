@@ -29,6 +29,7 @@ import type {
   BudgetEventHooks,
   LedgerAuditHook,
   MeteringEventHooks,
+  PricingEventHooks,
   WalletEventHooks
 } from '../services'
 import type { EventDispatcher } from './event-dispatcher'
@@ -95,6 +96,11 @@ function auditThrough(
     actor === undefined
       ? dispatcher.audit(action, details)
       : dispatcher.audit(action, details, actor)
+}
+
+/** Build the pricing hooks: a price change is an admin-plane audit event only. */
+export function createPricingEventHooks(dispatcher: EventDispatcher): PricingEventHooks {
+  return { audit: auditThrough(dispatcher) }
 }
 
 /** Build the ledger audit hook that forwards `verifyChain` audits (fire-and-forget). */

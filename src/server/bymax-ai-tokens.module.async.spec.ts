@@ -22,13 +22,14 @@ import {
   BYMAX_AI_TOKENS_BUDGET_STORE,
   BYMAX_AI_TOKENS_CONTENT_STORE,
   BYMAX_AI_TOKENS_EVENT_SINK,
+  BYMAX_AI_TOKENS_PRICING_STORE,
   BYMAX_AI_TOKENS_TOKENIZER,
   BYMAX_AI_TOKENS_WALLET_STORE
 } from './bymax-ai-tokens.constants'
 import { BymaxAiTokensModule } from './bymax-ai-tokens.module'
 import { providerPresets } from './config/provider-presets'
 import { BudgetGuard } from './enforcement'
-import type { IAiTokensStore, IBudgetCounterStore } from './interfaces'
+import type { IAiTokensStore, IBudgetCounterStore, IPricingStore } from './interfaces'
 import { BudgetService, MeteringService, PricingService, WalletService } from './services'
 import { initForTest } from '../../test/fakes/booted-modules'
 
@@ -182,7 +183,7 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
       ]
     }).compile()
     await initForTest(moduleRef)
-    await moduleRef.get(PricingService).upsertPrice({
+    await moduleRef.get<IPricingStore>(BYMAX_AI_TOKENS_PRICING_STORE).upsertPrice({
       provider: 'openai',
       model: 'gpt-5',
       operation: 'chat',

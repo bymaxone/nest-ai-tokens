@@ -231,7 +231,8 @@ async function markupRig(): Promise<{
     markup: policy,
     pricing: { seedFromSnapshot: false, strict: true, cacheTtlMs: 1 }
   })
-  const pricing = new PricingService(options, new InMemoryPricingStore())
+  const pricingStore = new InMemoryPricingStore()
+  const pricing = new PricingService(options, pricingStore)
   const ledgerStore = new InMemoryLedgerStore()
   const metering = new MeteringService(
     new LedgerService(ledgerStore, options),
@@ -239,7 +240,7 @@ async function markupRig(): Promise<{
     new MarkupResolver(options),
     options
   )
-  await pricing.upsertPrice({
+  await pricingStore.upsertPrice({
     provider: 'openai',
     model: 'gpt-4o',
     operation: 'chat',

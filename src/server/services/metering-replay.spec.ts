@@ -66,7 +66,7 @@ describe('record(): a retry of the same request', () => {
       context: CONTEXT,
       occurredAt: OCCURRED_AT
     })
-    await booted.pricing.upsertPrice({
+    await booted.store.upsertPrice({
       provider: 'openai',
       model: 'gpt-5-mini',
       operation: 'chat',

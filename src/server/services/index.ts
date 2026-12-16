@@ -7,6 +7,8 @@
 
 export { PricingService } from './pricing.service'
 export type { ResolveRateInput } from './pricing.service'
+export type { PricingEventHooks } from './pricing-hooks'
+export type { UpsertPriceOptions } from './pricing-upsert'
 export { LedgerService } from './ledger.service'
 export type { LedgerAppendInput, LedgerServiceOptions, LedgerAuditHook } from './ledger.service'
 export { MarkupResolver } from './markup.resolver'

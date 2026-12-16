@@ -22,7 +22,10 @@ export interface PricedModel {
 
 /** The effective-dated price registry port. */
 export interface IPricingStore {
-  /** The price row in effect at `at` for the tuple, or `null` when none matches. */
+  /**
+   * The price row in effect at `at` for the tuple, or `null` when none matches. A row answers from `effectiveFrom` up to, but not
+   * including, `effectiveTo`: at the instant a row ends its successor answers, and a row that ends where it began never answers.
+   */
   resolveRate(
     provider: ProviderId,
     model: string,
@@ -30,7 +33,11 @@ export interface IPricingStore {
     serviceTier: ServiceTier,
     at: Date
   ): Promise<PriceVersion | null>
-  /** Close the current open row (`effectiveTo = now`) and insert the new open row. */
+  /**
+   * Insert `input` as the new open row, taking effect at `input.effectiveFrom` (the caller has already settled that date). The row in
+   * force at that instant ends there; a row dated at or after it ends where it began, so it never answers. After the call no row
+   * of the tuple is open but the new one, and every row has `effectiveFrom <= effectiveTo` or an open end.
+   */
   upsertPrice(input: NewPriceVersion): Promise<PriceVersion>
   /**
    * Insert `input` only when no row, open or closed, exists for its

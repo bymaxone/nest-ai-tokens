@@ -34,6 +34,11 @@ import {
 import { readDate, snapshotOf, withReadDates } from '../utils/date-guards'
 import { PRICE_FIELDS, RESOLVE_RATE_FIELDS } from '../utils/input-fields'
 import { normalizeModelId } from '../utils/model-id'
+import { auditOf } from '../utils/actor'
+import type { PricingEventHooks } from './pricing-hooks'
+import { NOOP_PRICING_HOOKS } from './pricing-hooks'
+import { planUpsert, priceAuditDetails, readUpsertOptions } from './pricing-upsert'
+import type { UpsertPriceOptions } from './pricing-upsert'
 
 /** Inputs to {@link PricingService.resolveRate}. */
 export interface ResolveRateInput {
@@ -45,6 +50,18 @@ export interface ResolveRateInput {
   serviceTier?: ServiceTier
   /** Price-lookup override for deployment-named models (Azure/Bedrock) — §6.6 step 2. */
   baseModel?: string
+}
+
+/**
+ * Whether a cached answer is still the answer at `at`: a row is served only inside the interval it was in force, so the key's time
+ * bucket never carries it across the date its successor takes over. A cached miss has no interval.
+ */
+function holds(row: PriceVersion | null, at: Date): boolean {
+  if (row === null) return true
+  return (
+    row.effectiveFrom.getTime() <= at.getTime() &&
+    (row.effectiveTo === null || row.effectiveTo.getTime() > at.getTime())
+  )
 }
 
 /** All seed rows are effective from the epoch so they form the baseline for any timestamp. */
@@ -85,7 +102,8 @@ export class PricingService implements OnModuleInit {
   constructor(
     private readonly options: ResolvedAiTokensOptions,
     store: IPricingStore,
-    private readonly now: () => number = () => Date.now()
+    private readonly now: () => number = () => Date.now(),
+    private readonly events: PricingEventHooks = NOOP_PRICING_HOOKS
   ) {
     this.store = guardedStore(store)
   }
@@ -112,7 +130,7 @@ export class PricingService implements OnModuleInit {
 
     let resolved: PriceVersion | null
     const cached = this.cache.get(cacheKey)
-    if (cached !== undefined && this.now() < cached.expiresAt) {
+    if (cached !== undefined && this.now() < cached.expiresAt && holds(cached.value, at)) {
       resolved = cached.value
     } else {
       resolved = await this.resolveUncached(
@@ -125,7 +143,7 @@ export class PricingService implements OnModuleInit {
       )
       this.cache.set(cacheKey, {
         value: resolved,
-        expiresAt: this.now() + this.options.pricing.cacheTtlMs
+        expiresAt: this.expiryOf(resolved)
       })
     }
 
@@ -179,22 +197,53 @@ export class PricingService implements OnModuleInit {
   }
 
   /**
-   * Close the current open row and insert a new one; clears the resolution cache.
-   * ADMIN PLANE: this sets prices — the host MUST restrict it to privileged roles
-   * (§14.4) and should audit every call.
+   * When a cached answer stops being served: after the TTL, or when the row it holds ends, whichever is first, so a price scheduled
+   * to take over is never answered by the row it replaces past its date.
+   */
+  private expiryOf(resolved: PriceVersion | null): number {
+    const now = this.now()
+    const byTtl = now + this.options.pricing.cacheTtlMs
+    const end = resolved?.effectiveTo?.getTime()
+    return end !== undefined && end > now ? Math.min(byTtl, end) : byTtl
+  }
+
+  /**
+   * Insert a new price for a tuple; clears the resolution cache. An absent `effectiveFrom`, or one within 5 s of the clock, means
+   * now: the row in force ends there. A later `effectiveFrom` schedules the price: the row in force at that date ends at it, and
+   * the rate in force until then is unchanged. A second price for a tuple that has a scheduled one is refused unless
+   * `replaceScheduled` is `true`, which ends the scheduled row where it began so it never answers. A date more than 5 s in the past
+   * is refused. A refusal writes nothing.
+   * ADMIN PLANE: this sets prices for every tenant — the host MUST restrict it to platform operators (§14.4). Emits
+   * `ai_tokens.price.upserted` with the tuple, the new row, every row it ended or replaced, and `reason`.
    *
    * @param given The new price version (rates default to `0n`, tier to `'standard'`).
+   * @param options `actor` (recorded on the audit event only), `reason` (1 to 500 characters) and `replaceScheduled`.
    * @returns The newly-inserted open price row.
+   * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` for a refused date, a scheduled price that is not replaced, or a refused option.
    */
-  async upsertPrice(given: NewPriceVersion): Promise<PriceVersion> {
+  async upsertPrice(given: NewPriceVersion, options?: UpsertPriceOptions): Promise<PriceVersion> {
     assertObject('input', given)
     const input = withReadDates(given, PRICE_FIELDS, ['effectiveFrom'])
     for (const field of ['provider', 'model', 'operation'] as const) assertText(field, input[field])
     assertOptionalText('serviceTier', input.serviceTier)
     for (const field of RATE_FIELDS) assertOptionalAmount(field, input[field])
     assertOptionalCount('tierThresholdTokens', input.tierThresholdTokens)
-    const row = await this.store.upsertPrice(input)
+    const { actor, reason, replaceScheduled } = readUpsertOptions(options)
+    const history = await this.store.getPriceHistory(
+      input.provider,
+      input.model,
+      input.operation,
+      input.serviceTier ?? 'standard'
+    )
+    const plan = planUpsert(history, input.effectiveFrom, this.now(), replaceScheduled)
+    const row = await this.store.upsertPrice({ ...input, effectiveFrom: plan.effectiveFrom })
     this.cache.clear()
+    await auditOf(
+      this.events,
+      'ai_tokens.price.upserted',
+      priceAuditDetails(row, plan, reason),
+      actor
+    )
     return row
   }
 

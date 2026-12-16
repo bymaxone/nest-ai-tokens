@@ -50,7 +50,7 @@ export class InMemoryPricingStore implements IPricingStore {
           row.operation === operation &&
           row.serviceTier === serviceTier &&
           row.effectiveFrom <= at &&
-          (row.effectiveTo === null || row.effectiveTo >= at)
+          (row.effectiveTo === null || row.effectiveTo > at)
       )
       .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())
     return Promise.resolve(matches[0] ?? null)
@@ -59,15 +59,15 @@ export class InMemoryPricingStore implements IPricingStore {
   upsertPrice(input: NewPriceVersion): Promise<PriceVersion> {
     const serviceTier = input.serviceTier ?? 'standard'
     const effectiveFrom = input.effectiveFrom ?? new Date()
-    const open = this.rows.find(
-      (row) =>
+    for (const row of this.rows) {
+      const sameTuple =
         row.provider === input.provider &&
         row.model === input.model &&
         row.operation === input.operation &&
-        row.serviceTier === serviceTier &&
-        row.effectiveTo === null
-    )
-    if (open) open.effectiveTo = effectiveFrom
+        row.serviceTier === serviceTier
+      if (!sameTuple || (row.effectiveTo !== null && row.effectiveTo <= effectiveFrom)) continue
+      row.effectiveTo = row.effectiveFrom >= effectiveFrom ? row.effectiveFrom : effectiveFrom
+    }
     const row: PriceVersion = {
       id: `price-${String(++this.idSeq)}`,
       provider: input.provider,

@@ -1,0 +1,402 @@
+/**
+ * @fileoverview Scheduling and auditing a price: the date rules of `upsertPrice` (now, the 5 s tolerance, the future, the past), the
+ * refusal of a second scheduled price and its replacement, the audit event and its actor, and the rate cache that must not outlive
+ * the row it holds.
+ * @layer server
+ */
+
+import type { NewPriceVersion, PriceVersion } from '../../shared'
+import type { AiTokensException } from '../errors'
+import type { ResolvedAiTokensOptions } from '../config'
+import { InMemoryPricingStore } from '../../../test/fakes/in-memory-pricing-store'
+import { PricingService } from './pricing.service'
+
+const NOW = Date.parse('2026-06-01T00:00:00.000Z')
+const TOLERANCE_MS = 5000
+const DAY_MS = 86_400_000
+
+interface Heard {
+  action: string
+  details: Record<string, unknown>
+  actor?: string
+}
+
+/** A service on a clock the test moves, an audit hook that records, and the store behind it. */
+function build(cacheTtlMs = 300_000): {
+  service: PricingService
+  store: InMemoryPricingStore
+  heard: Heard[]
+  clock: { now: number }
+} {
+  const clock = { now: NOW }
+  const heard: Heard[] = []
+  const store = new InMemoryPricingStore()
+  const resolved = {
+    pricing: { seedFromSnapshot: false, strict: false, cacheTtlMs, modelAliases: {} }
+  } as ResolvedAiTokensOptions
+  const service = new PricingService(resolved, store, () => clock.now, {
+    audit: (action, details, ...rest): void => {
+      const [actor] = rest
+      heard.push({ action, details, ...(actor !== undefined ? { actor } : {}) })
+    }
+  })
+  return { service, store, heard, clock }
+}
+
+/** A price of one input rate for the tuple the suite uses. */
+function price(input: bigint, effectiveFrom?: Date): NewPriceVersion {
+  return {
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    inputNanoUsdPerMillion: input,
+    ...(effectiveFrom === undefined ? {} : { effectiveFrom })
+  }
+}
+
+/** The input rate in force at `at`. */
+async function rateAt(service: PricingService, at: number): Promise<bigint | undefined> {
+  const row = await service.resolveRate({
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    at: new Date(at)
+  })
+  return row?.inputNanoUsdPerMillion
+}
+
+/** The reason of a refused call, or fails the test when it resolved. */
+async function refusal(call: Promise<unknown>): Promise<{ code: string; reason: unknown }> {
+  try {
+    await call
+  } catch (error) {
+    const body = (error as AiTokensException).getResponse() as {
+      error: { code: string; details?: Record<string, unknown> }
+    }
+    return { code: body.error.code, reason: body.error.details?.reason }
+  }
+  throw new Error('the call was not refused')
+}
+
+/** Every row of the suite's tuple. */
+function rows(store: InMemoryPricingStore): Promise<PriceVersion[]> {
+  return store.getPriceHistory('openai', 'gpt-5', 'chat', 'standard')
+}
+
+describe('PricingService.upsertPrice — the date of a price', () => {
+  /** An absent date means now. */
+  it('takes effect now without an effectiveFrom', async () => {
+    const { service } = build()
+    const row = await service.upsertPrice(price(10n))
+    expect(row.effectiveFrom.getTime()).toBe(NOW)
+  })
+
+  /** A date inside the tolerance, either side, is the clock's now, not the date given. */
+  it.each([-TOLERANCE_MS, -1, 0, 1, TOLERANCE_MS])(
+    'treats a date %i ms from the clock as now',
+    async (offset) => {
+      const { service } = build()
+      const row = await service.upsertPrice(price(10n, new Date(NOW + offset)))
+      expect(row.effectiveFrom.getTime()).toBe(NOW)
+    }
+  )
+
+  /** One millisecond past the tolerance in the past is refused and writes nothing. */
+  it('refuses a date one millisecond older than the tolerance, and writes nothing', async () => {
+    const { service, store, heard } = build()
+    const refused = await refusal(service.upsertPrice(price(10n, new Date(NOW - TOLERANCE_MS - 1))))
+    expect(refused).toEqual({
+      code: 'AI_TOKENS_INVALID_CONFIG',
+      reason: 'effectiveFrom must not be in the past'
+    })
+    expect(await rows(store)).toEqual([])
+    expect(heard).toEqual([])
+  })
+
+  /** One millisecond past the tolerance in the future is a scheduled price, kept as given. */
+  it('keeps a date one millisecond later than the tolerance as given', async () => {
+    const { service } = build()
+    const at = NOW + TOLERANCE_MS + 1
+    const row = await service.upsertPrice(price(10n, new Date(at)))
+    expect(row.effectiveFrom.getTime()).toBe(at)
+  })
+
+  /** The rate in force until the date is the old row's, and from the date it is the new row's. */
+  it('answers the old rate before a scheduled date and the new one from it', async () => {
+    const { service } = build()
+    await service.upsertPrice(price(10n))
+    const at = NOW + 10 * DAY_MS
+    await service.upsertPrice(price(20n, new Date(at)))
+    expect(await rateAt(service, at - 1)).toBe(10n)
+    expect(await rateAt(service, at)).toBe(20n)
+  })
+})
+
+describe('PricingService.upsertPrice — a scheduled price', () => {
+  /** A second price dated before or at the scheduled one is refused. */
+  it.each([-1, 0])('refuses a price dated %i ms from the scheduled row', async (offset) => {
+    const { service, store } = build()
+    await service.upsertPrice(price(10n))
+    const at = NOW + 10 * DAY_MS
+    await service.upsertPrice(price(20n, new Date(at)))
+    const before = await rows(store)
+    const refused = await refusal(service.upsertPrice(price(30n, new Date(at + offset))))
+    expect(refused).toEqual({
+      code: 'AI_TOKENS_INVALID_CONFIG',
+      reason: 'a scheduled price exists'
+    })
+    expect(await rows(store)).toEqual(before)
+  })
+
+  /** A price now, while one is scheduled, is refused too: it would take over before the scheduled date. */
+  it('refuses a price now while one is scheduled', async () => {
+    const { service } = build()
+    await service.upsertPrice(price(10n))
+    await service.upsertPrice(price(20n, new Date(NOW + DAY_MS)))
+    expect((await refusal(service.upsertPrice(price(30n)))).reason).toBe('a scheduled price exists')
+  })
+
+  /** A price later than the scheduled one needs no flag: the scheduled row runs until then. */
+  it('accepts a price later than the scheduled one and ends the scheduled row there', async () => {
+    const { service, store } = build()
+    await service.upsertPrice(price(10n))
+    const first = NOW + 10 * DAY_MS
+    const second = NOW + 20 * DAY_MS
+    await service.upsertPrice(price(20n, new Date(first)))
+    await service.upsertPrice(price(30n, new Date(second)))
+    expect(await rateAt(service, first + 1)).toBe(20n)
+    expect(await rateAt(service, second)).toBe(30n)
+    const scheduled = (await rows(store)).find((row) => row.inputNanoUsdPerMillion === 20n)
+    expect(scheduled?.effectiveTo?.getTime()).toBe(second)
+  })
+
+  /** `replaceScheduled` supersedes the scheduled row at the new date without deleting it. */
+  it('replaces a scheduled row when asked, and keeps it in the history', async () => {
+    const { service, store } = build()
+    await service.upsertPrice(price(10n))
+    const at = NOW + 10 * DAY_MS
+    await service.upsertPrice(price(20n, new Date(at)))
+    await service.upsertPrice(price(30n, new Date(at)), { replaceScheduled: true })
+    expect(await rateAt(service, at - 1)).toBe(10n)
+    expect(await rateAt(service, at)).toBe(30n)
+    const history = await rows(store)
+    expect(history).toHaveLength(3)
+    const replaced = history.find((row) => row.inputNanoUsdPerMillion === 20n)
+    expect(replaced?.effectiveTo?.getTime()).toBe(at)
+  })
+
+  /** A flag that is not `true` leaves a scheduled row protected. */
+  it('does not replace a scheduled row for replaceScheduled: false', async () => {
+    const { service } = build()
+    await service.upsertPrice(price(10n))
+    await service.upsertPrice(price(20n, new Date(NOW + DAY_MS)))
+    const refused = await refusal(
+      service.upsertPrice(price(30n, new Date(NOW + DAY_MS)), { replaceScheduled: false })
+    )
+    expect(refused.reason).toBe('a scheduled price exists')
+  })
+
+  /** A scheduled row dated before a new one in the future stays and ends where the new one starts. */
+  it('does not call a row that already started a scheduled one', async () => {
+    const { service } = build()
+    await service.upsertPrice(price(10n))
+    const row = await service.upsertPrice(price(20n, new Date(NOW + 100)))
+    expect(row.effectiveFrom.getTime()).toBe(NOW)
+    expect(await rateAt(service, NOW)).toBe(20n)
+  })
+})
+
+describe('PricingService.upsertPrice — options', () => {
+  /** The options are validated before the store is read or written. */
+  it.each([
+    ['an actor that is not text', { actor: 7 }, 'actor must be text'],
+    ['an empty reason', { reason: '' }, 'reason must be from 1 to 500 characters'],
+    [
+      'a reason of 501 characters',
+      { reason: 'x'.repeat(501) },
+      'reason must be from 1 to 500 characters'
+    ],
+    [
+      'a flag that is not a boolean',
+      { replaceScheduled: 'yes' },
+      'replaceScheduled must be a boolean'
+    ]
+  ])('refuses %s before any write', async (_name, given, reason) => {
+    const { service, store } = build()
+    const refused = await refusal(service.upsertPrice(price(10n), given as never))
+    expect(refused.code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(String(refused.reason)).toContain(reason.split(' ')[0] ?? '')
+    expect(await rows(store)).toEqual([])
+  })
+
+  /** A reason of 1 and of 500 characters is kept. */
+  it.each([1, 500])('keeps a reason of %i characters', async (length) => {
+    const { service, heard } = build()
+    await service.upsertPrice(price(10n), { reason: 'r'.repeat(length) })
+    expect(heard[0]?.details.reason).toBe('r'.repeat(length))
+  })
+})
+
+describe('PricingService.upsertPrice — the audit event', () => {
+  /** The event names the tuple, the new row, the row it ended, the rates as text, and the platform-wide tenant. */
+  it('emits ai_tokens.price.upserted with the details of the change', async () => {
+    const { service, heard } = build()
+    const first = await service.upsertPrice(price(10n))
+    const at = new Date(NOW + 10 * DAY_MS)
+    const row = await service.upsertPrice(
+      { ...price(2_000_000_000_000n, at), outputNanoUsdPerMillion: 4n },
+      { actor: 'ops-1', reason: 'vendor increase' }
+    )
+    expect(heard).toHaveLength(2)
+    expect(heard[1]).toEqual({
+      action: 'ai_tokens.price.upserted',
+      actor: 'ops-1',
+      details: {
+        tenantId: '',
+        provider: 'openai',
+        model: 'gpt-5',
+        operation: 'chat',
+        serviceTier: 'standard',
+        priceVersionId: row.id,
+        effectiveFrom: at.toISOString(),
+        supersededPriceVersionId: first.id,
+        closedPriceVersionIds: [first.id],
+        replacedScheduledPriceVersionIds: [],
+        rates: heard[1]?.details.rates,
+        reason: 'vendor increase'
+      }
+    })
+    expect(heard[1]?.details.rates).toMatchObject({
+      inputNanoUsdPerMillion: '2000000000000',
+      outputNanoUsdPerMillion: '4'
+    })
+    expect(heard[0]?.details.supersededPriceVersionId).toBeNull()
+  })
+
+  /** Every row the change ended or replaced is named, not just one. */
+  it('names every row it closed and every scheduled row it replaced', async () => {
+    const { service, heard } = build()
+    const current = await service.upsertPrice(price(10n))
+    const at = NOW + 10 * DAY_MS
+    const scheduled = await service.upsertPrice(price(20n, new Date(at)))
+    await service.upsertPrice(price(30n, new Date(at)), { replaceScheduled: true })
+    const details = heard[2]?.details
+    expect(details?.closedPriceVersionIds).toEqual([])
+    expect(details?.replacedScheduledPriceVersionIds).toEqual([scheduled.id])
+    expect(details?.supersededPriceVersionId).toBe(scheduled.id)
+    expect(heard[1]?.details.closedPriceVersionIds).toEqual([current.id])
+  })
+
+  /** The actor is on the event only: never in the row, and an event without one carries none. */
+  it('keeps the actor out of the price row', async () => {
+    const { service, heard, store } = build()
+    await service.upsertPrice(price(10n), { actor: 'ops-1' })
+    await service.upsertPrice(price(20n, new Date(NOW + DAY_MS)))
+    expect(heard[0]?.actor).toBe('ops-1')
+    expect('actor' in (heard[1] ?? {})).toBe(false)
+    expect(
+      JSON.stringify(await rows(store), (_k, v: unknown) =>
+        typeof v === 'bigint' ? v.toString() : v
+      )
+    ).not.toContain('ops-1')
+  })
+
+  /** A hook that throws never fails a price that is already stored. */
+  it('stores the price when the audit hook throws', async () => {
+    const store = new InMemoryPricingStore()
+    const service = new PricingService(
+      {
+        pricing: { seedFromSnapshot: false, strict: false, cacheTtlMs: 1, modelAliases: {} }
+      } as ResolvedAiTokensOptions,
+      store,
+      () => NOW,
+      {
+        audit: (): never => {
+          throw new Error('sink down')
+        }
+      }
+    )
+    await expect(service.upsertPrice(price(10n))).resolves.toMatchObject({
+      inputNanoUsdPerMillion: 10n
+    })
+    expect(await rows(store)).toHaveLength(1)
+  })
+})
+
+describe('PricingService — the rate cache and a scheduled price', () => {
+  /** A cached answer stops at the date its row ends, even inside the TTL. */
+  it('does not serve the old row past the new row effectiveFrom', async () => {
+    const { service, clock } = build(DAY_MS * 30)
+    await service.upsertPrice(price(10n))
+    const at = NOW + 60_000
+    await service.upsertPrice(price(20n, new Date(at)))
+    expect(await rateAt(service, NOW)).toBe(10n)
+    clock.now = at
+    expect(await rateAt(service, NOW)).toBe(10n)
+    expect(await rateAt(service, at)).toBe(20n)
+    clock.now = at - 1
+    expect(await rateAt(service, at - 1)).toBe(10n)
+  })
+
+  /** A cached answer is not served at an instant before its row began, even in the same cache bucket. */
+  it('does not serve a later row at an earlier instant of the same bucket', async () => {
+    const { service } = build(DAY_MS * 30)
+    await service.upsertPrice(price(10n))
+    const at = NOW + 60_000
+    await service.upsertPrice(price(20n, new Date(at)))
+    expect(await rateAt(service, at + 1)).toBe(20n)
+    expect(await rateAt(service, at - 1)).toBe(10n)
+  })
+
+  /** A cached answer is not served at an instant after its row ended, even when the clock has not moved. */
+  it('does not serve an ended row at a later instant of the same bucket', async () => {
+    const { service } = build(DAY_MS * 30)
+    await service.upsertPrice(price(10n))
+    const at = NOW + 60_000
+    await service.upsertPrice(price(20n, new Date(at)))
+    expect(await rateAt(service, at - 1)).toBe(10n)
+    expect(await rateAt(service, at + 1)).toBe(20n)
+  })
+
+  /** A cached miss is served again inside the TTL, so a missing price is not looked up on every call. */
+  it('serves a cached miss until a price is written', async () => {
+    const { service, store } = build(DAY_MS)
+    expect(await rateAt(service, NOW)).toBeUndefined()
+    await store.upsertPrice(price(10n, new Date(NOW - 1)))
+    expect(await rateAt(service, NOW)).toBeUndefined()
+  })
+
+  /** The TTL still bounds an answer whose row never ends. */
+  it('keeps the TTL for a row that never ends', async () => {
+    const { service, store, clock } = build(1000)
+    await service.upsertPrice(price(10n))
+    expect(await rateAt(service, NOW)).toBe(10n)
+    await store.upsertPrice(price(20n, new Date(NOW + 1)))
+    expect(await rateAt(service, NOW + 1)).toBe(10n)
+    clock.now = NOW + 1000
+    expect(await rateAt(service, NOW + 1)).toBe(20n)
+  })
+})
+
+describe('PricingService.seedFromSnapshot — a scheduled price', () => {
+  /** A later boot adds nothing to a tuple that has a scheduled or a replaced row. */
+  it('leaves scheduled and replaced rows as they are', async () => {
+    const { service, store } = build()
+    await service.seedFromSnapshot()
+    const seeded = (await rows(store))[0]
+    if (seeded === undefined) throw new Error('seed row missing')
+    const at = NOW + DAY_MS
+    await service.upsertPrice({
+      ...seeded,
+      inputNanoUsdPerMillion: 5n,
+      effectiveFrom: new Date(at)
+    })
+    await service.upsertPrice(
+      { ...seeded, inputNanoUsdPerMillion: 6n, effectiveFrom: new Date(at) },
+      { replaceScheduled: true }
+    )
+    const before = await rows(store)
+    await service.seedFromSnapshot()
+    expect(await rows(store)).toEqual(before)
+  })
+})

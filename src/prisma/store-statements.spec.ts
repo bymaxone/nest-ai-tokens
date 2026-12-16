@@ -64,10 +64,12 @@ describe('the ledger and price statements', () => {
   it('names the whole price tuple when it closes the open row and when it looks for one', () => {
     expect(closeOpenPriceSql(PRICE, 'standard', T1).values).toEqual([
       T1,
+      T1,
       'openai',
       'm',
       'chat',
-      'standard'
+      'standard',
+      T1
     ])
     expect(existingPriceSql(PRICE, 'standard').values).toEqual(['openai', 'm', 'chat', 'standard'])
   })

@@ -76,7 +76,8 @@ const BUDGETS = [
   // 70_658 (server) is the measured size plus 30: the bundle measures 70_628, which includes the capability contribution.
   // 70_688 (server) is the measured size plus 30: the bundle measures 70_658.
   // 71_206 (server) is the measured size plus 30: the bundle measures 71_176, which includes the optional actor of the admin calls, its checks, and the replay signal of a wallet write.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 71_206 },
+  // 72_330 (server) is the measured size plus 30: the bundle measures 72_300, which includes the scheduling of a price, its plan, its audit event and the rate cache's interval check.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 72_330 },
   // 5_933 (shared) is the measured size plus 30: the bundle measures 5_903.
   // The server, prisma and redis budgets also hold the refusal of an id that carries a lone surrogate, at each place an id reaches a hash, a lock or a key.
   // 3_830 (redis) is the measured size plus 30: the bundle measures 3_800, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.

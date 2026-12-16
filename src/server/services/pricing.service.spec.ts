@@ -519,7 +519,9 @@ describe('PricingService.upsertPrice / getPriceHistory', () => {
   /** Upsert closes the open row and inserts a new one; history returns both. */
   it('closes the open row and records history', async () => {
     const store = new InMemoryPricingStore()
-    const service = new PricingService(options(), store)
+    const service = new PricingService(options(), store, () =>
+      Date.parse('2026-01-01T00:00:00.000Z')
+    )
     await service.upsertPrice({
       provider: 'openai',
       model: 'gpt-5',
@@ -545,7 +547,7 @@ describe('PricingService.upsertPrice / getPriceHistory', () => {
   /** Upsert invalidates the resolution cache. */
   it('invalidates the cache on upsert', async () => {
     const store = new InMemoryPricingStore()
-    const service = new PricingService(options({ strict: false }), store)
+    const service = new PricingService(options({ strict: false }), store, () => AT.getTime())
     await expect(
       service.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'chat', at: AT })
     ).resolves.toBeNull()
@@ -553,8 +555,7 @@ describe('PricingService.upsertPrice / getPriceHistory', () => {
       provider: 'openai',
       model: 'gpt-5',
       operation: 'chat',
-      inputNanoUsdPerMillion: 1n,
-      effectiveFrom: new Date(0)
+      inputNanoUsdPerMillion: 1n
     })
     await expect(
       service.resolveRate({ provider: 'openai', model: 'gpt-5', operation: 'chat', at: AT })
@@ -596,7 +597,9 @@ describe('PricingService.seedFromSnapshot', () => {
   /** A rate the host set with upsertPrice is still the open row after a later seed. */
   it('leaves a host price override in place', async () => {
     const store = new InMemoryPricingStore()
-    const service = new PricingService(options({ seedFromSnapshot: true }), store)
+    const service = new PricingService(options({ seedFromSnapshot: true }), store, () =>
+      Date.parse('2026-09-01T00:00:00.000Z')
+    )
     await service.seedFromSnapshot()
     const seeded = (await store.getPriceHistory('openai', 'gpt-5', 'chat', 'standard'))[0]
     if (seeded === undefined) throw new Error('seed row missing')

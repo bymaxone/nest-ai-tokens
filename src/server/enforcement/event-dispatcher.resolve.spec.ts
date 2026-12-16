@@ -13,7 +13,7 @@ import { makeFullStore } from '../../../test/fakes/full-store'
 import type { AiTokensEvent } from '../../shared'
 import { BymaxAiTokensModule } from '../bymax-ai-tokens.module'
 import { SELF_DECLARED_DEPS_METADATA, OPTIONAL_DEPS_METADATA } from '@nestjs/common/constants'
-import { BudgetService, PricingService } from '../services'
+import { BudgetService } from '../services'
 import { BudgetGuard } from './budget.guard'
 import { Meter, RequireBudget } from './decorators'
 import { MeteringInterceptor } from './metering.interceptor'
@@ -146,7 +146,7 @@ describe.each<EntryPoint>(['forRoot', 'forRootAsync'])(
       const delivered: AiTokensEvent[] = []
       const { app, store } = await boot(entry, delivered)
       try {
-        await app.get(PricingService).upsertPrice({
+        await store.upsertPrice({
           provider: 'openai',
           model: 'gpt-5',
           operation: 'chat',

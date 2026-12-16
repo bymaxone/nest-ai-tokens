@@ -49,9 +49,10 @@ async function rig(): Promise<{
     markup: 1,
     pricing: { seedFromSnapshot: false, strict: true }
   })
-  const pricing = new PricingService(options, new InMemoryPricingStore())
+  const pricingStore = new InMemoryPricingStore()
+  const pricing = new PricingService(options, pricingStore)
   const ledger = new LedgerService(new InMemoryLedgerStore(), options)
-  await pricing.upsertPrice({
+  await pricingStore.upsertPrice({
     provider: 'openai',
     model: 'gpt-5',
     operation: 'chat',
