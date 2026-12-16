@@ -34,6 +34,7 @@ import {
 import { readDate, snapshotOf, withReadDates } from '../utils/date-guards'
 import { PRICE_FIELDS, RESOLVE_RATE_FIELDS } from '../utils/input-fields'
 import { normalizeModelId } from '../utils/model-id'
+import { isValidDate } from '../utils/numeric-guards'
 import { auditOf } from '../utils/actor'
 import type { PricingEventHooks } from './pricing-hooks'
 import { NOOP_PRICING_HOOKS } from './pricing-hooks'
@@ -334,7 +335,14 @@ export class PricingService implements OnModuleInit {
     // Every probe is in flight before the first is awaited, and none rejects, so a failed one leaves nothing unhandled behind it.
     const probes = missed.map(async (candidate): Promise<Date | null | 'failed'> => {
       try {
-        return await this.store.nextPriceFrom(provider, candidate, operation, serviceTier, at)
+        const start: unknown = await this.store.nextPriceFrom(
+          provider,
+          candidate,
+          operation,
+          serviceTier,
+          at
+        )
+        return start === null || isValidDate(start) ? start : 'failed'
       } catch {
         return 'failed'
       }

@@ -281,6 +281,28 @@ describe('PricingService — what a fill reads', () => {
   })
 })
 
+describe('PricingService — a nextPriceFrom answer that is not a date', () => {
+  /** A custom store may resolve anything: a value that is not a valid Date is a failed read, so the settle still succeeds and the answer holds for one instant. */
+  it.each([
+    ['undefined', undefined],
+    ['a number', 1_780_272_060_000],
+    ['an ISO string', '2026-06-01T00:01:00.000Z'],
+    ['an object', {}],
+    ['an invalid Date', new Date(Number.NaN)]
+  ])('falls back to the one instant when nextPriceFrom resolves %s', async (_name, answer) => {
+    const { service, store } = build()
+    await store.upsertPrice(price('base-m', 5n))
+    jest.spyOn(store, 'nextPriceFrom').mockResolvedValue(answer as Date)
+    const chain = jest.spyOn(store, 'resolveRate')
+    expect(await rate(service, 'exact-m', NOW, 'base-m')).toBe(5n)
+    chain.mockClear()
+    expect(await rate(service, 'exact-m', NOW, 'base-m')).toBe(5n)
+    expect(chain).not.toHaveBeenCalled()
+    expect(await rate(service, 'exact-m', NOW + 1000, 'base-m')).toBe(5n)
+    expect(chain).toHaveBeenCalled()
+  })
+})
+
 describe('PricingService — a store without nextPriceFrom', () => {
   /** The port requires it: a store without it is refused when the service is built. */
   it('is refused at boot', () => {
