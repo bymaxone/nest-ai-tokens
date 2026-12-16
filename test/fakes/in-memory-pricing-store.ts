@@ -81,7 +81,7 @@ export class InMemoryPricingStore implements IPricingStore {
         row.serviceTier === serviceTier
     )
     if (exists) return Promise.resolve(false)
-    void this.upsertPrice(input)
+    this.write(input, serviceTier, input.effectiveFrom ?? new Date())
     return Promise.resolve(true)
   }
 
@@ -106,9 +106,9 @@ export class InMemoryPricingStore implements IPricingStore {
     return Promise.resolve(matches[0] ?? null)
   }
 
-  /** Insert `input` at its own date, or now when it has none, with no rule beyond the date. */
   private lock: Promise<void> = Promise.resolve()
 
+  /** Insert `input` at its own date, or now when it has none, with no rule beyond the date. */
   upsertPrice(input: NewPriceVersion): Promise<PriceVersion> {
     return this.upsertPriceVersion(input, () => ({
       effectiveFrom: input.effectiveFrom ?? new Date()
@@ -136,6 +136,15 @@ export class InMemoryPricingStore implements IPricingStore {
     // Yield between the history read and the write, so an upsert that was not held back would plan on a stale history.
     await Promise.resolve()
     const { effectiveFrom } = decide(history)
+    return this.write(input, serviceTier, effectiveFrom)
+  }
+
+  /** Close the rows the new one supersedes and append it; synchronous, so it cannot interleave. */
+  private write(
+    input: NewPriceVersion,
+    serviceTier: ServiceTier,
+    effectiveFrom: Date
+  ): PriceVersion {
     for (const row of this.rows) {
       if (
         !sameTuple(row, input, serviceTier) ||
