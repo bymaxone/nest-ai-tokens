@@ -73,8 +73,8 @@ const BUDGETS = [
   // 68_107 (server) is the measured size plus 30: the bundle measures 68_077.
   // 69_869 (server) is the measured size plus 30: the bundle measures 69_839.
   // 70_206 (server) is the measured size plus 30: the bundle measures 70_176, which includes the store the guard hands its state to the interceptor in.
-  // 70_311 (server) is the measured size plus 30: the bundle measures 70_281, which includes the refusal of an id with a lone surrogate in the ledger, wallet and budget services.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 70_311 },
+  // 70_296 (server) is the measured size plus 30: the bundle measures 70_266, which includes the refusal of an id with a lone surrogate in the ledger, wallet and budget services.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 70_296 },
   // 5_933 (shared) is the measured size plus 30: the bundle measures 5_903.
   // The server, prisma and redis budgets also hold the refusal of an id that carries a lone surrogate, at each place an id reaches a hash, a lock or a key.
   // 3_830 (redis) is the measured size plus 30: the bundle measures 3_800, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
@@ -86,11 +86,11 @@ const BUDGETS = [
   // 21_592 (prisma) is the measured size plus 30: the bundle measures 21_562, which includes the SQL `GROUP BY` of `summarize`.
   { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 21_592 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_830 },
-  // 3_590 is the measured size of the observability subpath (3_560) plus 30.
+  // 3_612 is the measured size of the observability subpath (3_582) plus 30.
   {
     name: 'observability (metrics, health, spans)',
     path: 'dist/observability/index.mjs',
-    brotli: 3_590
+    brotli: 3_612
   },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 }
