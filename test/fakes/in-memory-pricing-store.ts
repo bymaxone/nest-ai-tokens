@@ -42,16 +42,18 @@ export class InMemoryPricingStore implements IPricingStore {
     serviceTier: ServiceTier,
     at: Date
   ): Promise<PriceVersion | null> {
-    const match = this.rows.find(
-      (row) =>
-        row.provider === provider &&
-        row.model === model &&
-        row.operation === operation &&
-        row.serviceTier === serviceTier &&
-        row.effectiveFrom <= at &&
-        (row.effectiveTo === null || row.effectiveTo >= at)
-    )
-    return Promise.resolve(match ?? null)
+    const matches = this.rows
+      .filter(
+        (row) =>
+          row.provider === provider &&
+          row.model === model &&
+          row.operation === operation &&
+          row.serviceTier === serviceTier &&
+          row.effectiveFrom <= at &&
+          (row.effectiveTo === null || row.effectiveTo >= at)
+      )
+      .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())
+    return Promise.resolve(matches[0] ?? null)
   }
 
   upsertPrice(input: NewPriceVersion): Promise<PriceVersion> {
