@@ -291,24 +291,28 @@ export class PricingService implements OnModuleInit {
    */
   async seedFromSnapshot(): Promise<void> {
     const { MODEL_PRICES_SEED } = await import('@bymax-one/nest-ai-tokens/prices')
-    for (const row of MODEL_PRICES_SEED) {
-      const input = withEveryName({ ...row, effectiveFrom: SEED_EFFECTIVE_FROM }, PRICE_FIELDS)
-      const seedMethod = methodOf(this.store, 'seedPrice')
-      const seed = seedMethod as IPricingStore['seedPrice']
-      if (seed !== undefined) {
-        await seed(input)
-        continue
+    // Rows already written stay in the registry when a later write fails, so the cache forgets either way.
+    try {
+      for (const row of MODEL_PRICES_SEED) {
+        const input = withEveryName({ ...row, effectiveFrom: SEED_EFFECTIVE_FROM }, PRICE_FIELDS)
+        const seedMethod = methodOf(this.store, 'seedPrice')
+        const seed = seedMethod as IPricingStore['seedPrice']
+        if (seed !== undefined) {
+          await seed(input)
+          continue
+        }
+        const history = await this.store.getPriceHistory(
+          row.provider,
+          row.model,
+          row.operation,
+          row.serviceTier
+        )
+        if (history.length === 0)
+          await this.store.upsertPriceVersion(input, () => ({ effectiveFrom: SEED_EFFECTIVE_FROM }))
       }
-      const history = await this.store.getPriceHistory(
-        row.provider,
-        row.model,
-        row.operation,
-        row.serviceTier
-      )
-      if (history.length === 0)
-        await this.store.upsertPriceVersion(input, () => ({ effectiveFrom: SEED_EFFECTIVE_FROM }))
+    } finally {
+      this.invalidate()
     }
-    this.invalidate()
   }
 
   /**

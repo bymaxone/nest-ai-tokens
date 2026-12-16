@@ -206,6 +206,33 @@ describe('PricingService — what a fill reads', () => {
     }
   )
 
+  /** A seed that fails partway still leaves the rows it wrote to be seen: a miss cached before it does not outlive them. */
+  it('shows the rows a failed seed wrote', async () => {
+    const { service, store } = build()
+    const first = MODEL_PRICES_SEED[0]
+    if (first === undefined) throw new Error('the snapshot has no price')
+    const model = first.model
+    const lookup = (at: number): Promise<bigint | undefined> =>
+      service
+        .resolveRate({
+          provider: first.provider,
+          model,
+          operation: first.operation,
+          at: new Date(at)
+        })
+        .then((row) => row?.inputNanoUsdPerMillion)
+    expect(await lookup(NOW)).toBeUndefined()
+    const write = store.seedPrice.bind(store)
+    let writes = 0
+    jest.spyOn(store, 'seedPrice').mockImplementation(async (input) => {
+      writes += 1
+      if (writes === 2) throw new Error('the store failed')
+      return write(input)
+    })
+    await expect(service.seedFromSnapshot()).rejects.toThrow('the store failed')
+    expect(await lookup(NOW + 1000)).toBe(first.inputNanoUsdPerMillion)
+  })
+
   /** The same holds for the row of the model's own price: a read that began before the change does not install its answer. */
   it('drops an exact-row fill that spans an upsert', async () => {
     const { service, store } = build()
