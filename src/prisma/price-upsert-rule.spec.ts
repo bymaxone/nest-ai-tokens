@@ -1,5 +1,5 @@
 /**
- * @fileoverview `PrismaAiTokensStore.upsertPrice` with a rule: the lock comes first, the history is read in the same transaction after
+ * @fileoverview `PrismaAiTokensStore.upsertPriceVersion`: the lock comes first, the history is read in the same transaction after
  * it, the rule's date is the one written, and a rule that throws leaves the transaction with no write.
  * @layer prisma
  */
@@ -71,13 +71,13 @@ function recordingClient(): {
 
 const input = { provider: 'openai', model: 'gpt-5', operation: 'chat' } as const
 
-describe('PrismaAiTokensStore.upsertPrice with a rule', () => {
+describe('PrismaAiTokensStore.upsertPriceVersion', () => {
   it('locks, reads the history, then closes and inserts at the date the rule answers', async () => {
     const { client, statements, params } = recordingClient()
     let seen: readonly { id: string }[] = []
-    await new PrismaAiTokensStore(client).upsertPrice(
+    await new PrismaAiTokensStore(client).upsertPriceVersion(
       { ...input, effectiveFrom: NOW },
-      (history) => {
+      (history: readonly { id: string }[]) => {
         seen = history
         return { effectiveFrom: LATER }
       }
@@ -102,21 +102,22 @@ describe('PrismaAiTokensStore.upsertPrice with a rule', () => {
       reason: 'refused by the rule'
     })
     await expect(
-      new PrismaAiTokensStore(client).upsertPrice(input, () => {
+      new PrismaAiTokensStore(client).upsertPriceVersion(input, () => {
         throw refusal
       })
     ).rejects.toBe(refusal)
     expect(statements).toHaveLength(2)
   })
 
-  it('takes the date of the input and reads no history without a rule', async () => {
+  it('writes the plain upsertPrice convenience at the date of its input', async () => {
     const { client, statements, params } = recordingClient()
     await new PrismaAiTokensStore(client).upsertPrice({ ...input, effectiveFrom: NOW })
     expect(statements.map((text) => text.trim().split(/\s+/)[0])).toEqual([
       'SELECT',
+      'SELECT',
       'UPDATE',
       'INSERT'
     ])
-    expect(params[1]).toContain(NOW.toISOString())
+    expect(params[2]).toContain(NOW.toISOString())
   })
 })

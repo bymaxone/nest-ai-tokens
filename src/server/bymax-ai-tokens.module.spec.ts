@@ -42,6 +42,7 @@ import {
 } from './services'
 import { defined } from '../../test/fakes/defined'
 import { initForTest } from '../../test/fakes/booted-modules'
+import { putPrice } from '../../test/fakes/put-price'
 
 const ORPHAN_WALLET = { tenantId: 't1', ownerType: 'user', ownerId: 'u1' } as const
 
@@ -52,7 +53,7 @@ async function seedPriceAndGrant(
   moduleRef: ModuleRef,
   wallet: typeof ORPHAN_WALLET
 ): Promise<void> {
-  await moduleRef.get<IPricingStore>(BYMAX_AI_TOKENS_PRICING_STORE).upsertPrice({
+  await putPrice(moduleRef.get<IPricingStore>(BYMAX_AI_TOKENS_PRICING_STORE), {
     provider: 'openai',
     model: 'gpt-5',
     operation: 'chat',
@@ -211,7 +212,7 @@ describe('BymaxAiTokensModule', () => {
     }).compile()
     await initForTest(moduleRef)
 
-    await moduleRef.get<IPricingStore>(BYMAX_AI_TOKENS_PRICING_STORE).upsertPrice({
+    await putPrice(moduleRef.get<IPricingStore>(BYMAX_AI_TOKENS_PRICING_STORE), {
       provider: 'openai',
       model: 'gpt-5',
       operation: 'chat',
@@ -406,7 +407,7 @@ describe('BymaxAiTokensModule', () => {
       ]
     }).compile()
     const pricing = moduleRef.get(PricingService)
-    await moduleRef.get<IPricingStore>(BYMAX_AI_TOKENS_PRICING_STORE).upsertPrice({
+    await putPrice(moduleRef.get<IPricingStore>(BYMAX_AI_TOKENS_PRICING_STORE), {
       provider: 'openai',
       model: 'gpt-5',
       operation: 'chat',

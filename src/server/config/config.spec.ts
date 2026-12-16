@@ -27,7 +27,7 @@ function makeStore(): IAiTokensStore {
     findEffectsOwedFor: fn,
     clearEffectsOwed: fn,
     resolveRate: fn,
-    upsertPrice: fn,
+    upsertPriceVersion: fn,
     getPriceHistory: fn,
     listModels: fn,
     getWallet: fn,
@@ -67,7 +67,7 @@ function ledgerPricingStore(): IAiTokensStore {
     findEffectsOwedFor: fn,
     clearEffectsOwed: fn,
     resolveRate: fn,
-    upsertPrice: fn,
+    upsertPriceVersion: fn,
     getPriceHistory: fn,
     listModels: fn
   }
@@ -144,7 +144,7 @@ describe('validateOptions', () => {
         'lastHash'
       ]
     ],
-    ['pricing', {}, ['resolveRate', 'upsertPrice', 'getPriceHistory', 'listModels']],
+    ['pricing', {}, ['resolveRate', 'upsertPriceVersion', 'getPriceHistory', 'listModels']],
     [
       'wallet',
       { wallets: {} },

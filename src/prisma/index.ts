@@ -315,22 +315,26 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     return rows[0] === undefined ? null : mapPriceRow(rows[0])
   }
 
-  async upsertPrice(input: NewPriceVersion, decide?: PriceUpsertDecision): Promise<PriceVersion> {
+  /** Insert `input` as the new open row at its own date, or now when it has none, with no rule beyond the date. */
+  upsertPrice(input: NewPriceVersion): Promise<PriceVersion> {
+    return this.upsertPriceVersion(input, () => ({
+      effectiveFrom: input.effectiveFrom ?? new Date()
+    }))
+  }
+
+  async upsertPriceVersion(
+    input: NewPriceVersion,
+    decide: PriceUpsertDecision
+  ): Promise<PriceVersion> {
     const serviceTier: ServiceTier = input.serviceTier ?? 'standard'
     const key = priceLockKey(input.provider, input.model, input.operation, serviceTier)
     return this.prisma.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key})::bigint)`)
       // Read after the lock, in the same transaction: a writer that held it has committed, so `decide` sees its rows.
-      const effectiveFrom =
-        decide === undefined
-          ? (input.effectiveFrom ?? new Date())
-          : decide(
-              (
-                await tx.query<PriceRow[]>(
-                  priceHistorySql(input.provider, input.model, input.operation, serviceTier)
-                )
-              ).map(mapPriceRow)
-            ).effectiveFrom
+      const history = await tx.query<PriceRow[]>(
+        priceHistorySql(input.provider, input.model, input.operation, serviceTier)
+      )
+      const { effectiveFrom } = decide(history.map(mapPriceRow))
       await tx.execute(closeOpenPriceSql(input, serviceTier, effectiveFrom))
       const rows = await tx.query<PriceRow[]>(insertPriceSql(input, serviceTier, effectiveFrom))
       return mapPriceRow(firstOrThrow(rows))
@@ -340,7 +344,7 @@ export class PrismaAiTokensStore implements IAiTokensStore {
   /**
    * Insert a price row only when its (provider, model, operation, serviceTier) tuple has no
    * row yet. The check and the insert run in one transaction under the same per-tuple
-   * `pg_advisory_xact_lock` as {@link upsertPrice}, so concurrent boots serialize on the
+   * `pg_advisory_xact_lock` as {@link upsertPriceVersion}, so concurrent boots serialize on the
    * tuple, the loser finds the winner's row and inserts nothing, and the lock is released
    * when the transaction ends rather than when the connection does.
    */

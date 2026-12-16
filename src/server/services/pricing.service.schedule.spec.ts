@@ -359,7 +359,7 @@ describe('PricingService — the rate cache and a scheduled price', () => {
     expect(await rateAt(service, at + 1)).toBe(20n)
   })
 
-  /** A cached miss is served again inside the TTL, so a missing price is not looked up on every call. */
+  /** A cached miss answers the instant it was resolved for, so a price written behind the service stays unseen at that instant until the entry expires. */
   it('serves a cached miss until a price is written', async () => {
     const { service, store } = build(DAY_MS)
     expect(await rateAt(service, NOW)).toBeUndefined()
@@ -493,7 +493,8 @@ describe('PricingService.upsertPrice — the rule runs where the history is read
   it('fails when the store did not run the rule', async () => {
     const { service, store } = build()
     const ignoring: IPricingStore = {
-      upsertPrice: (input: NewPriceVersion): Promise<PriceVersion> => store.upsertPrice(input),
+      upsertPriceVersion: (input: NewPriceVersion): Promise<PriceVersion> =>
+        store.upsertPrice(input),
       resolveRate: store.resolveRate.bind(store),
       getPriceHistory: store.getPriceHistory.bind(store),
       listModels: store.listModels.bind(store)
@@ -511,6 +512,36 @@ describe('PricingService.upsertPrice — the rule runs where the history is read
       reason: 'the pricing store did not apply the upsert rule'
     })
     expect(service).toBeDefined()
+  })
+
+  /** A store written for an earlier version has `upsertPrice` and no `upsertPriceVersion`: it is refused before any write. */
+  it('refuses a store without upsertPriceVersion when it is built', () => {
+    const earlier = new InMemoryPricingStore()
+    const write = jest.spyOn(earlier, 'upsertPrice')
+    const old = {
+      upsertPrice: earlier.upsertPrice.bind(earlier),
+      resolveRate: earlier.resolveRate.bind(earlier),
+      getPriceHistory: earlier.getPriceHistory.bind(earlier),
+      listModels: earlier.listModels.bind(earlier)
+    } as unknown as IPricingStore
+    const options = {
+      pricing: { seedFromSnapshot: false, strict: false, cacheTtlMs: 300_000, modelAliases: {} }
+    } as ResolvedAiTokensOptions
+    let thrown: unknown
+    try {
+      new PricingService(options, old, () => NOW)
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toMatchObject({
+      response: {
+        error: {
+          code: 'AI_TOKENS_INVALID_CONFIG',
+          details: { reason: 'the pricing store has no upsertPriceVersion' }
+        }
+      }
+    })
+    expect(write).not.toHaveBeenCalled()
   })
 })
 

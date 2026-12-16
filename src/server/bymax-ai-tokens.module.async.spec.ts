@@ -32,6 +32,7 @@ import { BudgetGuard } from './enforcement'
 import type { IAiTokensStore, IBudgetCounterStore, IPricingStore } from './interfaces'
 import { BudgetService, MeteringService, PricingService, WalletService } from './services'
 import { initForTest } from '../../test/fakes/booted-modules'
+import { putPrice } from '../../test/fakes/put-price'
 
 /** A factory class supplying the module options (useClass/useExisting). */
 class OptionsFactory {
@@ -183,7 +184,7 @@ describe('BymaxAiTokensModule.forRootAsync', () => {
       ]
     }).compile()
     await initForTest(moduleRef)
-    await moduleRef.get<IPricingStore>(BYMAX_AI_TOKENS_PRICING_STORE).upsertPrice({
+    await putPrice(moduleRef.get<IPricingStore>(BYMAX_AI_TOKENS_PRICING_STORE), {
       provider: 'openai',
       model: 'gpt-5',
       operation: 'chat',

@@ -106,19 +106,24 @@ export class InMemoryPricingStore implements IPricingStore {
     return Promise.resolve(matches[0] ?? null)
   }
 
-  upsertPrice(input: NewPriceVersion, decide?: PriceUpsertDecision): Promise<PriceVersion> {
+  /** Insert `input` at its own date, or now when it has none, with no rule beyond the date. */
+  upsertPrice(input: NewPriceVersion): Promise<PriceVersion> {
+    return this.upsertPriceVersion(input, () => ({
+      effectiveFrom: input.effectiveFrom ?? new Date()
+    }))
+  }
+
+  upsertPriceVersion(input: NewPriceVersion, decide: PriceUpsertDecision): Promise<PriceVersion> {
     const serviceTier = input.serviceTier ?? 'standard'
-    let effectiveFrom = input.effectiveFrom ?? new Date()
-    if (decide !== undefined) {
-      // One synchronous section: the history read and the write below cannot be interleaved with another upsert.
-      const history = this.rows
-        .filter((row) => sameTuple(row, input, serviceTier))
-        .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())
-      try {
-        effectiveFrom = decide(history).effectiveFrom
-      } catch (error) {
-        return Promise.reject(error instanceof Error ? error : new Error(String(error)))
-      }
+    // One synchronous section: the history read and the write below cannot be interleaved with another upsert.
+    const history = this.rows
+      .filter((row) => sameTuple(row, input, serviceTier))
+      .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())
+    let effectiveFrom: Date
+    try {
+      effectiveFrom = decide(history).effectiveFrom
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
     }
     for (const row of this.rows) {
       if (

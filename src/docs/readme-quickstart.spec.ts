@@ -38,7 +38,7 @@ function makeStore(): IAiTokensStore {
     findEffectsOwedFor: ledger.findEffectsOwedFor.bind(ledger),
     clearEffectsOwed: ledger.clearEffectsOwed.bind(ledger),
     resolveRate: pricing.resolveRate.bind(pricing),
-    upsertPrice: pricing.upsertPrice.bind(pricing),
+    upsertPriceVersion: pricing.upsertPriceVersion.bind(pricing),
     seedPrice: pricing.seedPrice.bind(pricing),
     getPriceHistory: pricing.getPriceHistory.bind(pricing),
     listModels: pricing.listModels.bind(pricing),

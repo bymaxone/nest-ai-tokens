@@ -10,6 +10,7 @@ import { Controller, Get, Module, UseGuards, UseInterceptors } from '@nestjs/com
 import type { DynamicModule, ExecutionContext, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { makeFullStore } from '../../../test/fakes/full-store'
+import { putPrice } from '../../../test/fakes/put-price'
 import type { AiTokensEvent } from '../../shared'
 import { BymaxAiTokensModule } from '../bymax-ai-tokens.module'
 import { SELF_DECLARED_DEPS_METADATA, OPTIONAL_DEPS_METADATA } from '@nestjs/common/constants'
@@ -146,7 +147,7 @@ describe.each<EntryPoint>(['forRoot', 'forRootAsync'])(
       const delivered: AiTokensEvent[] = []
       const { app, store } = await boot(entry, delivered)
       try {
-        await store.upsertPrice({
+        await putPrice(store, {
           provider: 'openai',
           model: 'gpt-5',
           operation: 'chat',

@@ -12,6 +12,7 @@ import {
   type NormalizedUsage
 } from '@bymax-one/nest-ai-tokens'
 import { makeFullStore } from '../../test/fakes/full-store'
+import { putPrice } from '../../test/fakes/put-price'
 import { AiTokensMetrics } from './metrics.contributor'
 import { AiTokensObservabilityModule } from './observability.module'
 
@@ -47,7 +48,7 @@ describe('the observability module over the real server module', () => {
   /** A recorded usage is counted by the contributor through the tap the server module provides, and its spend is added once. */
   it('turns a recorded usage into the consumption and spend series', async () => {
     const store = makeFullStore()
-    await store.upsertPrice({
+    await putPrice(store, {
       provider: 'openai',
       model: 'gpt-5',
       operation: 'chat',

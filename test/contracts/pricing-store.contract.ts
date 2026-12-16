@@ -9,6 +9,8 @@
 import type { IPricingStore } from '@bymax-one/nest-ai-tokens'
 import type { NewPriceVersion, PriceVersion } from '@bymax-one/nest-ai-tokens/shared'
 
+import { putPrice } from '../fakes/put-price'
+
 const BASE = new Date('2026-06-01T00:00:00.000Z')
 const DAY_MS = 86_400_000
 
@@ -63,8 +65,8 @@ const PROBES: readonly Date[] = [0, 2, 5, 7, 10, 12, 15, 20, 25, 30].flatMap((n)
 
 /** A newer row closes the older one at its first instant, and each answers on its own side. */
 async function case1(store: IPricingStore): Promise<void> {
-  await store.upsertPrice(price(10n, day(0)))
-  await store.upsertPrice(price(20n, day(10)))
+  await putPrice(store, price(10n, day(0)))
+  await putPrice(store, price(20n, day(10)))
   expect(await rateAt(store, day(5))).toBe(10n)
   expect(await rateAt(store, day(15))).toBe(20n)
   expect((await historyByRate(store)).get(10n)?.effectiveTo).toEqual(day(10))
@@ -72,8 +74,8 @@ async function case1(store: IPricingStore): Promise<void> {
 
 /** A row dated in the future leaves the current row answering until that instant. */
 async function case2(store: IPricingStore): Promise<void> {
-  await store.upsertPrice(price(10n, day(0)))
-  await store.upsertPrice(price(20n, day(10)))
+  await putPrice(store, price(10n, day(0)))
+  await putPrice(store, price(20n, day(10)))
   expect(await rateAt(store, new Date(day(10).getTime() - 1))).toBe(10n)
   expect(await rateAt(store, day(10))).toBe(20n)
   const history = await historyByRate(store)
@@ -82,9 +84,9 @@ async function case2(store: IPricingStore): Promise<void> {
 
 /** A later date ends the scheduled row at the later date and leaves the current row alone. */
 async function case3(store: IPricingStore): Promise<void> {
-  await store.upsertPrice(price(10n, day(0)))
-  await store.upsertPrice(price(20n, day(10)))
-  await store.upsertPrice(price(30n, day(20)))
+  await putPrice(store, price(10n, day(0)))
+  await putPrice(store, price(20n, day(10)))
+  await putPrice(store, price(30n, day(20)))
   expect(await rateAt(store, day(5))).toBe(10n)
   expect(await rateAt(store, day(15))).toBe(20n)
   expect(await rateAt(store, day(25))).toBe(30n)
@@ -95,9 +97,9 @@ async function case3(store: IPricingStore): Promise<void> {
 
 /** An earlier date than the scheduled row: the scheduled row never answers and the new row takes over. */
 async function case4(store: IPricingStore): Promise<void> {
-  await store.upsertPrice(price(10n, day(0)))
-  await store.upsertPrice(price(20n, day(10)))
-  await store.upsertPrice(price(30n, day(5)))
+  await putPrice(store, price(10n, day(0)))
+  await putPrice(store, price(20n, day(10)))
+  await putPrice(store, price(30n, day(5)))
   expect(await rateAt(store, day(2))).toBe(10n)
   expect(await rateAt(store, day(7))).toBe(30n)
   expect(await rateAt(store, day(12))).toBe(30n)
@@ -106,8 +108,8 @@ async function case4(store: IPricingStore): Promise<void> {
 
 /** The successor answers at the very instant its predecessor ends; the predecessor does not. */
 async function case5(store: IPricingStore): Promise<void> {
-  await store.upsertPrice(price(10n, day(0)))
-  await store.upsertPrice(price(20n, day(10)))
+  await putPrice(store, price(10n, day(0)))
+  await putPrice(store, price(20n, day(10)))
   const history = await historyByRate(store)
   expect(history.get(10n)?.effectiveTo).toEqual(day(10))
   expect(await rateAt(store, day(10))).toBe(20n)
@@ -116,9 +118,9 @@ async function case5(store: IPricingStore): Promise<void> {
 
 /** A row replaced at its own start ends where it began, so it never answers and never inverts. */
 async function case6(store: IPricingStore): Promise<void> {
-  await store.upsertPrice(price(10n, day(0)))
-  await store.upsertPrice(price(20n, day(10)))
-  await store.upsertPrice(price(30n, day(10)))
+  await putPrice(store, price(10n, day(0)))
+  await putPrice(store, price(20n, day(10)))
+  await putPrice(store, price(30n, day(10)))
   const history = await historyByRate(store)
   expect(history.get(20n)?.effectiveTo).toEqual(day(10))
   expect(await rateAt(store, day(10))).toBe(30n)
@@ -128,17 +130,17 @@ async function case6(store: IPricingStore): Promise<void> {
 
 /** After any sequence of upserts every row is well ordered and at most one row answers any instant. */
 async function case7(store: IPricingStore): Promise<void> {
-  await store.upsertPrice(price(10n, day(0)))
+  await putPrice(store, price(10n, day(0)))
   await expectSoundHistory(store, PROBES)
-  await store.upsertPrice(price(20n, day(10)))
+  await putPrice(store, price(20n, day(10)))
   await expectSoundHistory(store, PROBES)
-  await store.upsertPrice(price(30n, day(20)))
+  await putPrice(store, price(30n, day(20)))
   await expectSoundHistory(store, PROBES)
-  await store.upsertPrice(price(40n, day(5)))
+  await putPrice(store, price(40n, day(5)))
   await expectSoundHistory(store, PROBES)
-  await store.upsertPrice(price(50n, day(30)))
+  await putPrice(store, price(50n, day(30)))
   await expectSoundHistory(store, PROBES)
-  await store.upsertPrice(price(60n, day(12)))
+  await putPrice(store, price(60n, day(12)))
   await expectSoundHistory(store, PROBES)
   expect(await rateAt(store, day(2))).toBe(10n)
   expect(await rateAt(store, day(7))).toBe(40n)
@@ -166,11 +168,11 @@ async function refuseWhenScheduled(
 
 /** The rule runs on the whole history the store holds, and its answer is the date the row is written at. */
 async function case8(store: IPricingStore): Promise<void> {
-  await store.upsertPrice(price(10n, day(0)))
-  await store.upsertPrice(price(20n, day(10)))
-  await store.upsertPrice(price(30n, day(10)))
+  await putPrice(store, price(10n, day(0)))
+  await putPrice(store, price(20n, day(10)))
+  await putPrice(store, price(30n, day(10)))
   let seen: readonly PriceVersion[] = []
-  await store.upsertPrice(price(40n, day(99)), (history) => {
+  await store.upsertPriceVersion(price(40n, day(99)), (history) => {
     seen = history
     return { effectiveFrom: day(20) }
   })
@@ -181,11 +183,11 @@ async function case8(store: IPricingStore): Promise<void> {
 
 /** A rule that refuses leaves the history as it was and rejects with the rule's own error. */
 async function case9(store: IPricingStore): Promise<void> {
-  await store.upsertPrice(price(10n, day(0)))
-  await store.upsertPrice(price(20n, day(10)))
+  await putPrice(store, price(10n, day(0)))
+  await putPrice(store, price(20n, day(10)))
   const before = await store.getPriceHistory('openai', 'gpt-5', 'chat', 'standard')
   await expect(
-    store.upsertPrice(price(30n, day(10)), await refuseWhenScheduled(day(10)))
+    store.upsertPriceVersion(price(30n, day(10)), await refuseWhenScheduled(day(10)))
   ).rejects.toMatchObject({
     response: { error: { details: { reason: 'scheduled row exists' } } }
   })
@@ -194,11 +196,11 @@ async function case9(store: IPricingStore): Promise<void> {
 
 /** Two upserts racing for one date: the rule of the second sees the row of the first, so exactly one is written. */
 async function case10(store: IPricingStore): Promise<void> {
-  await store.upsertPrice(price(10n, day(0)))
+  await putPrice(store, price(10n, day(0)))
   const rule = await refuseWhenScheduled(day(10))
   const settled = await Promise.allSettled([
-    store.upsertPrice(price(20n, day(10)), rule),
-    store.upsertPrice(price(30n, day(10)), rule)
+    store.upsertPriceVersion(price(20n, day(10)), rule),
+    store.upsertPriceVersion(price(30n, day(10)), rule)
   ])
   expect(settled.filter((each) => each.status === 'fulfilled')).toHaveLength(1)
   expect(settled.filter((each) => each.status === 'rejected')).toHaveLength(1)

@@ -109,6 +109,10 @@ export class PricingService implements OnModuleInit {
     private readonly now: () => number = () => Date.now(),
     private readonly events: PricingEventHooks = NOOP_PRICING_HOOKS
   ) {
+    if (typeof (store as Partial<IPricingStore>).upsertPriceVersion !== 'function')
+      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+        reason: 'the pricing store has no upsertPriceVersion'
+      })
     this.store = guardedStore(store)
   }
 
@@ -240,7 +244,7 @@ export class PricingService implements OnModuleInit {
     const { actor, reason, replaceScheduled } = readUpsertOptions(options)
     // The store calls this inside its per-tuple lock with the history it read there, so two concurrent upserts never plan from the same history.
     const decided: { plan?: UpsertPlan } = {}
-    const row = await this.store.upsertPrice(input, (history) => {
+    const row = await this.store.upsertPriceVersion(input, (history) => {
       decided.plan = planUpsert(history, input.effectiveFrom, this.now(), replaceScheduled)
       return decided.plan
     })
@@ -294,7 +298,8 @@ export class PricingService implements OnModuleInit {
         row.operation,
         row.serviceTier
       )
-      if (history.length === 0) await this.store.upsertPrice(input)
+      if (history.length === 0)
+        await this.store.upsertPriceVersion(input, () => ({ effectiveFrom: SEED_EFFECTIVE_FROM }))
     }
     this.cache.clear()
   }

@@ -36,6 +36,7 @@ import { PrismaAiTokensStore } from '@bymax-one/nest-ai-tokens/prisma'
 import { RedisBudgetCounterStore } from '@bymax-one/nest-ai-tokens/redis'
 import { POSTGRES_IMAGE, REDIS_IMAGE } from './images'
 import { shippedMigrationSql } from './migration-files'
+import { putPrice } from '../fakes/put-price'
 
 /**
  * Build a client for a Testcontainers database.
@@ -233,7 +234,7 @@ export async function seedPrice(
 ): Promise<void> {
   const store = PRICE_STORES.get(pricing)
   if (store === undefined) throw new Error('seedPrice needs a service from bootMeteringModule')
-  await store.upsertPrice({
+  await putPrice(store, {
     provider: 'openai',
     model: over.model ?? 'gpt-5',
     operation: 'chat',
