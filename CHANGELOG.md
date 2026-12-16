@@ -20,7 +20,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Changed
 
-- The `server` and `observability` size budgets in `check:size` are the measured brotli size plus 30 bytes, and each comment states the measure. The `server` bundle is 70,628 bytes brotli, up 362 bytes for the capability contributor.
+- The `server` and `observability` size budgets in `check:size` are the measured brotli size plus 30 bytes.
 - `@bymax-one/nest-core` `^1.8.4` is a development dependency, read only by the spec that pins the local capability contract to the published one. The optional peer stays `^1.8.0`. **Apply:** none; no existing API changed.
 
 ## [1.4.1] - 2026-12-15
