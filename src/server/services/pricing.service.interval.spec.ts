@@ -8,6 +8,7 @@ import type { NewPriceVersion } from '../../shared'
 import type { ResolvedAiTokensOptions } from '../config'
 import { InMemoryPricingStore } from '../../../test/fakes/in-memory-pricing-store'
 import type { AiTokensException } from '../errors'
+import { MODEL_PRICES_SEED } from '@bymax-one/nest-ai-tokens/prices'
 import { PricingService } from './pricing.service'
 
 const NOW = Date.parse('2026-06-01T00:00:00.000Z')
@@ -158,6 +159,76 @@ describe('PricingService — what a fill reads', () => {
     })
     await rate(service, 'gpt-x', NOW, 'base-m')
     expect(peak).toBe(3)
+  })
+
+  /** A fill that was in flight when the registry changed must not install what it read before the change. */
+  it.each(['upsertPrice', 'seedFromSnapshot'] as const)(
+    'drops a fill that spans %s',
+    async (change) => {
+      const { service, store } = build()
+      const seeded = MODEL_PRICES_SEED[0]
+      if (seeded === undefined) throw new Error('the snapshot has no price')
+      const model = change === 'upsertPrice' ? 'gpt-x' : seeded.model
+      let release: () => void = () => undefined
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const real = store.nextPriceFrom.bind(store)
+      jest.spyOn(store, 'nextPriceFrom').mockImplementation(async (...args) => {
+        const answer = await real(...args)
+        await gate
+        return answer
+      })
+      const filling = service.resolveRate({
+        provider: seeded.provider,
+        model,
+        operation: seeded.operation,
+        at: new Date(NOW)
+      })
+      await new Promise((resolve) => setImmediate(resolve))
+      if (change === 'upsertPrice')
+        await service.upsertPrice({
+          ...price(model, 7n),
+          provider: seeded.provider,
+          operation: seeded.operation
+        })
+      else await service.seedFromSnapshot()
+      release()
+      expect(await filling).toBeNull()
+      jest.restoreAllMocks()
+      const later = await service.resolveRate({
+        provider: seeded.provider,
+        model,
+        operation: seeded.operation,
+        at: new Date(NOW + 1000)
+      })
+      expect(later).not.toBeNull()
+    }
+  )
+
+  /** The same holds for the row of the model's own price: a read that began before the change does not install its answer. */
+  it('drops an exact-row fill that spans an upsert', async () => {
+    const { service, store } = build()
+    await store.upsertPrice(price('gpt-x', 5n))
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const real = store.resolveRate.bind(store)
+    jest.spyOn(store, 'resolveRate').mockImplementation(async (...args) => {
+      const read = await real(...args)
+      // The fake hands out its own row; a copy taken now is what a database read of the earlier state is.
+      const answer = read === null ? null : { ...read }
+      await gate
+      return answer
+    })
+    const filling = rate(service, 'gpt-x', NOW)
+    await new Promise((resolve) => setImmediate(resolve))
+    await service.upsertPrice(price('gpt-x', 9n, NOW + 2000))
+    release()
+    expect(await filling).toBe(5n)
+    jest.restoreAllMocks()
+    expect(await rate(service, 'gpt-x', NOW + 3000)).toBe(9n)
   })
 
   /** A candidate named twice is read once. */

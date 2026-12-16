@@ -93,6 +93,8 @@ const RATE_FIELDS = [
 @Injectable()
 export class PricingService implements OnModuleInit {
   private readonly cache = new Map<string, CachedRate>()
+  /** Names the registry as it stands; a fill installs its answer only if no change has replaced this token since it began. */
+  private registry: object = {}
 
   /**
    * @param options The resolved module options (pricing config lives here).
@@ -120,6 +122,12 @@ export class PricingService implements OnModuleInit {
     return this.options.pricing.strict
   }
 
+  /** Forget every cached answer and keep any fill that began before this from installing one. */
+  private invalidate(): void {
+    this.registry = {}
+    this.cache.clear()
+  }
+
   /** Seed the registry on boot when enabled. */
   async onModuleInit(): Promise<void> {
     if (this.options.pricing.seedFromSnapshot) await this.seedFromSnapshot()
@@ -140,6 +148,7 @@ export class PricingService implements OnModuleInit {
     if (cached !== undefined && this.now() < cached.expiresAt && holds(cached, at)) {
       resolved = cached.value
     } else {
+      const registry = this.registry
       const found = await this.resolveUncached(
         input.provider,
         input.model,
@@ -149,11 +158,13 @@ export class PricingService implements OnModuleInit {
         input.baseModel
       )
       resolved = found.value
-      this.cache.set(cacheKey, {
-        value: resolved,
-        expiresAt: this.expiryOf(resolved),
-        ...(await this.intervalOf(found, input.provider, operation, serviceTier, at))
-      })
+      const interval = await this.intervalOf(found, input.provider, operation, serviceTier, at)
+      if (registry === this.registry)
+        this.cache.set(cacheKey, {
+          value: resolved,
+          expiresAt: this.expiryOf(resolved),
+          ...interval
+        })
     }
 
     // The awaited read is over: the guard runs again before the caller computes an amount from the price it returns.
@@ -244,7 +255,7 @@ export class PricingService implements OnModuleInit {
       decided.plan = planUpsert(history, input.effectiveFrom, this.now(), replaceScheduled)
       return decided.plan
     })
-    this.cache.clear()
+    this.invalidate()
     if (decided.plan === undefined)
       throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
         reason: 'the pricing store did not apply the upsert rule'
@@ -297,7 +308,7 @@ export class PricingService implements OnModuleInit {
       if (history.length === 0)
         await this.store.upsertPriceVersion(input, () => ({ effectiveFrom: SEED_EFFECTIVE_FROM }))
     }
-    this.cache.clear()
+    this.invalidate()
   }
 
   /**
