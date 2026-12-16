@@ -31,6 +31,8 @@ import {
 } from '../utils/argument-guards'
 import { lookupScope, readDate, readOptionalDate, withReadDates } from '../utils/date-guards'
 import { UPSERT_BUDGET_FIELDS } from '../utils/input-fields'
+import { auditOf, readActor, readActorOption } from '../utils/actor'
+import type { AdminCallOptions } from '../interfaces'
 import { effectivePolicy, isBudgetPolicy } from '../utils/enum-guards'
 import { isCount, isFraction, isNonNegativeBigint } from '../utils/numeric-guards'
 import { counterDimensions, counterKey, counterTtlSeconds, dimensionSpends } from './budget.keys'
@@ -81,6 +83,8 @@ export type UpsertBudgetInput = Omit<Budget, 'id' | 'createdAt' | 'softThreshold
   id?: string
   softThresholds?: number[]
   policy?: BudgetPolicy
+  /** Who made the change, for the audit event only; see {@link AdminCallOptions.actor}. */
+  actor?: string
 }
 
 /** A zero window-spend snapshot. */
@@ -140,6 +144,7 @@ export class BudgetService {
   async upsertBudget(request: UpsertBudgetInput): Promise<Budget> {
     assertObject('input', request)
     const input = withReadDates(request, UPSERT_BUDGET_FIELDS, ['anchorAt', 'expiresAt'])
+    const actor = readActor(input.actor)
     assertBudgetShape(input)
     assertTenant(input.tenantId)
     this.assertLimits(input)
@@ -163,10 +168,12 @@ export class BudgetService {
       })
     )
     if (budget.tenantId !== input.tenantId) throw unavailableBudgetId()
-    await this.events.audit('ai_tokens.budget.upserted', {
-      tenantId: budget.tenantId,
-      budgetId: budget.id
-    })
+    await auditOf(
+      this.events,
+      'ai_tokens.budget.upserted',
+      { tenantId: budget.tenantId, budgetId: budget.id },
+      actor
+    )
     return budget
   }
 
@@ -175,14 +182,20 @@ export class BudgetService {
    *
    * @param budgetId The budget id.
    * @param tenantId The owning tenant (audit context).
+   * @param options The actor behind the call, for the audit event.
    */
-  async removeBudget(budgetId: string, tenantId: string): Promise<void> {
+  async removeBudget(
+    budgetId: string,
+    tenantId: string,
+    options?: AdminCallOptions
+  ): Promise<void> {
     assertTexts({ budgetId })
     assertTenant(tenantId)
+    const actor = readActorOption(options)
     // A budget of another tenant answers as an unknown id does: nothing is removed and nothing is audited.
     if ((await this.findOwned({ tenantId, id: budgetId })) === null) return
     await this.store.remove({ tenantId, id: budgetId })
-    await this.events.audit('ai_tokens.budget.removed', { tenantId, budgetId })
+    await auditOf(this.events, 'ai_tokens.budget.removed', { tenantId, budgetId }, actor)
   }
 
   /**
@@ -205,11 +218,18 @@ export class BudgetService {
    * @param budgetId The budget id.
    * @param tenantId The owning tenant; a budget of another tenant answers as an unknown id.
    * @param newWindowStart The new window start; defaults to now.
+   * @param options The actor behind the call, for the audit event.
    * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when the budget does not exist.
    */
-  async rotateWindow(budgetId: string, tenantId: string, newWindowStart?: Date): Promise<void> {
+  async rotateWindow(
+    budgetId: string,
+    tenantId: string,
+    newWindowStart?: Date,
+    options?: AdminCallOptions
+  ): Promise<void> {
     assertTexts({ budgetId })
     assertTenant(tenantId)
+    const actor = readActorOption(options)
     const requested = readOptionalDate('newWindowStart', newWindowStart)
     const budget = await this.requireBudget({ tenantId, id: budgetId })
     const start = requested ?? this.now()
@@ -234,11 +254,12 @@ export class BudgetService {
         }
       }
     }
-    await this.events.audit('ai_tokens.budget.rotated', {
-      tenantId: budget.tenantId,
-      budgetId,
-      windowStart: start.toISOString()
-    })
+    await auditOf(
+      this.events,
+      'ai_tokens.budget.rotated',
+      { tenantId: budget.tenantId, budgetId, windowStart: start.toISOString() },
+      actor
+    )
   }
 
   /**

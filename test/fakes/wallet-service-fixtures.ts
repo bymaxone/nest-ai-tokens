@@ -42,16 +42,23 @@ export async function expectRejectCode(promise: Promise<unknown>, code: string):
   expect(codeOf(thrown)).toBe(code)
 }
 
+/** One audit call a hook double saw: the actor is present only when the service passed one. */
+export interface AuditRecord {
+  action: string
+  details: Record<string, unknown>
+  actor?: string
+}
+
 /** A recording event-hooks double asserting emitted events. */
 export function recordingHooks(): {
   hooks: WalletEventHooks
   granted: unknown[]
   depleted: unknown[]
-  audits: { action: string; details: Record<string, unknown> }[]
+  audits: AuditRecord[]
 } {
   const granted: unknown[] = []
   const depleted: unknown[] = []
-  const audits: { action: string; details: Record<string, unknown> }[] = []
+  const audits: AuditRecord[] = []
   return {
     granted,
     depleted,
@@ -60,7 +67,10 @@ export function recordingHooks(): {
       granted: (_ref, data): void => void granted.push(data),
       depleted: (_ref, data): void => void depleted.push(data),
       insufficient: (): void => undefined,
-      audit: (action, details): void => void audits.push({ action, details })
+      audit: (action, details, ...rest): void => {
+        const [actor] = rest
+        audits.push({ action, details, ...(actor !== undefined ? { actor } : {}) })
+      }
     }
   }
 }
@@ -73,7 +83,7 @@ export function makeService(
   store: InMemoryWalletStore
   granted: unknown[]
   depleted: unknown[]
-  audits: { action: string; details: Record<string, unknown> }[]
+  audits: AuditRecord[]
 } {
   const store = new InMemoryWalletStore({
     burnOrder: over.burnOrder ?? 'expiry',

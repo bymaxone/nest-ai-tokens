@@ -10,6 +10,15 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Added
+
+- The admin-plane calls take an optional `actor`: `WalletService.grant` and `adjust` (in the input), `reconcile`, `BudgetService.upsertBudget` (in the input), `removeBudget`, `rotateWindow`, `MeteringService.reverse`, `LedgerService.verifyChain` and `UsageReportService.export` (a trailing `{ actor }` options argument). The `ai_tokens.audit` event carries it; with none given the event has no `actor` key. An invalid actor is refused with `AI_TOKENS_INVALID_CONFIG` before any write, and a replay with another actor is a replay, not a conflict. The actor reaches the audit event only. **Apply:** none required; read the actor from the verified auth context, as for `scopeResolver`.
+- `AppendEntryOptions.onReplay` and an options argument on `IWalletStore.conditionalDebit`: a store calls `onReplay` once when it returns the entry an earlier call stored. **Apply:** none for a custom store; one that never calls it keeps today's behaviour.
+
+### Changed
+
+- A `grant`, `adjust` or `debit` replayed under the same idempotency key no longer emits a second `ai_tokens.wallet.granted`, `ai_tokens.wallet.depleted` or `ai_tokens.audit`. **Apply:** a subscriber that counted these events once per call stops receiving the duplicate; a custom `IWalletStore` must call `onReplay` to get the same.
+
 ## [1.5.0] - 2026-12-15
 
 ### Added

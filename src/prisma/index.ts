@@ -59,6 +59,7 @@ import type {
   WalletDebitQuery,
   AppendEntryOptions,
   RefundToSourceInput,
+  ReplayOptions,
   WalletBalanceBreakdown,
   WalletEntryFilter,
   WalletEntryPage
@@ -507,7 +508,8 @@ export class PrismaAiTokensStore implements IAiTokensStore {
         appendEntryWithin(tx, ref, entry, allocations, options)
       )
     } catch (error) {
-      if (isUniqueViolation(error)) return this.replayOrConflictWallet(ref, entry)
+      if (isUniqueViolation(error))
+        return this.replayOrConflictWallet(ref, entry, options?.onReplay)
       if (isWalletMissing(error)) throw error
       throw storeError(error)
     }
@@ -517,16 +519,18 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     ref: WalletRef,
     entry: NewWalletEntry,
     overdraftNanoUsd: bigint,
-    now?: Date
+    now?: Date,
+    options?: ReplayOptions
   ): Promise<WalletEntry | null> {
     assertCallerKey(entry.idempotencyKey)
     try {
       return await this.prisma.transaction((tx) =>
-        debitWithin(tx, ref, entry, overdraftNanoUsd, this.burnOrder, now)
+        debitWithin(tx, ref, entry, overdraftNanoUsd, this.burnOrder, now, options?.onReplay)
       )
     } catch (error) {
       if (isLedgerIdempotencyConflict(error)) throw error
-      if (isUniqueViolation(error)) return this.replayOrConflictWallet(ref, entry)
+      if (isUniqueViolation(error))
+        return this.replayOrConflictWallet(ref, entry, options?.onReplay)
       throw storeError(error)
     }
   }
@@ -711,15 +715,18 @@ export class PrismaAiTokensStore implements IAiTokensStore {
   /** Map the P2002 replay-or-conflict path for a wallet entry (§15.2). */
   private async replayOrConflictWallet(
     ref: WalletRef,
-    entry: NewWalletEntry
+    entry: NewWalletEntry,
+    onReplay?: () => void
   ): Promise<WalletEntry> {
     const wallet = await this.getWallet(ref)
     if (wallet !== null) {
       const rows = await this.prisma.query<WalletEntryRow[]>(
         sql`SELECT * FROM "ai_wallet_entries" WHERE "walletId" = ${wallet.id} AND "idempotencyKey" = ${entry.idempotencyKey} LIMIT 1`
       )
-      if (rows[0] !== undefined && walletEntryMatches(rows[0], entry))
+      if (rows[0] !== undefined && walletEntryMatches(rows[0], entry)) {
+        onReplay?.()
         return mapWalletEntryRow(rows[0])
+      }
     }
     throw new LedgerIdempotencyConflict(ref.tenantId, entry.idempotencyKey)
   }

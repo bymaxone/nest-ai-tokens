@@ -25,7 +25,7 @@ const external = [
   /^@bymax-one\/nest-core/,
   // The server lazily imports the ./prices subpath by its published name; keep it
   // external so it resolves from the consumer's install rather than being bundled.
-  /^@bymax-one\/nest-ai-tokens/,
+  /^@bymax-one\/nest-ai-tokens/
 ]
 
 const base: Omit<Options, 'entry'> = {
@@ -39,7 +39,7 @@ const base: Omit<Options, 'entry'> = {
   clean: false,
   splitting: false,
   treeshake: true,
-  sourcemap: false,
+  sourcemap: false
 }
 
 export default defineConfig([
@@ -47,7 +47,7 @@ export default defineConfig([
     ...base,
     entry: { 'server/index': 'src/server/index.ts' },
     // The capability contribution reports the package version; the build writes it in, so nothing reads a file at run time.
-    define: { __PACKAGE_VERSION__: JSON.stringify(manifest.version) },
+    define: { __PACKAGE_VERSION__: JSON.stringify(manifest.version) }
   },
   { ...base, entry: { 'shared/index': 'src/shared/index.ts' } },
   { ...base, entry: { 'prices/index': 'src/prices/index.ts' } },
@@ -61,8 +61,8 @@ export default defineConfig([
       cpSync('src/prisma/schema.prisma.fragment', 'dist/prisma/schema.prisma.fragment')
       cpSync('src/prisma/migrations', 'dist/prisma/migrations', { recursive: true })
       return Promise.resolve()
-    },
+    }
   },
   { ...base, entry: { 'redis/index': 'src/redis/index.ts' } },
-  { ...base, entry: { 'observability/index': 'src/observability/index.ts' } },
+  { ...base, entry: { 'observability/index': 'src/observability/index.ts' } }
 ])

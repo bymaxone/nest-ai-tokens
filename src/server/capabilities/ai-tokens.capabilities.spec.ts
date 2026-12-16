@@ -336,6 +336,19 @@ describe('the registration', () => {
     ).rejects.toThrow('two capability contributors claim')
   })
 
+  it('is refused at boot by the real core when the module is registered twice', async () => {
+    const boot = withApp([
+      BymaxAiTokensModule.forRoot({ ...makeBase() }),
+      BymaxAiTokensModule.forRoot({ ...makeBase() }),
+      BymaxCoreModule.forRoot({ capabilities: { enabled: true } })
+    ])
+
+    await expect(boot).rejects.toThrow(
+      '[BymaxCoreModule] two capability contributors claim one capability name'
+    )
+    await expect(boot).rejects.toMatchObject({ claimed: 'aiTokens' })
+  })
+
   it('is collected by the real core, which accepts it alone', async () => {
     await withApp([
       BymaxAiTokensModule.forRoot({ ...makeBase() }),

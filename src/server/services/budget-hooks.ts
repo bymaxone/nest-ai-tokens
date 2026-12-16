@@ -27,7 +27,7 @@ export interface BudgetEventHooks {
     scope: MeteringScope,
     data: BudgetProjectedExceededEventData
   ): void | Promise<void>
-  audit(action: string, details: Record<string, unknown>): void | Promise<void>
+  audit(action: string, details: Record<string, unknown>, actor?: string): void | Promise<void>
 }
 
 /** The no-op hooks used until the event dispatcher is wired. */

@@ -23,7 +23,8 @@ import type {
 } from '../../shared'
 import { TOKEN_CATEGORIES } from '../../shared'
 import { AiTokensException } from '../errors'
-import type { ILedgerStore, IPricingStore, ReportGroupBy } from '../interfaces'
+import type { AdminCallOptions, ILedgerStore, IPricingStore, ReportGroupBy } from '../interfaces'
+import { auditOf, readActorOption } from '../utils/actor'
 import { methodOf } from '../utils/field-names'
 import { settled } from '../utils/host-settled'
 import { ownCopy } from '../utils/own-copy'
@@ -47,7 +48,11 @@ export type SummarizeInput = ReportFilter & { groupBy: ReportGroupBy[] }
 export type ReportExportFormat = 'csv' | 'json'
 
 /** The audit hook the module wires to the event dispatcher (default no-op). */
-export type ReportAuditHook = (action: string, details: Record<string, unknown>) => void
+export type ReportAuditHook = (
+  action: string,
+  details: Record<string, unknown>,
+  actor?: string
+) => void
 
 /** The default statuses summed into a report (settled records). */
 const BALANCE_STATUSES = ['posted', 'reversed'] as const
@@ -156,21 +161,27 @@ export class UsageReportService {
    *
    * @param filter The report filter.
    * @param format `'csv'` or `'json'` (ndjson).
+   * @param options The actor behind the call, for the audit event.
    * @returns A readable stream of the export.
    * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when the result exceeds `reporting.maxExportRows`.
    */
-  async export(given: ReportFilter, format: ReportExportFormat): Promise<Readable> {
+  async export(
+    given: ReportFilter,
+    format: ReportExportFormat,
+    options?: AdminCallOptions
+  ): Promise<Readable> {
+    const actor = readActorOption(options)
     const filter = withReadDates(given, REPORT_FILTER_FIELDS, ['from', 'to'])
     assertReadFilter(filter)
     const max = this.options.reporting.maxExportRows
     const records = await this.store.query(toLedgerFilter(filter, max + 1))
     this.assertWithinMaxRows(records.length, 'export')
-    this.audit('ai_tokens.audit', {
-      action: 'export',
-      tenantId: filter.tenantId,
-      format,
-      rows: records.length
-    })
+    await auditOf(
+      { audit: this.audit },
+      'ai_tokens.audit',
+      { action: 'export', tenantId: filter.tenantId, format, rows: records.length },
+      actor
+    )
     return Readable.from(this.serialize(records, format))
   }
 

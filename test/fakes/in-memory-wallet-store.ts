@@ -33,6 +33,7 @@ import type {
   IWalletStore,
   OpenGrant,
   RefundToSourceInput,
+  ReplayOptions,
   WalletBalanceBreakdown,
   WalletDebit,
   WalletDebitQuery,
@@ -152,7 +153,10 @@ export class InMemoryWalletStore implements IWalletStore {
       const wallet = this.resolveWallet(ref, autoCreate)
       if (wallet === null) throw new WalletMissingError()
       const replay = this.replayOrConflict(ref, wallet, entry)
-      if (replay !== null) return replay
+      if (replay !== null) {
+        options?.onReplay?.()
+        return replay
+      }
       const at = this.now()
       const due =
         options?.effectiveAtDefaulted === true && at < entry.effectiveAt
@@ -167,7 +171,8 @@ export class InMemoryWalletStore implements IWalletStore {
     ref: WalletRef,
     entry: NewWalletEntry,
     overdraftNanoUsd: bigint,
-    now?: Date
+    now?: Date,
+    options?: ReplayOptions
   ): Promise<WalletEntry | null> {
     return settle(() => {
       assertCallerKey(entry.idempotencyKey)
@@ -175,7 +180,10 @@ export class InMemoryWalletStore implements IWalletStore {
       const wallet = this.wallets.get(InMemoryWalletStore.keyOf(ref))
       if (wallet === undefined) return null
       const replay = this.replayOrConflict(ref, wallet, entry)
-      if (replay !== null) return replay
+      if (replay !== null) {
+        options?.onReplay?.()
+        return replay
+      }
       // Critical section — synchronous, no await: the fake's model of the atomic §9.4
       // conditional UPDATE. Due grants are credited and expired grants swept first so the
       // materialized column reflects only spendable credit before the reserve is checked.

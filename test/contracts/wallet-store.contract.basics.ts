@@ -155,6 +155,43 @@ function walletStoreCases2c(kit: WalletKit): void {
     const wallet = await store.getWallet(ref)
     expect(wallet?.balanceNanoUsd).toBe(70n)
   })
+
+  /** `onReplay` is called once for an entry written under a key already stored, and never for a fresh write. */
+  it('tells a debit and an append when they are replays, and not when they are fresh', async () => {
+    const { store } = await make()
+    const calls: string[] = []
+    const watch = (label: string): { onReplay: () => void } => ({
+      onReplay: (): void => void calls.push(label)
+    })
+    await store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'g1', amountNanoUsd: 100n }),
+      [],
+      watch('fresh grant')
+    )
+    await store.conditionalDebit(
+      ref,
+      debitEntry(30n, { idempotencyKey: 'd1' }),
+      0n,
+      undefined,
+      watch('fresh debit')
+    )
+    expect(calls).toEqual([])
+    await store.appendEntry(
+      ref,
+      grantEntry({ idempotencyKey: 'g1', amountNanoUsd: 100n }),
+      [],
+      watch('grant replay')
+    )
+    await store.conditionalDebit(
+      ref,
+      debitEntry(30n, { idempotencyKey: 'd1' }),
+      0n,
+      undefined,
+      watch('debit replay')
+    )
+    expect(calls).toEqual(['grant replay', 'debit replay'])
+  })
 }
 
 /** Contract cases, registered by the runner above. */

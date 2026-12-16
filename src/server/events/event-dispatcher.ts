@@ -86,10 +86,11 @@ export class EventDispatcher implements OnModuleInit {
    *
    * @param action The admin action performed.
    * @param details Structured context (never prompt/response text).
+   * @param actor Who performed it, from the host's verified auth context; absent from the event when not given.
    */
-  audit(action: string, details: Record<string, unknown>): Promise<void> {
+  audit(action: string, details: Record<string, unknown>, actor?: string): Promise<void> {
     const tenantId = typeof details.tenantId === 'string' ? details.tenantId : ''
-    const data: AuditEventData = { action, details }
+    const data: AuditEventData = { action, details, ...(actor !== undefined ? { actor } : {}) }
     return this.emit('ai_tokens.audit', tenantId, undefined, data)
   }
 
