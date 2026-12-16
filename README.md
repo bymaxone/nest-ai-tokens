@@ -1159,7 +1159,7 @@ The module registers one contributor of the `@bymax-one/nest-core` capability co
 | `aiTokens.settlement` | `settlement.enabled` (on by default) | no     |
 | `aiTokens.hashChain`  | `ledger.hashChain` is `true`         | no     |
 | `aiTokens.content`    | the `content` options block is set   | no     |
-| `aiTokens.telemetry`  | the `telemetry` block has a `sink`    | no     |
+| `aiTokens.telemetry`  | the `telemetry` block has a `sink`   | no     |
 
 Only `aiTokens.wallets` is public, because a client uses it to decide whether to render balance screens. The budgets name stays hidden: a public "budgets off" would tell an outsider that spend is uncapped. A client reads limit screens through its own authenticated route. Register `BymaxAiTokensModule` once per application: a second `forRoot` registers a second contributor for the first segment `aiTokens`.
 

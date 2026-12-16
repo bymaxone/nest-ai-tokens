@@ -1,9 +1,9 @@
 /**
  * @fileoverview Proves that the published package depends on `@bymax-one/nest-core` only where it says so. The
  * capability contract is declared locally in the server bundle so that a host without that package still loads it;
- * a stray import of the package would break that host at run time. Every built `.mjs` and `.d.ts` file outside
- * `dist/observability/`, the one subpath that lists the package as a peer, must be free of the name. Run after
- * `pnpm build`, as part of `check:published`.
+ * a stray import of the package would break that host at run time. Every built code or declaration file (`.mjs`,
+ * `.cjs`, `.js`, `.d.ts`, `.d.mts`, `.d.cts`) outside `dist/observability/`, the one subpath that lists the package
+ * as a peer, must be free of the name. Run after `pnpm build`, as part of `check:published`.
  * @layer scripts
  *
  * Usage: node scripts/check-no-core-in-dist.mjs [--root <dir>]
