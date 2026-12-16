@@ -329,7 +329,11 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     return rows[0]?.next ?? null
   }
 
-  /** Insert `input` as the new open row at its own date, or now when it has none, with no rule beyond the date. */
+  /**
+   * Insert `input` as the new open row at its own date, or now when it has none, with no rule beyond the date.
+   * For seeding and fixtures only: it applies no refusal rule and emits no audit event. Use
+   * `PricingService.upsertPrice` for an audited change.
+   */
   upsertPrice(input: NewPriceVersion): Promise<PriceVersion> {
     return this.upsertPriceVersion(input, () => ({
       effectiveFrom: input.effectiveFrom ?? new Date()

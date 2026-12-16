@@ -27,6 +27,10 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 - An unknown key in the options of an admin call is still ignored, as before; no method option in the library refuses unknown keys. **Apply:** none.
 - A `grant`, `adjust` or `debit` replayed under the same idempotency key no longer emits a second `ai_tokens.wallet.granted`, `ai_tokens.wallet.depleted` or `ai_tokens.audit`. **Apply:** a subscriber that counted these events once per call stops receiving the duplicate; a custom `IWalletStore` must call `onReplay` to get the same.
 
+### Fixed
+
+- A custom `IPricingStore` whose `nextPriceFrom` resolves something other than a valid `Date` or `null` (`undefined`, a number, a string, an invalid `Date`) no longer fails the rate lookup: the answer is cached for the one instant it was resolved for, as when the read rejects. **Apply:** none.
+
 ## [1.5.0] - 2026-12-15
 
 ### Added
