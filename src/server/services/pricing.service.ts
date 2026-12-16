@@ -52,19 +52,18 @@ export interface ResolveRateInput {
   baseModel?: string
 }
 
-/**
- * Whether a cached answer is still the answer at `at`: a row of the requested model is served only inside the interval it was in
- * force, so the key's time bucket never carries it across the date its successor takes over. A cached miss has no interval, and
- * a row reached through a fallback (baseModel, alias, normalized id, prefix) answers only after every higher-priority candidate
- * missed, and one of them may be scheduled to start inside this interval; both answer only the instant they were resolved for
- * (`resolvedAt`).
- */
-function holds(row: PriceVersion | null, at: Date, resolvedAt: number, model: string): boolean {
-  if (row?.model !== model) return at.getTime() === resolvedAt
-  return (
-    row.effectiveFrom.getTime() <= at.getTime() &&
-    (row.effectiveTo === null || row.effectiveTo.getTime() > at.getTime())
-  )
+/** What a cached answer holds for: every instant in `[from, until)` (epoch ms), with `until` null for no end. */
+interface CachedRate {
+  value: PriceVersion | null
+  expiresAt: number
+  from: number
+  until: number | null
+}
+
+/** Whether a cached answer is still the answer at `at`: only inside the interval it was resolved for. */
+function holds(entry: CachedRate, at: Date): boolean {
+  const instant = at.getTime()
+  return entry.from <= instant && (entry.until === null || instant < entry.until)
 }
 
 /** All seed rows are effective from the epoch so they form the baseline for any timestamp. */
@@ -93,10 +92,9 @@ const RATE_FIELDS = [
  */
 @Injectable()
 export class PricingService implements OnModuleInit {
-  private readonly cache = new Map<
-    string,
-    { value: PriceVersion | null; expiresAt: number; at: number }
-  >()
+  private readonly cache = new Map<string, CachedRate>()
+  /** Names the registry as it stands; a fill installs its answer only if no change has replaced this token since it began. */
+  private registry: object = {}
 
   /**
    * @param options The resolved module options (pricing config lives here).
@@ -111,16 +109,23 @@ export class PricingService implements OnModuleInit {
     private readonly now: () => number = () => Date.now(),
     private readonly events: PricingEventHooks = NOOP_PRICING_HOOKS
   ) {
-    if (typeof (store as Partial<IPricingStore>).upsertPriceVersion !== 'function')
-      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
-        reason: 'the pricing store has no upsertPriceVersion'
-      })
+    for (const method of ['upsertPriceVersion', 'nextPriceFrom'] as const)
+      if (typeof (store as Partial<IPricingStore>)[method] !== 'function')
+        throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+          reason: `the pricing store has no ${method}`
+        })
     this.store = guardedStore(store)
   }
 
   /** Whether a missing price is refused (`true`) or billed at 0 and flagged (`false`). */
   get strict(): boolean {
     return this.options.pricing.strict
+  }
+
+  /** Forget every cached answer and keep any fill that began before this from installing one. */
+  private invalidate(): void {
+    this.registry = {}
+    this.cache.clear()
   }
 
   /** Seed the registry on boot when enabled. */
@@ -140,14 +145,11 @@ export class PricingService implements OnModuleInit {
 
     let resolved: PriceVersion | null
     const cached = this.cache.get(cacheKey)
-    if (
-      cached !== undefined &&
-      this.now() < cached.expiresAt &&
-      holds(cached.value, at, cached.at, input.model)
-    ) {
+    if (cached !== undefined && this.now() < cached.expiresAt && holds(cached, at)) {
       resolved = cached.value
     } else {
-      resolved = await this.resolveUncached(
+      const registry = this.registry
+      const found = await this.resolveUncached(
         input.provider,
         input.model,
         operation,
@@ -155,11 +157,14 @@ export class PricingService implements OnModuleInit {
         at,
         input.baseModel
       )
-      this.cache.set(cacheKey, {
-        value: resolved,
-        expiresAt: this.expiryOf(resolved),
-        at: at.getTime()
-      })
+      resolved = found.value
+      const interval = await this.intervalOf(found, input.provider, operation, serviceTier, at)
+      if (registry === this.registry)
+        this.cache.set(cacheKey, {
+          value: resolved,
+          expiresAt: this.expiryOf(resolved),
+          ...interval
+        })
     }
 
     // The awaited read is over: the guard runs again before the caller computes an amount from the price it returns.
@@ -250,7 +255,7 @@ export class PricingService implements OnModuleInit {
       decided.plan = planUpsert(history, input.effectiveFrom, this.now(), replaceScheduled)
       return decided.plan
     })
-    this.cache.clear()
+    this.invalidate()
     if (decided.plan === undefined)
       throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
         reason: 'the pricing store did not apply the upsert rule'
@@ -286,27 +291,65 @@ export class PricingService implements OnModuleInit {
    */
   async seedFromSnapshot(): Promise<void> {
     const { MODEL_PRICES_SEED } = await import('@bymax-one/nest-ai-tokens/prices')
-    for (const row of MODEL_PRICES_SEED) {
-      const input = withEveryName({ ...row, effectiveFrom: SEED_EFFECTIVE_FROM }, PRICE_FIELDS)
-      const seedMethod = methodOf(this.store, 'seedPrice')
-      const seed = seedMethod as IPricingStore['seedPrice']
-      if (seed !== undefined) {
-        await seed(input)
-        continue
+    // Rows already written stay in the registry when a later write fails, so the cache forgets either way.
+    try {
+      for (const row of MODEL_PRICES_SEED) {
+        const input = withEveryName({ ...row, effectiveFrom: SEED_EFFECTIVE_FROM }, PRICE_FIELDS)
+        const seedMethod = methodOf(this.store, 'seedPrice')
+        const seed = seedMethod as IPricingStore['seedPrice']
+        if (seed !== undefined) {
+          await seed(input)
+          continue
+        }
+        const history = await this.store.getPriceHistory(
+          row.provider,
+          row.model,
+          row.operation,
+          row.serviceTier
+        )
+        if (history.length === 0)
+          await this.store.upsertPriceVersion(input, () => ({ effectiveFrom: SEED_EFFECTIVE_FROM }))
       }
-      const history = await this.store.getPriceHistory(
-        row.provider,
-        row.model,
-        row.operation,
-        row.serviceTier
-      )
-      if (history.length === 0)
-        await this.store.upsertPriceVersion(input, () => ({ effectiveFrom: SEED_EFFECTIVE_FROM }))
+    } finally {
+      this.invalidate()
     }
-    this.cache.clear()
   }
 
-  /** The §6.6 model-resolution chain (exact → baseModel → alias → normalized → prefix). */
+  /**
+   * The instants an answer holds for. The price of the requested model keeps its own interval. A miss, and a row reached through a
+   * fallback, answer until the first price any candidate that missed has scheduled after `at`, and a fallback row also until it ends. A
+   * store that cannot say when that is gets the one instant it was resolved for: a wider interval is never guessed.
+   */
+  private async intervalOf(
+    found: { value: PriceVersion | null; missed: string[] },
+    provider: ProviderId,
+    operation: AiOperation,
+    serviceTier: ServiceTier,
+    at: Date
+  ): Promise<{ from: number; until: number | null }> {
+    const { value, missed } = found
+    if (value !== null && missed.length === 0)
+      return { from: value.effectiveFrom.getTime(), until: value.effectiveTo?.getTime() ?? null }
+    const instant = at.getTime()
+    // Every probe is in flight before the first is awaited, and none rejects, so a failed one leaves nothing unhandled behind it.
+    const probes = missed.map(async (candidate): Promise<Date | null | 'failed'> => {
+      try {
+        return await this.store.nextPriceFrom(provider, candidate, operation, serviceTier, at)
+      } catch {
+        return 'failed'
+      }
+    })
+    let until = value?.effectiveTo?.getTime() ?? null
+    for (const probe of probes) {
+      const start = await probe
+      if (start === 'failed') return { from: instant, until: instant + 1 }
+      if (start !== null)
+        until = until === null ? start.getTime() : Math.min(until, start.getTime())
+    }
+    return { from: instant, until }
+  }
+
+  /** The §6.6 model-resolution chain (exact → baseModel → alias → normalized → prefix), with the candidates that had no row at `at`. */
   private async resolveUncached(
     provider: ProviderId,
     model: string,
@@ -314,45 +357,53 @@ export class PricingService implements OnModuleInit {
     serviceTier: ServiceTier,
     at: Date,
     baseModel: string | undefined
-  ): Promise<PriceVersion | null> {
-    const exact = await this.store.resolveRate(provider, model, operation, serviceTier, at)
-    if (exact !== null) return exact
+  ): Promise<{ value: PriceVersion | null; missed: string[] }> {
+    const missed = new Set<string>()
+    const attempt = async (candidate: string): Promise<PriceVersion | null> => {
+      const row = await this.store.resolveRate(provider, candidate, operation, serviceTier, at)
+      if (row === null) missed.add(candidate)
+      return row
+    }
+    const answer = (
+      value: PriceVersion | null
+    ): { value: PriceVersion | null; missed: string[] } => ({
+      value,
+      missed: [...missed]
+    })
+
+    const exact = await attempt(model)
+    if (exact !== null) return answer(exact)
 
     if (baseModel !== undefined) {
-      const byBase = await this.store.resolveRate(provider, baseModel, operation, serviceTier, at)
-      if (byBase !== null) return byBase
+      const byBase = await attempt(baseModel)
+      if (byBase !== null) return answer(byBase)
     }
 
     const aliases = this.options.pricing.modelAliases
     const alias = Object.hasOwn(aliases, model) ? aliases[model] : undefined
     if (alias !== undefined) {
-      const byAlias = await this.store.resolveRate(provider, alias, operation, serviceTier, at)
-      if (byAlias !== null) return byAlias
+      const byAlias = await attempt(alias)
+      if (byAlias !== null) return answer(byAlias)
     }
 
     const normalized = normalizeModelId(model)
     if (normalized !== model) {
-      const byNormalized = await this.store.resolveRate(
-        provider,
-        normalized,
-        operation,
-        serviceTier,
-        at
-      )
-      if (byNormalized !== null) return byNormalized
+      const byNormalized = await attempt(normalized)
+      if (byNormalized !== null) return answer(byNormalized)
     }
 
-    return this.resolveByLongestPrefix(provider, normalized, operation, serviceTier, at)
+    const best = await this.longestPrefix(provider, normalized, operation, serviceTier)
+    // A candidate that already missed at `at` misses again: it is not read twice.
+    return answer(best === undefined || missed.has(best) ? null : await attempt(best))
   }
 
-  /** §6.6 step 5: longest-`startsWith` match among priced models for provider+operation+tier. */
-  private async resolveByLongestPrefix(
+  /** §6.6 step 5: the priced model whose id is the longest `startsWith` match for provider+operation+tier. */
+  private async longestPrefix(
     provider: ProviderId,
     normalizedModel: string,
     operation: AiOperation,
-    serviceTier: ServiceTier,
-    at: Date
-  ): Promise<PriceVersion | null> {
+    serviceTier: ServiceTier
+  ): Promise<string | undefined> {
     const models = await this.store.listModels(provider)
     let best: string | undefined
     let bestLength = -1
@@ -364,7 +415,6 @@ export class PricingService implements OnModuleInit {
         bestLength = candidate.length
       }
     }
-    if (best === undefined) return null
-    return this.store.resolveRate(provider, best, operation, serviceTier, at)
+    return best
   }
 }

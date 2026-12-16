@@ -62,6 +62,7 @@ const CALLS: Record<string, (store: PrismaAiTokensStore) => Promise<unknown>> = 
   summarize: (s) => s.summarize({ tenantId: TENANT }, ['day']),
   lastHash: (s) => s.lastHash(TENANT),
   resolveRate: (s) => s.resolveRate('openai', 'gpt-5', 'chat', 'standard', NOW),
+  nextPriceFrom: (s) => s.nextPriceFrom('openai', 'gpt-5', 'chat', 'standard', NOW),
   upsertPriceVersion: (s) =>
     s.upsertPriceVersion(
       {

@@ -441,21 +441,12 @@ describe('PricingService — what a cached answer is bound to', () => {
 })
 
 describe('PricingService — a price scheduled after a miss', () => {
-  /** A miss holds no interval, so a price scheduled to start later must answer from its own instant. */
+  /** A miss holds only until the price scheduled after it starts, so that price answers from its own instant. */
   it('answers with the scheduled price at its start, though a miss was cached just before', async () => {
     const { service } = build()
     await service.upsertPrice(price(10n, new Date(NOW + 60_000)))
     expect(await rateAt(service, NOW)).toBeUndefined()
     expect(await rateAt(service, NOW + 60_000)).toBe(10n)
-  })
-
-  /** A miss answers the instant it was resolved for, and a later instant is asked of the store. */
-  it('serves a cached miss only at the instant it was resolved for', async () => {
-    const { service, store } = build()
-    expect(await rateAt(service, NOW)).toBeUndefined()
-    await store.upsertPrice(price(10n, new Date(NOW + 1)))
-    expect(await rateAt(service, NOW)).toBeUndefined()
-    expect(await rateAt(service, NOW + 1)).toBe(10n)
   })
 })
 
@@ -507,6 +498,7 @@ describe('PricingService.upsertPrice — the rule runs where the history is read
       upsertPriceVersion: (input: NewPriceVersion): Promise<PriceVersion> =>
         store.upsertPrice(input),
       resolveRate: store.resolveRate.bind(store),
+      nextPriceFrom: store.nextPriceFrom.bind(store),
       getPriceHistory: store.getPriceHistory.bind(store),
       listModels: store.listModels.bind(store)
     }
@@ -617,8 +609,8 @@ describe('PricingService — a fallback row cached before a higher-priority pric
     expect(await rate(service, 'gpt-5-turbo', START)).toBe(10n)
   })
 
-  /** The exact model's own row keeps its interval, and a fallback answers the instant it was resolved for from the cache. */
-  it('keeps an exact row cached across instants and a fallback row at its own instant', async () => {
+  /** The exact model's own row keeps its interval, and a fallback row is cached for its interval too. */
+  it('keeps an exact row and a fallback row cached across instants', async () => {
     const { service, store } = build()
     await service.upsertPrice(price(5n))
     await service.upsertPrice({ ...price(7n), model: 'base-m' })
@@ -628,7 +620,7 @@ describe('PricingService — a fallback row cached before a higher-priority pric
     expect(reads).toHaveBeenCalledTimes(1)
     reads.mockClear()
     await rate(service, 'unlisted', NOW, 'base-m')
-    await rate(service, 'unlisted', NOW, 'base-m')
+    await rate(service, 'unlisted', NOW + 1000, 'base-m')
     expect(reads).toHaveBeenCalledTimes(2)
   })
 })
