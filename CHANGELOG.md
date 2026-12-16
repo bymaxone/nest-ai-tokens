@@ -12,7 +12,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Added
 
-- The module now tells a host that collects capabilities what it provides. `BymaxAiTokensModule` registers one contributor of the `@bymax-one/nest-core` capability contract, declared locally, so the package still loads without that package installed. It reports seven names, always all of them, switched on or off: `aiTokens`, `aiTokens.wallets`, `aiTokens.budgets`, `aiTokens.settlement`, `aiTokens.hashChain`, `aiTokens.content` and `aiTokens.telemetry`. Only `aiTokens.wallets` is public. The list is exported as `BYMAX_AI_TOKENS_CAPABILITIES`, with the type `AiTokensCapabilityName`. The contribution carries names and flags only. Two `forRoot` calls in one application register two contributors for the same name, which the core refuses at boot.
+- The module now tells a host that collects capabilities what it provides. `BymaxAiTokensModule` registers one contributor of the `@bymax-one/nest-core` capability contract, declared locally, so the package still loads without that package installed. Every name is always reported, switched on or off. The list is exported as `BYMAX_AI_TOKENS_CAPABILITIES`, with the type `AiTokensCapabilityName`. The contribution carries names and flags only.
 - A build check, `check:published`, now fails when any built file outside `dist/observability/` names `@bymax-one/nest-core`.
 
 ## [1.4.1] - 2026-12-15
