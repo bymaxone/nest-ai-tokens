@@ -24,6 +24,7 @@ import type {
 import { AiTokensException } from '../errors'
 import { suppliedDetails } from '../utils/detail-text'
 import type {
+  AdminCallOptions,
   CostEstimate,
   Hold,
   HoldCaller,
@@ -32,6 +33,7 @@ import type {
   MeteringContext,
   OwedEffects
 } from '../interfaces'
+import { auditOf, readActorOption } from '../utils/actor'
 import { isOrphanClaim, lateAppend } from '../utils/orphan-claim'
 import { withHashedModel } from '../utils/hashed-model'
 import { KeyedSerial } from '../utils/keyed-serial'
@@ -529,11 +531,17 @@ export class MeteringService {
    *
    * @param usageRecordId The posted record to reverse.
    * @param reason The caller's stated reason.
+   * @param options The actor behind the call, for the audit event.
    * @returns The compensating record.
    * @throws {AiTokensException} `AI_TOKENS_IDEMPOTENCY_CONFLICT` when the record is missing, not `posted`, or itself compensating.
    */
-  async reverse(usageRecordId: string, reason: string): Promise<UsageRecord> {
+  async reverse(
+    usageRecordId: string,
+    reason: string,
+    options?: AdminCallOptions
+  ): Promise<UsageRecord> {
     assertTexts({ usageRecordId, reason })
+    const actor = readActorOption(options)
     const compensating = await this.ledger.reverse(usageRecordId, reason, { reason })
     const original = await this.ledger.findById(usageRecordId)
     if (original !== null && original.enforced && !original.isSystemCost)
@@ -546,12 +554,17 @@ export class MeteringService {
       )
     else await clearOwed(this.ledger, this.logger, compensating.id)
     await this.events.usageReversed(original ?? compensating, compensating.id, reason)
-    await this.events.audit('ai_tokens.usage.reversed', {
-      tenantId: compensating.tenantId,
-      usageRecordId,
-      reversalRecordId: compensating.id,
-      reason
-    })
+    await auditOf(
+      this.events,
+      'ai_tokens.usage.reversed',
+      {
+        tenantId: compensating.tenantId,
+        usageRecordId,
+        reversalRecordId: compensating.id,
+        reason
+      },
+      actor
+    )
     return compensating
   }
 

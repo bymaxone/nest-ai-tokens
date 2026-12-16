@@ -20,7 +20,14 @@ import type { ResolvedAiTokensOptions } from '../config'
 import { AiTokensException } from '../errors'
 import { defined } from '../utils/defined'
 import { MAX_DETAIL_CHARS, suppliedDetails } from '../utils/detail-text'
-import type { ILedgerStore, LedgerCostSummary, OwedEffects, OwedEffectsMarker } from '../interfaces'
+import type {
+  AdminCallOptions,
+  ILedgerStore,
+  LedgerCostSummary,
+  OwedEffects,
+  OwedEffectsMarker
+} from '../interfaces'
+import { auditOf, readActorOption } from '../utils/actor'
 import { guardedStore } from '../utils/guarded-store'
 import { verifyChainRecords, type ChainVerification } from '../utils/hash-chain'
 import {
@@ -69,7 +76,11 @@ export type LedgerServiceOptions = Pick<ResolvedAiTokensOptions, 'ledger'>
  * the event dispatcher's `ai_tokens.audit` emission; it defaults to a no-op so the
  * service has no dependency cycle on the dispatcher.
  */
-export type LedgerAuditHook = (action: string, details: Record<string, unknown>) => void
+export type LedgerAuditHook = (
+  action: string,
+  details: Record<string, unknown>,
+  actor?: string
+) => void
 
 /** Sum every token category into the record's `totalTokens` total. */
 export function sumTokens(counts: TokenCounts): number {
@@ -344,10 +355,17 @@ export class LedgerService {
    * @param tenantId The tenant whose chain to verify.
    * @param from Optional inclusive lower bound on `occurredAt`.
    * @param to Optional inclusive upper bound on `occurredAt`.
+   * @param options The actor behind the call, for the audit event.
    * @returns The verification outcome; see {@link ChainVerification}.
    */
-  async verifyChain(tenantId: string, from?: Date, to?: Date): Promise<ChainVerification> {
+  async verifyChain(
+    tenantId: string,
+    from?: Date,
+    to?: Date,
+    options?: AdminCallOptions
+  ): Promise<ChainVerification> {
     assertText('tenantId', tenantId)
+    const actor = readActorOption(options)
     const after = readOptionalDate('from', from)
     const before = readOptionalDate('to', to)
     const filter: LedgerFilter = { tenantId, status: ['posted', 'reversed'] }
@@ -366,7 +384,7 @@ export class LedgerService {
       if ('status' in result) details.status = result.status
       else details.brokenAtRecordId = result.brokenAtRecordId
     } else if (result.forks !== undefined) details.forkCount = result.forks.length
-    this.audit('ai_tokens.chain.verified', details)
+    await auditOf({ audit: this.audit }, 'ai_tokens.chain.verified', details, actor)
     return result
   }
 

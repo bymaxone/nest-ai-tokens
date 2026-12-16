@@ -72,13 +72,17 @@ export async function debitWithin(
   entry: NewWalletEntry,
   overdraftNanoUsd: bigint,
   burnOrder: 'expiry' | 'priority' | 'fifo',
-  now?: Date
+  now?: Date,
+  onReplay?: () => void
 ): Promise<WalletEntry | null> {
   const wallet = (await getWalletWithin(tx, ref)) ?? null
   if (wallet === null) return null
   await lockWallet(tx, wallet.id)
   const replay = await walletReplay(tx, wallet.id, ref, entry)
-  if (replay !== undefined) return replay
+  if (replay !== undefined) {
+    onReplay?.()
+    return replay
+  }
   await activateDueGrants(tx, wallet.id, now)
   await sweepExpiredGrants(tx, wallet.id, now)
   const cost = -entry.amountNanoUsd

@@ -47,7 +47,14 @@ import {
 } from '../utils/input-fields'
 import { isNonZeroBigint, isPositiveBigint } from '../utils/numeric-guards'
 import { storeFailureCode } from '../errors/store-availability'
-import type { IWalletStore, WalletEntryFilter, WalletEntryPage } from '../interfaces'
+import type {
+  AdminCallOptions,
+  AppendEntryOptions,
+  IWalletStore,
+  WalletEntryFilter,
+  WalletEntryPage
+} from '../interfaces'
+import { auditOf, readActor, readActorOption } from '../utils/actor'
 import { guardedStore } from '../utils/guarded-store'
 import { isLedgerIdempotencyConflict } from './ledger-idempotency-conflict'
 
@@ -103,6 +110,8 @@ export interface GrantInput {
   expiresAt?: Date
   idempotencyKey: string
   reason: string
+  /** Who made the grant, for the audit event only; see {@link AdminCallOptions.actor}. */
+  actor?: string
 }
 
 /** Input to {@link WalletService.debit}. */
@@ -133,6 +142,8 @@ export interface AdjustInput {
   amountNanoUsd: bigint
   idempotencyKey: string
   reason: string
+  /** Who made the correction, for the audit event only; see {@link AdminCallOptions.actor}. */
+  actor?: string
 }
 
 /** Input to {@link WalletService.settleAdjustment}: the signed capture ±delta. */
@@ -153,7 +164,7 @@ export interface WalletEventHooks {
   depleted(ref: WalletRef, data: WalletDepletedEventData): void | Promise<void>
   /** A debit was refused for lack of credit. */
   insufficient(ref: WalletRef, data: WalletInsufficientEventData): void | Promise<void>
-  audit(action: string, details: Record<string, unknown>): void | Promise<void>
+  audit(action: string, details: Record<string, unknown>, actor?: string): void | Promise<void>
 }
 
 /** The no-op hooks used until the event dispatcher is wired. */
@@ -287,6 +298,7 @@ export class WalletService {
     assertObject('input', given)
     const input = withReadDates(given, GRANT_FIELDS, ['effectiveAt', 'expiresAt'], 'grant ')
     assertEntryText(input, true)
+    const actor = readActor(input.actor)
     const now = this.now()
     if (!isPositiveBigint(input.amountNanoUsd))
       throw this.invalid('grant amount must be a bigint from 1 to 9223372036854775807')
@@ -311,18 +323,24 @@ export class WalletService {
       reason: input.reason
     }
     // An instant that is not after now is the caller's present or past: the store keeps the earlier of it and its own clock, so that the grant is due as it is appended.
-    const entry = await this.append(
-      ref,
-      grant,
-      lapsedAt === undefined &&
-        (input.effectiveAt === undefined || input.effectiveAt.getTime() <= now.getTime())
-    )
-    await this.announceGranted(ref, entry, input.reason)
+    const replay = replayWatch()
+    const entry = await this.append(ref, grant, {
+      effectiveAtDefaulted:
+        lapsedAt === undefined &&
+        (input.effectiveAt === undefined || input.effectiveAt.getTime() <= now.getTime()),
+      onReplay: replay.onReplay
+    })
+    if (!replay.seen()) await this.announceGranted(ref, entry, input.reason, actor)
     return entry
   }
 
   /** Emit `ai_tokens.wallet.granted` and the audit record of an appended grant. */
-  private async announceGranted(ref: WalletRef, entry: WalletEntry, reason: string): Promise<void> {
+  private async announceGranted(
+    ref: WalletRef,
+    entry: WalletEntry,
+    reason: string,
+    actor: string | undefined
+  ): Promise<void> {
     const granted: WalletGrantedEventData = {
       walletId: entry.walletId,
       entryId: entry.id,
@@ -330,13 +348,18 @@ export class WalletService {
       ...(entry.expiresAt !== undefined ? { expiresAt: entry.expiresAt } : {})
     }
     await this.events.granted(ref, granted)
-    await this.events.audit('ai_tokens.wallet.granted', {
-      tenantId: ref.tenantId,
-      walletId: entry.walletId,
-      entryId: entry.id,
-      amountNanoUsd: entry.amountNanoUsd.toString(),
-      reason
-    })
+    await auditOf(
+      this.events,
+      'ai_tokens.wallet.granted',
+      {
+        tenantId: ref.tenantId,
+        walletId: entry.walletId,
+        entryId: entry.id,
+        amountNanoUsd: entry.amountNanoUsd.toString(),
+        reason
+      },
+      actor
+    )
   }
 
   /**
@@ -371,8 +394,15 @@ export class WalletService {
       idempotencyKey: input.idempotencyKey,
       ...(input.reason !== undefined ? { reason: input.reason } : {})
     }
-    const debited = await this.conditionalDebit(ref, entry, input.amountNanoUsd, now)
-    const balance = await this.store.getWallet(ref)
+    const replay = replayWatch()
+    const debited = await this.conditionalDebit(
+      ref,
+      entry,
+      input.amountNanoUsd,
+      now,
+      replay.onReplay
+    )
+    const balance = replay.seen() ? null : await this.store.getWallet(ref)
     if (balance !== null && balance.balanceNanoUsd <= 0n) {
       await this.events.depleted(ref, {
         walletId: debited.walletId,
@@ -466,26 +496,40 @@ export class WalletService {
     assertObject('input', given)
     const input = snapshotOf(given, ADJUST_FIELDS)
     assertEntryText(input, true)
+    const actor = readActor(input.actor)
     const now = this.now()
     if (!isNonZeroBigint(input.amountNanoUsd))
       throw this.invalid(
         'adjustment amount must be a non-zero bigint within -9223372036854775808 to 9223372036854775807'
       )
-    const entry = await this.append(ref, {
-      type: 'adjustment',
-      amountNanoUsd: input.amountNanoUsd,
-      priority: 0,
-      effectiveAt: now,
-      idempotencyKey: input.idempotencyKey,
-      reason: input.reason
-    })
-    await this.events.audit('ai_tokens.wallet.adjusted', {
-      tenantId: ref.tenantId,
-      walletId: entry.walletId,
-      entryId: entry.id,
-      amountNanoUsd: entry.amountNanoUsd.toString(),
-      reason: input.reason
-    })
+    const replay = replayWatch()
+    const entry = await this.append(
+      ref,
+      {
+        type: 'adjustment',
+        amountNanoUsd: input.amountNanoUsd,
+        priority: 0,
+        effectiveAt: now,
+        idempotencyKey: input.idempotencyKey,
+        reason: input.reason
+      },
+      {
+        onReplay: replay.onReplay
+      }
+    )
+    if (!replay.seen())
+      await auditOf(
+        this.events,
+        'ai_tokens.wallet.adjusted',
+        {
+          tenantId: ref.tenantId,
+          walletId: entry.walletId,
+          entryId: entry.id,
+          amountNanoUsd: entry.amountNanoUsd.toString(),
+          reason: input.reason
+        },
+        actor
+      )
     return entry
   }
 
@@ -555,21 +599,28 @@ export class WalletService {
    * `ai_tokens.audit`.
    *
    * @param ref The wallet owner.
+   * @param options The actor behind the call, for the audit event.
    * @returns The reconciled nano-USD balance and its presentation credits.
    */
-  async reconcile(ref: WalletRef): Promise<WalletBalance> {
+  async reconcile(ref: WalletRef, options?: AdminCallOptions): Promise<WalletBalance> {
     ref = this.assertOwner(ref)
+    const actor = readActorOption(options)
     let wallet: Awaited<ReturnType<IWalletStore['reconcile']>>
     try {
       wallet = await this.store.reconcile(ref, this.now())
     } catch (error) {
       throw this.mapStoreError(error, ref)
     }
-    await this.events.audit('ai_tokens.wallet.reconciled', {
-      tenantId: ref.tenantId,
-      walletId: wallet.id,
-      balanceNanoUsd: wallet.balanceNanoUsd.toString()
-    })
+    await auditOf(
+      this.events,
+      'ai_tokens.wallet.reconciled',
+      {
+        tenantId: ref.tenantId,
+        walletId: wallet.id,
+        balanceNanoUsd: wallet.balanceNanoUsd.toString()
+      },
+      actor
+    )
     return { nanoUsd: wallet.balanceNanoUsd, credits: this.toCredits(wallet.balanceNanoUsd) }
   }
 
@@ -577,11 +628,12 @@ export class WalletService {
   private async append(
     ref: WalletRef,
     entry: Omit<NewWalletEntry, 'walletId'>,
-    effectiveAtDefaulted = false
+    options: AppendEntryOptions = {}
   ): Promise<WalletEntry> {
     try {
       return await this.store.appendEntry(ref, { walletId: '', ...entry }, undefined, {
-        effectiveAtDefaulted
+        ...options,
+        effectiveAtDefaulted: options.effectiveAtDefaulted ?? false
       })
     } catch (error) {
       throw this.mapStoreError(error, ref, entry.idempotencyKey)
@@ -593,11 +645,14 @@ export class WalletService {
     ref: WalletRef,
     entry: NewWalletEntry,
     requested: bigint,
-    now: Date
+    now: Date,
+    onReplay: () => void
   ): Promise<WalletEntry> {
     let result: WalletEntry | null
     try {
-      result = await this.store.conditionalDebit(ref, entry, this.options.overdraftNanoUsd, now)
+      result = await this.store.conditionalDebit(ref, entry, this.options.overdraftNanoUsd, now, {
+        onReplay
+      })
     } catch (error) {
       if (isWalletMissing(error)) await this.announceInsufficient(ref, 0n, requested)
       throw this.mapStoreError(error, ref, entry.idempotencyKey)
@@ -707,4 +762,15 @@ function assertEntryText(
   if (reasonRequired) assertText('reason', input.reason)
   else assertOptionalText('reason', input.reason)
   assertOptionalText('usageRecordId', input.usageRecordId)
+}
+
+/** A flag a store raises through `onReplay`: whether the write it was given was an earlier call's. */
+function replayWatch(): { onReplay: () => void; seen: () => boolean } {
+  let replayed = false
+  return {
+    onReplay: (): void => {
+      replayed = true
+    },
+    seen: (): boolean => replayed
+  }
 }

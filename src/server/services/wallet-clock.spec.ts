@@ -183,10 +183,10 @@ describe('wallet grants are judged on the application clock', () => {
       reason: 'r'
     })
     await service.adjust(REF, { amountNanoUsd: 1n, idempotencyKey: 'c', reason: 'r' })
-    expect(append.mock.calls.map((call) => call[3])).toEqual([
-      { effectiveAtDefaulted: true },
-      { effectiveAtDefaulted: false },
-      { effectiveAtDefaulted: false }
+    expect(append.mock.calls.map((call) => call[3]?.effectiveAtDefaulted)).toEqual([
+      true,
+      false,
+      false
     ])
     // No allocations are named: a store that tests the argument for presence is called as it was.
     expect(append.mock.calls.map((call) => call[2])).toStrictEqual([

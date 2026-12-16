@@ -1,0 +1,16 @@
+/**
+ * @fileoverview The options an admin-plane method takes besides its subject. `actor` is TRUSTED INPUT of the same kind as
+ * `scopeResolver`: the host reads it from its verified auth context (JWT claims, a validated session), never from a client-supplied
+ * body or query.
+ * @layer server
+ */
+
+/** Who performed an admin-plane call, for the `ai_tokens.audit` event that records it. */
+export interface AdminCallOptions {
+  /**
+   * The operator behind the call: 1 to 256 characters, no control character, well-formed UTF-16. It reaches the audit event and
+   * nothing else: no ledger row, wallet entry, budget row, price row, log line or metric label holds it, and the idempotency of a
+   * write ignores it, so a replay with another actor is still a replay. Absent from the event when not given.
+   */
+  actor?: string
+}

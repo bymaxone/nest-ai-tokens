@@ -656,9 +656,13 @@ When `@nestjs/event-emitter` is installed and `EventEmitterModule.forRoot()` is 
 | `ai_tokens.wallet.depleted`           | A wallet balance reaches zero                             |
 | `ai_tokens.wallet.insufficient`       | A debit was refused for lack of credit                    |
 | `ai_tokens.price.missing`             | No rate is in effect for a model at the call timestamp    |
-| `ai_tokens.audit`                     | An auditable operation completed                          |
+| `ai_tokens.audit`                     | An auditable operation completed. Carries `actor` when the admin call was given one (see below) |
 
 All event payloads use `bigint` nano-USD internally and `string` decimal at JSON boundaries.
+
+**Who did it.** The admin-plane calls take an optional `actor` (1 to 256 characters, no control character, no lone surrogate): `WalletService.grant` and `adjust` and `BudgetService.upsertBudget` in the input, and `WalletService.reconcile`, `BudgetService.removeBudget` and `rotateWindow`, `MeteringService.reverse`, `LedgerService.verifyChain` and `UsageReportService.export` in a trailing `{ actor }` options argument. The `ai_tokens.audit` event carries it as `actor`; with none given the event has no `actor` key. The actor is trusted input like `scopeResolver`: read it from the host's **verified** auth context, never from the request body or query. It reaches the audit event and nothing else: not a wallet entry, a budget row, the payload hash, a log line or a metric label. A replay of a call with another actor is a replay, not `AI_TOKENS_IDEMPOTENCY_CONFLICT`. An invalid actor is refused with `AI_TOKENS_INVALID_CONFIG` before anything is written, and an audit listener that throws never fails the call.
+
+**A replay announces nothing.** A `grant`, `adjust` or `debit` repeated under the same idempotency key returns the stored entry and emits no second `ai_tokens.wallet.granted`, `ai_tokens.wallet.depleted` or `ai_tokens.audit`. A custom `IWalletStore` tells the service about a replay by calling the optional `onReplay` of the options of `appendEntry` and `conditionalDebit` once, when it returns the entry an earlier call stored. The option is additive: a store that never calls it keeps the earlier behaviour, in which every write counts as fresh.
 
 The `events.sink` and any sink the observability subpath adds are awaited one after another, each for at most 5 s. A sink that has not settled by then is logged once (`AI_TOKENS_SINK_DELIVERY_TIMED_OUT`, with the event's type and id and no payload) and the call goes on to the next sink and to its caller. The delivery is not cancelled, because `IEventSink.deliver` takes no signal: it keeps running, and a failure of it after the bound is dropped without a line. A sink that settles in time, or fails in time, is handled as before.
 
@@ -1161,7 +1165,7 @@ The module registers one contributor of the `@bymax-one/nest-core` capability co
 | `aiTokens.content`    | the `content` options block is set   | no     |
 | `aiTokens.telemetry`  | the `telemetry` block has a `sink`   | no     |
 
-Only `aiTokens.wallets` is public, because a client uses it to decide whether to render balance screens. The budgets name stays hidden: a public "budgets off" would tell an outsider that spend is uncapped. A client reads limit screens through its own authenticated route. Register `BymaxAiTokensModule` once per application: a second `forRoot` registers a second contributor for the first segment `aiTokens`.
+Only `aiTokens.wallets` is public, because a client uses it to decide whether to render balance screens. The budgets name stays hidden: a public "budgets off" would tell an outsider that spend is uncapped. A client reads limit screens through its own authenticated route. Register `BymaxAiTokensModule` once per application: a second `forRoot` registers a second contributor for the first segment `aiTokens`, and when the host runs `@bymax-one/nest-core` with capabilities on, core refuses the application at bootstrap with `[BymaxCoreModule] two capability contributors claim one capability name` (the error carries `contributors` and `claimed: 'aiTokens'`).
 
 ### Injection tokens
 

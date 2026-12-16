@@ -27,7 +27,7 @@ export interface MeteringEventHooks {
     scope: HoldCaller['scope'],
     data: SettleFailedEventData
   ): Promise<void>
-  audit(action: string, details: Record<string, unknown>): Promise<void>
+  audit(action: string, details: Record<string, unknown>, actor?: string): Promise<void>
 }
 
 /** A promise that has resolved with nothing, for a hook that has nothing to do. */

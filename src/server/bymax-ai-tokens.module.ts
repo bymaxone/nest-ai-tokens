@@ -280,7 +280,7 @@ function usageReportServiceProvider(): Provider {
         ledgerStore,
         pricingStore,
         options,
-        (action, details) => void dispatcher.audit(action, details)
+        (action, details, actor) => void dispatcher.audit(action, details, actor)
       ),
     inject: [
       BYMAX_AI_TOKENS_OPTIONS,

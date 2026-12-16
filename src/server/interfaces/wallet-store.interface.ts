@@ -79,8 +79,18 @@ export interface RefundToSourceInput {
   now: Date
 }
 
+/** What a write that can be a replay of an earlier one is asked to report. */
+export interface ReplayOptions {
+  /**
+   * Called once by the store when it returns the entry an earlier call with the same idempotency key stored, and never on a fresh
+   * write. A store that never calls it is read as one whose every write is fresh, so the service announces what it announces for a
+   * fresh write.
+   */
+  onReplay?: () => void
+}
+
 /** What {@link IWalletStore.appendEntry} is told about an entry besides its fields. */
-export interface AppendEntryOptions {
+export interface AppendEntryOptions extends ReplayOptions {
   /**
    * The entry's `effectiveAt` is the caller's present: the host gave none, or gave an instant that is not after the caller's
    * clock. A store that stamps `createdAt` from a clock of its own stores the earlier of `entry.effectiveAt` and that stamp
@@ -121,7 +131,8 @@ export interface IWalletStore {
     ref: WalletRef,
     entry: NewWalletEntry,
     overdraftNanoUsd: bigint,
-    now?: Date
+    now?: Date,
+    options?: ReplayOptions
   ): Promise<WalletEntry | null>
   /** Credited grants that are effective and unexpired at `now`, with remaining value, ordered per `order` — feeds allocation. */
   openGrants(

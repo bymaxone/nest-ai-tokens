@@ -37,7 +37,13 @@ export default class TimerGuardEnvironment extends TestEnvironment {
     const guarded = (...args) => {
       const handle = start(...args)
       // The environment's own `Error` maps the stack back to the TypeScript sources.
-      this.started.push({ handle, stop, setName, delay: args[1], stack: new this.global.Error().stack })
+      this.started.push({
+        handle,
+        stop,
+        setName,
+        delay: args[1],
+        stack: new this.global.Error().stack
+      })
       return handle
     }
     const custom = Object.getOwnPropertyDescriptor(start, promisify.custom)
@@ -53,11 +59,14 @@ export default class TimerGuardEnvironment extends TestEnvironment {
       stop(handle)
       // Line 0 is the message and line 1 the wrapper: line 2 is the caller, which owns the timer.
       const caller = (stack.split('\n')[2] ?? '').trim()
-      if (caller.includes(this.sourceRoot) && !caller.includes('.spec.ts')) owned.push(`${setName} ${delay} ms ${caller}`)
+      if (caller.includes(this.sourceRoot) && !caller.includes('.spec.ts'))
+        owned.push(`${setName} ${delay} ms ${caller}`)
     }
     this.started = []
     await super.teardown()
     if (this.failOnSrcTimer && owned.length > 0)
-      throw new Error(`timers started by src were still pending when the spec file ended:\n${owned.join('\n')}`)
+      throw new Error(
+        `timers started by src were still pending when the spec file ended:\n${owned.join('\n')}`
+      )
   }
 }

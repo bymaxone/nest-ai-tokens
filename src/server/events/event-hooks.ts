@@ -83,15 +83,25 @@ export function createMeteringEventHooks(dispatcher: EventDispatcher): MeteringE
       scope: MeteringScope,
       data: SettleFailedEventData
     ): Promise<void> => dispatcher.emit('ai_tokens.settle.failed', tenantId, scope, data),
-    audit: (action: string, details: Record<string, unknown>): Promise<void> =>
-      dispatcher.audit(action, details)
+    audit: auditThrough(dispatcher)
   }
+}
+
+/** The audit hook of a dispatcher: the actor is passed on only when there is one, so an event of an unattributed call has none. */
+function auditThrough(
+  dispatcher: EventDispatcher
+): (action: string, details: Record<string, unknown>, actor?: string) => Promise<void> {
+  return (action, details, actor) =>
+    actor === undefined
+      ? dispatcher.audit(action, details)
+      : dispatcher.audit(action, details, actor)
 }
 
 /** Build the ledger audit hook that forwards `verifyChain` audits (fire-and-forget). */
 export function createLedgerAuditHook(dispatcher: EventDispatcher): LedgerAuditHook {
-  return (action: string, details: Record<string, unknown>): void => {
-    void dispatcher.audit(action, details)
+  const audit = auditThrough(dispatcher)
+  return (action: string, details: Record<string, unknown>, actor?: string): void => {
+    void audit(action, details, actor)
   }
 }
 
@@ -104,8 +114,7 @@ export function createWalletEventHooks(dispatcher: EventDispatcher): WalletEvent
       dispatcher.emit('ai_tokens.wallet.depleted', ref.tenantId, scopeOfWallet(ref), data),
     insufficient: (ref: WalletRef, data: WalletInsufficientEventData): Promise<void> =>
       dispatcher.emit('ai_tokens.wallet.insufficient', ref.tenantId, scopeOfWallet(ref), data),
-    audit: (action: string, details: Record<string, unknown>): Promise<void> =>
-      dispatcher.audit(action, details)
+    audit: auditThrough(dispatcher)
   }
 }
 
@@ -129,7 +138,6 @@ export function createBudgetEventHooks(dispatcher: EventDispatcher): BudgetEvent
       data: BudgetProjectedExceededEventData
     ): Promise<void> =>
       dispatcher.emit('ai_tokens.budget.projected_exceeded', tenantId, scope, data),
-    audit: (action: string, details: Record<string, unknown>): Promise<void> =>
-      dispatcher.audit(action, details)
+    audit: auditThrough(dispatcher)
   }
 }

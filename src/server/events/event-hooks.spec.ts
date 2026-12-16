@@ -144,6 +144,16 @@ describe('createLedgerAuditHook', () => {
     })
     expect(audit).toHaveBeenCalledWith('ai_tokens.chain.verified', { tenantId: 't1', valid: true })
   })
+
+  /** An actor is forwarded as the third argument; none leaves the call at two. */
+  it('forwards the actor only when there is one', () => {
+    const audit = jest.fn(() => Promise.resolve())
+    const hook = createLedgerAuditHook({ audit } as unknown as EventDispatcher)
+    hook('ai_tokens.chain.verified', { tenantId: 't1' }, 'ops')
+    expect(audit).toHaveBeenLastCalledWith('ai_tokens.chain.verified', { tenantId: 't1' }, 'ops')
+    hook('ai_tokens.chain.verified', { tenantId: 't1' })
+    expect(audit).toHaveBeenLastCalledWith('ai_tokens.chain.verified', { tenantId: 't1' })
+  })
 })
 
 const WALLET_REF: WalletRef = { tenantId: 'tenant-1', ownerType: 'user', ownerId: 'u1' }

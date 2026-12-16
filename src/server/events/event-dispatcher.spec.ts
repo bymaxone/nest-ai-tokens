@@ -204,6 +204,18 @@ describe('EventDispatcher', () => {
     expect(delivered[1]?.tenantId).toBe('')
   })
 
+  /** An actor given to audit() is carried on the event; none given leaves no `actor` key at all. */
+  it('carries the actor of an audit event only when there is one', async () => {
+    const { sink, delivered } = capturingSink()
+    const dispatcher = makeDispatcher({ sink })
+    await dispatcher.audit('price.upsert', { tenantId: 't9' }, 'ops')
+    await dispatcher.audit('price.upsert', { tenantId: 't9' })
+    await dispatcher.audit('price.upsert', { tenantId: 't9' }, undefined)
+    expect(delivered[0]?.data).toMatchObject({ actor: 'ops' })
+    expect(Object.keys(delivered[1]?.data as object)).not.toContain('actor')
+    expect(Object.keys(delivered[2]?.data as object)).not.toContain('actor')
+  })
+
   /** The tap's sinks receive every event next to the configured sink, which keeps receiving it. */
   it('delivers to the configured sink and to the sinks of the tap', async () => {
     const host = capturingSink()

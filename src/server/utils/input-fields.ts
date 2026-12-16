@@ -143,7 +143,8 @@ export const GRANT_FIELDS: FieldList<GrantInput> = {
   effectiveAt: true,
   expiresAt: true,
   idempotencyKey: true,
-  reason: true
+  reason: true,
+  actor: true
 }
 
 /** The fields of a debit. */
@@ -171,7 +172,8 @@ export const BALANCE_OPTION_FIELDS: FieldList<BalanceOptions> = { asOf: true }
 export const ADJUST_FIELDS: FieldList<AdjustInput> = {
   amountNanoUsd: true,
   idempotencyKey: true,
-  reason: true
+  reason: true,
+  actor: true
 }
 
 /** The fields of a budget definition. */
@@ -187,7 +189,8 @@ export const UPSERT_BUDGET_FIELDS: FieldList<UpsertBudgetInput> = {
   anchorAt: true,
   expiresAt: true,
   softThresholds: true,
-  policy: true
+  policy: true,
+  actor: true
 }
 
 /** The fields of a new price version. */

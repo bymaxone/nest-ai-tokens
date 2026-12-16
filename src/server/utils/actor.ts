@@ -1,0 +1,78 @@
+/**
+ * @fileoverview The actor of an admin-plane call: who the host says performed it, read from the input or the options of the method,
+ * checked before the method writes anything, and handed to the audit hook and to nothing else. It is trusted input of the same kind as
+ * `scopeResolver`: the host takes it from its verified auth context, never from a body or a query.
+ * @layer server
+ */
+
+import { AiTokensException } from '../errors'
+import { assertObject, assertText, readField } from './argument-guards'
+
+/** The longest actor, in UTF-16 code units. */
+export const MAX_ACTOR_LENGTH = 256
+
+/** A control character: a line break or an escape in an actor would forge a second line in a log that prints it. */
+const CONTROL_CHARACTER = /\p{Cc}/u
+
+/** The typed refusal of an actor, which never repeats it. */
+function refused(reason: string): AiTokensException {
+  return new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason })
+}
+
+/**
+ * The actor a caller passed, checked.
+ *
+ * @param value The `actor` the caller passed, or `undefined`.
+ * @returns The actor, or `undefined` when none was given.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when it is not a string of 1 to 256 characters, holds a control character
+ * (NUL included), or is not well-formed UTF-16.
+ */
+export function readActor(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  assertText('actor', value)
+  if (value.length === 0 || value.length > MAX_ACTOR_LENGTH)
+    throw refused(`actor must be from 1 to ${String(MAX_ACTOR_LENGTH)} characters`)
+  if (CONTROL_CHARACTER.test(value)) throw refused('actor must not contain a control character')
+  return value
+}
+
+/**
+ * The actor of the options of a method, checked.
+ *
+ * @param options The options the caller passed, or `undefined`.
+ * @returns The actor, or `undefined` when the options hold none.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when the options are not an object, cannot be read, or hold an invalid actor.
+ */
+export function readActorOption(options: unknown): string | undefined {
+  if (options === undefined) return undefined
+  assertObject('options', options)
+  return readActor(readField(options, 'actor', 'options.actor'))
+}
+
+/**
+ * Hand an audit record to its hook. A hook that throws, or rejects, never fails the mutation the record is about: the mutation is
+ * already stored, and the dispatcher behind the hook logs its own delivery failures.
+ *
+ * @param hooks The object whose `audit` hook it is.
+ * @param action The admin action performed.
+ * @param details The context of the action.
+ * @param actor Who performed it, when the caller said.
+ */
+export async function auditOf(
+  hooks: {
+    audit: (
+      action: string,
+      details: Record<string, unknown>,
+      actor?: string
+    ) => void | Promise<void>
+  },
+  action: string,
+  details: Record<string, unknown>,
+  actor: string | undefined
+): Promise<void> {
+  try {
+    await (actor === undefined ? hooks.audit(action, details) : hooks.audit(action, details, actor))
+  } catch {
+    // The mutation stands; the hook's own failure is the dispatcher's to log.
+  }
+}
