@@ -292,7 +292,7 @@ describe('PricingService — a nextPriceFrom answer that is not a date', () => {
   ])('falls back to the one instant when nextPriceFrom resolves %s', async (_name, answer) => {
     const { service, store } = build()
     await store.upsertPrice(price('base-m', 5n))
-    jest.spyOn(store, 'nextPriceFrom').mockResolvedValue(answer as unknown as Date)
+    jest.spyOn(store, 'nextPriceFrom').mockResolvedValue(answer as Date)
     const chain = jest.spyOn(store, 'resolveRate')
     expect(await rate(service, 'exact-m', NOW, 'base-m')).toBe(5n)
     chain.mockClear()
