@@ -50,7 +50,7 @@ const CACHE_SAVINGS = sql`CASE WHEN "ai_usage_records"."priceVersionId" IS NULL 
             AND "p"."operation" = "ai_usage_records"."operation"
             AND "p"."serviceTier" = "ai_usage_records"."serviceTier"
             AND "p"."effectiveFrom" <= "ai_usage_records"."occurredAt"
-            AND ("p"."effectiveTo" IS NULL OR "p"."effectiveTo" >= "ai_usage_records"."occurredAt")
+            AND ("p"."effectiveTo" IS NULL OR "p"."effectiveTo" > "ai_usage_records"."occurredAt")
           ORDER BY "p"."effectiveFrom" DESC LIMIT 1
         ), 0) END`
 
