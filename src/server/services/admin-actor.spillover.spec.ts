@@ -47,59 +47,63 @@ function textOf(value: unknown): string {
 type Runner = (actor: string | undefined, sink: Captured) => Promise<void>
 
 /** The wallet calls: grant, adjust and reconcile, each with the actor. */
-function wallet(call: 'grant' | 'adjust' | 'reconcile'): Runner {
-  return async (actor, sink): Promise<void> => {
-    const hooks = {
-      granted: (...args: unknown[]): void => void sink.elsewhere.push(args),
-      depleted: (...args: unknown[]): void => void sink.elsewhere.push(args),
-      insufficient: (...args: unknown[]): void => void sink.elsewhere.push(args),
-      audit: (action: string, _details: unknown, ...rest: unknown[]): void =>
-        void sink.audits.push({ action, rest })
-    }
-    const service = new WalletService(new InMemoryWalletStore(), OPTIONS, hooks)
-    const given = actor === undefined ? {} : { actor }
-    if (call === 'grant') await service.grant(REF, { ...GRANT, ...given })
-    else {
-      await service.grant(REF, GRANT)
-      sink.audits.length = 0
-      if (call === 'adjust')
-        await service.adjust(REF, {
-          amountNanoUsd: 5n,
-          idempotencyKey: 'a1',
-          reason: 'fix',
-          ...given
-        })
-      else await service.reconcile(REF, given)
-    }
+async function wallet(
+  call: 'grant' | 'adjust' | 'reconcile',
+  actor: string | undefined,
+  sink: Captured
+): Promise<void> {
+  const hooks = {
+    granted: (...args: unknown[]): void => void sink.elsewhere.push(args),
+    depleted: (...args: unknown[]): void => void sink.elsewhere.push(args),
+    insufficient: (...args: unknown[]): void => void sink.elsewhere.push(args),
+    audit: (action: string, _details: unknown, ...rest: unknown[]): void =>
+      void sink.audits.push({ action, rest })
+  }
+  const service = new WalletService(new InMemoryWalletStore(), OPTIONS, hooks)
+  const given = actor === undefined ? {} : { actor }
+  if (call === 'grant') await service.grant(REF, { ...GRANT, ...given })
+  else {
+    await service.grant(REF, GRANT)
+    sink.audits.length = 0
+    if (call === 'adjust')
+      await service.adjust(REF, {
+        amountNanoUsd: 5n,
+        idempotencyKey: 'a1',
+        reason: 'fix',
+        ...given
+      })
+    else await service.reconcile(REF, given)
   }
 }
 
 /** The budget calls: upsert, remove and rotate, each with the actor. */
-function budget(call: 'upsert' | 'remove' | 'rotate'): Runner {
-  return async (actor, sink): Promise<void> => {
-    const nothing = (...args: unknown[]): void => void sink.elsewhere.push(args)
-    const service = new BudgetService(
-      new InMemoryBudgetStore({ now: () => NOW }),
-      new LedgerService(new InMemoryLedgerStore()),
-      { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true },
-      () => NOW,
-      {
-        thresholdCrossed: nothing,
-        exceeded: nothing,
-        projectedExceeded: nothing,
-        audit: (action, _details, ...rest): void => void sink.audits.push({ action, rest })
-      }
-    )
-    const given = actor === undefined ? {} : { actor }
-    if (call === 'upsert') {
-      await service.upsertBudget(budgetInput(given))
-      return
+async function budget(
+  call: 'upsert' | 'remove' | 'rotate',
+  actor: string | undefined,
+  sink: Captured
+): Promise<void> {
+  const nothing = (...args: unknown[]): void => void sink.elsewhere.push(args)
+  const service = new BudgetService(
+    new InMemoryBudgetStore({ now: () => NOW }),
+    new LedgerService(new InMemoryLedgerStore()),
+    { enabled: true, defaultPolicy: 'block', alertThresholds: [0.8, 1], failClosed: true },
+    () => NOW,
+    {
+      thresholdCrossed: nothing,
+      exceeded: nothing,
+      projectedExceeded: nothing,
+      audit: (action, _details, ...rest): void => void sink.audits.push({ action, rest })
     }
-    const row = await service.upsertBudget(budgetInput())
-    sink.audits.length = 0
-    if (call === 'remove') await service.removeBudget(row.id, TENANT, given)
-    else await service.rotateWindow(row.id, TENANT, undefined, given)
+  )
+  const given = actor === undefined ? {} : { actor }
+  if (call === 'upsert') {
+    await service.upsertBudget(budgetInput(given))
+    return
   }
+  const row = await service.upsertBudget(budgetInput())
+  sink.audits.length = 0
+  if (call === 'remove') await service.removeBudget(row.id, TENANT, given)
+  else await service.rotateWindow(row.id, TENANT, undefined, given)
 }
 
 /** The reversal, through a metering service that has a telemetry sink and every event hook watched. */
@@ -158,12 +162,12 @@ const upsertPrice: Runner = async (actor, sink): Promise<void> => {
 
 /** The ten admin methods, by name. */
 const METHODS: [string, Runner][] = [
-  ['WalletService.grant', wallet('grant')],
-  ['WalletService.adjust', wallet('adjust')],
-  ['WalletService.reconcile', wallet('reconcile')],
-  ['BudgetService.upsertBudget', budget('upsert')],
-  ['BudgetService.removeBudget', budget('remove')],
-  ['BudgetService.rotateWindow', budget('rotate')],
+  ['WalletService.grant', (actor, sink) => wallet('grant', actor, sink)],
+  ['WalletService.adjust', (actor, sink) => wallet('adjust', actor, sink)],
+  ['WalletService.reconcile', (actor, sink) => wallet('reconcile', actor, sink)],
+  ['BudgetService.upsertBudget', (actor, sink) => budget('upsert', actor, sink)],
+  ['BudgetService.removeBudget', (actor, sink) => budget('remove', actor, sink)],
+  ['BudgetService.rotateWindow', (actor, sink) => budget('rotate', actor, sink)],
   ['MeteringService.reverse', reverse],
   ['UsageReportService.export', exportRows],
   ['LedgerService.verifyChain', verifyChain],
