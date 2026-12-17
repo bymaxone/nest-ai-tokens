@@ -211,7 +211,11 @@ describe('an omitted actor reaches the audit hook as no actor', () => {
     expect(sink.audits.map((call) => [call.action, call.rest.length])).toEqual([
       ['ai_tokens.price.upserted', 0]
     ])
-    expect(sink.audits[0]?.details).toMatchObject({})
+    expect(sink.audits[0]?.details).toMatchObject({
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat'
+    })
   })
 })
 
