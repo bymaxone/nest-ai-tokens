@@ -10,6 +10,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-16
+
 ### Added
 
 - The admin-plane calls take an optional `actor`: `WalletService.grant` and `adjust` (in the input), `reconcile`, `BudgetService.upsertBudget` (in the input), `removeBudget`, `rotateWindow`, `MeteringService.reverse`, `LedgerService.verifyChain` and `UsageReportService.export` (a trailing `{ actor }` options argument). The `ai_tokens.audit` event carries it; with none given the event has no `actor` key. An invalid actor is refused with `AI_TOKENS_INVALID_CONFIG` before any write, and a replay with another actor is a replay, not a conflict. The actor reaches the audit event only. **Apply:** none required; read the actor from the verified auth context, as for `scopeResolver`.
