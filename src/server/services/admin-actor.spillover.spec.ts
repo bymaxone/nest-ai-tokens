@@ -32,8 +32,8 @@ const LEVELS = ['log', 'warn', 'error', 'debug', 'verbose', 'fatal'] as const
 interface Captured {
   /** Arguments of every logger call. */
   elsewhere: unknown[]
-  /** The audit hook's calls: the action and the extra arguments it was given. */
-  audits: { action: string; rest: unknown[] }[]
+  /** The audit hook's calls: the action, the details and the extra arguments it was given. */
+  audits: { action: string; details: unknown; rest: unknown[] }[]
 }
 
 /** A bigint-safe text of everything captured, to search for the actor in. */
@@ -56,8 +56,8 @@ async function wallet(
     granted: (...args: unknown[]): void => void sink.elsewhere.push(args),
     depleted: (...args: unknown[]): void => void sink.elsewhere.push(args),
     insufficient: (...args: unknown[]): void => void sink.elsewhere.push(args),
-    audit: (action: string, _details: unknown, ...rest: unknown[]): void =>
-      void sink.audits.push({ action, rest })
+    audit: (action: string, details: unknown, ...rest: unknown[]): void =>
+      void sink.audits.push({ action, details, rest })
   }
   const service = new WalletService(new InMemoryWalletStore(), OPTIONS, hooks)
   const given = actor === undefined ? {} : { actor }
@@ -92,7 +92,7 @@ async function budget(
       thresholdCrossed: nothing,
       exceeded: nothing,
       projectedExceeded: nothing,
-      audit: (action, _details, ...rest): void => void sink.audits.push({ action, rest })
+      audit: (action, details, ...rest): void => void sink.audits.push({ action, details, rest })
     }
   )
   const given = actor === undefined ? {} : { actor }
@@ -117,8 +117,8 @@ const reverse: Runner = async (actor, sink): Promise<void> => {
   const recorded = await built.service.record({ usage: normalized(), context: context() })
   for (const [name, hook] of Object.entries(built.events))
     if (name !== 'audit') hook.mockImplementation((...args: unknown[]) => sink.elsewhere.push(args))
-  built.events.audit.mockImplementation((action: string, _d: unknown, ...rest: unknown[]) =>
-    sink.audits.push({ action, rest })
+  built.events.audit.mockImplementation((action: string, details: unknown, ...rest: unknown[]) =>
+    sink.audits.push({ action, details, rest })
   )
   await built.service.reverse(recorded.id, 'oops', actor === undefined ? {} : { actor })
 }
@@ -128,7 +128,7 @@ const verifyChain: Runner = async (actor, sink): Promise<void> => {
   const ledger = new LedgerService(
     new InMemoryLedgerStore(),
     { ledger: { hashChain: true } },
-    (action, _details, ...rest) => void sink.audits.push({ action, rest })
+    (action, details, ...rest) => void sink.audits.push({ action, details, rest })
   )
   await ledger.verifyChain(TENANT, undefined, undefined, actor === undefined ? {} : { actor })
 }
@@ -140,7 +140,7 @@ const exportRows: Runner = async (actor, sink): Promise<void> => {
     ledgerStore,
     new InMemoryPricingStore(),
     REPORTING,
-    (action, _details, ...rest) => void sink.audits.push({ action, rest })
+    (action, details, ...rest) => void sink.audits.push({ action, details, rest })
   )
   await new LedgerService(ledgerStore).append(appendInput(), 'a')
   await collect(await service.export(FILTER, 'csv', actor === undefined ? {} : { actor }))
@@ -152,7 +152,7 @@ const upsertPrice: Runner = async (actor, sink): Promise<void> => {
     pricing: { seedFromSnapshot: false, strict: false, cacheTtlMs: 300_000, modelAliases: {} }
   } as ResolvedAiTokensOptions
   const service = new PricingService(resolved, new InMemoryPricingStore(), () => NOW.getTime(), {
-    audit: (action, _details, ...rest): void => void sink.audits.push({ action, rest })
+    audit: (action, details, ...rest): void => void sink.audits.push({ action, details, rest })
   })
   await service.upsertPrice(
     { provider: 'openai', model: 'gpt-5', operation: 'chat', inputNanoUsdPerMillion: 1n },
@@ -188,21 +188,30 @@ describe('an omitted actor reaches the audit hook as no actor', () => {
   it('UsageReportService.export passes no actor argument', async () => {
     const sink: Captured = { elsewhere: [], audits: [] }
     await exportRows(undefined, sink)
-    expect(sink.audits.map((call) => call.rest.length)).toEqual([0])
+    expect(sink.audits.map((call) => [call.action, call.rest.length])).toEqual([
+      ['ai_tokens.audit', 0]
+    ])
+    expect(sink.audits[0]?.details).toMatchObject({ action: 'export' })
   })
 
   /** Without an actor, verifyChain calls the hook with the action and details only. */
   it('LedgerService.verifyChain passes no actor argument', async () => {
     const sink: Captured = { elsewhere: [], audits: [] }
     await verifyChain(undefined, sink)
-    expect(sink.audits.map((call) => call.rest.length)).toEqual([0])
+    expect(sink.audits.map((call) => [call.action, call.rest.length])).toEqual([
+      ['ai_tokens.chain.verified', 0]
+    ])
+    expect(sink.audits[0]?.details).toMatchObject({ valid: true })
   })
 
   /** Without an actor, upsertPrice calls the hook with the action and details only. */
   it('PricingService.upsertPrice passes no actor argument', async () => {
     const sink: Captured = { elsewhere: [], audits: [] }
     await upsertPrice(undefined, sink)
-    expect(sink.audits.map((call) => call.rest.length)).toEqual([0])
+    expect(sink.audits.map((call) => [call.action, call.rest.length])).toEqual([
+      ['ai_tokens.price.upserted', 0]
+    ])
+    expect(sink.audits[0]?.details).toMatchObject({})
   })
 })
 
