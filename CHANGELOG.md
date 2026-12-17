@@ -10,6 +10,10 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Added
+
+- `nanoUsdToCredits(nanoUsd, creditRateNanoUsd, decimals = 6)` and `creditsToNanoUsd(credits, creditRateNanoUsd)` in `./shared`: exact `bigint` conversion between nano-USD and a credits decimal string. The first rounds half away from zero at `decimals` digits (0 to 9); the second reads only a plain decimal (`-?` 1 to 21 integer digits, up to 9 fractional) and refuses a value that does not land on a whole nano-USD. Neither goes through `Number`, and a wrong argument type is a `TypeError`. `WalletBalance.credits` and the other `number` credit members keep their type.
+
 ## [1.6.0] - 2026-12-16
 
 ### Added
