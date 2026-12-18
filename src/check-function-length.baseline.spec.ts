@@ -12,6 +12,18 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
+/**
+ * Limits on every child process. A hung one is killed outright, since a child can ignore
+ * SIGTERM, and the call then fails with ETIMEDOUT.
+ */
+const CHILD_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' } as const
+
+/** A finished child run, or its error: a timeout fails the case by name, not as a bare status. */
+function checked<T extends { readonly error?: Error }>(result: T): T {
+  if (result.error) throw result.error
+  return result
+}
+
 const SCRIPT = resolve(__dirname, '..', 'scripts', 'check-function-length.mjs')
 
 interface Result {
@@ -60,14 +72,14 @@ function declaration(name: string, lines: number): string {
 function repo(files: Record<string, string>, functions: Record<string, number> = {}): string {
   const root = mkdtempSync(join(tmpdir(), 'function-length-spec-'))
   roots.push(root)
-  spawnSync('git', ['init', '-q'], { cwd: root, env: ENV })
+  checked(spawnSync('git', ['init', '-q'], { ...CHILD_LIMITS, cwd: root, env: ENV }))
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(root, dirname(path)), { recursive: true })
     writeFileSync(join(root, path), text)
   }
   mkdirSync(join(root, 'scripts'), { recursive: true })
   writeBaseline(root, functions)
-  spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
+  checked(spawnSync('git', ['add', '-A'], { ...CHILD_LIMITS, cwd: root, env: ENV }))
   return root
 }
 
@@ -81,19 +93,24 @@ function writeBaseline(root: string, functions: unknown): void {
 
 /** Runs the script in `root` and returns its exit status and combined output. */
 function run(root: string, ...args: string[]): Result {
-  const result = spawnSync(process.execPath, [SCRIPT, '--root', root, ...args], {
-    encoding: 'utf8',
-    env: ENV
-  })
+  const result = checked(
+    spawnSync(process.execPath, [SCRIPT, '--root', root, ...args], {
+      ...CHILD_LIMITS,
+      encoding: 'utf8',
+      env: ENV
+    })
+  )
   return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
 
 /** Commits the index as the base revision of `root`, so `--base HEAD` can read the baseline from it. */
 function commitBase(root: string): void {
-  spawnSync(
-    'git',
-    ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'base'],
-    { cwd: root, env: ENV }
+  checked(
+    spawnSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'base'],
+      { ...CHILD_LIMITS, cwd: root, env: ENV }
+    )
   )
 }
 
@@ -376,7 +393,7 @@ describe('check-function-length', () => {
       it('does not take a file added since the base for part of the base', () => {
         const root = legacyBase({ 'src/a.ts': declaration('big', 60) }, { 'src/a.ts::big': 60 })
         writeFileSync(join(root, 'src/b.ts'), declaration('added', 60))
-        spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
+        checked(spawnSync('git', ['add', '-A'], { ...CHILD_LIMITS, cwd: root, env: ENV }))
         writeBaseline(root, {
           [fnKey('big')]: 60,
           [keyOf('src/b.ts', [['fn', 'added']])]: 60
@@ -490,10 +507,10 @@ describe('check-function-length', () => {
 
       const bare = mkdtempSync(join(tmpdir(), 'function-length-spec-'))
       roots.push(bare)
-      spawnSync('git', ['init', '-q'], { cwd: bare, env: ENV })
+      checked(spawnSync('git', ['init', '-q'], { ...CHILD_LIMITS, cwd: bare, env: ENV }))
       mkdirSync(join(bare, 'src'), { recursive: true })
       writeFileSync(join(bare, 'src', 'a.ts'), 'export {}\n')
-      spawnSync('git', ['add', '-A'], { cwd: bare, env: ENV })
+      checked(spawnSync('git', ['add', '-A'], { ...CHILD_LIMITS, cwd: bare, env: ENV }))
       commitBase(bare)
       mkdirSync(join(bare, 'scripts'), { recursive: true })
       writeBaseline(bare, {})
@@ -508,10 +525,13 @@ describe('check-function-length', () => {
     it('treats a base revision without the baseline file as an empty baseline', () => {
       const baseWithoutFile = (lines: number): string => {
         const root = repo({ 'src/a.ts': declaration('big', lines) })
-        spawnSync('git', ['rm', '-q', '--cached', 'scripts/function-length-baseline.json'], {
-          cwd: root,
-          env: ENV
-        })
+        checked(
+          spawnSync('git', ['rm', '-q', '--cached', 'scripts/function-length-baseline.json'], {
+            ...CHILD_LIMITS,
+            cwd: root,
+            env: ENV
+          })
+        )
         commitBase(root)
         return root
       }
@@ -610,10 +630,12 @@ describe('check-function-length', () => {
       const scratch = join(tmpdir(), `function-length-regenerated-${String(process.pid)}.json`)
       roots.push(scratch)
 
-      const result = spawnSync(
-        process.execPath,
-        [SCRIPT, '--root', repoRoot, '--baseline', scratch, '--write-baseline'],
-        { encoding: 'utf8', env: ENV }
+      const result = checked(
+        spawnSync(
+          process.execPath,
+          [SCRIPT, '--root', repoRoot, '--baseline', scratch, '--write-baseline'],
+          { ...CHILD_LIMITS, encoding: 'utf8', env: ENV }
+        )
       )
 
       expect(result.status).toBe(0)
@@ -629,7 +651,7 @@ describe('check-function-length', () => {
  * no reader holds, so a run that failed early would leave no output to say why.
  */
 async function runReadLate(args: string[]): Promise<Result> {
-  const child = spawn(process.execPath, [SCRIPT, ...args], { env: ENV })
+  const child = spawn(process.execPath, [SCRIPT, ...args], { ...CHILD_LIMITS, env: ENV })
   const closed = new Promise<number | null>((done) => {
     child.on('close', done)
   })

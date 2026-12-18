@@ -15,6 +15,18 @@ import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+/**
+ * Limits on every child process. A hung one is killed outright, since a child can ignore
+ * SIGTERM, and the call then fails with ETIMEDOUT.
+ */
+const CHILD_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' }
+
+/** A finished child run, or its error: a timeout fails the case by name, not as a bare status. */
+function checked(result) {
+  if (result.error) throw result.error
+  return result
+}
+
 const SCRIPT = fileURLToPath(new URL('./check-mutation-directives.mjs', import.meta.url))
 const PACKAGES = fileURLToPath(new URL('../node_modules', import.meta.url))
 
@@ -66,7 +78,13 @@ function projectWithStubStryker(mutators) {
 
 /** Runs the script with `root` as the working directory. */
 function run(root) {
-  const result = spawnSync(process.execPath, [SCRIPT], { cwd: root, encoding: 'utf8' })
+  const result = checked(
+    spawnSync(process.execPath, [SCRIPT], {
+      ...CHILD_LIMITS,
+      cwd: root,
+      encoding: 'utf8'
+    })
+  )
   return { status: result.status, output: result.stdout + result.stderr }
 }
 
@@ -447,7 +465,7 @@ test('lists the files in path order', () => {
 test('prints the whole list of a long run before it exits', async () => {
   const count = 3000
   const root = tree(`// ${NO_REASON}\nexport const a = 1\n`.repeat(count))
-  const child = spawn(process.execPath, [SCRIPT], { cwd: root })
+  const child = spawn(process.execPath, [SCRIPT], { ...CHILD_LIMITS, cwd: root })
   const closed = once(child, 'close')
   // Read nothing for a while, so the pipe fills the way it does in front of a slow reader. The readers are
   // attached now and paused, not attached after the pause: when a child exits, Node discards what a stream

@@ -48,6 +48,12 @@ import ts from 'typescript'
 
 import { decodeKey, displayKey, encodeKey } from './function-length-key.mjs'
 
+/**
+ * Limits on every child process. A hung one is killed outright, since a child can ignore
+ * SIGTERM, and the call then fails with ETIMEDOUT.
+ */
+const CHILD_LIMITS = { timeout: 30_000, killSignal: 'SIGKILL' }
+
 /** The longest a function or a test body may be, in lines. */
 const MAX_LINES = 50
 
@@ -228,8 +234,9 @@ function measure(path, text) {
 function sourcesOf(root, ref) {
   const listing =
     ref === undefined
-      ? execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+      ? execFileSync('git', ['ls-files', '-z'], { ...CHILD_LIMITS, cwd: root, encoding: 'utf8' })
       : execFileSync('git', ['ls-tree', '-r', '-z', '--name-only', ref], {
+          ...CHILD_LIMITS,
           cwd: root,
           encoding: 'utf8',
           maxBuffer: 1 << 28
@@ -243,6 +250,7 @@ function sourcesOf(root, ref) {
         ref === undefined
           ? readFileSync(join(root, path), 'utf8')
           : execFileSync('git', ['show', `${ref}:./${path}`], {
+              ...CHILD_LIMITS,
               cwd: root,
               encoding: 'utf8',
               maxBuffer: 1 << 28
@@ -301,21 +309,24 @@ function parseBaseline(text, path) {
 function baselineAt(root, ref, path) {
   try {
     execFileSync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
+      ...CHILD_LIMITS,
       cwd: root,
       stdio: 'ignore'
     })
-  } catch {
-    throw new Error(`${ref}: not a revision in this repository`)
+  } catch (error) {
+    if (error.code === 'ETIMEDOUT') throw error
+    throw new Error(`${ref}: not a revision in this repository`, { cause: error })
   }
   // `./` reads the path from `root`; without it git reads it from the top of the repository.
   const spec = `${ref}:./${relative(root, path).split('\\').join('/')}`
   try {
-    execFileSync('git', ['cat-file', '-e', spec], { cwd: root, stdio: 'ignore' })
-  } catch {
+    execFileSync('git', ['cat-file', '-e', spec], { ...CHILD_LIMITS, cwd: root, stdio: 'ignore' })
+  } catch (error) {
+    if (error.code === 'ETIMEDOUT') throw error
     return new Map()
   }
   const table = parseBaseline(
-    execFileSync('git', ['show', spec], { cwd: root, encoding: 'utf8' }),
+    execFileSync('git', ['show', spec], { ...CHILD_LIMITS, cwd: root, encoding: 'utf8' }),
     spec
   )
   if ([...table.keys()].every(isKey)) return table

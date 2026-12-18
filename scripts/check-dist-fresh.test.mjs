@@ -14,6 +14,18 @@ import { afterEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { judge, parseOptions, run } from './check-dist-fresh.mjs'
 
+/**
+ * Limits on every child process. A hung one is killed outright, since a child can ignore
+ * SIGTERM, and the call then fails with ETIMEDOUT.
+ */
+const CHILD_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' }
+
+/** A finished child run, or its error: a timeout fails the case by name, not as a bare status. */
+function checked(result) {
+  if (result.error) throw result.error
+  return result
+}
+
 const SCRIPT = fileURLToPath(new URL('./check-dist-fresh.mjs', import.meta.url))
 const roots = []
 
@@ -34,11 +46,14 @@ function pkg(files) {
 }
 
 const cli = (root, args = [], env = {}) =>
-  spawnSync(process.execPath, [SCRIPT, ...args], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { PATH: process.env.PATH, ...env }
-  })
+  checked(
+    spawnSync(process.execPath, [SCRIPT, ...args], {
+      ...CHILD_LIMITS,
+      cwd: root,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, ...env }
+    })
+  )
 
 describe('judge', () => {
   const at = (path, mtimeMs) => ({ path, mtimeMs })
@@ -111,10 +126,13 @@ describe('the command', () => {
   it('runs when its path goes through a symlink', () => {
     const root = pkg({ 'src/a.ts': 300, 'dist/a.mjs': 200 })
     symlinkSync(dirname(SCRIPT), join(root, 'linked'), 'dir')
-    const result = spawnSync(process.execPath, [join(root, 'linked', 'check-dist-fresh.mjs')], {
-      cwd: root,
-      encoding: 'utf8'
-    })
+    const result = checked(
+      spawnSync(process.execPath, [join(root, 'linked', 'check-dist-fresh.mjs')], {
+        ...CHILD_LIMITS,
+        cwd: root,
+        encoding: 'utf8'
+      })
+    )
     assert.equal(result.status, 1)
     assert.match(result.stderr, /dist\/a\.mjs is older than src\/a\.ts/)
   })
@@ -122,10 +140,12 @@ describe('the command', () => {
   /** Importing the functions must not run the check, which would print or set an exit status. */
   it('does not run when it is only imported', () => {
     const importer = `await import(${JSON.stringify(new URL('./check-dist-fresh.mjs', import.meta.url).href)})`
-    const result = spawnSync(
-      process.execPath,
-      ['--input-type=module', '-e', importer, 'no-such-file'],
-      { cwd: tmpdir(), encoding: 'utf8' }
+    const result = checked(
+      spawnSync(process.execPath, ['--input-type=module', '-e', importer, 'no-such-file'], {
+        ...CHILD_LIMITS,
+        cwd: tmpdir(),
+        encoding: 'utf8'
+      })
     )
     assert.equal(result.status, 0)
     assert.equal(result.stdout + result.stderr, '')

@@ -37,6 +37,12 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
+/**
+ * Limits on every child process. A hung one is killed outright, since a child can ignore
+ * SIGTERM, and the call then fails with ETIMEDOUT.
+ */
+const CHILD_LIMITS = { timeout: 30_000, killSignal: 'SIGKILL' }
+
 /** The most lines a source file may have. */
 const LIMIT = 800
 
@@ -67,7 +73,11 @@ function lineCount(text) {
 
 /** Paths of the tracked source files, relative to the root. */
 function trackedSources(root) {
-  const listing = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+  const listing = execFileSync('git', ['ls-files', '-z'], {
+    ...CHILD_LIMITS,
+    cwd: root,
+    encoding: 'utf8'
+  })
   return listing.split('\0').filter((path) => path !== '' && SOURCE_EXTENSION.test(path))
 }
 
@@ -114,20 +124,26 @@ function parseGenerated(text, path) {
 function baselineAt(root, ref, path) {
   try {
     execFileSync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
+      ...CHILD_LIMITS,
       cwd: root,
       stdio: 'ignore'
     })
-  } catch {
-    throw new Error(`${ref}: not a revision in this repository`)
+  } catch (error) {
+    if (error.code === 'ETIMEDOUT') throw error
+    throw new Error(`${ref}: not a revision in this repository`, { cause: error })
   }
   // `./` reads the path from `root`; without it git reads it from the top of the repository.
   const spec = `${ref}:./${relative(root, path).split('\\').join('/')}`
   try {
-    execFileSync('git', ['cat-file', '-e', spec], { cwd: root, stdio: 'ignore' })
-  } catch {
+    execFileSync('git', ['cat-file', '-e', spec], { ...CHILD_LIMITS, cwd: root, stdio: 'ignore' })
+  } catch (error) {
+    if (error.code === 'ETIMEDOUT') throw error
     return new Map()
   }
-  return parseBaseline(execFileSync('git', ['show', spec], { cwd: root, encoding: 'utf8' }), spec)
+  return parseBaseline(
+    execFileSync('git', ['show', spec], { ...CHILD_LIMITS, cwd: root, encoding: 'utf8' }),
+    spec
+  )
 }
 
 /** Problems with how the baseline differs from the base revision's: it may only lose or lower entries. */

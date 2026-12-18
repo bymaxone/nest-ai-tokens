@@ -12,6 +12,18 @@ import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+/**
+ * Limits on every child process. A hung one is killed outright, since a child can ignore
+ * SIGTERM, and the call then fails with ETIMEDOUT.
+ */
+const CHILD_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' }
+
+/** A finished child run, or its error: a timeout fails the case by name, not as a bare status. */
+function checked(result) {
+  if (result.error) throw result.error
+  return result
+}
+
 // The caller's git variables are kept out of this file's own commands. NODE_TEST_CONTEXT is set by the runner of
 // this file, and a child `node --test` that sees it reports to that runner instead of running.
 const ENV = Object.fromEntries(
@@ -36,13 +48,15 @@ const CONFIGS = readdirSync(ROOT)
 // The default of 1 MiB ends a run that logs more, which would read as a failure of the test file.
 const MAX_OUTPUT = 64 * 1024 * 1024
 
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, env: ENV, encoding: 'utf8' })
+const git = (cwd, ...args) =>
+  execFileSync('git', args, { ...CHILD_LIMITS, cwd, env: ENV, encoding: 'utf8' })
 // The scratch repository is made without the user's or the system's configuration: signing, hooks, templates or the
 // ref format set there would change what its commit needs or what the snapshot below can see.
 const PLAIN = { ...ENV, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1' }
 // Git reads the user's default ignore file even then, so that one is switched off by name.
 const SETTINGS = ['-c', 'init.defaultRefFormat=files', '-c', `core.excludesFile=${devNull}`]
-const plain = (cwd, ...args) => execFileSync('git', [...SETTINGS, ...args], { cwd, env: PLAIN })
+const plain = (cwd, ...args) =>
+  execFileSync('git', [...SETTINGS, ...args], { ...CHILD_LIMITS, cwd, env: PLAIN })
 
 const testFiles = git(ROOT, 'ls-files', '-z', '--', '*.test.mjs', '*.spec.ts', '*.e2e-spec.ts')
   .split('\0')
@@ -85,12 +99,15 @@ function lists(config) {
       config,
       '--listTests'
     ]
-    const run = spawnSync(process.execPath, args, {
-      cwd: ROOT,
-      env: ENV,
-      encoding: 'utf8',
-      maxBuffer: MAX_OUTPUT
-    })
+    const run = checked(
+      spawnSync(process.execPath, args, {
+        ...CHILD_LIMITS,
+        cwd: ROOT,
+        env: ENV,
+        encoding: 'utf8',
+        maxBuffer: MAX_OUTPUT
+      })
+    )
     assert.equal(run.status, 0, `Jest cannot list ${config}: ${run.stderr.slice(-4000)}`)
     listed.set(config, run.stdout.split('\n'))
   }
@@ -133,12 +150,15 @@ describe('test files under a caller that exports GIT_DIR', () => {
           GIT_DIR: join(other, '.git'),
           GIT_INDEX_FILE: join(other, '.git', 'index')
         }
-        const run = spawnSync(process.execPath, command(path), {
-          cwd: ROOT,
-          env,
-          encoding: 'utf8',
-          maxBuffer: MAX_OUTPUT
-        })
+        const run = checked(
+          spawnSync(process.execPath, command(path), {
+            ...CHILD_LIMITS,
+            cwd: ROOT,
+            env,
+            encoding: 'utf8',
+            maxBuffer: MAX_OUTPUT
+          })
+        )
 
         assert.deepEqual(state(other), before)
         assert.equal(run.status, 0, `${run.stdout}${run.stderr}`.slice(-4000))
