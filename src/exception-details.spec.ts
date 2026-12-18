@@ -161,7 +161,14 @@ const EXEMPT: Readonly<Record<string, string>> = {
   AI_TOKENS_IDEMPOTENCY_CONFLICT:
     'carries the tenant and the key, and the record id of a reversal, each only when a string of at most 256 characters, or a fixed reason',
   AI_TOKENS_STREAM_USAGE_MISSING:
-    'carries a fixed reason, or the provider and model of the collector when each is a string of at most 256 characters'
+    'carries a fixed reason, or the provider and model of the collector when each is a string of at most 256 characters',
+  AI_TOKENS_INVALID_QUERY:
+    'raised by the admin reads with a fixed reason; the query text is not repeated',
+  AI_TOKENS_LIMIT_EXCEEDED:
+    'raised by the admin reads with a fixed reason; the requested limit is not repeated',
+  AI_TOKENS_NOT_SUPPORTED: 'raised by the admin reads with a fixed reason naming no store detail',
+  AI_TOKENS_FEATURE_DISABLED:
+    'raised by the admin reads with a fixed reason naming the option block'
 }
 
 /** The serialised response of an exception, as the HTTP body carries it. */

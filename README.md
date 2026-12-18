@@ -729,6 +729,10 @@ All errors are `AiTokensException extends HttpException`. Use the exported `AI_T
 | `AI_TOKENS_STREAM_USAGE_MISSING` | 422  | Stream ended without provider usage and no tokenizer fallback available                             |
 | `AI_TOKENS_STORE_ERROR`          | 500  | Persistence adapter raised an error that retrying does not fix                                      |
 | `AI_TOKENS_STORE_UNAVAILABLE`    | 503  | Persistence adapter cannot serve the call now; retry it (no `Retry-After` is set)                   |
+| `AI_TOKENS_INVALID_QUERY`        | 400  | A query argument of an admin read is malformed                                                      |
+| `AI_TOKENS_LIMIT_EXCEEDED`       | 400  | A page size or range of an admin read is above the allowed limit                                    |
+| `AI_TOKENS_NOT_SUPPORTED`        | 501  | The configured store cannot serve an admin read                                                     |
+| `AI_TOKENS_FEATURE_DISABLED`     | 409  | An admin read needs a feature the module has switched off                                           |
 
 ### Set a connect timeout on the database client
 
