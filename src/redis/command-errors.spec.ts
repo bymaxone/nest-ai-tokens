@@ -67,10 +67,20 @@ function replyError(message: string, command: { name: string; args: string[] }):
   return Object.assign(new Error(message), { name: 'ReplyError', command })
 }
 
-/** A loopback server that answers `error` to every command named in `refused`, and `OK` to the rest of the handshake. */
+/** Write `text` to `socket` at once, or after `delayMs` when it is not zero. */
+function writeAfter(socket: Socket, text: string, delayMs: number): void {
+  if (delayMs === 0) socket.write(text)
+  else setTimeout(() => socket.write(text), delayMs).unref()
+}
+
+/**
+ * A loopback server that answers `error` to every command named in `refused`, and `OK` to the rest of the handshake. A refusal
+ * is written `replyDelayMs` after its command arrived: a reply that comes later than the client waits is a timeout, not a reply.
+ */
 async function loopbackServer(
   error: (parts: string[]) => string,
-  refused: readonly string[] = ['eval', 'del']
+  refused: readonly string[] = ['eval', 'del'],
+  replyDelayMs = 0
 ): Promise<{ port: number; close: () => void }> {
   const sockets = new Set<Socket>()
   const server = createServer((socket) => {
@@ -81,7 +91,8 @@ async function loopbackServer(
       buffer += data.toString()
       for (let parts = take(); parts !== null; parts = take()) {
         const name = parts[0]?.toLowerCase()
-        if (name !== undefined && refused.includes(name)) socket.write(`-${error(parts)}\r\n`)
+        if (name !== undefined && refused.includes(name))
+          writeAfter(socket, `-${error(parts)}\r\n`, replyDelayMs)
         else if (name === 'info') socket.write('$11\r\nloading:0\r\n\r\n')
         else socket.write('+OK\r\n')
       }
@@ -160,12 +171,36 @@ describe('a failed command of the client the store created', () => {
   it.each(replies)('rejects %s with the reply code only', async (_name, error, code) => {
     const server = await loopbackServer(error)
     const created = watchCreatedClients()
+    // The command clock is far from the reply on purpose: a slow runner that outlives the default one rejects with a timeout, which has no reply code.
     const store = new RedisBudgetCounterStore(
-      `redis://:${PASSWORD}@127.0.0.1:${String(server.port)}`
+      `redis://:${PASSWORD}@127.0.0.1:${String(server.port)}`,
+      { commandTimeoutMs: 30_000 }
     )
     try {
       for (const [, operation] of OPERATIONS)
         expectOwnError(await rejectionOf(operation(store)), code)
+    } finally {
+      await store.onModuleDestroy()
+      server.close()
+      await allEnded(created())
+    }
+  })
+
+  /** Invariant: a command that outlives its clock rejects with the store's own error, which has no code and nothing of the call. */
+  it('rejects a reply that comes after the command timeout with no code', async () => {
+    const server = await loopbackServer(
+      () => "OOM command not allowed when used memory > 'maxmemory'.",
+      undefined,
+      400
+    )
+    const created = watchCreatedClients()
+    const store = new RedisBudgetCounterStore(
+      `redis://:${PASSWORD}@127.0.0.1:${String(server.port)}`,
+      { commandTimeoutMs: 50 }
+    )
+    try {
+      for (const [, operation] of OPERATIONS)
+        expectOwnError(await rejectionOf(operation(store)), undefined)
     } finally {
       await store.onModuleDestroy()
       server.close()
