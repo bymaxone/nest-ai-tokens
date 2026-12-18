@@ -28,6 +28,12 @@ import { pathToFileURL } from 'node:url'
 
 import ts from 'typescript'
 
+/**
+ * Limits on every child process. A hung one is killed outright, since a child can ignore
+ * SIGTERM, and the call then fails with ETIMEDOUT.
+ */
+const CHILD_LIMITS = { timeout: 30_000, killSignal: 'SIGKILL' }
+
 const SPEC = /^(?:src|test)\/.*[.-](?:spec|test)\.tsx?$/
 const BOOTS = new Set(['create', 'createApplicationContext', 'createMicroservice'])
 const OPTION = 'abortOnError'
@@ -165,7 +171,11 @@ export function checkText(path, text) {
 
 /** Tracked spec files that are still in the working tree. */
 function trackedSpecs(root) {
-  const listing = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+  const listing = execFileSync('git', ['ls-files', '-z'], {
+    ...CHILD_LIMITS,
+    cwd: root,
+    encoding: 'utf8'
+  })
   return listing.split('\0').filter((path) => SPEC.test(path) && existsSync(join(root, path)))
 }
 

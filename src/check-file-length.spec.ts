@@ -1,14 +1,26 @@
 /**
- * Pins `scripts/check-file-length.mjs`, the gate for the 800-line rule. It is plain Node, so each
- * case runs it the way CI does, as a child process against a throwaway git repository, and asserts
- * the exit code and the printed problems.
+ * @fileoverview Pins `scripts/check-file-length.mjs`, the gate for the 800-line rule. It is plain
+ * Node, so each case runs it the way CI does, as a child process against a throwaway git
+ * repository, and asserts the exit code and the printed problems.
  *
- * Layer: repository tooling, tests.
+ * @layer tests
  */
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+
+/**
+ * Limits on every child process. A hung one is killed outright, since a child can ignore
+ * SIGTERM, and the call then fails with ETIMEDOUT.
+ */
+const CHILD_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' } as const
+
+/** A finished child run, or its error: a timeout fails the case by name, not as a bare status. */
+function checked<T extends { readonly error?: Error }>(result: T): T {
+  if (result.error) throw result.error
+  return result
+}
 
 const SCRIPT = resolve(__dirname, '..', 'scripts', 'check-file-length.mjs')
 
@@ -35,7 +47,7 @@ const lines = (count: number): string => 'x\n'.repeat(count)
 function repo(files: Record<string, string>, baseline: unknown = { files: {} }): string {
   const root = mkdtempSync(join(tmpdir(), 'file-length-spec-'))
   roots.push(root)
-  spawnSync('git', ['init', '-q'], { cwd: root, env: ENV })
+  checked(spawnSync('git', ['init', '-q'], { ...CHILD_LIMITS, cwd: root, env: ENV }))
   const all: Record<string, string> = { ...files }
   for (const [path, text] of Object.entries(all)) {
     mkdirSync(join(root, dirname(path)), { recursive: true })
@@ -43,25 +55,30 @@ function repo(files: Record<string, string>, baseline: unknown = { files: {} }):
   }
   mkdirSync(join(root, 'scripts'), { recursive: true })
   writeFileSync(join(root, 'scripts', 'file-length-baseline.json'), JSON.stringify(baseline))
-  spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
+  checked(spawnSync('git', ['add', '-A'], { ...CHILD_LIMITS, cwd: root, env: ENV }))
   return root
 }
 
 /** Runs the script in `root` and returns its exit status and combined output. */
 function run(root: string, ...args: string[]): Result {
-  const result = spawnSync(process.execPath, [SCRIPT, '--root', root, ...args], {
-    encoding: 'utf8',
-    env: ENV
-  })
+  const result = checked(
+    spawnSync(process.execPath, [SCRIPT, '--root', root, ...args], {
+      ...CHILD_LIMITS,
+      encoding: 'utf8',
+      env: ENV
+    })
+  )
   return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
 
 /** Commits the index as the base revision of `root`, so `--base HEAD` can read the baseline from it. */
 function commitBase(root: string): void {
-  spawnSync(
-    'git',
-    ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'base'],
-    { cwd: root, env: ENV }
+  checked(
+    spawnSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'base'],
+      { ...CHILD_LIMITS, cwd: root, env: ENV }
+    )
   )
 }
 
@@ -266,7 +283,7 @@ describe('check-file-length', () => {
       commitBase(root)
       writeFileSync(join(root, 'src', 'new.ts'), lines(900))
       setBaseline(root, { files: { 'src/new.ts': 900 } })
-      spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
+      checked(spawnSync('git', ['add', '-A'], { ...CHILD_LIMITS, cwd: root, env: ENV }))
 
       const result = run(root, '--base', 'HEAD')
 
@@ -282,7 +299,7 @@ describe('check-file-length', () => {
       commitBase(root)
       writeFileSync(join(root, 'src', 'big.ts'), lines(1000))
       setBaseline(root, { files: { 'src/big.ts': 1000 } })
-      spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
+      checked(spawnSync('git', ['add', '-A'], { ...CHILD_LIMITS, cwd: root, env: ENV }))
 
       const result = run(root, '--base', 'HEAD')
 
@@ -329,15 +346,15 @@ describe('check-file-length', () => {
       // Otherwise deleting the file in one change would let the next list any offender.
       const root = mkdtempSync(join(tmpdir(), 'file-length-spec-'))
       roots.push(root)
-      spawnSync('git', ['init', '-q'], { cwd: root, env: ENV })
+      checked(spawnSync('git', ['init', '-q'], { ...CHILD_LIMITS, cwd: root, env: ENV }))
       writeFileSync(join(root, 'a.ts'), lines(3))
-      spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
+      checked(spawnSync('git', ['add', '-A'], { ...CHILD_LIMITS, cwd: root, env: ENV }))
       commitBase(root)
       mkdirSync(join(root, 'scripts'))
       setBaseline(root, { files: { 'src/old.ts': 900 } })
       mkdirSync(join(root, 'src'))
       writeFileSync(join(root, 'src', 'old.ts'), lines(900))
-      spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
+      checked(spawnSync('git', ['add', '-A'], { ...CHILD_LIMITS, cwd: root, env: ENV }))
 
       const result = run(root, '--base', 'HEAD')
 
@@ -364,7 +381,7 @@ describe('check-file-length', () => {
       commitBase(root)
       writeFileSync(join(root, 'src', 'big.ts'), lines(1000))
       setBaseline(root, { files: { 'src/big.ts': 1000 } })
-      spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
+      checked(spawnSync('git', ['add', '-A'], { ...CHILD_LIMITS, cwd: root, env: ENV }))
 
       expect(run(root).status).toBe(0)
     })

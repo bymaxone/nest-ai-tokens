@@ -9,13 +9,27 @@
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 
+/**
+ * Limits on every child process. A hung one is killed outright, since a child can ignore
+ * SIGTERM, and the call then fails with ETIMEDOUT.
+ */
+const CHILD_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' } as const
+
+/** A finished child run, or its error: a timeout fails the case by name, not as a bare status. */
+function checked<T extends { readonly error?: Error }>(result: T): T {
+  if (result.error) throw result.error
+  return result
+}
+
 /** Runs `source` as an ES module that can import the key module, and parses what it prints. */
 function runKeyModule(source: string): unknown {
   const keyModule = resolve(__dirname, '..', 'scripts', 'function-length-key.mjs')
-  const result = spawnSync(
-    process.execPath,
-    ['--input-type=module', '-e', `import * as k from ${JSON.stringify(keyModule)}\n${source}`],
-    { encoding: 'utf8' }
+  const result = checked(
+    spawnSync(
+      process.execPath,
+      ['--input-type=module', '-e', `import * as k from ${JSON.stringify(keyModule)}\n${source}`],
+      { ...CHILD_LIMITS, encoding: 'utf8' }
+    )
   )
   if (result.status !== 0) throw new Error(result.stderr)
   return JSON.parse(result.stdout)

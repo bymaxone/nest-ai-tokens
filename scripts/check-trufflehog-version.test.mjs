@@ -13,6 +13,18 @@ import { afterEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { checkText } from './check-trufflehog-version.mjs'
 
+/**
+ * Limits on every child process. A hung one is killed outright, since a child can ignore
+ * SIGTERM, and the call then fails with ETIMEDOUT.
+ */
+const CHILD_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' }
+
+/** A finished child run, or its error: a timeout fails the case by name, not as a bare status. */
+function checked(result) {
+  if (result.error) throw result.error
+  return result
+}
+
 const SCRIPT = fileURLToPath(new URL('./check-trufflehog-version.mjs', import.meta.url))
 const SHA = '4ef51f69ca6347aaa76a5e64a87eac9c0c909f71'
 const PIN = `uses: trufflesecurity/trufflehog@${SHA} # v3.100.1`
@@ -36,7 +48,8 @@ function repository(files) {
   return root
 }
 
-const cli = (root) => spawnSync(process.execPath, [SCRIPT, root], { encoding: 'utf8' })
+const cli = (root) =>
+  checked(spawnSync(process.execPath, [SCRIPT, root], { ...CHILD_LIMITS, encoding: 'utf8' }))
 
 describe('a step that agrees', () => {
   const agreeing = {
@@ -294,7 +307,12 @@ describe('the command', () => {
     const root = repository({ '.github/workflows/ci.yml': step() })
     symlinkSync(dirname(SCRIPT), join(root, 'linked'), 'dir')
     const linked = join(root, 'linked', 'check-trufflehog-version.mjs')
-    const result = spawnSync(process.execPath, [linked, root], { encoding: 'utf8' })
+    const result = checked(
+      spawnSync(process.execPath, [linked, root], {
+        ...CHILD_LIMITS,
+        encoding: 'utf8'
+      })
+    )
     assert.equal(result.status, 1)
     assert.match(result.stderr, /^\.github\/workflows\/ci\.yml:5: /)
   })
@@ -302,10 +320,12 @@ describe('the command', () => {
   /** Importing `checkText` must not run the check, which would print or set an exit status. */
   it('does not run when it is only imported', () => {
     const importer = `await import(${JSON.stringify(new URL('./check-trufflehog-version.mjs', import.meta.url).href)})`
-    const result = spawnSync(
-      process.execPath,
-      ['--input-type=module', '-e', importer, 'no-such-file'],
-      { cwd: tmpdir(), encoding: 'utf8' }
+    const result = checked(
+      spawnSync(process.execPath, ['--input-type=module', '-e', importer, 'no-such-file'], {
+        ...CHILD_LIMITS,
+        cwd: tmpdir(),
+        encoding: 'utf8'
+      })
     )
     assert.equal(result.status, 0)
     assert.equal(result.stdout + result.stderr, '')

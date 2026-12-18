@@ -13,6 +13,18 @@ import { afterEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { checkText } from './check-abort-on-error.mjs'
 
+/**
+ * Limits on every child process. A hung one is killed outright, since a child can ignore
+ * SIGTERM, and the call then fails with ETIMEDOUT.
+ */
+const CHILD_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' }
+
+/** A finished child run, or its error: a timeout fails the case by name, not as a bare status. */
+function checked(result) {
+  if (result.error) throw result.error
+  return result
+}
+
 const SCRIPT = fileURLToPath(new URL('./check-abort-on-error.mjs', import.meta.url))
 const roots = []
 
@@ -36,12 +48,13 @@ function repository(files) {
     mkdirSync(join(root, dirname(path)), { recursive: true })
     writeFileSync(join(root, path), text)
   }
-  execFileSync('git', ['init', '--quiet'], { cwd: root })
-  execFileSync('git', ['add', '--all'], { cwd: root })
+  execFileSync('git', ['init', '--quiet'], { ...CHILD_LIMITS, cwd: root })
+  execFileSync('git', ['add', '--all'], { ...CHILD_LIMITS, cwd: root })
   return root
 }
 
-const cli = (...args) => spawnSync(process.execPath, args, { encoding: 'utf8' })
+const cli = (...args) =>
+  checked(spawnSync(process.execPath, args, { ...CHILD_LIMITS, encoding: 'utf8' }))
 const bare = 'await NestFactory.createApplicationContext(App, { logger: false })\n'
 const off = 'await NestFactory.createApplicationContext(App, { abortOnError: false })\n'
 
