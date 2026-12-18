@@ -78,15 +78,17 @@ const BUDGETS = [
   // 71_206 (server) is the measured size plus 30: the bundle measures 71_176, which includes the optional actor of the admin calls, its checks, and the replay signal of a wallet write.
   // 73_421 (server) is the measured size plus 30: the bundle measures 73_391, which adds the two credit conversions of `./shared` (`nanoUsdToCredits`, `creditsToNanoUsd`) that the server entry re-exports.
   // 73_015 (server) is the measured size plus 30: the bundle measures 72_985, which includes the refusal of a next-price answer that is not a date, and includes the scheduling of a price, its plan, its audit event, the rate the store decides inside its lock, the rate cache's interval for a row, a miss and a fallback row with the reads that find it, and the refusal of a store without the locked upsert or the next-price read, and the change counter that keeps a fill begun before a registry change from installing its answer.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 73_421 },
+  // 73_631 (server) is the measured size plus 30: the bundle measures 73_601, which adds the four reserved error codes of the admin reads (`AI_TOKENS_INVALID_QUERY`, `AI_TOKENS_LIMIT_EXCEEDED`, `AI_TOKENS_NOT_SUPPORTED`, `AI_TOKENS_FEATURE_DISABLED`) with their statuses and messages.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 73_631 },
   // 6_378 (shared) is the measured size plus 30: the bundle measures 6_348, which adds the two credit conversions (`nanoUsdToCredits`, `creditsToNanoUsd`) with their argument checks.
   // 5_933 (shared) is the measured size plus 30: the bundle measures 5_903.
   // The server, prisma and redis budgets also hold the refusal of an id that carries a lone surrogate, at each place an id reaches a hash, a lock or a key.
   // 3_830 (redis) is the measured size plus 30: the bundle measures 3_800, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
+  // 6_533 (shared) is the measured size plus 30: the bundle measures 6_503, which adds the four reserved error codes of the admin reads to the code catalog.
   {
     name: 'shared (types + normalizers + cost math)',
     path: 'dist/shared/index.mjs',
-    brotli: 6_378
+    brotli: 6_533
   },
   // 21_592 (prisma) is the measured size plus 30: the bundle measures 21_562, which includes the SQL `GROUP BY` of `summarize`.
   // 21_877 (prisma) is the measured size plus 30: the bundle measures 21_847, which includes the note that the plain upsertPrice is for seeding and fixtures, and includes the next-price read,  the replay signal a wallet write gives the service and the history read the price rule runs on inside the lock and the plain upsertPrice write beside the port method.

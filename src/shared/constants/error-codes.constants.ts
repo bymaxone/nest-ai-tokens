@@ -24,7 +24,15 @@ export const AI_TOKENS_ERROR_CODES = {
   AI_TOKENS_IDEMPOTENCY_CONFLICT: 'AI_TOKENS_IDEMPOTENCY_CONFLICT',
   AI_TOKENS_STREAM_USAGE_MISSING: 'AI_TOKENS_STREAM_USAGE_MISSING',
   AI_TOKENS_STORE_ERROR: 'AI_TOKENS_STORE_ERROR',
-  AI_TOKENS_STORE_UNAVAILABLE: 'AI_TOKENS_STORE_UNAVAILABLE'
+  AI_TOKENS_STORE_UNAVAILABLE: 'AI_TOKENS_STORE_UNAVAILABLE',
+  /** A query argument of an admin read is malformed. */
+  AI_TOKENS_INVALID_QUERY: 'AI_TOKENS_INVALID_QUERY',
+  /** A page size or range of an admin read is above the allowed limit. */
+  AI_TOKENS_LIMIT_EXCEEDED: 'AI_TOKENS_LIMIT_EXCEEDED',
+  /** The configured store cannot serve an admin read. */
+  AI_TOKENS_NOT_SUPPORTED: 'AI_TOKENS_NOT_SUPPORTED',
+  /** An admin read needs a feature the module has switched off. */
+  AI_TOKENS_FEATURE_DISABLED: 'AI_TOKENS_FEATURE_DISABLED'
 } as const
 
 /** A library error code. */

@@ -34,5 +34,10 @@ export const AI_TOKENS_ERROR_MESSAGES: Record<AiTokensErrorCode, string> = {
     'The stream ended without provider usage and no tokenizer fallback was available.',
   AI_TOKENS_STORE_ERROR: 'The persistence adapter raised an unexpected error.',
   AI_TOKENS_STORE_UNAVAILABLE:
-    'The persistence adapter is temporarily unavailable; the call can be retried.'
+    'The persistence adapter is temporarily unavailable; the call can be retried.',
+  AI_TOKENS_INVALID_QUERY: 'A query argument of the admin read is not valid.',
+  AI_TOKENS_LIMIT_EXCEEDED: 'The requested page size or range is above the allowed limit.',
+  AI_TOKENS_NOT_SUPPORTED: 'The configured persistence adapter does not support this read.',
+  AI_TOKENS_FEATURE_DISABLED:
+    'This read needs a feature that is switched off in the module options.'
 }

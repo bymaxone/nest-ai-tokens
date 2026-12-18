@@ -161,7 +161,15 @@ const EXEMPT: Readonly<Record<string, string>> = {
   AI_TOKENS_IDEMPOTENCY_CONFLICT:
     'carries the tenant and the key, and the record id of a reversal, each only when a string of at most 256 characters, or a fixed reason',
   AI_TOKENS_STREAM_USAGE_MISSING:
-    'carries a fixed reason, or the provider and model of the collector when each is a string of at most 256 characters'
+    'carries a fixed reason, or the provider and model of the collector when each is a string of at most 256 characters',
+  AI_TOKENS_INVALID_QUERY:
+    'no producer yet; its response is the fixed message of the code, pinned below',
+  AI_TOKENS_LIMIT_EXCEEDED:
+    'no producer yet; its response is the fixed message of the code, pinned below',
+  AI_TOKENS_NOT_SUPPORTED:
+    'no producer yet; its response is the fixed message of the code, pinned below',
+  AI_TOKENS_FEATURE_DISABLED:
+    'no producer yet; its response is the fixed message of the code, pinned below'
 }
 
 /** The serialised response of an exception, as the HTTP body carries it. */
@@ -202,6 +210,24 @@ describe('what an AiTokensException response may carry', () => {
     const error = storeError(driver)
     expect(error.cause).toBe(driver)
     expect(JSON.stringify(error)).not.toContain('s3cr3t')
+  })
+
+  /** The codes with no producer yet answer with their fixed message and no details, so no third party text can reach the body. */
+  it.each([
+    'AI_TOKENS_INVALID_QUERY',
+    'AI_TOKENS_LIMIT_EXCEEDED',
+    'AI_TOKENS_NOT_SUPPORTED',
+    'AI_TOKENS_FEATURE_DISABLED'
+  ] as const)('answers %s with its fixed message and no details', (code) => {
+    const body = new AiTokensException(code).getResponse() as {
+      error: { code: string; message: string; details?: unknown }
+    }
+    expect(Object.keys(body.error).sort()).toEqual(['code', 'details', 'message'])
+    expect(body.error.details).toBeUndefined()
+    expect(JSON.stringify(body)).toBe(
+      JSON.stringify({ error: { code, message: body.error.message } })
+    )
+    expect(body.error.message).not.toMatch(/s3cr3t|10\.0\.0\.5|a@b\.c/)
   })
 
   /** A code decided here is either produced by a case or exempt with a reason, so a new one has to be decided. */
