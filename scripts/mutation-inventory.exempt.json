@@ -1,5 +1,9 @@
 [
   {
+    "file": "src/check-file-length.spec.ts",
+    "reason": "Runs scripts/check-file-length.mjs as a child process over a temporary tree; it imports no module from src."
+  },
+  {
     "file": "test/tooling/timestamp-writes.spec.ts",
     "reason": "A text scan: it reads adapter-sql.ts and index.ts from disk and compares their SQL text with literals, so it executes no mutated source. Stryker instruments those files before the tests run, so the comparison cannot hold there; the mutation run leaves test/tooling out for that reason. The SQL text itself is asserted by the builders spec, which the mutation run does execute."
   },
