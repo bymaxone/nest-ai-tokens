@@ -35,8 +35,7 @@ function resolve(
   given: AiTokensAdminModuleOptions | undefined,
   main: ResolvedAiTokensOptions
 ): ReturnType<typeof resolveAdminOptions> {
-  const { isGlobal: _ignored, ...rest } = given ?? {}
-  return resolveAdminOptions(rest, main.reporting.maxExportRows)
+  return resolveAdminOptions(given, main.reporting.maxExportRows, ['isGlobal'])
 }
 
 /** The service and its resolved options. */

@@ -202,6 +202,23 @@ describe('BymaxAiTokensAdminModule', () => {
     })
   })
 
+  /** The shape check applies to the host's own object, not to a copy the module made of it. */
+  it.each([
+    ['an object with a prototype', Object.create({ maxGroups: 5 }) as AiTokensAdminModuleOptions],
+    ['a map', new Map() as AiTokensAdminModuleOptions],
+    ['an array', [] as AiTokensAdminModuleOptions]
+  ])('refuses %s as the options at boot', async (_name, options) => {
+    await expect(boot({}, options)).rejects.toMatchObject({
+      response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } }
+    })
+  })
+
+  /** The module-level flag is accepted next to the read options and is not one of them. */
+  it('accepts isGlobal next to the read options', async () => {
+    const service = (await boot({}, { isGlobal: false, maxGroups: 9 })).get(AiTokensAdminService)
+    expect(service.describeConfig().bounds.maxGroups).toBe(9)
+  })
+
   /** The config is a snapshot: changing a returned object does not change the next answer. */
   it('returns a value the caller cannot use to change the next answer', async () => {
     const service = (await boot({})).get(AiTokensAdminService)

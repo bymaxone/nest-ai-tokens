@@ -89,17 +89,21 @@ function inRange(name: keyof AiTokensAdminOptions, value: unknown): number {
  *
  * @param given The host's options, or `undefined` for none.
  * @param moduleMaxExportRows The module's own `reporting.maxExportRows`, the default of `maxExportRows`.
+ * @param extraKeys Keys the caller owns and may leave in the object; they are allowed but never read as options.
  * @returns The frozen, fully-resolved options.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` for a value outside its range, a default page above the maximum page,
  * or anything but a plain object of known keys.
  */
 export function resolveAdminOptions(
   given: AiTokensAdminOptions | undefined,
-  moduleMaxExportRows: number
+  moduleMaxExportRows: number,
+  extraKeys?: readonly string[]
 ): ResolvedAdminOptions {
   const source: Record<string, unknown> =
     given === undefined ? {} : (given as Record<string, unknown>)
-  if (!isPlain(source) || Object.keys(source).some((key) => !NAMES.includes(key as never))) {
+  const isKnown = (key: string): boolean =>
+    NAMES.includes(key as never) || extraKeys?.includes(key) === true
+  if (!isPlain(source) || !Object.keys(source).every(isKnown)) {
     throw refuse('admin options must be a plain object of known keys')
   }
   const defaults: Record<keyof AiTokensAdminOptions, number> = {
