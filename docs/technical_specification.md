@@ -1462,7 +1462,7 @@ export interface ReportFilter {
 }
 
 export interface UsageSummary {
-  /** groupBy key → value, e.g. { day: '2026-07-01', model: 'gpt-5.4' }. Empty groupBy = one grand-total row. */
+  /** groupBy key → value, e.g. { day: '2026-07-01', model: 'gpt-5.4' }. Empty groupBy = one grand-total row; a filter that matches nothing returns no rows. */
   group: Record<string, string>
   records: number
   totalTokens: number
@@ -1952,6 +1952,10 @@ export class AiTokensException extends HttpException {
 | `AI_TOKENS_STREAM_USAGE_MISSING`  | 422  | Stream ended without provider usage and no tokenizer fallback was available               |
 | `AI_TOKENS_STORE_ERROR`           | 500  | The persistence adapter raised an error that retrying does not fix                        |
 | `AI_TOKENS_STORE_UNAVAILABLE`     | 503  | The persistence adapter cannot serve the call now (connection, timeout, retryable conflict) |
+| `AI_TOKENS_INVALID_QUERY`         | 400  | A query argument of an `./admin` read is not valid |
+| `AI_TOKENS_LIMIT_EXCEEDED`        | 400  | An `./admin` read asks for more than the configured limit allows (not a quota) |
+| `AI_TOKENS_NOT_SUPPORTED`         | 501  | The store does not support the read an `./admin` call needs |
+| `AI_TOKENS_FEATURE_DISABLED`      | 409  | An `./admin` read needs a feature that is switched off in the module options |
 
 ---
 
@@ -2037,7 +2041,7 @@ Following the family (`@bymax-one/nest-storage`, `nest-queue`): the target is `"
 | 4 | HIGH | Metering lifecycle + Streaming + Telemetry + Reporting + E2E | `meter()`/`hold()`/`capture()`/`release()`/`reverse()`/`getStatus()`, **hold reaper**, `StreamUsageCollector`, `MeteringInterceptor` + `@Meter` (+ headers), OTel emission, `UsageReportService` (summarize incl. cache savings, CSV/JSON export), `forRootAsync()`, the §19.2 e2e suite |
 | 5 | LOW | Release v0.1.0 | README/CHANGELOG/SECURITY/CLAUDE/AGENTS, bundle budgets, final mutation run, tag + `npm publish --provenance`; `nest-ai-tokens-example` skeleton |
 
-**Bundle-size budgets (`scripts/check-size.mjs`, brotli bytes):** `dist/server` 69 869, `dist/shared` 5 933, `dist/prisma` 20 551, `dist/redis` 3 731, `dist/observability` 3 590, `dist/prices` 1 569.
+**Bundle-size budgets:** `scripts/check-size.mjs`.
 
 ### 19.2 E2E scenarios (Phase 4, Testcontainers)
 

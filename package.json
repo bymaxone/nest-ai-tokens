@@ -45,11 +45,16 @@
       "types": "./dist/observability/index.d.ts",
       "default": "./dist/observability/index.mjs"
     },
+    "./admin": {
+      "types": "./dist/admin/index.d.ts",
+      "default": "./dist/admin/index.mjs"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
     "build": "pnpm clean && tsup",
     "check:exports": "attw --pack . --profile esm-only",
+    "check:admin-readonly": "node scripts/check-admin-readonly.mjs",
     "check:file-length": "node scripts/check-file-length.mjs",
     "check:function-length": "node scripts/check-function-length.mjs",
     "check:mutants": "node scripts/check-mutation-directives.mjs",
@@ -60,7 +65,7 @@
     "db:generate": "prisma generate",
     "docs:check": "node scripts/check-jsdoc.mjs && tsc --noEmit -p tsconfig.e2e.json",
     "check:spec-headers": "node scripts/check-spec-headers.mjs",
-    "lint": "eslint . && node scripts/check-spec-headers.mjs && node --test scripts/check-spec-headers.test.mjs && node --test scripts/check-dist-fresh.test.mjs && node --test scripts/mutate-const-tables.test.mjs && node --test scripts/check-mutation-directives.test.mjs && node --test scripts/check-trufflehog-version.test.mjs && node scripts/check-abort-on-error.mjs && node --test scripts/check-abort-on-error.test.mjs && node --test scripts/git-env-isolation.test.mjs && node --test scripts/check-no-core-in-dist.test.mjs",
+    "lint": "eslint . && node scripts/check-spec-headers.mjs && node --test scripts/check-spec-headers.test.mjs && node --test scripts/check-dist-fresh.test.mjs && node --test scripts/mutate-const-tables.test.mjs && node --test scripts/check-mutation-directives.test.mjs && node --test scripts/check-trufflehog-version.test.mjs && node scripts/check-abort-on-error.mjs && node --test scripts/check-abort-on-error.test.mjs && node --test scripts/git-env-isolation.test.mjs && node --test scripts/check-no-core-in-dist.test.mjs && node scripts/check-admin-readonly.mjs && node --test scripts/check-admin-readonly.test.mjs",
     "lint:fix": "eslint . --fix",
     "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"scripts/**/*.mjs\"",
     "mutation": "stryker run",
@@ -219,6 +224,9 @@
       ],
       "observability": [
         "./dist/observability/index.d.ts"
+      ],
+      "admin": [
+        "./dist/admin/index.d.ts"
       ]
     }
   }

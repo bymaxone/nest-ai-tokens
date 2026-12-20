@@ -24,16 +24,17 @@ export const EXCLUSIONS: readonly Exclusion[] = [
 
 /** What the package entries of `tsup.config.ts` must yield. */
 export const EXPECTED = {
-  entries: 6,
+  entries: 7,
   includes: [
     'src/server/index.ts',
     'src/shared/index.ts',
     'src/prices/index.ts',
     'src/redis/index.ts',
     'src/prisma/index.ts',
-    'src/observability/index.ts'
+    'src/observability/index.ts',
+    'src/admin/index.ts'
   ],
-  shipped: 199
+  shipped: 205
 } as const
 
 /** The end-to-end suites that exercise the subpath of the end-to-end-owned files. */

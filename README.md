@@ -76,7 +76,7 @@ needs them is enabled. OpenTelemetry is not a dependency at all: you hand the li
 
 ### 🧩 Developer Experience
 
-- ✅ **Five subpaths** — see [Subpath Exports](#-subpath-exports)
+- ✅ **Subpaths** — see [Subpath Exports](#-subpath-exports)
 - ✅ **Usage reports** — by scope, feature, model or date, with currency conversion and CSV or JSON export
 - ✅ **Typed events** — emitted over `@nestjs/event-emitter`, optional
 - ✅ **OpenTelemetry** — an optional `ITelemetrySink` port for `gen_ai.*` signals, never carrying prompt
@@ -95,6 +95,7 @@ needs them is enabled. OpenTelemetry is not a dependency at all: you hand the li
 | `@bymax-one/nest-ai-tokens/prisma`        | `PrismaAiTokensStore` — the official PostgreSQL adapter                            | Your Prisma client                                                                     |
 | `@bymax-one/nest-ai-tokens/redis`         | `RedisBudgetCounterStore` — optional fast budget counter                           | `ioredis` (peer)                                                                       |
 | `@bymax-one/nest-ai-tokens/observability` | Prometheus metrics, readiness indicator, OpenTelemetry spans                       | `@bymax-one/nest-core`, `@prometheus-io/client`, `@opentelemetry/api` (optional peers) |
+| `@bymax-one/nest-ai-tokens/admin`         | Read-only admin views: running configuration and the capabilities of the store     | Zero (reads the main entry)                                                            |
 
 > The `./shared` subpath is framework-free and edge-safe — use it in frontends, workers, and edge functions that must not pull NestJS.
 
@@ -730,7 +731,7 @@ All errors are `AiTokensException extends HttpException`. Use the exported `AI_T
 | `AI_TOKENS_STORE_ERROR`          | 500  | Persistence adapter raised an error that retrying does not fix                                      |
 | `AI_TOKENS_STORE_UNAVAILABLE`    | 503  | Persistence adapter cannot serve the call now; retry it (no `Retry-After` is set)                   |
 | `AI_TOKENS_INVALID_QUERY`        | 400  | A query argument of an admin read is malformed                                                      |
-| `AI_TOKENS_LIMIT_EXCEEDED`       | 400  | A page size or range of an admin read is above the allowed limit                                    |
+| `AI_TOKENS_LIMIT_EXCEEDED`       | 400  | A page size or range of an admin read above the configured limit; answered 400, not a quota        |
 | `AI_TOKENS_NOT_SUPPORTED`        | 501  | The configured store cannot serve an admin read                                                     |
 | `AI_TOKENS_FEATURE_DISABLED`     | 409  | An admin read needs a feature the module has switched off                                           |
 
@@ -1304,12 +1305,53 @@ than the retention`.
 
 ---
 
+## 🛠️ Admin Reads
+
+The `./admin` subpath adds read-only views for an administration screen. It imports the main entry by its published name, needs no peer beyond the main module, and is imported next to a `BymaxAiTokensModule` that is already configured. It never writes: `pnpm check:admin-readonly` is a policy gate that keeps a writing call out of `src/admin/`, not a proof that no write can happen.
+
+```ts
+import { Module } from '@nestjs/common'
+import { BymaxAiTokensModule } from '@bymax-one/nest-ai-tokens'
+import { PrismaAiTokensStore } from '@bymax-one/nest-ai-tokens/prisma'
+import { BymaxAiTokensAdminModule } from '@bymax-one/nest-ai-tokens/admin'
+
+@Module({
+  imports: [
+    BymaxAiTokensModule.forRootAsync({
+      useFactory: (prisma: PrismaService) => ({ store: new PrismaAiTokensStore(prisma) })
+    }),
+    BymaxAiTokensAdminModule.forRoot({ maxPageSize: 100, timeoutMs: 5_000 })
+  ]
+})
+export class AppModule {}
+```
+
+`AiTokensAdminService.describeConfig()` answers the running configuration as plain JSON: money is a decimal string of nano-USD, a markup policy is reported as `{ kind: 'policy' }` without its function, and no store, secret or callback is shown. `capabilities` says what the store behind the module can serve, read from the methods it really has. A wallet or budget capability is off while that feature is off.
+
+| Option            | Default                      | Bound                  | Meaning                                                       |
+| ----------------- | ---------------------------- | ---------------------- | ------------------------------------------------------------- |
+| `defaultPageSize` | `50`                         | 1 to 1000              | Page size when a read omits `limit`                           |
+| `maxPageSize`     | `200`                        | 1 to 1000              | Largest `limit`; a larger one is refused, never clamped       |
+| `maxWindowMs`     | 366 days                     | up to 3650 days        | Largest `to - from` of a windowed read                        |
+| `maxGroups`       | `1000`                       | up to 100000           | Groups one usage summary may scan                             |
+| `maxExportRows`   | the module's `reporting.maxExportRows` | up to 10000000 | Rows of one export                                            |
+| `timeoutMs`       | `10000`                      | up to 2147483647       | Bound of one read                                             |
+| `creditDecimals`  | `6`                          | 0 to 9                 | Fractional digits of every credits string                     |
+| `isGlobal`        | `false`                      | —                      | Make the service injectable everywhere                        |
+
+A value out of bound stops boot with `AI_TOKENS_INVALID_CONFIG`.
+
+`scopeToWalletRef(tenantId, scope)` and the type `ResolvedAiTokensOptions` are exported from the main entry so a read layer resolves a wallet and the running options the way the metering path does. Neither checks anything: `tenantId` and the scope must come from your verified auth context, never from a request body or query.
+
+---
+
 ## 🚫 What This Library Does NOT Do
 
 - It never calls a model: normalizers read the plain object your provider SDK returned.
 - It stores no prompt or completion text; the only path is your own opt-in `IContentStore`.
 - It ships no OpenTelemetry sink, no `IContentStore` implementation and no migration runner: you apply
   the SQL, and you bring the sink and the content store.
+- It ships no admin screen and no admin HTTP route: `./admin` returns data, and you mount it behind your own authorization.
 - It is not tamper-proof: the hash chain detects an edited row, not a rewritten tail.
 - It does not read `0` or `null` as unlimited: no budget row is unlimited and `limit = 0` blocks every
   call.

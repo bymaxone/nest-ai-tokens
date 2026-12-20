@@ -64,5 +64,6 @@ export default defineConfig([
     }
   },
   { ...base, entry: { 'redis/index': 'src/redis/index.ts' } },
-  { ...base, entry: { 'observability/index': 'src/observability/index.ts' } }
+  { ...base, entry: { 'observability/index': 'src/observability/index.ts' } },
+  { ...base, entry: { 'admin/index': 'src/admin/index.ts' } }
 ])

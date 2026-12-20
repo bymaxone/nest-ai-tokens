@@ -18,6 +18,10 @@ export function scopeOwnsWallet(scope: MeteringScope): boolean {
 /**
  * Build the {@link WalletRef} for a payer scope. The scope type maps directly to
  * the wallet owner type; a `'key'` scope produces a ref `WalletService` rejects.
+ * It checks nothing: `tenantId` and the scope must already come from the host's verified
+ * auth context (never from a request body or query), and the ref is only a key to look
+ * a wallet up by, never a grant to read it. Exported so a read layer resolves a wallet
+ * exactly the way the metering path does instead of copying the mapping.
  *
  * @param tenantId The owning tenant.
  * @param scope The payer scope.

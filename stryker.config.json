@@ -29,6 +29,7 @@
   "mutate": [
     "src/server/**/*.ts",
     "src/observability/**/*.ts",
+    "src/admin/**/*.ts",
     "src/shared/**/*.ts",
     "src/prices/index.ts",
     "src/prices/model-prices.seed.ts",
