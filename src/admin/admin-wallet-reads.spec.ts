@@ -1,5 +1,5 @@
 /**
- * @fileoverview The wallet reads of the admin layer: what each returns, how a page is cut and resumed, how a cursor is tied to the read and
+ * @fileoverview The wallet reads of the admin service: what each returns, how a page is cut and resumed, how a cursor is tied to the read and
  * the tenant that made it, what a store without an optional method gets, that a read never writes, and how a failure of the store reaches a
  * caller.
  * @layer test
