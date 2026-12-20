@@ -731,7 +731,7 @@ All errors are `AiTokensException extends HttpException`. Use the exported `AI_T
 | `AI_TOKENS_STORE_ERROR`          | 500  | Persistence adapter raised an error that retrying does not fix                                      |
 | `AI_TOKENS_STORE_UNAVAILABLE`    | 503  | Persistence adapter cannot serve the call now; retry it (no `Retry-After` is set)                   |
 | `AI_TOKENS_INVALID_QUERY`        | 400  | A query argument of an admin read is malformed                                                      |
-| `AI_TOKENS_LIMIT_EXCEEDED`       | 400  | A malformed or over-limit page size or range of an admin read; answered 400, not a quota            |
+| `AI_TOKENS_LIMIT_EXCEEDED`       | 400  | A page size or range of an admin read above the configured limit; answered 400, not a quota        |
 | `AI_TOKENS_NOT_SUPPORTED`        | 501  | The configured store cannot serve an admin read                                                     |
 | `AI_TOKENS_FEATURE_DISABLED`     | 409  | An admin read needs a feature the module has switched off                                           |
 
@@ -1339,7 +1339,7 @@ export class AppModule {}
 | `creditDecimals`  | `6`                          | 0 to 9                 | Fractional digits of every credits string                     |
 | `isGlobal`        | `false`                      | —                      | Make the service injectable everywhere                        |
 
-A value outside its bound stops the boot with `AI_TOKENS_INVALID_CONFIG`.
+No read uses these yet; a value out of bound stops boot with `AI_TOKENS_INVALID_CONFIG`.
 
 `scopeToWalletRef(tenantId, scope)` and the type `ResolvedAiTokensOptions` are exported from the main entry so a read layer resolves a wallet and the running options the way the metering path does. Neither checks anything: `tenantId` and the scope must come from your verified auth context, never from a request body or query.
 
