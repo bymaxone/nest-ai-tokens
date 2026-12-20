@@ -6,7 +6,7 @@
  * @layer admin
  */
 
-import { settled } from '@bymax-one/nest-ai-tokens'
+import { AiTokensException, settled } from '@bymax-one/nest-ai-tokens'
 import type { IAiTokensStore, IWalletStore, Wallet, WalletRef } from '@bymax-one/nest-ai-tokens'
 import { creditsText, nanoUsdText } from './admin-money'
 import { bounded, requireMethod, requireWallets } from './admin-reads-common'
@@ -160,6 +160,9 @@ async function summarize(
   const wallet = await settled(store.getWallet(query.ref))
   const owned = { type: query.ref.ownerType, id: query.ref.ownerId }
   if (wallet === null) return emptySummary(context, query, asOf, credits)
+  if (wallet.tenantId !== query.ref.tenantId) {
+    throw new AiTokensException('AI_TOKENS_STORE_UNAVAILABLE', undefined, { reason: 'foreign' })
+  }
   const balance = money(wallet.balanceNanoUsd, credits)
   const spent = await spentOf(usage, query, credits)
   return {
@@ -177,7 +180,7 @@ async function summarize(
 }
 
 function overdraftLeft(context: WalletReadContext, wallet: Wallet): string {
-  const left = context.overdraftNanoUsd + wallet.balanceNanoUsd
+  const left = context.overdraftNanoUsd + (wallet.balanceNanoUsd < 0n ? wallet.balanceNanoUsd : 0n)
   return nanoUsdText(left > 0n ? left : 0n)
 }
 

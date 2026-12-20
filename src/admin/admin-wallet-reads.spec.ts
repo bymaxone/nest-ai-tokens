@@ -581,7 +581,7 @@ describe('getWalletSummary', () => {
     ...over
   })
 
-  /** A wallet with everything the store can tell gives every field; the overdraft left follows the balance. */
+  /** A wallet with everything the store can tell gives every field; a wallet in credit leaves the whole configured overdraft. */
   it('summarises a wallet with held, expiring and the last movement', async () => {
     const soon = new Date(Date.now() + 86_400_000)
     const later = new Date(Date.now() + 90 * 86_400_000)
@@ -605,7 +605,7 @@ describe('getWalletSummary', () => {
       balanceNanoUsd: '2000000000',
       balanceCredits: '2000.000000',
       held: { nanoUsd: '250000000', credits: '250.000000', count: 2 },
-      overdraftRemainingNanoUsd: '2300000000',
+      overdraftRemainingNanoUsd: '300000000',
       expiring: {
         withinMs: 30 * 86_400_000,
         nanoUsd: '100000000',
@@ -647,6 +647,44 @@ describe('getWalletSummary', () => {
     const view = await getWalletSummary(context(f.store), args())
     expect(view.overdraftRemainingNanoUsd).toBe('0')
     expect(view.lastMovementAt).toBeNull()
+  })
+
+  /** An overdrawn balance uses up the configured overdraft by exactly the amount it is below zero, as the access status reports it. */
+  it('takes the overdrawn amount off the overdraft left', async () => {
+    const f = fake([], {
+      getWallet: jest.fn(() =>
+        Promise.resolve({
+          id: 'w',
+          tenantId: 't1',
+          ownerType: 'user',
+          ownerId: 'u1',
+          balanceNanoUsd: -100_000_000n
+        })
+      ),
+      listEntries: jest.fn(() => Promise.resolve({ entries: [] }))
+    })
+    const view = await getWalletSummary(context(f.store), args())
+    expect(view.overdraftRemainingNanoUsd).toBe('200000000')
+  })
+
+  /** A summary refuses a wallet the store answers for another tenant instead of showing its balance. */
+  it('refuses a wallet of another tenant', async () => {
+    const f = fake([], {
+      getWallet: jest.fn(() =>
+        Promise.resolve({
+          id: 'w',
+          tenantId: 't2',
+          ownerType: 'user',
+          ownerId: 'u1',
+          balanceNanoUsd: 5n
+        })
+      )
+    })
+    const error = await refusal(getWalletSummary(context(f.store), args()))
+    expect(error).toMatchObject({
+      code: 'AI_TOKENS_STORE_UNAVAILABLE',
+      details: { reason: 'foreign' }
+    })
   })
 
   /** A period adds the spent figures from the usage summary, restricted to the owner and to enforced non-system posted usage. */
