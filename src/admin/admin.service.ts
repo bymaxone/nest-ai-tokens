@@ -16,6 +16,15 @@ import type {
 } from './admin-config.types'
 import { BYMAX_AI_TOKENS_ADMIN_OPTIONS } from './admin.constants'
 import type { ResolvedAdminOptions } from './admin-options'
+import type { AdminReadContext } from './admin-reads-common'
+import type {
+  AdminPage,
+  WalletEntryView,
+  WalletOverviewView,
+  WalletSummaryView
+} from './admin-views.types'
+import { listWalletEntries, listWallets, listWalletsAcrossTenants } from './admin-wallet-reads'
+import { getWalletSummary } from './admin-wallet-summary'
 
 /** Whether `store` has a function member called `name`. */
 function has(store: object, name: string): boolean {
@@ -108,5 +117,54 @@ export class AiTokensAdminService {
       bounds: { ...this.admin },
       capabilities: this.capabilities
     }
+  }
+
+  private get reads(): AdminReadContext {
+    return { store: this.options.store, wallets: this.options.wallets, bounds: this.admin }
+  }
+
+  /**
+   * The balance of one wallet owner and what surrounds it. Reads only; an owner with no wallet is a summary of zeros and no wallet is made.
+   *
+   * @param params `tenantId`, `owner`, and optionally `period: { from, to }`, `expiringWithinMs` and `signal`.
+   * @returns The summary.
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` without wallets, `AI_TOKENS_INVALID_QUERY` or `AI_TOKENS_LIMIT_EXCEEDED` for a bad
+   * argument, `AI_TOKENS_NOT_SUPPORTED` for a period on a store without `summarize`, `AI_TOKENS_STORE_UNAVAILABLE` at the time limit.
+   */
+  getWalletSummary(params: unknown): Promise<WalletSummaryView> {
+    return getWalletSummary(this.reads, params)
+  }
+
+  /**
+   * One page of the movements of a wallet owner.
+   *
+   * @param params `tenantId`, `owner`, and optionally `kinds`, `from`, `to`, `order`, `limit`, `cursor` and `signal`.
+   * @returns The page; `nextCursor` is `null` on the last one.
+   * @throws {AiTokensException} As {@link AiTokensAdminService.getWalletSummary}, with the store method `listEntriesAfter`.
+   */
+  listWalletEntries(params: unknown): Promise<AdminPage<WalletEntryView>> {
+    return listWalletEntries(this.reads, params)
+  }
+
+  /**
+   * One page of the wallets of one tenant.
+   *
+   * @param params `tenantId`, and optionally `ownerType`, `limit`, `cursor` and `signal`.
+   * @returns The page.
+   * @throws {AiTokensException} As {@link AiTokensAdminService.getWalletSummary}, with the store method `listWallets`.
+   */
+  listWallets(params: unknown): Promise<AdminPage<WalletOverviewView>> {
+    return listWallets(this.reads, params)
+  }
+
+  /**
+   * One page of the wallets of every tenant: the only read without a tenant. Put it behind a platform-operator guard.
+   *
+   * @param params Optionally `ownerType`, `limit`, `cursor` and `signal`.
+   * @returns The page, each wallet with its tenant.
+   * @throws {AiTokensException} As {@link AiTokensAdminService.listWallets}.
+   */
+  listWalletsAcrossTenants(params: unknown): Promise<AdminPage<WalletOverviewView>> {
+    return listWalletsAcrossTenants(this.reads, params)
   }
 }

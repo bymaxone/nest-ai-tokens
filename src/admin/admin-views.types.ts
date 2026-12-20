@@ -1,7 +1,10 @@
 /**
- * @fileoverview The shapes every admin read shares: the owner of a wallet, the tenant scope a read runs in, and a page of results.
+ * @fileoverview The shapes every admin read shares: the owner of a wallet, the tenant scope a read runs in, and a page of results, and
+ * the views of the wallet reads.
  * @layer admin
  */
+
+import type { AiOperation, WalletEntryType } from '@bymax-one/nest-ai-tokens'
 
 /** The owner of a wallet. */
 export interface AdminOwner {
@@ -23,4 +26,89 @@ export interface AdminPage<T> {
   readonly items: readonly T[]
   /** Opaque; `null` on the last page. */
   readonly nextCursor: string | null
+}
+
+/** What the pending holds of a wallet owner reserve; the amount is already subtracted from the balance. */
+export interface AdminWalletHeld {
+  readonly nanoUsd: string
+  readonly credits: string
+  readonly count: number
+}
+
+/** The value of the grants of a wallet that lapse inside a window. */
+export interface AdminWalletExpiring {
+  readonly withinMs: number
+  readonly nanoUsd: string
+  readonly credits: string
+  /** The earliest expiry among grants that still hold value, whatever the window; `null` when none expires. */
+  readonly nextExpiresAt: string | null
+}
+
+/** What an owner spent in a period: enforced, non-system, posted usage billed to the owner. */
+export interface AdminWalletSpent {
+  readonly from: string
+  readonly to: string
+  readonly nanoUsd: string
+  readonly credits: string
+  readonly calls: number
+}
+
+/** The balance of one wallet owner and what surrounds it. */
+export interface WalletSummaryView {
+  readonly owner: AdminOwner
+  /** `false` when no wallet row exists yet; every amount is then `"0"`. */
+  readonly isCreated: boolean
+  readonly asOf: string
+  readonly balanceNanoUsd: string
+  readonly balanceCredits: string
+  /** `null` when the store cannot tell what the holds reserve; never `"0"` in that case. */
+  readonly held: AdminWalletHeld | null
+  readonly overdraftRemainingNanoUsd: string
+  /** `null` when the store cannot split the balance by grant. */
+  readonly expiring: AdminWalletExpiring | null
+  /** Present only when a period was asked for. */
+  readonly spent?: AdminWalletSpent
+  readonly lastMovementAt: string | null
+}
+
+/** The usage record a wallet entry was written for. */
+export interface WalletEntryUsageView {
+  readonly recordId: string
+  readonly feature: string
+  readonly provider: string
+  readonly model: string
+  readonly operation: AiOperation
+  readonly totalTokens: number
+}
+
+/** One movement of a wallet. */
+export interface WalletEntryView {
+  readonly id: string
+  /** The commit order: `createdAt`. */
+  readonly at: string
+  readonly effectiveAt: string
+  readonly kind: WalletEntryType
+  /** `true` for a row the store wrote on its own: a grant activation or an expiry. */
+  readonly isSystemGenerated: boolean
+  readonly amountNanoUsd: string
+  readonly amountCredits: string
+  readonly balanceAfterNanoUsd: string | null
+  readonly balanceAfterCredits: string | null
+  readonly description: string | null
+  readonly expiresAt: string | null
+  readonly refundsEntryId: string | null
+  readonly usage: WalletEntryUsageView | null
+}
+
+/** One wallet of a listing. */
+export interface WalletOverviewView {
+  readonly tenantId: string
+  readonly owner: AdminOwner
+  readonly balanceNanoUsd: string
+  readonly balanceCredits: string
+  readonly heldNanoUsd: string
+  readonly heldCredits: string
+  readonly nextExpiresAt: string | null
+  readonly lastMovementAt: string | null
+  readonly createdAt: string
 }

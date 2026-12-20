@@ -5,7 +5,7 @@
  */
 
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
-import { decodeCursor, encodeCursor, fingerprint, MAX_CURSOR_LENGTH } from './admin-cursor'
+import { decodeCursor, encodeCursor, fingerprint, MAX_CURSOR_LENGTH, queryId } from './admin-cursor'
 
 /** Whether a call is refused as an invalid cursor. */
 function refused(run: () => unknown): void {
@@ -44,11 +44,18 @@ describe('fingerprint', () => {
     expect(fingerprint({ a: [1, 2] })).not.toBe(fingerprint({ a: [2, 1] }))
   })
 
-  /** A bigint is its decimal text, an instant is its ISO text and an undefined member is left out. */
+  /** A bigint is tagged, an instant is its ISO text and an undefined member is left out. */
   it('writes a bigint and an instant as text and drops undefined', () => {
     expect(fingerprint({ n: 12n, at: new Date('2026-01-01T00:00:00.000Z'), gone: undefined })).toBe(
-      '{"at":"2026-01-01T00:00:00.000Z","n":"12"}'
+      '{"at":"2026-01-01T00:00:00.000Z","n":{"$bigint":"12"}}'
     )
+  })
+
+  /** A bigint and the text of its digits are different queries, so a cursor of one is not read for the other. */
+  it('tells a bigint from the text of its digits', () => {
+    expect(fingerprint({ a: 5n })).not.toBe(fingerprint({ a: '5' }))
+    expect(fingerprint({ a: [5n] })).not.toBe(fingerprint({ a: ['5'] }))
+    expect(queryId({ a: 5n })).not.toBe(queryId({ a: '5' }))
   })
 
   /** The query the other rows use is the text this module writes for it. */
@@ -101,13 +108,13 @@ describe('encodeCursor and decodeCursor', () => {
   /** The ceiling is inclusive: a cursor of exactly that many characters is handed out and read back, one more is refused. */
   it('accepts a cursor of exactly the ceiling length and refuses one character more', () => {
     const overhead = JSON.stringify({ v: 1, q: '', k: ['k'] }).length
-    const exact = encodeCursor('q'.repeat(1536 - overhead), ['k'])
+    const exact = encodeCursor('q'.repeat(3072 - overhead), ['k'])
     expect(exact).toHaveLength(MAX_CURSOR_LENGTH)
-    expect(decodeCursor(exact, 'q'.repeat(1536 - overhead))).toEqual(['k'])
-    refused(() => encodeCursor('q'.repeat(1537 - overhead), ['k']))
-    const over = forged({ v: 1, q: 'q'.repeat(1537 - overhead), k: ['k'] })
+    expect(decodeCursor(exact, 'q'.repeat(3072 - overhead))).toEqual(['k'])
+    refused(() => encodeCursor('q'.repeat(3073 - overhead), ['k']))
+    const over = forged({ v: 1, q: 'q'.repeat(3073 - overhead), k: ['k'] })
     expect(over.length).toBeGreaterThan(MAX_CURSOR_LENGTH)
-    refused(() => decodeCursor(over, 'q'.repeat(1537 - overhead)))
+    refused(() => decodeCursor(over, 'q'.repeat(3073 - overhead)))
   })
 
   /** A cursor of the ceiling's exact length is parsed, and the one a position cannot build above it is refused at encode. */
@@ -180,5 +187,42 @@ describe('encodeCursor and decodeCursor', () => {
     const largest = Array.from({ length: 8 }, () => 'k'.repeat(10))
     expect(decodeCursor(encodeCursor(QUERY, largest), QUERY)).toEqual(largest)
     expect(decodeCursor(encodeCursor(QUERY, ['k'.repeat(256)]), QUERY)).toHaveLength(1)
+  })
+
+  /** A member named `__proto__` is an ordinary member of the text, so it cannot make a cursor that is not the one issued. */
+  it('refuses a cursor that carries a __proto__ member', () => {
+    const json = `{"v":1,"q":${JSON.stringify(QUERY)},"k":["k"],"__proto__":{"k":["x"]}}`
+    refused(() => decodeCursor(Buffer.from(json, 'utf8').toString('base64url'), QUERY))
+    const only = `{"__proto__":{"k":["k"]},"v":1,"q":${JSON.stringify(QUERY)}}`
+    refused(() => decodeCursor(Buffer.from(only, 'utf8').toString('base64url'), QUERY))
+  })
+
+  /** A query keeps a `__proto__` key as data, and it changes the fingerprint. */
+  it('keeps a __proto__ key of a query as data', () => {
+    const query = JSON.parse('{"a":1,"__proto__":{"b":2}}') as Record<string, unknown>
+    expect(fingerprint(query)).toBe('{"__proto__":{"b":2},"a":1}')
+    expect(fingerprint(query)).not.toBe(fingerprint({ a: 1 }))
+  })
+})
+
+describe('queryId', () => {
+  /** The digest does not grow with the query, and it is the same for the same query whatever order it was written in. */
+  it('is a fixed-length digest of the fingerprint', () => {
+    const small = queryId({ a: 1 })
+    const large = queryId({ a: 'x'.repeat(100_000) })
+    expect(small).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(large).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(queryId({ a: 1, b: 2 })).toBe(queryId({ b: 2, a: 1 }))
+    expect(queryId({ a: 1 })).not.toBe(queryId({ a: 2 }))
+  })
+
+  /** The widest position the reads build, of three values of the longest text in three-byte characters, still gets a cursor and reads back. */
+  it('leaves room for the widest position of a read', () => {
+    const wide = '\u65e5'.repeat(256)
+    const position = [wide, wide, wide]
+    const id = queryId({ tenantId: wide, owner: { id: wide, type: 'user' }, kinds: ['grant'] })
+    const cursor = encodeCursor(id, position)
+    expect(cursor.length).toBeLessThanOrEqual(MAX_CURSOR_LENGTH)
+    expect(decodeCursor(cursor, id)).toEqual(position)
   })
 })

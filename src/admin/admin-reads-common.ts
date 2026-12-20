@@ -1,0 +1,104 @@
+/**
+ * @fileoverview What every admin read shares: the context it runs in, the refusal of a feature that is switched off or a store method
+ * that is missing, and the bound that stops a read at the time limit or the caller's signal.
+ * @layer admin
+ */
+
+import { AiTokensException, settled } from '@bymax-one/nest-ai-tokens'
+import type {
+  IAiTokensStore,
+  IWalletStore,
+  ResolvedAiTokensOptions
+} from '@bymax-one/nest-ai-tokens'
+import type { ResolvedAdminOptions } from './admin-options'
+import { withBound } from './admin-time'
+
+/** What a read needs of the module: the store it reads, the wallet options and the admin bounds. */
+export interface AdminReadContext {
+  readonly store: IAiTokensStore
+  readonly wallets: ResolvedAiTokensOptions['wallets']
+  readonly bounds: ResolvedAdminOptions
+}
+
+/** The credit figures of a read: what one credit is worth and how many digits to show. */
+export interface CreditFormat {
+  readonly rate: bigint
+  readonly decimals: number
+}
+
+/** What a wallet read needs once the module is known to have wallets. */
+export interface WalletReadContext extends AdminReadContext {
+  readonly store: IAiTokensStore & IWalletStore
+  readonly credits: CreditFormat
+  readonly overdraftNanoUsd: bigint
+}
+
+/**
+ * The context of a wallet read, or a refusal when the module has no wallets.
+ *
+ * @param context The context of the read.
+ * @returns The context with the wallet store and the credit figures.
+ * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` naming `wallets`.
+ */
+export function requireWallets(context: AdminReadContext): WalletReadContext {
+  const { wallets } = context
+  if (!wallets.enabled) {
+    throw new AiTokensException('AI_TOKENS_FEATURE_DISABLED', undefined, { feature: 'wallets' })
+  }
+  return {
+    ...context,
+    store: context.store as IAiTokensStore & IWalletStore,
+    credits: { rate: wallets.creditRateNanoUsd, decimals: context.bounds.creditDecimals },
+    overdraftNanoUsd: wallets.overdraftNanoUsd
+  }
+}
+
+/**
+ * The optional store method a read needs, or a refusal. A read never falls back to another method when it is missing.
+ *
+ * @param store The store.
+ * @param method The name of the optional method.
+ * @returns The method, bound to the store.
+ * @throws {AiTokensException} `AI_TOKENS_NOT_SUPPORTED` naming the method.
+ */
+export function requireMethod<K extends keyof IAiTokensStore>(
+  store: IAiTokensStore,
+  method: K
+): NonNullable<IAiTokensStore[K]> {
+  // A direct cast is TS2352: "Conversion of type 'IAiTokensStore' to type 'Record<string, unknown>' may be a mistake because neither type sufficiently overlaps".
+  // The store is read by a method name only to learn whether the host implemented the optional method.
+  const found = (store as unknown as Record<string, unknown>)[method as string]
+  if (typeof found !== 'function') {
+    throw new AiTokensException('AI_TOKENS_NOT_SUPPORTED', undefined, { method })
+  }
+  return (found as (...given: unknown[]) => unknown).bind(store) as NonNullable<IAiTokensStore[K]>
+}
+
+/**
+ * Runs the work of a read under the time limit and the caller's signal. A failure of the store that is not already a typed error becomes
+ * `AI_TOKENS_STORE_UNAVAILABLE`, so a driver's message never reaches a caller.
+ *
+ * @param context The context of the read.
+ * @param signal The caller's signal, if any.
+ * @param work The read.
+ * @returns What the work returns.
+ * @throws {AiTokensException} `AI_TOKENS_STORE_UNAVAILABLE` at the limit, on abort, or when the store failed.
+ */
+export function bounded<T>(
+  context: AdminReadContext,
+  signal: AbortSignal | undefined,
+  work: () => Promise<T>
+): Promise<T> {
+  return withBound(
+    async () => {
+      try {
+        return await settled(work())
+      } catch (error) {
+        if (error instanceof AiTokensException) throw error
+        throw new AiTokensException('AI_TOKENS_STORE_UNAVAILABLE', undefined, { reason: 'failed' })
+      }
+    },
+    context.bounds.timeoutMs,
+    signal
+  )
+}

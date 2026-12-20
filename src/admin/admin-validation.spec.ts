@@ -6,7 +6,21 @@
 
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import { resolveAdminOptions } from './admin-options'
-import { MAX_TEXT_LENGTH, owner, pageLimit, text, window } from './admin-validation'
+import {
+  abortSignal,
+  DEFAULT_EXPIRING_WITHIN_MS,
+  expiringWithin,
+  kinds,
+  order,
+  owner,
+  ownerType,
+  pageLimit,
+  params,
+  range,
+  text,
+  window,
+  MAX_TEXT_LENGTH
+} from './admin-validation'
 
 /** The options the checks read: pages of 20 up to 100, windows up to a second. */
 function bounds(): ReturnType<typeof resolveAdminOptions> {
@@ -40,11 +54,22 @@ describe('text', () => {
     expect(text('tenantId', 'a')).toBe('a')
   })
 
+  /** Text outside the basic plane is kept: a surrogate pair is one character, only a lone half is refused. */
+  it('accepts a well-formed surrogate pair and non-Latin text', () => {
+    expect(text('tenantId', 'a\ud83d\ude00b')).toBe('a\ud83d\ude00b')
+    expect(text('tenantId', 'locação-日本')).toBe('locação-日本')
+  })
+
   /** Each way to fail is an invalid query that names the argument. */
   it.each([
     ['an empty string', ''],
     ['a string above the longest length', 'a'.repeat(MAX_TEXT_LENGTH + 1)],
     ['a string with a NUL', 'a\u0000b'],
+    ['a string with a line feed', 'a\nb'],
+    ['a string with a DEL', 'a\u007fb'],
+    ['a string with a C1 control', 'a\u0085b'],
+    ['a string with a lone high surrogate', 'a\ud800b'],
+    ['a string with a lone low surrogate', 'a\udc00b'],
     ['a number', 7],
     ['undefined', undefined],
     ['null', null],
@@ -160,5 +185,107 @@ describe('window', () => {
       argument: 'to',
       status: 400
     })
+  })
+})
+
+describe('params', () => {
+  /** An object is the parameters of a read; anything else is refused naming `params`. */
+  it('accepts an object and refuses null, an array and a scalar', () => {
+    const given = { a: 1 }
+    expect(params(given)).toBe(given)
+    for (const bad of [null, undefined, [], 'x', 1]) {
+      expect(refusal(() => params(bad))).toEqual({
+        code: 'AI_TOKENS_INVALID_QUERY',
+        argument: 'params',
+        status: 400
+      })
+    }
+  })
+})
+
+describe('abortSignal', () => {
+  /** No signal is fine; a real one is returned; a lookalike is refused. */
+  it('accepts none or an AbortSignal and refuses anything else', () => {
+    const signal = new AbortController().signal
+    expect(abortSignal(undefined)).toBeUndefined()
+    expect(abortSignal(signal)).toBe(signal)
+    expect(refusal(() => abortSignal({ aborted: false })).argument).toBe('signal')
+  })
+})
+
+describe('range', () => {
+  /** Neither end, one end, or both: each end given comes back as a new date. */
+  it('accepts neither, one or both ends', () => {
+    const from = new Date(100)
+    const to = new Date(200)
+    expect(range(undefined, undefined, bounds())).toEqual({})
+    expect(range(from, undefined, bounds())).toEqual({ from })
+    expect(range(undefined, to, bounds())).toEqual({ to })
+    const both = range(from, to, bounds())
+    expect(both).toEqual({ from, to })
+    expect(both.from).not.toBe(from)
+  })
+
+  /** One end must still be a valid date, and two ends are held to the window. */
+  it('refuses a bad end and a bad window', () => {
+    expect(refusal(() => range('nope', undefined, bounds())).argument).toBe('from')
+    expect(refusal(() => range(undefined, new Date(Number.NaN), bounds())).argument).toBe('to')
+    expect(refusal(() => range(new Date(5), new Date(5), bounds())).code).toBe(
+      'AI_TOKENS_INVALID_QUERY'
+    )
+    expect(refusal(() => range(new Date(0), new Date(5000), bounds())).code).toBe(
+      'AI_TOKENS_LIMIT_EXCEEDED'
+    )
+  })
+})
+
+describe('kinds', () => {
+  /** None given means no filter; known kinds come back in the order of the list of kinds. */
+  it('accepts none or distinct known kinds, in the canonical order', () => {
+    expect(kinds(undefined)).toBeUndefined()
+    expect(kinds(['debit', 'grant'])).toEqual(['grant', 'debit'])
+  })
+
+  /** An empty list, a duplicate, an unknown kind and a non-list are all refused. */
+  it('refuses an empty list, a duplicate, an unknown kind and a non-list', () => {
+    for (const bad of [[], ['grant', 'grant'], ['nope'], 'grant', null]) {
+      expect(refusal(() => kinds(bad)).argument).toBe('kinds')
+    }
+  })
+})
+
+describe('order', () => {
+  /** Newest first is the default; the two words are accepted; anything else is refused. */
+  it('defaults to desc and accepts asc and desc only', () => {
+    expect(order(undefined)).toBe('desc')
+    expect(order('asc')).toBe('asc')
+    expect(order('desc')).toBe('desc')
+    expect(refusal(() => order('up')).argument).toBe('order')
+  })
+})
+
+describe('expiringWithin', () => {
+  /** The default is 30 days; a whole number of milliseconds from 1 to 366 days is accepted. */
+  it('defaults to 30 days and accepts 1 ms to 366 days', () => {
+    expect(expiringWithin(undefined)).toBe(DEFAULT_EXPIRING_WITHIN_MS)
+    expect(expiringWithin(1)).toBe(1)
+    expect(expiringWithin(366 * 86_400_000)).toBe(366 * 86_400_000)
+  })
+
+  /** Zero, a fraction, a larger value and a non-number are refused. */
+  it('refuses zero, a fraction, more than 366 days and a non-number', () => {
+    for (const bad of [0, 1.5, 366 * 86_400_000 + 1, '5', Number.NaN]) {
+      expect(refusal(() => expiringWithin(bad)).argument).toBe('expiringWithinMs')
+    }
+  })
+})
+
+describe('ownerType', () => {
+  /** No filter, or one of the three kinds a wallet owner has; `key` owns no wallet. */
+  it('accepts none, tenant, team and user and refuses key and the rest', () => {
+    expect(ownerType(undefined)).toBeUndefined()
+    expect(ownerType('team')).toBe('team')
+    expect(refusal(() => ownerType('key')).argument).toBe('ownerType')
+    expect(refusal(() => ownerType(3)).argument).toBe('ownerType')
   })
 })

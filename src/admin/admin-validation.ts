@@ -4,12 +4,16 @@
  * @layer admin
  */
 
-import { AiTokensException } from '@bymax-one/nest-ai-tokens'
+import { AiTokensException, WALLET_ENTRY_TYPES } from '@bymax-one/nest-ai-tokens'
+import type { WalletEntryType } from '@bymax-one/nest-ai-tokens'
 import type { AdminOwner } from './admin-views.types'
 import type { ResolvedAdminOptions } from './admin-options'
 
 /** The longest identifier a read accepts, in UTF-16 code units. */
 export const MAX_TEXT_LENGTH = 256
+
+/** A control character (C0, DEL, C1), or a surrogate with no partner: what an id may not hold, since ids reach logs and headers. */
+const UNSAFE_TEXT = /\p{Cc}|\p{Cs}/u
 
 /** The owner kinds a wallet can have. */
 const OWNER_TYPES: readonly string[] = ['tenant', 'team', 'user']
@@ -36,7 +40,7 @@ export function text(argument: string, value: unknown): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > MAX_TEXT_LENGTH) {
     throw invalid(argument)
   }
-  if (value.includes('\u0000')) throw invalid(argument)
+  if (UNSAFE_TEXT.test(value)) throw invalid(argument)
   return value
 }
 
@@ -99,4 +103,117 @@ export function window(
   if (start >= end) throw invalid('from')
   if (end - start > bounds.maxWindowMs) throw exceeded('to')
   return { from: new Date(start), to: new Date(end) }
+}
+
+/** The longest `expiringWithinMs` accepted: 366 days. */
+const MAX_EXPIRING_WITHIN_MS = 366 * 86_400_000
+
+/** What `expiringWithinMs` is when a read does not give it: 30 days. */
+export const DEFAULT_EXPIRING_WITHIN_MS = 30 * 86_400_000
+
+/**
+ * The parameters of a read: a non-null object.
+ *
+ * @param value What the caller passed.
+ * @returns The object, read only.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `params` for anything else.
+ */
+export function params(value: unknown): Readonly<Record<string, unknown>> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw invalid('params')
+  return value as Readonly<Record<string, unknown>>
+}
+
+/**
+ * The abort signal of a read.
+ *
+ * @param value What the caller passed.
+ * @returns The signal, or `undefined` when none was given.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `signal` for a value that is not an `AbortSignal`.
+ */
+export function abortSignal(value: unknown): AbortSignal | undefined {
+  if (value === undefined) return undefined
+  if (!(value instanceof AbortSignal)) throw invalid('signal')
+  return value
+}
+
+/**
+ * The optional range of a read: neither end, one end, or both. Both ends are held to {@link window}.
+ *
+ * @param from The start, or `undefined`.
+ * @param to The end, or `undefined`.
+ * @param bounds The resolved admin options.
+ * @returns The ends that were given, as new dates.
+ * @throws {AiTokensException} As {@link window}, and `AI_TOKENS_INVALID_QUERY` for an end that is not a valid date.
+ */
+export function range(
+  from: unknown,
+  to: unknown,
+  bounds: ResolvedAdminOptions
+): { readonly from?: Date; readonly to?: Date } {
+  if (from !== undefined && to !== undefined) return window(from, to, bounds)
+  return {
+    ...(from === undefined ? {} : { from: new Date(instant('from', from)) }),
+    ...(to === undefined ? {} : { to: new Date(instant('to', to)) })
+  }
+}
+
+/**
+ * The kinds of wallet entry a read is limited to.
+ *
+ * @param value What the caller passed.
+ * @returns `undefined` when none was given, otherwise the kinds in the order of {@link WALLET_ENTRY_TYPES}.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `kinds` for a value that is not a non-empty list of distinct known kinds.
+ */
+export function kinds(value: unknown): WalletEntryType[] | undefined {
+  if (value === undefined) return undefined
+  const given: readonly unknown[] = Array.isArray(value) ? (value as unknown[]) : []
+  const known = WALLET_ENTRY_TYPES.filter((kind) => given.includes(kind))
+  if (given.length === 0 || known.length !== given.length) throw invalid('kinds')
+  return known
+}
+
+/**
+ * The order of a listing.
+ *
+ * @param value What the caller passed; `undefined` means newest first.
+ * @returns `'asc'` or `'desc'`.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `order` for any other value.
+ */
+export function order(value: unknown): 'asc' | 'desc' {
+  if (value === undefined) return 'desc'
+  if (value !== 'asc' && value !== 'desc') throw invalid('order')
+  return value
+}
+
+/**
+ * How far ahead a read looks for grants that lapse.
+ *
+ * @param value What the caller passed; `undefined` means {@link DEFAULT_EXPIRING_WITHIN_MS}.
+ * @returns A positive integer number of milliseconds of at most 366 days.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `expiringWithinMs` for anything else.
+ */
+export function expiringWithin(value: unknown): number {
+  if (value === undefined) return DEFAULT_EXPIRING_WITHIN_MS
+  if (
+    typeof value !== 'number' ||
+    !Number.isSafeInteger(value) ||
+    value < 1 ||
+    value > MAX_EXPIRING_WITHIN_MS
+  ) {
+    throw invalid('expiringWithinMs')
+  }
+  return value
+}
+
+/**
+ * The optional owner kind a listing is limited to.
+ *
+ * @param value What the caller passed.
+ * @returns `undefined` when none was given, otherwise `'tenant'`, `'team'` or `'user'`.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `ownerType` for any other value, `'key'` included.
+ */
+export function ownerType(value: unknown): AdminOwner['type'] | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || !OWNER_TYPES.includes(value)) throw invalid('ownerType')
+  return value as AdminOwner['type']
 }
