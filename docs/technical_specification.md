@@ -1952,10 +1952,10 @@ export class AiTokensException extends HttpException {
 | `AI_TOKENS_STREAM_USAGE_MISSING`  | 422  | Stream ended without provider usage and no tokenizer fallback was available               |
 | `AI_TOKENS_STORE_ERROR`           | 500  | The persistence adapter raised an error that retrying does not fix                        |
 | `AI_TOKENS_STORE_UNAVAILABLE`     | 503  | The persistence adapter cannot serve the call now (connection, timeout, retryable conflict) |
-| `AI_TOKENS_INVALID_QUERY`         | 400  | An `./admin` read with a malformed filter, cursor, range or pagination, or with a cursor from another query |
-| `AI_TOKENS_LIMIT_EXCEEDED`        | 400  | Page size, window or number of groups of an `./admin` read above the configured limit (not a quota) |
-| `AI_TOKENS_NOT_SUPPORTED`         | 501  | The store does not offer the optional method an `./admin` read needs (see `capabilities`) |
-| `AI_TOKENS_FEATURE_DISABLED`      | 409  | An `./admin` read asks for wallets or budgets while that feature is off |
+| `AI_TOKENS_INVALID_QUERY`         | 400  | A query argument of an `./admin` read is not valid |
+| `AI_TOKENS_LIMIT_EXCEEDED`        | 400  | An `./admin` read asks for more than the configured limit allows (not a quota) |
+| `AI_TOKENS_NOT_SUPPORTED`         | 501  | The store does not support the read an `./admin` call needs |
+| `AI_TOKENS_FEATURE_DISABLED`      | 409  | An `./admin` read needs a feature that is switched off in the module options |
 
 ---
 
