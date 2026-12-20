@@ -130,6 +130,15 @@ describe('encodeCursor and decodeCursor', () => {
     refused(() => decodeCursor(forged(body), QUERY))
   })
 
+  /** Valid members written another way (reordered, spaced, or repeated) are not what `encodeCursor` makes, so they are refused. */
+  it.each([
+    ['reordered members', `{"k":["k"],"q":${JSON.stringify(QUERY)},"v":1}`],
+    ['spaces between members', `{"v":1, "q":${JSON.stringify(QUERY)}, "k":["k"]}`],
+    ['a repeated member', `{"v":1,"q":"x","q":${JSON.stringify(QUERY)},"k":["k"]}`]
+  ])('refuses a cursor whose JSON has %s', (_name, json) => {
+    refused(() => decodeCursor(Buffer.from(json, 'utf8').toString('base64url'), QUERY))
+  })
+
   /** The position must be one to eight short, NUL-free texts. */
   it.each([
     ['not an array', 'k'],

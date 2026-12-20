@@ -102,24 +102,14 @@ export function decodeCursor(cursor: unknown, query: string): readonly string[] 
   if (typeof cursor !== 'string' || cursor.length > MAX_CURSOR_LENGTH) {
     throw invalidCursor()
   }
-  const raw = Buffer.from(cursor, 'base64url')
-  // `Buffer` skips what it cannot decode; only the canonical form is the one this module hands out.
-  if (raw.toString('base64url') !== cursor) throw invalidCursor()
   let parsed: unknown
   try {
-    parsed = JSON.parse(raw.toString('utf8'))
+    parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'))
   } catch {
     throw invalidCursor()
   }
-  const body = parsed as { v?: unknown; q?: unknown; k?: unknown } | null
-  if (
-    body === null ||
-    Array.isArray(body) ||
-    Object.keys(body).length !== 3 ||
-    body.v !== CURSOR_VERSION ||
-    body.q !== query
-  ) {
-    throw invalidCursor()
-  }
-  return checked(body.k)
+  const position = checked((parsed as { k?: unknown } | null)?.k)
+  // Every other refusal is this comparison: the version, the query, the members, their order and spacing, and the encoding itself.
+  if (cursor !== encodeCursor(query, position)) throw invalidCursor()
+  return position
 }
