@@ -76,7 +76,7 @@ needs them is enabled. OpenTelemetry is not a dependency at all: you hand the li
 
 ### 🧩 Developer Experience
 
-- ✅ **Seven subpaths** — see [Subpath Exports](#-subpath-exports)
+- ✅ **Subpaths** — see [Subpath Exports](#-subpath-exports)
 - ✅ **Usage reports** — by scope, feature, model or date, with currency conversion and CSV or JSON export
 - ✅ **Typed events** — emitted over `@nestjs/event-emitter`, optional
 - ✅ **OpenTelemetry** — an optional `ITelemetrySink` port for `gen_ai.*` signals, never carrying prompt
@@ -1339,7 +1339,7 @@ export class AppModule {}
 | `creditDecimals`  | `6`                          | 0 to 9                 | Fractional digits of every credits string                     |
 | `isGlobal`        | `false`                      | —                      | Make the service injectable everywhere                        |
 
-No read uses these yet; a value out of bound stops boot with `AI_TOKENS_INVALID_CONFIG`.
+A value out of bound stops boot with `AI_TOKENS_INVALID_CONFIG`.
 
 `scopeToWalletRef(tenantId, scope)` and the type `ResolvedAiTokensOptions` are exported from the main entry so a read layer resolves a wallet and the running options the way the metering path does. Neither checks anything: `tenantId` and the scope must come from your verified auth context, never from a request body or query.
 
