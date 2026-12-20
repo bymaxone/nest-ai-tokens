@@ -66,7 +66,7 @@ export function withBound<T>(
       },
       Math.min(timeoutMs, MAX_TIMER_DELAY_MS)
     )
-    signal?.addEventListener('abort', onAbort, { once: true })
+    signal?.addEventListener('abort', onAbort)
     void (async (): Promise<void> => {
       try {
         const value = await work(controller.signal)

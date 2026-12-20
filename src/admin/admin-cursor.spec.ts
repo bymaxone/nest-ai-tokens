@@ -76,6 +76,18 @@ describe('encodeCursor and decodeCursor', () => {
     refused(() => decodeCursor('A'.repeat(MAX_CURSOR_LENGTH + 1), QUERY))
   })
 
+  /** The ceiling is inclusive: a cursor of exactly that many characters is handed out and read back, one more is refused. */
+  it('accepts a cursor of exactly the ceiling length and refuses one character more', () => {
+    const overhead = JSON.stringify({ v: 1, q: '', k: ['k'] }).length
+    const exact = encodeCursor('q'.repeat(1536 - overhead), ['k'])
+    expect(exact).toHaveLength(MAX_CURSOR_LENGTH)
+    expect(decodeCursor(exact, 'q'.repeat(1536 - overhead))).toEqual(['k'])
+    refused(() => encodeCursor('q'.repeat(1537 - overhead), ['k']))
+    const over = forged({ v: 1, q: 'q'.repeat(1537 - overhead), k: ['k'] })
+    expect(over.length).toBeGreaterThan(MAX_CURSOR_LENGTH)
+    refused(() => decodeCursor(over, 'q'.repeat(1537 - overhead)))
+  })
+
   /** A cursor of the ceiling's exact length is parsed, and the one a position cannot build above it is refused at encode. */
   it('refuses to hand out a cursor above the length ceiling', () => {
     refused(() => encodeCursor('q'.repeat(MAX_CURSOR_LENGTH), ['k']))
@@ -116,7 +128,9 @@ describe('encodeCursor and decodeCursor', () => {
     ['an empty value', ['']],
     ['an over-long value', ['k'.repeat(257)]],
     ['a value with a NUL', ['a\u0000b']],
-    ['a nested array', [['k']]]
+    ['a nested array', [['k']]],
+    ['a good value then an empty one', ['k', '']],
+    ['a good value then a number', ['k', 1]]
   ])('refuses a position that is %s', (_name, position) => {
     refused(() => decodeCursor(forged({ v: 1, q: QUERY, k: position }), QUERY))
   })
@@ -131,6 +145,7 @@ describe('encodeCursor and decodeCursor', () => {
       )
     )
     refused(() => encodeCursor(QUERY, ['k'.repeat(257)]))
+    refused(() => encodeCursor(QUERY, ['k', '']))
     const largest = Array.from({ length: 8 }, () => 'k'.repeat(10))
     expect(decodeCursor(encodeCursor(QUERY, largest), QUERY)).toEqual(largest)
     expect(decodeCursor(encodeCursor(QUERY, ['k'.repeat(256)]), QUERY)).toHaveLength(1)

@@ -32,7 +32,7 @@ export function creditsText(nanoUsd: bigint, creditRateNanoUsd: bigint, decimals
       reason: 'the credit rate must be above zero'
     })
   }
-  const negative = nanoUsd < 0n
+  const negative = nanoUsd.toString().startsWith('-')
   const magnitude = negative ? -nanoUsd : nanoUsd
   const scale = 10n ** BigInt(decimals)
   const scaled = (magnitude * scale) / creditRateNanoUsd

@@ -30,7 +30,12 @@ function invalidCursor(): AiTokensException {
 function stable(_key: string, value: unknown): unknown {
   if (typeof value === 'bigint') return value.toString()
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
-  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+  const members = value as Record<string, unknown>
+  return Object.fromEntries(
+    Object.keys(members)
+      .sort()
+      .map((key) => [key, members[key]])
+  )
 }
 
 /**
@@ -94,7 +99,7 @@ export function encodeCursor(query: string, position: readonly string[]): string
  * the canonical encoding, not the expected members, another version, another query, or a position that is not short text.
  */
 export function decodeCursor(cursor: unknown, query: string): readonly string[] {
-  if (typeof cursor !== 'string' || cursor.length === 0 || cursor.length > MAX_CURSOR_LENGTH) {
+  if (typeof cursor !== 'string' || cursor.length > MAX_CURSOR_LENGTH) {
     throw invalidCursor()
   }
   const raw = Buffer.from(cursor, 'base64url')
@@ -109,7 +114,6 @@ export function decodeCursor(cursor: unknown, query: string): readonly string[] 
   const body = parsed as { v?: unknown; q?: unknown; k?: unknown } | null
   if (
     body === null ||
-    typeof body !== 'object' ||
     Array.isArray(body) ||
     Object.keys(body).length !== 3 ||
     body.v !== CURSOR_VERSION ||
