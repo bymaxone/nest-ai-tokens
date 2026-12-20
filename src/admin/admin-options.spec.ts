@@ -143,7 +143,7 @@ describe('resolveAdminOptions', () => {
     try {
       expect(resolveAdminOptions({}, 10_000).timeoutMs).toBe(10_000)
     } finally {
-      delete (Object.prototype as unknown as Record<string, unknown>).timeoutMs
+      Reflect.deleteProperty(Object.prototype, 'timeoutMs')
     }
   })
 
