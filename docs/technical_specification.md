@@ -1462,7 +1462,7 @@ export interface ReportFilter {
 }
 
 export interface UsageSummary {
-  /** groupBy key → value, e.g. { day: '2026-07-01', model: 'gpt-5.4' }. Empty groupBy = one grand-total row; um filtro que não casa com nada devolve nenhuma linha. */
+  /** groupBy key → value, e.g. { day: '2026-07-01', model: 'gpt-5.4' }. Empty groupBy = one grand-total row; a filter that matches nothing returns no rows. */
   group: Record<string, string>
   records: number
   totalTokens: number
@@ -1952,10 +1952,10 @@ export class AiTokensException extends HttpException {
 | `AI_TOKENS_STREAM_USAGE_MISSING`  | 422  | Stream ended without provider usage and no tokenizer fallback was available               |
 | `AI_TOKENS_STORE_ERROR`           | 500  | The persistence adapter raised an error that retrying does not fix                        |
 | `AI_TOKENS_STORE_UNAVAILABLE`     | 503  | The persistence adapter cannot serve the call now (connection, timeout, retryable conflict) |
-| `AI_TOKENS_INVALID_QUERY`         | 400  | Uma leitura de `./admin` com filtro, cursor, intervalo ou paginação malformados, ou com cursor de outra consulta |
-| `AI_TOKENS_LIMIT_EXCEEDED`        | 400  | Tamanho de página, janela ou número de grupos de uma leitura de `./admin` acima do limite configurado (não é cota) |
-| `AI_TOKENS_NOT_SUPPORTED`         | 501  | O store não oferece o método opcional que a leitura de `./admin` exige (ver `capabilities`) |
-| `AI_TOKENS_FEATURE_DISABLED`      | 409  | A leitura de `./admin` pede carteiras ou orçamentos com a funcionalidade desligada |
+| `AI_TOKENS_INVALID_QUERY`         | 400  | An `./admin` read with a malformed filter, cursor, range or pagination, or with a cursor from another query |
+| `AI_TOKENS_LIMIT_EXCEEDED`        | 400  | Page size, window or number of groups of an `./admin` read above the configured limit (not a quota) |
+| `AI_TOKENS_NOT_SUPPORTED`         | 501  | The store does not offer the optional method an `./admin` read needs (see `capabilities`) |
+| `AI_TOKENS_FEATURE_DISABLED`      | 409  | An `./admin` read asks for wallets or budgets while that feature is off |
 
 ---
 
