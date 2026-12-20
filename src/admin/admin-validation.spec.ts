@@ -8,10 +8,10 @@ import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import { resolveAdminOptions } from './admin-options'
 import { MAX_TEXT_LENGTH, owner, pageLimit, text, window } from './admin-validation'
 
-const BOUNDS = resolveAdminOptions(
-  { defaultPageSize: 20, maxPageSize: 100, maxWindowMs: 1000 },
-  500
-)
+/** The options the checks read: pages of 20 up to 100, windows up to a second. */
+function bounds(): ReturnType<typeof resolveAdminOptions> {
+  return resolveAdminOptions({ defaultPageSize: 20, maxPageSize: 100, maxWindowMs: 1000 }, 500)
+}
 
 /** The code and the argument of the refusal a call throws. */
 function refusal(run: () => unknown): { code: string; argument: unknown; status: number } {
@@ -88,9 +88,9 @@ describe('owner', () => {
 describe('pageLimit', () => {
   /** An omitted limit is the default, and a limit inside the range is kept, at both ends. */
   it('uses the default and accepts 1 through the maximum', () => {
-    expect(pageLimit(undefined, BOUNDS)).toBe(20)
-    expect(pageLimit(1, BOUNDS)).toBe(1)
-    expect(pageLimit(100, BOUNDS)).toBe(100)
+    expect(pageLimit(undefined, bounds())).toBe(20)
+    expect(pageLimit(1, bounds())).toBe(1)
+    expect(pageLimit(100, bounds())).toBe(100)
   })
 
   /** A value that is not a positive safe integer is malformed, not too large. */
@@ -104,7 +104,7 @@ describe('pageLimit', () => {
     ['a numeric string', '10'],
     ['null', null]
   ])('refuses %s as an invalid limit', (_name, value) => {
-    expect(refusal(() => pageLimit(value, BOUNDS))).toEqual({
+    expect(refusal(() => pageLimit(value, bounds()))).toEqual({
       code: 'AI_TOKENS_INVALID_QUERY',
       argument: 'limit',
       status: 400
@@ -113,7 +113,7 @@ describe('pageLimit', () => {
 
   /** A limit above the maximum is refused, never lowered to it. */
   it('refuses a limit above the maximum with the limit code', () => {
-    expect(refusal(() => pageLimit(101, BOUNDS))).toEqual({
+    expect(refusal(() => pageLimit(101, bounds()))).toEqual({
       code: 'AI_TOKENS_LIMIT_EXCEEDED',
       argument: 'limit',
       status: 400
@@ -127,12 +127,14 @@ describe('window', () => {
   /** A span of one millisecond and one of exactly the ceiling both pass, and the ends are copies. */
   it('accepts a span from one millisecond up to the ceiling', () => {
     const to = new Date(from.getTime() + 1000)
-    const result = window(from, to, BOUNDS)
+    const result = window(from, to, bounds())
     expect(result.from.getTime()).toBe(from.getTime())
     expect(result.to.getTime()).toBe(to.getTime())
     expect(result.from).not.toBe(from)
     expect(result.to).not.toBe(to)
-    expect(window(from, new Date(from.getTime() + 1), BOUNDS).to.getTime()).toBe(from.getTime() + 1)
+    expect(window(from, new Date(from.getTime() + 1), bounds()).to.getTime()).toBe(
+      from.getTime() + 1
+    )
   })
 
   /** An end that is not a real instant, or an empty or reversed window, is malformed. */
@@ -144,7 +146,7 @@ describe('window', () => {
     ['an empty window', from, new Date(from.getTime()), 'from'],
     ['a reversed window', new Date(from.getTime() + 5), from, 'from']
   ])('refuses %s', (_name, start, end, argument) => {
-    expect(refusal(() => window(start, end, BOUNDS))).toEqual({
+    expect(refusal(() => window(start, end, bounds()))).toEqual({
       code: 'AI_TOKENS_INVALID_QUERY',
       argument,
       status: 400
@@ -153,7 +155,7 @@ describe('window', () => {
 
   /** A span one millisecond over the ceiling is refused with the limit code. */
   it('refuses a span above the ceiling', () => {
-    expect(refusal(() => window(from, new Date(from.getTime() + 1001), BOUNDS))).toEqual({
+    expect(refusal(() => window(from, new Date(from.getTime() + 1001), bounds()))).toEqual({
       code: 'AI_TOKENS_LIMIT_EXCEEDED',
       argument: 'to',
       status: 400

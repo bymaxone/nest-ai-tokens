@@ -29,7 +29,8 @@ function forged(body: unknown): string {
   return Buffer.from(JSON.stringify(body), 'utf8').toString('base64url')
 }
 
-const QUERY = fingerprint({ tenantId: 't1', kinds: ['grant'] })
+/** The fingerprint of `{ tenantId: 't1', kinds: ['grant'] }`, written out so no package code runs while the file loads. */
+const QUERY = '{"kinds":["grant"],"tenantId":"t1"}'
 
 describe('fingerprint', () => {
   /** The same query written in another member order is the same text. */
@@ -48,6 +49,11 @@ describe('fingerprint', () => {
     expect(fingerprint({ n: 12n, at: new Date('2026-01-01T00:00:00.000Z'), gone: undefined })).toBe(
       '{"at":"2026-01-01T00:00:00.000Z","n":"12"}'
     )
+  })
+
+  /** The query the other rows use is the text this module writes for it. */
+  it('writes the query the rows below use as its own text', () => {
+    expect(fingerprint({ tenantId: 't1', kinds: ['grant'] })).toBe(QUERY)
   })
 
   /** A null member is kept as null, not read as an object whose members can be listed. */
