@@ -54,25 +54,32 @@ function periodOf(
   return window(given.from, given.to, context.bounds)
 }
 
+/** One asking of the store; it refuses to start once the read has ended, whether at its limit or by abort. */
+type Read = <T>(ask: () => Promise<T>) => Promise<T>
+
 async function heldOf(
+  read: Read,
   store: IWalletStore,
   ref: WalletRef,
   credits: CreditFormat
 ): Promise<AdminWalletHeld | null> {
-  if (store.heldFor === undefined) return null
-  const held = await settled(store.heldFor(ref))
+  const heldFor = store.heldFor?.bind(store)
+  if (heldFor === undefined) return null
+  const held = await read(() => heldFor(ref))
   return { ...money(held.nanoUsd, credits), count: held.count }
 }
 
 async function expiringOf(
+  read: Read,
   store: IWalletStore,
   ref: WalletRef,
   asOf: Date,
   within: number,
   credits: CreditFormat
 ): Promise<AdminWalletExpiring | null> {
-  if (store.balanceBreakdown === undefined) return null
-  const { buckets } = await settled(store.balanceBreakdown(ref, asOf))
+  const breakdown = store.balanceBreakdown?.bind(store)
+  if (breakdown === undefined) return null
+  const { buckets } = await read(() => breakdown(ref, asOf))
   return expiringAt(buckets, asOf.getTime(), within, credits)
 }
 
@@ -115,12 +122,14 @@ export function expiringAt(
 type Summarize = NonNullable<IAiTokensStore['summarize']>
 
 async function spentOf(
+  read: Read,
   summarizeUsage: Summarize | undefined,
   query: SummaryQuery,
   credits: CreditFormat
 ): Promise<AdminWalletSpent | undefined> {
-  if (query.period === undefined || summarizeUsage === undefined) return undefined
-  const rows = await settled(
+  const { period } = query
+  if (period === undefined || summarizeUsage === undefined) return undefined
+  const rows = await read(() =>
     summarizeUsage(
       {
         tenantId: query.ref.tenantId,
@@ -128,23 +137,27 @@ async function spentOf(
         isSystemCost: false,
         status: ['posted'],
         enforcedOnly: true,
-        from: query.period.from,
-        to: query.period.to
+        from: period.from,
+        to: period.to
       },
       []
     )
   )
   const [total] = rows
   return {
-    from: query.period.from.toISOString(),
-    to: query.period.to.toISOString(),
+    from: period.from.toISOString(),
+    to: period.to.toISOString(),
     ...money(total?.billedCostNanoUsd ?? 0n, credits),
     calls: total?.records ?? 0
   }
 }
 
-async function lastMovement(store: IWalletStore, ref: WalletRef): Promise<string | null> {
-  const { entries } = await settled(store.listEntries(ref, { limit: 1, order: 'desc' }))
+async function lastMovement(
+  read: Read,
+  store: IWalletStore,
+  ref: WalletRef
+): Promise<string | null> {
+  const { entries } = await read(() => store.listEntries(ref, { limit: 1, order: 'desc' }))
   return entries[0]?.createdAt.toISOString() ?? null
 }
 
@@ -164,35 +177,40 @@ export async function getWalletSummary(
   const wallets = requireWallets(context)
   const query = summaryQuery(context, given)
   const usage = query.period === undefined ? undefined : requireMethod(wallets.store, 'summarize')
-  return bounded(wallets, query.signal, () => summarize(wallets, query, usage))
+  return bounded(wallets, query.signal, (stop) => summarize(wallets, query, usage, stop))
 }
 
 async function summarize(
   context: WalletReadContext,
   query: SummaryQuery,
-  usage: Summarize | undefined
+  usage: Summarize | undefined,
+  stop: AbortSignal
 ): Promise<WalletSummaryView> {
   const { store, credits } = context
+  const read: Read = (ask) => {
+    stop.throwIfAborted()
+    return settled(ask())
+  }
   const asOf = new Date()
-  const wallet = await settled(store.getWallet(query.ref))
+  const wallet = await read(() => store.getWallet(query.ref))
   const owned = { type: query.ref.ownerType, id: query.ref.ownerId }
   if (wallet === null) return emptySummary(context, query, asOf, credits)
   if (wallet.tenantId !== query.ref.tenantId) {
     throw new AiTokensException('AI_TOKENS_STORE_UNAVAILABLE', undefined, { reason: 'foreign' })
   }
   const balance = money(wallet.balanceNanoUsd, credits)
-  const spent = await spentOf(usage, query, credits)
+  const spent = await spentOf(read, usage, query, credits)
   return {
     owner: owned,
     isCreated: true,
     asOf: asOf.toISOString(),
     balanceNanoUsd: balance.nanoUsd,
     balanceCredits: balance.credits,
-    held: await heldOf(store, query.ref, credits),
+    held: await heldOf(read, store, query.ref, credits),
     overdraftRemainingNanoUsd: overdraftLeft(context, wallet),
-    expiring: await expiringOf(store, query.ref, asOf, query.within, credits),
+    expiring: await expiringOf(read, store, query.ref, asOf, query.within, credits),
     ...(spent === undefined ? {} : { spent }),
-    lastMovementAt: await lastMovement(store, query.ref)
+    lastMovementAt: await lastMovement(read, store, query.ref)
   }
 }
 

@@ -80,19 +80,19 @@ export function requireMethod<K extends keyof IAiTokensStore>(
  *
  * @param context The context of the read.
  * @param signal The caller's signal, if any.
- * @param work The read.
+ * @param work The read; it is given a signal that fires at the limit or on abort, so that it asks the store for nothing more.
  * @returns What the work returns.
  * @throws {AiTokensException} `AI_TOKENS_STORE_UNAVAILABLE` at the limit, on abort, or when the store failed.
  */
 export function bounded<T>(
   context: AdminReadContext,
   signal: AbortSignal | undefined,
-  work: () => Promise<T>
+  work: (stop: AbortSignal) => Promise<T>
 ): Promise<T> {
   return withBound(
-    async () => {
+    async (stop) => {
       try {
-        return await settled(work())
+        return await settled(work(stop))
       } catch (error) {
         if (error instanceof AiTokensException) throw error
         throw new AiTokensException('AI_TOKENS_STORE_UNAVAILABLE', undefined, { reason: 'failed' })

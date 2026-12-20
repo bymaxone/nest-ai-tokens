@@ -281,6 +281,42 @@ describe('getWalletSummary', () => {
     expect(view).toMatchObject({ nanoUsd: '9', nextExpiresAt: edge.toISOString() })
   })
 
+  /** Once the caller was refused at the limit or on abort, the summary asks the store for nothing more. */
+  it('asks the store for nothing more after the caller aborted', async () => {
+    const controller = new AbortController()
+    let release: (value: unknown) => void = () => undefined
+    const f = fake([], {
+      getWallet: jest.fn(
+        () =>
+          new Promise((resolve) => {
+            release = resolve
+          })
+      )
+    })
+    const pending = refusal(
+      getWalletSummary(
+        context(f.store),
+        args({ signal: controller.signal, period: { from: new Date(0), to: new Date(1000) } })
+      )
+    )
+    controller.abort()
+    release({
+      id: 'w',
+      tenantId: 't1',
+      ownerType: 'user',
+      ownerId: 'u1',
+      balanceNanoUsd: 1n
+    })
+    expect(await pending).toMatchObject({
+      code: 'AI_TOKENS_STORE_UNAVAILABLE',
+      details: { reason: 'aborted' }
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    for (const name of ['summarize', 'heldFor', 'balanceBreakdown', 'listEntries']) {
+      expect(f.methods[name]).not.toHaveBeenCalled()
+    }
+  })
+
   /** The last movement is asked for as the newest entry only. */
   it('asks the store for the newest entry only', async () => {
     const f = fake()
