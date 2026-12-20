@@ -49,6 +49,11 @@ describe('fingerprint', () => {
       '{"at":"2026-01-01T00:00:00.000Z","n":"12"}'
     )
   })
+
+  /** A null member is kept as null, not read as an object whose members can be listed. */
+  it('keeps a null member', () => {
+    expect(fingerprint({ b: null, a: { c: null } })).toBe('{"a":{"c":null},"b":null}')
+  })
 })
 
 describe('encodeCursor and decodeCursor', () => {
