@@ -81,6 +81,17 @@ describe('encodeCursor and decodeCursor', () => {
     refused(() => decodeCursor(value, QUERY))
   })
 
+  /** A value that is not text, or is above the ceiling, is refused without being parsed. */
+  it.each([[7], ['A'.repeat(MAX_CURSOR_LENGTH + 1)]])('does not parse %p', (value) => {
+    const parse = jest.spyOn(JSON, 'parse')
+    try {
+      refused(() => decodeCursor(value, QUERY))
+      expect(parse).not.toHaveBeenCalled()
+    } finally {
+      parse.mockRestore()
+    }
+  })
+
   /** The empty string and an input above the length ceiling are refused. */
   it('refuses an empty cursor and one above the length ceiling', () => {
     refused(() => decodeCursor('', QUERY))
