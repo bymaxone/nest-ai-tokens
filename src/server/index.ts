@@ -35,6 +35,13 @@ export type {
   SummarizeInput,
   ReportExportFormat
 } from './services'
+export { scopeToWalletRef } from './utils/scope-wallet'
+/**
+ * The options after the module validated them and filled every default, as read from the
+ * `BYMAX_AI_TOKENS_OPTIONS` token. A read-only contract: a host injects it to inspect the
+ * running configuration and must never mutate it.
+ */
+export type { ResolvedAiTokensOptions } from './config'
 export { toJsonSafe } from './utils/to-json-safe'
 export type { JsonSafe } from './utils/to-json-safe'
 export type { ChainFork, ChainVerification } from './utils/hash-chain'

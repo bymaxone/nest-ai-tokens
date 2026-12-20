@@ -1,0 +1,233 @@
+/**
+ * @fileoverview The admin module: it needs the main module, resolves its options at boot, reports the running configuration without
+ * any secret or callback, and derives each capability from what the store really implements.
+ * @layer test
+ */
+
+import { Test } from '@nestjs/testing'
+import { BymaxAiTokensModule } from '@bymax-one/nest-ai-tokens'
+import type { BymaxAiTokensModuleOptions } from '@bymax-one/nest-ai-tokens'
+import { makeStore } from '../../test/fakes/module-fixtures'
+import { BymaxAiTokensAdminModule } from './admin.module'
+import type { AiTokensAdminModuleOptions } from './admin.module'
+import { AiTokensAdminService } from './admin.service'
+
+type Compiled = Awaited<ReturnType<ReturnType<typeof Test.createTestingModule>['compile']>>
+
+/** Every module a row booted, closed after the row so the hold reaper's timer does not outlive it. */
+const booted: Compiled[] = []
+
+afterEach(async () => {
+  await Promise.all(booted.splice(0).map((moduleRef) => moduleRef.close()))
+})
+
+/** A resolver the budget guard needs to exist; no row here runs a request through it. */
+const scopeResolver = (): never => {
+  throw new Error('unused')
+}
+
+/** Boot both modules over `store`, with the given main and admin options. */
+async function boot(
+  main: Omit<BymaxAiTokensModuleOptions, 'store'>,
+  admin?: AiTokensAdminModuleOptions,
+  store = makeStore()
+): Promise<Compiled> {
+  const moduleRef = await Test.createTestingModule({
+    imports: [
+      BymaxAiTokensModule.forRoot({ store, scopeResolver, ...main }),
+      BymaxAiTokensAdminModule.forRoot(admin)
+    ]
+  }).compile()
+  booted.push(moduleRef)
+  await moduleRef.init()
+  return moduleRef
+}
+
+describe('BymaxAiTokensAdminModule', () => {
+  /** With no feature block the config is the bare defaults and reads as disabled. */
+  it('reports the defaults of a bare module', async () => {
+    const service = (await boot({})).get(AiTokensAdminService)
+    expect(service.isWalletsEnabled).toBe(false)
+    expect(service.isBudgetsEnabled).toBe(false)
+    expect(service.describeConfig()).toEqual({
+      isWalletsEnabled: false,
+      isBudgetsEnabled: false,
+      currency: 'USD',
+      ratingMode: 'rate-table',
+      isPricingStrict: true,
+      markup: { kind: 'static', multiplier: 1 },
+      wallets: null,
+      budgets: null,
+      holds: { ttlSeconds: 3600, reaperIntervalSeconds: 300 },
+      isHashChainEnabled: false,
+      bounds: {
+        defaultPageSize: 50,
+        maxPageSize: 200,
+        maxWindowMs: 366 * 86_400_000,
+        maxGroups: 1000,
+        maxExportRows: 1_000_000,
+        timeoutMs: 10_000,
+        creditDecimals: 6
+      },
+      capabilities: {
+        walletListing: false,
+        entryCursor: false,
+        budgetListing: false,
+        priceListing: false,
+        sqlSummaries: false,
+        balanceBreakdown: false
+      }
+    })
+  })
+
+  /** Wallet and budget blocks show their resolved values, money as decimal strings. */
+  it('describes the wallet and budget blocks without a bigint', async () => {
+    const service = (
+      await boot({
+        wallets: { creditRateNanoUsd: 2_000_000_000n, overdraftNanoUsd: 5n, burnOrder: 'fifo' },
+        budgets: { defaultPolicy: 'throttle', alertThresholds: [0.5], failClosed: false }
+      })
+    ).get(AiTokensAdminService)
+    const config = service.describeConfig()
+    expect(config.wallets).toEqual({
+      creditRateNanoUsd: '2000000000',
+      overdraftNanoUsd: '5',
+      burnOrder: 'fifo'
+    })
+    expect(config.budgets).toEqual({
+      defaultPolicy: 'throttle',
+      alertThresholds: [0.5],
+      isFailClosed: false,
+      hasLiveCounter: false
+    })
+    expect(() => JSON.stringify(config)).not.toThrow()
+    expect(service.isWalletsEnabled).toBe(true)
+    expect(service.isBudgetsEnabled).toBe(true)
+  })
+
+  /** The view survives a JSON round trip unchanged: no bigint, Date, undefined or function in it. */
+  it('answers a value that a JSON round trip leaves equal', async () => {
+    const service = (
+      await boot({
+        wallets: { creditRateNanoUsd: 2_000_000_000n },
+        budgets: { defaultPolicy: 'throttle' }
+      })
+    ).get(AiTokensAdminService)
+    const config = service.describeConfig()
+    expect(JSON.parse(JSON.stringify(config))).toStrictEqual(config)
+  })
+
+  /** A markup policy is a kind only: its function is never shown. */
+  it('names a markup policy without exposing it', async () => {
+    const config = (await boot({ markup: { resolve: () => 2 } }))
+      .get(AiTokensAdminService)
+      .describeConfig()
+    expect(config.markup).toEqual({ kind: 'policy' })
+  })
+
+  /** A static multiplier is shown as the resolved number. */
+  it('shows a static multiplier', async () => {
+    const config = (await boot({ markup: 1.25 })).get(AiTokensAdminService).describeConfig()
+    expect(config.markup).toEqual({ kind: 'static', multiplier: 1.25 })
+  })
+
+  /** The admin bounds given to the module are the ones reported, and the export bound follows the main module. */
+  it('reports the admin options and the module export bound', async () => {
+    const config = (
+      await boot({ reporting: { maxExportRows: 77 } }, { maxPageSize: 20, defaultPageSize: 5 })
+    )
+      .get(AiTokensAdminService)
+      .describeConfig()
+    expect(config.bounds).toMatchObject({ maxPageSize: 20, defaultPageSize: 5, maxExportRows: 77 })
+  })
+
+  /** A capability is on only when the store has the method that serves it. */
+  it('turns a capability on from the store method that backs it', async () => {
+    const noop = (): Promise<never> => Promise.reject(new Error('unused'))
+    const store = Object.assign(makeStore(), {
+      listWallets: noop,
+      listEntriesAfter: noop,
+      listByTenant: noop,
+      listPricesAt: noop,
+      summarize: noop,
+      balanceBreakdown: noop
+    })
+    const capabilities = (await boot({ wallets: {}, budgets: {} }, undefined, store)).get(
+      AiTokensAdminService
+    ).capabilities
+    expect(capabilities).toEqual({
+      walletListing: true,
+      entryCursor: true,
+      budgetListing: true,
+      priceListing: true,
+      sqlSummaries: true,
+      balanceBreakdown: true
+    })
+  })
+
+  /** Listing wallets or budgets needs the feature itself, not only the method. */
+  it('keeps wallet and budget capabilities off while the feature is off', async () => {
+    const noop = (): Promise<never> => Promise.reject(new Error('unused'))
+    const store = Object.assign(makeStore(), {
+      listWallets: noop,
+      listEntriesAfter: noop,
+      listByTenant: noop,
+      balanceBreakdown: noop
+    })
+    const { capabilities } = (await boot({}, undefined, store)).get(AiTokensAdminService)
+    expect(capabilities).toMatchObject({
+      walletListing: false,
+      entryCursor: false,
+      budgetListing: false,
+      balanceBreakdown: false
+    })
+  })
+
+  /** A live counter is reported as a flag, never as the counter. */
+  it('reports a live budget counter as a flag', async () => {
+    const counter = {
+      incrIfBelow: () => Promise.resolve(true),
+      decr: () => Promise.resolve(),
+      reset: () => Promise.resolve()
+    }
+    const config = (await boot({ budgets: { counter } })).get(AiTokensAdminService).describeConfig()
+    expect(config.budgets?.hasLiveCounter).toBe(true)
+  })
+
+  /** A bad admin option stops the boot with the invalid-config code. */
+  it('refuses a bad option at boot', async () => {
+    await expect(boot({}, { timeoutMs: 0 })).rejects.toMatchObject({
+      response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } }
+    })
+  })
+
+  /** The config is a snapshot: changing a returned object does not change the next answer. */
+  it('returns a value the caller cannot use to change the next answer', async () => {
+    const service = (await boot({})).get(AiTokensAdminService)
+    const first = service.describeConfig() as { bounds: { maxPageSize: number } }
+    first.bounds.maxPageSize = 1
+    expect(service.describeConfig().bounds.maxPageSize).toBe(200)
+  })
+
+  /** The async form resolves the same options from an injected factory. */
+  it('supports forRootAsync', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        BymaxAiTokensModule.forRoot({ store: makeStore() }),
+        BymaxAiTokensAdminModule.forRootAsync({ useFactory: () => ({ maxGroups: 9 }) })
+      ]
+    }).compile()
+    booted.push(moduleRef)
+    await moduleRef.init()
+    expect(moduleRef.get(AiTokensAdminService).describeConfig().bounds.maxGroups).toBe(9)
+  })
+
+  /** Without isGlobal the service is not injectable from an unrelated module. */
+  it('is not global by default and is when asked', () => {
+    expect(BymaxAiTokensAdminModule.forRoot().global).toBeUndefined()
+    expect(BymaxAiTokensAdminModule.forRoot({ isGlobal: true }).global).toBe(true)
+    expect(
+      BymaxAiTokensAdminModule.forRootAsync({ isGlobal: true, useFactory: () => ({}) }).global
+    ).toBe(true)
+  })
+})

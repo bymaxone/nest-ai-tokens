@@ -13,7 +13,10 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 ### Added
 
 - `nanoUsdToCredits(nanoUsd, creditRateNanoUsd, decimals = 6)` and `creditsToNanoUsd(credits, creditRateNanoUsd)` in `./shared`: exact `bigint` conversion between nano-USD and a credits decimal string. The first rounds half away from zero at `decimals` digits (0 to 9); the second reads only a plain decimal (`-?` 1 to 21 integer digits, up to 9 fractional) and refuses a value that does not land on a whole nano-USD. Neither goes through `Number`, and a wrong argument type is a `TypeError`. `WalletBalance.credits` and the other `number` credit members keep their type.
-- Error codes for the admin reads (#404): `AI_TOKENS_INVALID_QUERY` (400), `AI_TOKENS_LIMIT_EXCEEDED` (400), `AI_TOKENS_NOT_SUPPORTED` (501) and `AI_TOKENS_FEATURE_DISABLED` (409).
+- Error codes for the admin reads (#404): `AI_TOKENS_INVALID_QUERY` (400), `AI_TOKENS_LIMIT_EXCEEDED` (400), `AI_TOKENS_NOT_SUPPORTED` (501) and `AI_TOKENS_FEATURE_DISABLED` (409). **Apply to a consumer:** a `switch` over `AI_TOKENS_ERROR_CODES` that ends in a `never` check needs four new cases.
+- The `./admin` subpath (#404): `BymaxAiTokensAdminModule.forRoot` and `forRootAsync`, and `AiTokensAdminService` with `describeConfig()`, `capabilities`, `isWalletsEnabled` and `isBudgetsEnabled`. The options are validated at boot (`AI_TOKENS_INVALID_CONFIG`). **Apply:** none; a host that does not import the module is unchanged.
+- `scopeToWalletRef` and the type `ResolvedAiTokensOptions` are exported from the main entry. **Apply:** none; they are read-only helpers, and the scope must come from a verified auth context.
+- `pnpm check:admin-readonly`, a source scan that keeps a writing call out of `src/admin/`. It is a policy gate, not a proof.
 
 ## [1.6.0] - 2026-12-16
 

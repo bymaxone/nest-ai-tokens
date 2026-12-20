@@ -100,6 +100,8 @@ const BUDGETS = [
     path: 'dist/observability/index.mjs',
     brotli: 3_612
   },
+  // 2_133 is the measured size of the admin subpath (2_103) plus 30.
+  { name: 'admin (read-only views)', path: 'dist/admin/index.mjs', brotli: 2_133 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 }
 ]
