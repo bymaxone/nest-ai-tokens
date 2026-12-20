@@ -6,11 +6,12 @@
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
 import { WRITES, checkText } from './check-admin-readonly.mjs'
 
 /** Limits on every child process; a hung one is killed outright. */
@@ -49,6 +50,79 @@ function gate(...args) {
   if (result.error) throw result.error
   return result
 }
+
+/** The port interfaces whose every method is either a write the gate refuses or a read it lets through. */
+const PORTS = {
+  'budget-counter-store.interface.ts': ['IBudgetCounterStore'],
+  'budget-store.interface.ts': ['IBudgetStore'],
+  'content-store.interface.ts': ['IContentStore'],
+  'event-sink.interface.ts': ['IEventSink'],
+  'ledger-store.interface.ts': ['ILedgerStore'],
+  'observability-tap.interface.ts': ['IObservabilityTap'],
+  'pricing-store.interface.ts': ['IPricingStore'],
+  'wallet-store.interface.ts': ['IWalletStore']
+}
+
+/** Methods of those ports that only read; anything else on a port must be in the gate's list of writers. */
+const READS = new Set([
+  'findBudgetById',
+  'findMatching',
+  'findStaleReferences',
+  'getWindow',
+  'findByIdempotencyKey',
+  'findById',
+  'findEffectsOwed',
+  'findEffectsOwedFor',
+  'findExpiredHolds',
+  'query',
+  'sumCost',
+  'summarize',
+  'lastHash',
+  'ping',
+  'countActiveHolds',
+  'resolveRate',
+  'nextPriceFrom',
+  'getPriceHistory',
+  'listModels',
+  'getWallet',
+  'openGrants',
+  'listEntries',
+  'findDebitsBefore',
+  'balanceAt',
+  'balanceBreakdown'
+])
+
+/** The method names a port interface declares. */
+function portMethods(file, name) {
+  const path = fileURLToPath(new URL(`../src/server/interfaces/${file}`, import.meta.url))
+  const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
+  const found = []
+  source.forEachChild((node) => {
+    if (ts.isInterfaceDeclaration(node) && node.name.text === name) {
+      for (const member of node.members)
+        if (ts.isMethodSignature(member)) found.push(member.name.getText(source))
+    }
+  })
+  return found
+}
+
+describe('every method of a store port is classified', () => {
+  for (const [file, names] of Object.entries(PORTS)) {
+    for (const name of names) {
+      /** A port method in neither the writers nor the reads would let a write through unseen. */
+      it(name, () => {
+        const methods = portMethods(file, name)
+        assert.notEqual(methods.length, 0)
+        for (const method of methods) {
+          assert.ok(
+            WRITES.has(method) !== READS.has(method),
+            `${name}.${method} is in neither or both lists`
+          )
+        }
+      })
+    }
+  }
+})
 
 describe('a call the gate reads as a write', () => {
   for (const method of WRITES) {
