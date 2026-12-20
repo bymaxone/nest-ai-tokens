@@ -102,6 +102,14 @@ describe('resolveAdminOptions', () => {
     )
   })
 
+  /** A page size equal to the maximum is allowed: the refusal is for a default strictly above it. */
+  it('accepts a default page size equal to the maximum page size', () => {
+    expect(resolveAdminOptions({ defaultPageSize: 40, maxPageSize: 40 }, 10_000)).toMatchObject({
+      defaultPageSize: 40,
+      maxPageSize: 40
+    })
+  })
+
   /** A module whose own reporting limit is unusable cannot seed the export bound. */
   it('refuses an export bound the module could not give', () => {
     expect(reasonOf(() => resolveAdminOptions(undefined, 0))).toBe(
@@ -110,14 +118,20 @@ describe('resolveAdminOptions', () => {
   })
 
   /** Unknown keys, arrays, functions and inherited keys are not options. */
-  it.each([[{ pageSize: 5 }], [[]], [() => 1], ['x'], [5], [null]])(
-    'refuses the shape %p',
-    (given) => {
-      expect(reasonOf(() => resolveAdminOptions(given as never, 10_000))).toBe(
-        'admin options must be a plain object of known keys'
-      )
-    }
-  )
+  it.each([
+    [{ pageSize: 5 }],
+    [[]],
+    [() => 1],
+    ['x'],
+    [5],
+    [null],
+    [Object.create({ maxGroups: 5 }) as object],
+    [new Map()]
+  ])('refuses the shape %p', (given) => {
+    expect(reasonOf(() => resolveAdminOptions(given as never, 10_000))).toBe(
+      'admin options must be a plain object of known keys'
+    )
+  })
 
   /** A key that only the prototype holds is not read. */
   it('ignores a value planted on Object.prototype', () => {

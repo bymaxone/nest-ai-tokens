@@ -4,6 +4,7 @@
  * @layer test
  */
 
+import { Inject, Injectable, Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { BymaxAiTokensModule } from '@bymax-one/nest-ai-tokens'
 import type { BymaxAiTokensModuleOptions } from '@bymax-one/nest-ai-tokens'
@@ -222,6 +223,49 @@ describe('BymaxAiTokensAdminModule', () => {
     expect(moduleRef.get(AiTokensAdminService).describeConfig().bounds.maxGroups).toBe(9)
   })
 
+  /** A module that imports the admin module can inject the service, so the module exports it. */
+  it.each(['forRoot', 'forRootAsync'] as const)('exports the service through %s', async (form) => {
+    @Injectable()
+    class Consumer {
+      constructor(@Inject(AiTokensAdminService) readonly admin: AiTokensAdminService) {}
+    }
+    @Module({
+      imports: [
+        form === 'forRoot'
+          ? BymaxAiTokensAdminModule.forRoot()
+          : BymaxAiTokensAdminModule.forRootAsync({ useFactory: () => ({}) })
+      ],
+      providers: [Consumer]
+    })
+    class Host {}
+    const moduleRef = await Test.createTestingModule({
+      imports: [BymaxAiTokensModule.forRoot({ store: makeStore() }), Host]
+    }).compile()
+    booted.push(moduleRef)
+    await moduleRef.init()
+    expect(moduleRef.get(Consumer).admin).toBeInstanceOf(AiTokensAdminService)
+  })
+
+  /** The async form reads what its imported modules export. */
+  it('lets the async factory inject from an imported module', async () => {
+    const SIZE = Symbol('size')
+    @Module({ providers: [{ provide: SIZE, useValue: 7 }], exports: [SIZE] })
+    class Source {}
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        BymaxAiTokensModule.forRoot({ store: makeStore() }),
+        BymaxAiTokensAdminModule.forRootAsync({
+          imports: [Source],
+          inject: [SIZE],
+          useFactory: (size: number) => ({ maxGroups: size })
+        })
+      ]
+    }).compile()
+    booted.push(moduleRef)
+    await moduleRef.init()
+    expect(moduleRef.get(AiTokensAdminService).describeConfig().bounds.maxGroups).toBe(7)
+  })
+
   /** Without isGlobal the service is not injectable from an unrelated module. */
   it('is not global by default and is when asked', () => {
     expect(BymaxAiTokensAdminModule.forRoot().global).toBeUndefined()
@@ -229,5 +273,9 @@ describe('BymaxAiTokensAdminModule', () => {
     expect(
       BymaxAiTokensAdminModule.forRootAsync({ isGlobal: true, useFactory: () => ({}) }).global
     ).toBe(true)
+    expect(
+      BymaxAiTokensAdminModule.forRootAsync({ isGlobal: false, useFactory: () => ({}) }).global
+    ).toBeUndefined()
+    expect(BymaxAiTokensAdminModule.forRootAsync({ useFactory: () => ({}) }).global).toBeUndefined()
   })
 })

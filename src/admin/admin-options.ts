@@ -65,7 +65,7 @@ function refuse(reason: string): AiTokensException {
 
 /** Whether `value` is an object literal or a null-prototype object. */
 function isPlain(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  if (value === null || Array.isArray(value)) return false
   const proto: unknown = Object.getPrototypeOf(value)
   return proto === Object.prototype || proto === null
 }
