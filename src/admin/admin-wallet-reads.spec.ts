@@ -575,12 +575,13 @@ describe('listWallets and listWalletsAcrossTenants', () => {
 
 describe('what a read asks of the store and what a cursor is bound to', () => {
   const at = '2026-01-01T00:00:00.000Z'
-  const entriesId = queryId({
-    read: 'walletEntries',
-    tenantId: 't1',
-    owner: { type: 'user', id: 'u1' },
-    order: 'desc'
-  })
+  const entriesId = (): string =>
+    queryId({
+      read: 'walletEntries',
+      tenantId: 't1',
+      owner: { type: 'user', id: 'u1' },
+      order: 'desc'
+    })
 
   /** The window a caller names reaches the store as it was written, whole or one-sided. */
   it('hands the store the window it was asked for', async () => {
@@ -605,7 +606,7 @@ describe('what a read asks of the store and what a cursor is bound to', () => {
       const f = fake()
       await listWalletEntries(
         context(f.store),
-        entriesArgs({ cursor: encodeCursor(entriesId, [seq, at, 'x']) })
+        entriesArgs({ cursor: encodeCursor(entriesId(), [seq, at, 'x']) })
       )
       expect(argOf(f, 'listEntriesAfter', 0, 1)).toMatchObject({
         after: { seq: BigInt(seq), createdAt: new Date(at), id: 'x' }
@@ -614,7 +615,7 @@ describe('what a read asks of the store and what a cursor is bound to', () => {
     const none = fake()
     await listWalletEntries(
       context(none.store),
-      entriesArgs({ cursor: encodeCursor(entriesId, ['null', at, 'x']) })
+      entriesArgs({ cursor: encodeCursor(entriesId(), ['null', at, 'x']) })
     )
     expect(argOf(none, 'listEntriesAfter', 0, 1)).toMatchObject({ after: { seq: null } })
   })
@@ -626,7 +627,7 @@ describe('what a read asks of the store and what a cursor is bound to', () => {
       const error = await refusal(
         listWalletEntries(
           context(f.store),
-          entriesArgs({ cursor: encodeCursor(entriesId, [seq, at, 'x']) })
+          entriesArgs({ cursor: encodeCursor(entriesId(), [seq, at, 'x']) })
         )
       )
       expect(error.code).toBe('AI_TOKENS_INVALID_QUERY')
