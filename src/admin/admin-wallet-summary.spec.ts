@@ -14,7 +14,7 @@ import type {
 } from '@bymax-one/nest-ai-tokens'
 import { resolveAdminOptions } from './admin-options'
 import type { AdminReadContext } from './admin-reads-common'
-import { getWalletSummary } from './admin-wallet-summary'
+import { expiringAt, getWalletSummary } from './admin-wallet-summary'
 
 /** The names of every store method that writes. */
 const WRITES = [
@@ -249,6 +249,75 @@ describe('getWalletSummary', () => {
       code: 'AI_TOKENS_STORE_UNAVAILABLE',
       details: { reason: 'foreign' }
     })
+  })
+
+  /** The summary names `tenantId` when it is not usable. */
+  it('names tenantId when it is not usable', async () => {
+    const error = await refusal(getWalletSummary(context(fake().store), args({ tenantId: '' })))
+    expect(error).toMatchObject({
+      code: 'AI_TOKENS_INVALID_QUERY',
+      details: { argument: 'tenantId' }
+    })
+  })
+
+  /** Only a bucket with something left that lapses after the instant counts, and one that lapses exactly at the end of the span does too. */
+  it('counts only live buckets, and one that lapses exactly at the end of the span', () => {
+    const now = Date.parse('2026-06-01T00:00:00.000Z')
+    const edge = new Date(now + 1000)
+    const credits = { rate: 1_000_000n, decimals: 6 }
+    const view = expiringAt(
+      [
+        { remainingNanoUsd: 0n, expiresAt: new Date(now + 10) },
+        { remainingNanoUsd: -5n, expiresAt: new Date(now + 20) },
+        { remainingNanoUsd: 7n, expiresAt: new Date(now) },
+        { remainingNanoUsd: 9n, expiresAt: edge },
+        { remainingNanoUsd: 11n, expiresAt: new Date(now + 1001) },
+        { remainingNanoUsd: 13n }
+      ],
+      now,
+      1000,
+      credits
+    )
+    expect(view).toMatchObject({ nanoUsd: '9', nextExpiresAt: edge.toISOString() })
+  })
+
+  /** The last movement is asked for as the newest entry only. */
+  it('asks the store for the newest entry only', async () => {
+    const f = fake()
+    await getWalletSummary(context(f.store), args())
+    expect(f.methods.listEntries).toHaveBeenCalledWith(
+      { tenantId: 't1', ownerType: 'user', ownerId: 'u1' },
+      { limit: 1, order: 'desc' }
+    )
+  })
+
+  /** A summary without a period needs no `summarize`. */
+  it('summarises without a period on a store without summarize', async () => {
+    const f = fake(['summarize'])
+    const view = await getWalletSummary(context(f.store), args())
+    expect(view).not.toHaveProperty('spent')
+  })
+
+  /** The overdraft left is exact at its edges: one nano of balance, one nano left, and nothing left. */
+  it('counts the overdraft left to the nano at its edges', async () => {
+    const left = async (balanceNanoUsd: bigint): Promise<string> => {
+      const f = fake([], {
+        getWallet: jest.fn(() =>
+          Promise.resolve({
+            id: 'w',
+            tenantId: 't1',
+            ownerType: 'user',
+            ownerId: 'u1',
+            balanceNanoUsd
+          })
+        )
+      })
+      return (await getWalletSummary(context(f.store), args())).overdraftRemainingNanoUsd
+    }
+    expect(await left(1n)).toBe('300000000')
+    expect(await left(0n)).toBe('300000000')
+    expect(await left(-299_999_999n)).toBe('1')
+    expect(await left(-300_000_000n)).toBe('0')
   })
 
   /** A period adds the spent figures from the usage summary, restricted to the owner and to enforced non-system posted usage. */

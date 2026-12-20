@@ -573,6 +573,111 @@ describe('listWallets and listWalletsAcrossTenants', () => {
   })
 })
 
+describe('what a read asks of the store and what a cursor is bound to', () => {
+  const at = '2026-01-01T00:00:00.000Z'
+  const entriesId = queryId({
+    read: 'walletEntries',
+    tenantId: 't1',
+    owner: { type: 'user', id: 'u1' },
+    order: 'desc'
+  })
+
+  /** The window a caller names reaches the store as it was written, whole or one-sided. */
+  it('hands the store the window it was asked for', async () => {
+    const from = new Date('2026-01-01T00:00:00.000Z')
+    const to = new Date('2026-01-02T00:00:00.000Z')
+    const both = fake()
+    await listWalletEntries(context(both.store), entriesArgs({ from, to }))
+    expect(argOf(both, 'listEntriesAfter', 0, 1)).toMatchObject({ from, to })
+    const early = fake()
+    await listWalletEntries(context(early.store), entriesArgs({ from }))
+    expect(argOf(early, 'listEntriesAfter', 0, 1)).toMatchObject({ from })
+    expect(argOf(early, 'listEntriesAfter', 0, 1)).not.toHaveProperty('to')
+    const late = fake()
+    await listWalletEntries(context(late.store), entriesArgs({ to }))
+    expect(argOf(late, 'listEntriesAfter', 0, 1)).toMatchObject({ to })
+    expect(argOf(late, 'listEntriesAfter', 0, 1)).not.toHaveProperty('from')
+  })
+
+  /** A cursor of an entries page is the digest of the read, the tenant, the owner, the order and the filter: a hand-built one is accepted. */
+  it('accepts an entries cursor built for this read, at the edges of a sequence number', async () => {
+    for (const seq of ['0', '15', '9223372036854775807']) {
+      const f = fake()
+      await listWalletEntries(
+        context(f.store),
+        entriesArgs({ cursor: encodeCursor(entriesId, [seq, at, 'x']) })
+      )
+      expect(argOf(f, 'listEntriesAfter', 0, 1)).toMatchObject({
+        after: { seq: BigInt(seq), createdAt: new Date(at), id: 'x' }
+      })
+    }
+    const none = fake()
+    await listWalletEntries(
+      context(none.store),
+      entriesArgs({ cursor: encodeCursor(entriesId, ['null', at, 'x']) })
+    )
+    expect(argOf(none, 'listEntriesAfter', 0, 1)).toMatchObject({ after: { seq: null } })
+  })
+
+  /** A sequence number that only starts like one is refused as a cursor, never reaches `BigInt`. */
+  it('refuses an entries cursor whose sequence number is not only digits', async () => {
+    for (const seq of ['12abc', '1x', '-1', '9223372036854775808']) {
+      const f = fake()
+      const error = await refusal(
+        listWalletEntries(
+          context(f.store),
+          entriesArgs({ cursor: encodeCursor(entriesId, [seq, at, 'x']) })
+        )
+      )
+      expect(error.code).toBe('AI_TOKENS_INVALID_QUERY')
+      expect(f.methods.listEntriesAfter).not.toHaveBeenCalled()
+    }
+  })
+
+  /** A wallets cursor built for the tenant read, and one for the across-tenants read, are each accepted by their own read. */
+  it('accepts a wallets cursor built for its own read', async () => {
+    const own = fake()
+    await listWallets(context(own.store), {
+      tenantId: 't1',
+      cursor: encodeCursor(queryId({ read: 'wallets', tenantId: 't1' }), ['t1', 'user', 'u2'])
+    })
+    expect(argOf(own, 'listWallets', 0, 0)).toMatchObject({
+      after: { tenantId: 't1', ownerType: 'user', ownerId: 'u2' }
+    })
+    const across = fake()
+    await listWalletsAcrossTenants(context(across.store), {
+      cursor: encodeCursor(queryId({ read: 'walletsAcrossTenants' }), ['t2', 'user', 'u1'])
+    })
+    expect(argOf(across, 'listWallets', 0, 0)).toMatchObject({
+      after: { tenantId: 't2', ownerType: 'user', ownerId: 'u1' }
+    })
+  })
+
+  /** A tenant that is not text is refused naming `tenantId`, in each read that takes one. */
+  it('names tenantId when it is not usable', async () => {
+    const f = fake()
+    const named = { code: 'AI_TOKENS_INVALID_QUERY', details: { argument: 'tenantId' } }
+    expect(
+      await refusal(listWalletEntries(context(f.store), entriesArgs({ tenantId: '' })))
+    ).toMatchObject(named)
+    expect(await refusal(listWallets(context(f.store), { tenantId: '' }))).toMatchObject(named)
+  })
+
+  /** One row of another tenant among rows of the right one is enough to refuse the page. */
+  it('refuses a page with one row of another tenant among its own', async () => {
+    const f = fake([], {
+      listWallets: jest.fn(() =>
+        Promise.resolve([wallet('t1', 'u1'), wallet('t2', 'u2'), wallet('t1', 'u3')])
+      )
+    })
+    const error = await refusal(listWallets(context(f.store), { tenantId: 't1' }))
+    expect(error).toMatchObject({
+      code: 'AI_TOKENS_STORE_UNAVAILABLE',
+      details: { reason: 'foreign' }
+    })
+  })
+})
+
 describe('a read never writes', () => {
   /** Every read path, run over a store that counts writes, ends with none, whatever the store has and whatever it lacks. */
   it('counts zero writes on every read path', async () => {

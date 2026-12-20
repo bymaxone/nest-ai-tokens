@@ -73,7 +73,24 @@ async function expiringOf(
 ): Promise<AdminWalletExpiring | null> {
   if (store.balanceBreakdown === undefined) return null
   const { buckets } = await settled(store.balanceBreakdown(ref, asOf))
-  const now = asOf.getTime()
+  return expiringAt(buckets, asOf.getTime(), within, credits)
+}
+
+/**
+ * What lapses within a span of an instant: the buckets with something left that expire after it, and the first of them to do so.
+ *
+ * @param buckets The buckets of the balance.
+ * @param now The instant, in milliseconds.
+ * @param within The span, in milliseconds; a bucket that expires exactly at its end counts.
+ * @param credits How to show money in credits.
+ * @returns The span, the amount that lapses within it and the first expiry, which is `null` when no bucket lapses.
+ */
+export function expiringAt(
+  buckets: readonly { readonly remainingNanoUsd: bigint; readonly expiresAt?: Date }[],
+  now: number,
+  within: number,
+  credits: CreditFormat
+): AdminWalletExpiring {
   const live = buckets.flatMap((bucket) =>
     bucket.expiresAt !== undefined &&
     bucket.remainingNanoUsd > 0n &&
@@ -179,9 +196,14 @@ async function summarize(
   }
 }
 
+/** Floor a bigint at zero. Compared with `1n`, not `0n`, so that no other comparison operator gives the same answers. */
+function floorAtZero(value: bigint): bigint {
+  return value < 1n ? 0n : value
+}
+
 function overdraftLeft(context: WalletReadContext, wallet: Wallet): string {
-  const left = context.overdraftNanoUsd + (wallet.balanceNanoUsd < 0n ? wallet.balanceNanoUsd : 0n)
-  return nanoUsdText(left > 0n ? left : 0n)
+  const overdrawn = wallet.balanceNanoUsd - floorAtZero(wallet.balanceNanoUsd)
+  return nanoUsdText(floorAtZero(context.overdraftNanoUsd + overdrawn))
 }
 
 function emptySummary(

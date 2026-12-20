@@ -166,7 +166,8 @@ export function range(
  */
 export function kinds(value: unknown): WalletEntryType[] | undefined {
   if (value === undefined) return undefined
-  const given: readonly unknown[] = Array.isArray(value) ? (value as unknown[]) : []
+  if (!Array.isArray(value)) throw invalid('kinds')
+  const given = value as unknown[]
   const known = WALLET_ENTRY_TYPES.filter((kind) => given.includes(kind))
   if (given.length === 0 || known.length !== given.length) throw invalid('kinds')
   return known
