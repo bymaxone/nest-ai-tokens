@@ -71,7 +71,7 @@ async function shownViews(
  *
  * @param context The context of the read.
  * @param given `tenantId`, and optionally `scopeType`, `scopeId`, `feature`, `includeExpired`, `limit`, `cursor` and `signal`.
- * @returns The page; a budget whose window has no row yet shows zero spend, and an expired budget is left out unless `includeExpired`.
+ * @returns The page; a budget whose window has no row yet shows zero spend, and an expired budget is left out unless `includeExpired`. The core drops expired rows after the store's page, so a page can hold fewer than `limit` items, even none, and still carry a `nextCursor`.
  * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY`, `AI_TOKENS_LIMIT_EXCEEDED`,
  * `AI_TOKENS_NOT_SUPPORTED` or `AI_TOKENS_STORE_UNAVAILABLE`.
  */

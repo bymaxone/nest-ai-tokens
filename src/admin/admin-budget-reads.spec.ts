@@ -309,6 +309,19 @@ describe('listBudgets', () => {
     expect(all.items.map((item) => item.id)).toEqual(['b1', 'b2', 'b3'])
   })
 
+  /** The filter runs after the store's page: a page of expired rows gives no items and still a cursor to the next one. */
+  it('answers no items and a cursor when every row of the store page is expired', async () => {
+    const rows = [
+      budget('b1', { expiresAt: new Date(NOW.getTime() - 1000) }),
+      budget('b2', { expiresAt: new Date(NOW.getTime() - 1000) }),
+      budget('b3')
+    ]
+    const f = fake([], { listByTenant: jest.fn(() => Promise.resolve(rows)) })
+    const page = await listBudgets(context(f.store), { tenantId: 't1', limit: 2 })
+    expect(page.items).toEqual([])
+    expect(page.nextCursor).not.toBeNull()
+  })
+
   /** A spare row means a next page, whose cursor resumes after the last budget shown; a page that ends the listing has none. */
   it('cuts a page, hands out a cursor and resumes after the last budget shown', async () => {
     const created = new Date('2026-01-02T00:00:00.000Z')
