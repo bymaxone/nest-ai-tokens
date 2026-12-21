@@ -56,10 +56,9 @@ function fake(without = false, rows: PriceVersion[] = [price('p1'), price('p2')]
   const methods: Record<string, jest.Mock> = { listPricesAt: jest.fn(() => Promise.resolve(rows)) }
   const writes: Record<string, jest.Mock> = {}
   for (const name of WRITES) writes[name] = jest.fn(() => Promise.reject(new Error('a read wrote')))
-  const store: Record<string, unknown> = { ...makeFullStore(), ...writes, ...methods }
-  if (without) delete store.listPricesAt
+  const store: IAiTokensStore = { ...makeFullStore(), ...writes, ...(without ? {} : methods) }
   return {
-    store: store as unknown as IAiTokensStore,
+    store,
     methods,
     writes: () => WRITES.reduce((sum, name) => sum + (writes[name]?.mock.calls.length ?? 0), 0)
   }

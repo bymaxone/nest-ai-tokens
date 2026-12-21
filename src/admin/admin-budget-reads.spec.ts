@@ -72,12 +72,23 @@ function fake(without: readonly string[] = [], over: Record<string, jest.Mock> =
   )
   const writes: Record<string, jest.Mock> = {}
   for (const name of WRITES) writes[name] = jest.fn(() => Promise.reject(new Error('a read wrote')))
-  const store: Record<string, unknown> = { ...makeFullStore(), ...writes, ...kept }
-  const remaining = Object.fromEntries(
-    Object.entries(store).filter(([name]) => !without.includes(name))
-  )
+  // The full store minus the three optional budget reads, which are put back only when `without` keeps them.
+  const { findBudgetById: _find, getWindow: _window, ...rest } = makeFullStore()
+  const remaining: IAiTokensStore = {
+    ...rest,
+    ...writes,
+    ...(without.includes('listByTenant') || methods.listByTenant === undefined
+      ? {}
+      : { listByTenant: methods.listByTenant }),
+    ...(without.includes('findBudgetById') || methods.findBudgetById === undefined
+      ? {}
+      : { findBudgetById: methods.findBudgetById }),
+    ...(without.includes('getWindow') || methods.getWindow === undefined
+      ? {}
+      : { getWindow: methods.getWindow })
+  }
   return {
-    store: remaining as unknown as IAiTokensStore,
+    store: remaining,
     methods: kept,
     writes: () => WRITES.reduce((sum, name) => sum + (writes[name]?.mock.calls.length ?? 0), 0)
   }
