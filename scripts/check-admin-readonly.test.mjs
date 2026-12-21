@@ -69,6 +69,8 @@ const READS = new Set([
   'findMatching',
   'findStaleReferences',
   'getWindow',
+  'listByTenant',
+  'listPricesAt',
   'findByIdempotencyKey',
   'findById',
   'findByIdForTenant',
