@@ -216,13 +216,13 @@ importers:
     devDependencies:
       '@apollo/server':
         specifier: ^5.5.4
-        version: 5.5.4(graphql@16.15.0)(supports-color@8.1.1)
+        version: 5.5.4(graphql@17.1.0)(supports-color@8.1.1)
       '@arethetypeswrong/cli':
         specifier: ^0.18.5
         version: 0.18.5
       '@as-integrations/express5':
         specifier: ^1.1.2
-        version: 1.1.2(@apollo/server@5.5.4(graphql@16.15.0)(supports-color@8.1.1))(express@5.3.0(supports-color@8.1.1))
+        version: 1.1.2(@apollo/server@5.5.4(graphql@17.1.0)(supports-color@8.1.1))(express@5.3.0(supports-color@8.1.1))
       '@bymax-one/nest-core':
         specifier: ^1.8.4
         version: 1.8.4(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@opentelemetry/api@1.10.0)(@prometheus-io/client@0.16.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -237,7 +237,7 @@ importers:
         version: 10.0.1(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))
       '@nestjs/apollo':
         specifier: ^14.2.2
-        version: 14.2.2(@apollo/server@5.5.4(graphql@16.15.0)(supports-color@8.1.1))(@as-integrations/express5@1.1.2(@apollo/server@5.5.4(graphql@16.15.0)(supports-color@8.1.1))(express@5.3.0(supports-color@8.1.1)))(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@nestjs/graphql@14.2.2(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@typescript/typescript6@6.0.2)(graphql@16.15.0)(reflect-metadata@0.2.2))(graphql@16.15.0)
+        version: 14.2.2(@apollo/server@5.5.4(graphql@17.1.0)(supports-color@8.1.1))(@as-integrations/express5@1.1.2(@apollo/server@5.5.4(graphql@17.1.0)(supports-color@8.1.1))(express@5.3.0(supports-color@8.1.1)))(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@nestjs/graphql@14.2.2(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@typescript/typescript6@6.0.2)(graphql@17.1.0)(reflect-metadata@0.2.2))(graphql@17.1.0)
       '@nestjs/common':
         specifier: ^12.6.3
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
@@ -249,7 +249,7 @@ importers:
         version: 12.0.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)
       '@nestjs/graphql':
         specifier: ^14.2.2
-        version: 14.2.2(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@typescript/typescript6@6.0.2)(graphql@16.15.0)(reflect-metadata@0.2.2)
+        version: 14.2.2(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@typescript/typescript6@6.0.2)(graphql@17.1.0)(reflect-metadata@0.2.2)
       '@nestjs/microservices':
         specifier: ^12.6.3
         version: 12.6.3(@grpc/grpc-js@1.14.7)(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@nestjs/websockets@12.6.3)(ioredis@6.1.1(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -320,8 +320,8 @@ importers:
         specifier: ^17.15.0
         version: 17.15.0
       graphql:
-        specifier: ^16.15.0
-        version: 16.15.0
+        specifier: ^17.1.0
+        version: 17.1.0
       husky:
         specifier: ^9.1.7
         version: 9.1.7
@@ -3817,9 +3817,9 @@ packages:
       ws:
         optional: true
 
-  graphql@16.15.0:
-    resolution: {integrity: sha512-32kz9FecohDiC/tgcViwnRXM7HFBVTPiW7pHO+DikKOI5KjhU/jNULOReXsrFqt2WAYbE9xFXsTffJw6iTO8qw==}
-    engines: {node: ^12.22.0 || ^14.16.0 || ^16.0.0 || >=17.0.0}
+  graphql@17.1.0:
+    resolution: {integrity: sha512-JKCOa7rSQNrket/JFhuua86hljUO+IIpyUHfKxlKD6FEfbrLX8jc1FDrA0KPKI+s8OspBCF/5npYccAICHXPpQ==}
+    engines: {node: ^22.0.0 || ^24.0.0 || >=26.0.0}
 
   handlebars@4.7.10:
     resolution: {integrity: sha512-P5VJMVM7qgBn6vjXMw8WG9uVI+ncf2pi72j4de4yz5ZULLj2RGqLYaKOYGsgyrViQ0tePOVlN1tDCCXXtFqXKg==}
@@ -5479,9 +5479,9 @@ snapshots:
 
   '@andrewbranch/untar.js@1.0.3': {}
 
-  '@apollo/cache-control-types@1.1.0(graphql@16.15.0)':
+  '@apollo/cache-control-types@1.1.0(graphql@17.1.0)':
     dependencies:
-      graphql: 16.15.0
+      graphql: 17.1.0
 
   '@apollo/protobufjs@1.2.8':
     dependencies:
@@ -5498,35 +5498,35 @@ snapshots:
       '@types/long': 4.0.2
       long: 4.0.0
 
-  '@apollo/server-gateway-interface@2.2.0(graphql@16.15.0)':
+  '@apollo/server-gateway-interface@2.2.0(graphql@17.1.0)':
     dependencies:
       '@apollo/usage-reporting-protobuf': 4.1.2
       '@apollo/utils.fetcher': 3.1.0
       '@apollo/utils.keyvaluecache': 4.0.0
       '@apollo/utils.logger': 3.0.0
-      graphql: 16.15.0
+      graphql: 17.1.0
 
-  '@apollo/server@5.5.4(graphql@16.15.0)(supports-color@8.1.1)':
+  '@apollo/server@5.5.4(graphql@17.1.0)(supports-color@8.1.1)':
     dependencies:
-      '@apollo/cache-control-types': 1.1.0(graphql@16.15.0)
-      '@apollo/server-gateway-interface': 2.2.0(graphql@16.15.0)
+      '@apollo/cache-control-types': 1.1.0(graphql@17.1.0)
+      '@apollo/server-gateway-interface': 2.2.0(graphql@17.1.0)
       '@apollo/usage-reporting-protobuf': 4.1.2
       '@apollo/utils.createhash': 3.0.1
       '@apollo/utils.fetcher': 3.1.0
       '@apollo/utils.isnodelike': 3.0.0
       '@apollo/utils.keyvaluecache': 4.0.0
       '@apollo/utils.logger': 3.0.0
-      '@apollo/utils.usagereporting': 2.1.0(graphql@16.15.0)
+      '@apollo/utils.usagereporting': 2.1.0(graphql@17.1.0)
       '@apollo/utils.withrequired': 3.0.0
-      '@graphql-tools/merge': 9.2.4(graphql@16.15.0)
-      '@graphql-tools/schema': 10.1.1(graphql@16.15.0)
-      '@graphql-tools/utils': 12.1.0(graphql@16.15.0)
+      '@graphql-tools/merge': 9.2.4(graphql@17.1.0)
+      '@graphql-tools/schema': 10.1.1(graphql@17.1.0)
+      '@graphql-tools/utils': 12.1.0(graphql@17.1.0)
       async-retry: 1.3.3
       body-parser: 2.4.0(supports-color@8.1.1)
       content-type: 1.0.5
       cors: 2.8.6
       finalhandler: 2.1.1(supports-color@8.1.1)
-      graphql: 16.15.0
+      graphql: 17.1.0
       loglevel: 1.9.2
       lru-cache: 11.5.2
       negotiator: 1.1.0
@@ -5543,9 +5543,9 @@ snapshots:
       '@apollo/utils.isnodelike': 3.0.0
       sha.js: 2.4.12
 
-  '@apollo/utils.dropunuseddefinitions@2.0.1(graphql@16.15.0)':
+  '@apollo/utils.dropunuseddefinitions@2.0.1(graphql@17.1.0)':
     dependencies:
-      graphql: 16.15.0
+      graphql: 17.1.0
 
   '@apollo/utils.fetcher@3.1.0': {}
 
@@ -5558,32 +5558,32 @@ snapshots:
 
   '@apollo/utils.logger@3.0.0': {}
 
-  '@apollo/utils.printwithreducedwhitespace@2.0.1(graphql@16.15.0)':
+  '@apollo/utils.printwithreducedwhitespace@2.0.1(graphql@17.1.0)':
     dependencies:
-      graphql: 16.15.0
+      graphql: 17.1.0
 
-  '@apollo/utils.removealiases@2.0.1(graphql@16.15.0)':
+  '@apollo/utils.removealiases@2.0.1(graphql@17.1.0)':
     dependencies:
-      graphql: 16.15.0
+      graphql: 17.1.0
 
-  '@apollo/utils.sortast@2.0.1(graphql@16.15.0)':
+  '@apollo/utils.sortast@2.0.1(graphql@17.1.0)':
     dependencies:
-      graphql: 16.15.0
+      graphql: 17.1.0
       lodash.sortby: 4.7.0
 
-  '@apollo/utils.stripsensitiveliterals@2.0.1(graphql@16.15.0)':
+  '@apollo/utils.stripsensitiveliterals@2.0.1(graphql@17.1.0)':
     dependencies:
-      graphql: 16.15.0
+      graphql: 17.1.0
 
-  '@apollo/utils.usagereporting@2.1.0(graphql@16.15.0)':
+  '@apollo/utils.usagereporting@2.1.0(graphql@17.1.0)':
     dependencies:
       '@apollo/usage-reporting-protobuf': 4.1.2
-      '@apollo/utils.dropunuseddefinitions': 2.0.1(graphql@16.15.0)
-      '@apollo/utils.printwithreducedwhitespace': 2.0.1(graphql@16.15.0)
-      '@apollo/utils.removealiases': 2.0.1(graphql@16.15.0)
-      '@apollo/utils.sortast': 2.0.1(graphql@16.15.0)
-      '@apollo/utils.stripsensitiveliterals': 2.0.1(graphql@16.15.0)
-      graphql: 16.15.0
+      '@apollo/utils.dropunuseddefinitions': 2.0.1(graphql@17.1.0)
+      '@apollo/utils.printwithreducedwhitespace': 2.0.1(graphql@17.1.0)
+      '@apollo/utils.removealiases': 2.0.1(graphql@17.1.0)
+      '@apollo/utils.sortast': 2.0.1(graphql@17.1.0)
+      '@apollo/utils.stripsensitiveliterals': 2.0.1(graphql@17.1.0)
+      graphql: 17.1.0
 
   '@apollo/utils.withrequired@3.0.0': {}
 
@@ -5608,9 +5608,9 @@ snapshots:
       typescript: 5.6.1-rc
       validate-npm-package-name: 5.0.1
 
-  '@as-integrations/express5@1.1.2(@apollo/server@5.5.4(graphql@16.15.0)(supports-color@8.1.1))(express@5.3.0(supports-color@8.1.1))':
+  '@as-integrations/express5@1.1.2(@apollo/server@5.5.4(graphql@17.1.0)(supports-color@8.1.1))(express@5.3.0(supports-color@8.1.1))':
     dependencies:
-      '@apollo/server': 5.5.4(graphql@16.15.0)(supports-color@8.1.1)
+      '@apollo/server': 5.5.4(graphql@17.1.0)(supports-color@8.1.1)
       express: 5.3.0(supports-color@8.1.1)
 
   '@babel/code-frame@7.29.7':
@@ -6340,43 +6340,43 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@graphql-tools/merge@9.2.4(graphql@16.15.0)':
+  '@graphql-tools/merge@9.2.4(graphql@17.1.0)':
     dependencies:
-      '@graphql-tools/utils': 12.1.0(graphql@16.15.0)
-      graphql: 16.15.0
+      '@graphql-tools/utils': 12.1.0(graphql@17.1.0)
+      graphql: 17.1.0
       tslib: 2.8.1
 
-  '@graphql-tools/merge@9.2.8(graphql@16.15.0)':
+  '@graphql-tools/merge@9.2.8(graphql@17.1.0)':
     dependencies:
-      '@graphql-tools/utils': 12.1.0(graphql@16.15.0)
-      graphql: 16.15.0
+      '@graphql-tools/utils': 12.1.0(graphql@17.1.0)
+      graphql: 17.1.0
       tslib: 2.8.1
 
-  '@graphql-tools/schema@10.1.1(graphql@16.15.0)':
+  '@graphql-tools/schema@10.1.1(graphql@17.1.0)':
     dependencies:
-      '@graphql-tools/merge': 9.2.4(graphql@16.15.0)
-      '@graphql-tools/utils': 12.1.0(graphql@16.15.0)
-      graphql: 16.15.0
+      '@graphql-tools/merge': 9.2.4(graphql@17.1.0)
+      '@graphql-tools/utils': 12.1.0(graphql@17.1.0)
+      graphql: 17.1.0
       tslib: 2.8.1
 
-  '@graphql-tools/schema@10.1.5(graphql@16.15.0)':
+  '@graphql-tools/schema@10.1.5(graphql@17.1.0)':
     dependencies:
-      '@graphql-tools/merge': 9.2.8(graphql@16.15.0)
-      '@graphql-tools/utils': 12.1.0(graphql@16.15.0)
-      graphql: 16.15.0
+      '@graphql-tools/merge': 9.2.8(graphql@17.1.0)
+      '@graphql-tools/utils': 12.1.0(graphql@17.1.0)
+      graphql: 17.1.0
       tslib: 2.8.1
 
-  '@graphql-tools/utils@12.1.0(graphql@16.15.0)':
+  '@graphql-tools/utils@12.1.0(graphql@17.1.0)':
     dependencies:
-      '@graphql-typed-document-node/core': 3.2.0(graphql@16.15.0)
+      '@graphql-typed-document-node/core': 3.2.0(graphql@17.1.0)
       '@whatwg-node/promise-helpers': 2.0.2
       cross-inspect: 1.0.1
-      graphql: 16.15.0
+      graphql: 17.1.0
       tslib: 2.8.1
 
-  '@graphql-typed-document-node/core@3.2.0(graphql@16.15.0)':
+  '@graphql-typed-document-node/core@3.2.0(graphql@17.1.0)':
     dependencies:
-      graphql: 16.15.0
+      graphql: 17.1.0
 
   '@grpc/grpc-js@1.14.7':
     dependencies:
@@ -6815,18 +6815,18 @@ snapshots:
       '@tybys/wasm-util': 0.10.3
     optional: true
 
-  '@nestjs/apollo@14.2.2(@apollo/server@5.5.4(graphql@16.15.0)(supports-color@8.1.1))(@as-integrations/express5@1.1.2(@apollo/server@5.5.4(graphql@16.15.0)(supports-color@8.1.1))(express@5.3.0(supports-color@8.1.1)))(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@nestjs/graphql@14.2.2(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@typescript/typescript6@6.0.2)(graphql@16.15.0)(reflect-metadata@0.2.2))(graphql@16.15.0)':
+  '@nestjs/apollo@14.2.2(@apollo/server@5.5.4(graphql@17.1.0)(supports-color@8.1.1))(@as-integrations/express5@1.1.2(@apollo/server@5.5.4(graphql@17.1.0)(supports-color@8.1.1))(express@5.3.0(supports-color@8.1.1)))(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@nestjs/graphql@14.2.2(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@typescript/typescript6@6.0.2)(graphql@17.1.0)(reflect-metadata@0.2.2))(graphql@17.1.0)':
     dependencies:
-      '@apollo/server': 5.5.4(graphql@16.15.0)(supports-color@8.1.1)
+      '@apollo/server': 5.5.4(graphql@17.1.0)(supports-color@8.1.1)
       '@nestjs/common': 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
       '@nestjs/core': 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/microservices@12.6.3)(@nestjs/platform-express@12.6.3)(@nestjs/websockets@12.6.3)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@nestjs/graphql': 14.2.2(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@typescript/typescript6@6.0.2)(graphql@16.15.0)(reflect-metadata@0.2.2)
-      graphql: 16.15.0
+      '@nestjs/graphql': 14.2.2(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@typescript/typescript6@6.0.2)(graphql@17.1.0)(reflect-metadata@0.2.2)
+      graphql: 17.1.0
       iterall: 1.3.0
       lodash.omit: 4.18.0
       tslib: 2.8.1
     optionalDependencies:
-      '@as-integrations/express5': 1.1.2(@apollo/server@5.5.4(graphql@16.15.0)(supports-color@8.1.1))(express@5.3.0(supports-color@8.1.1))
+      '@as-integrations/express5': 1.1.2(@apollo/server@5.5.4(graphql@17.1.0)(supports-color@8.1.1))(express@5.3.0(supports-color@8.1.1))
 
   '@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)':
     dependencies:
@@ -6862,19 +6862,19 @@ snapshots:
       '@nestjs/core': 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/microservices@12.6.3)(@nestjs/platform-express@12.6.3)(@nestjs/websockets@12.6.3)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       eventemitter2: 6.4.9
 
-  '@nestjs/graphql@14.2.2(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@typescript/typescript6@6.0.2)(graphql@16.15.0)(reflect-metadata@0.2.2)':
+  '@nestjs/graphql@14.2.2(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@typescript/typescript6@6.0.2)(graphql@17.1.0)(reflect-metadata@0.2.2)':
     dependencies:
-      '@graphql-tools/merge': 9.2.8(graphql@16.15.0)
-      '@graphql-tools/schema': 10.1.5(graphql@16.15.0)
-      '@graphql-tools/utils': 12.1.0(graphql@16.15.0)
+      '@graphql-tools/merge': 9.2.8(graphql@17.1.0)
+      '@graphql-tools/schema': 10.1.5(graphql@17.1.0)
+      '@graphql-tools/utils': 12.1.0(graphql@17.1.0)
       '@nestjs/common': 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
       '@nestjs/core': 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/microservices@12.6.3)(@nestjs/platform-express@12.6.3)(@nestjs/websockets@12.6.3)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/mapped-types': 12.0.1(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(reflect-metadata@0.2.2)
       chokidar: 4.0.3
       es-toolkit: 1.53.2
-      graphql: 16.15.0
-      graphql-tag: 2.12.7(graphql@16.15.0)
-      graphql-ws: 6.4.2(graphql@16.15.0)(ws@8.23.1)
+      graphql: 17.1.0
+      graphql-tag: 2.12.7(graphql@17.1.0)
+      graphql-ws: 6.4.2(graphql@17.1.0)(ws@8.23.1)
       normalize-path: 3.0.0
       reflect-metadata: 0.2.2
       tinyglobby: 0.2.17
@@ -9017,18 +9017,18 @@ snapshots:
 
   graphmatch@1.1.1: {}
 
-  graphql-tag@2.12.7(graphql@16.15.0):
+  graphql-tag@2.12.7(graphql@17.1.0):
     dependencies:
-      graphql: 16.15.0
+      graphql: 17.1.0
       tslib: 2.8.1
 
-  graphql-ws@6.4.2(graphql@16.15.0)(ws@8.23.1):
+  graphql-ws@6.4.2(graphql@17.1.0)(ws@8.23.1):
     dependencies:
-      graphql: 16.15.0
+      graphql: 17.1.0
     optionalDependencies:
       ws: 8.23.1
 
-  graphql@16.15.0: {}
+  graphql@17.1.0: {}
 
   handlebars@4.7.10:
     dependencies:
