@@ -134,7 +134,11 @@ export interface BudgetListQuery {
   feature?: string
   /** `false`: leave out a budget whose `expiresAt` is at or before `now`. */
   includeExpired: boolean
-  /** The instant `includeExpired` is judged at. */
+  /**
+   * The instant `includeExpired` is judged at. A store may ignore it and return expired budgets too: the caller
+   * drops every budget whose `expiresAt` is at or before `now` when `includeExpired` is `false`, and never relies on the
+   * store to have done so.
+   */
   now: Date
   /** The most budgets to return. */
   limit: number

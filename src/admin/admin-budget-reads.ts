@@ -47,6 +47,26 @@ async function withStatus(
 }
 
 /**
+ * The views of a page of budgets, one at a time. The store is asked to leave expired budgets out and the core does not
+ * trust it to: a budget it still returned, whose `expiresAt` is at or before `now`, is dropped here unless expired ones are asked for.
+ */
+async function shownViews(
+  context: AdminReadContext,
+  getWindow: WindowReader,
+  page: readonly Budget[],
+  includeExpired: boolean,
+  now: Date
+): Promise<BudgetView[]> {
+  const items: BudgetView[] = []
+  for (const budget of page) {
+    const ended = budget.expiresAt !== undefined && budget.expiresAt.getTime() <= now.getTime()
+    if (ended && !includeExpired) continue
+    items.push(await withStatus(context, getWindow, budget, now))
+  }
+  return items
+}
+
+/**
  * One page of the budgets of one tenant, oldest first, each with the status of its current window.
  *
  * @param context The context of the read.
@@ -92,8 +112,7 @@ export async function listBudgets(
     if (rows.some((row) => row.tenantId !== tenantId)) throw foreignRow()
     const page = rows.slice(0, limit)
     const last = page[page.length - 1]
-    const items: BudgetView[] = []
-    for (const budget of page) items.push(await withStatus(context, getWindow, budget, now))
+    const items = await shownViews(context, getWindow, page, includeExpired, now)
     return {
       items,
       nextCursor:
