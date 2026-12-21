@@ -17,6 +17,10 @@ import { withBound } from './admin-time'
 export interface AdminReadContext {
   readonly store: IAiTokensStore
   readonly wallets: ResolvedAiTokensOptions['wallets']
+  /** The budget options; a context without them is one of a module with no budgets. */
+  readonly budgets?: ResolvedAiTokensOptions['budgets']
+  /** The clock a read judges a window or a price at; the system clock when absent. */
+  readonly now?: () => Date
   readonly bounds: ResolvedAdminOptions
 }
 
@@ -51,6 +55,41 @@ export function requireWallets(context: AdminReadContext): WalletReadContext {
     credits: { rate: wallets.creditRateNanoUsd, decimals: context.bounds.creditDecimals },
     overdraftNanoUsd: wallets.overdraftNanoUsd
   }
+}
+
+/**
+ * The refusal of a budget read when the module has no budgets.
+ *
+ * @param context The context of the read.
+ * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` naming `budgets`.
+ */
+export function requireBudgets(context: AdminReadContext): void {
+  if (context.budgets?.enabled !== true) {
+    throw new AiTokensException('AI_TOKENS_FEATURE_DISABLED', undefined, { feature: 'budgets' })
+  }
+}
+
+/**
+ * The credit figures of a read, or `undefined` while wallets are off and no rate defines a credit.
+ *
+ * @param context The context of the read.
+ * @returns The rate and the digits to show.
+ */
+export function creditFormatOf(context: AdminReadContext): CreditFormat | undefined {
+  const { wallets } = context
+  return wallets.enabled
+    ? { rate: wallets.creditRateNanoUsd, decimals: context.bounds.creditDecimals }
+    : undefined
+}
+
+/**
+ * The instant a read judges a window or a price at.
+ *
+ * @param context The context of the read.
+ * @returns A new `Date` of the context's clock, or of the system clock.
+ */
+export function readNow(context: AdminReadContext): Date {
+  return context.now === undefined ? new Date() : context.now()
 }
 
 /**

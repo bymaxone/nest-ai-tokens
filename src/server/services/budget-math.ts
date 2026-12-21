@@ -175,7 +175,15 @@ export function budgetRow(row: Budget | null): Budget | null {
   return row === null ? null : fieldsOf(row, BUDGET_FIELDS)
 }
 
-/** Assemble a {@link BudgetStatus} from a budget and its located window (§10.6). */
+/**
+ * Assemble a {@link BudgetStatus} from a budget and its located window (§10.6).
+ *
+ * @param budget The budget the status describes.
+ * @param windowStart The start of the window, as {@link windowStartFor} gives it.
+ * @param resetsAt The instant the window resets, as {@link resetsAtFor} gives it, or `null` for a `'total'` window.
+ * @param spend What the window has spent so far.
+ * @returns The limits, spend, remainder and used share of the window; it reads nothing and writes nothing.
+ */
 export function buildStatus(
   budget: Budget,
   windowStart: Date,

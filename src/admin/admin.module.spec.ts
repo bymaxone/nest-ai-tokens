@@ -339,4 +339,45 @@ describe('BymaxAiTokensAdminModule', () => {
       'AI_TOKENS_INVALID_QUERY'
     ])
   })
+
+  /** Each budget and price read of the service reaches the store with the module's options: budgets off, a missing method and a real answer. */
+  it('delegates the budget and price reads', async () => {
+    const off = (await boot({})).get(AiTokensAdminService)
+    const refusals = await Promise.all(
+      [off.listBudgets({ tenantId: 't1' }), off.getBudget({ tenantId: 't1', budgetId: 'b1' })].map(
+        (read) =>
+          read.then(
+            () => 'none',
+            (error: unknown) => codeOf(error as AiTokensException)
+          )
+      )
+    )
+    expect(refusals).toEqual(['AI_TOKENS_FEATURE_DISABLED', 'AI_TOKENS_FEATURE_DISABLED'])
+    const bare = (await boot({ budgets: {} })).get(AiTokensAdminService)
+    const missing = await bare.listPrices({}).then(
+      () => 'none',
+      (error: unknown) => codeOf(error as AiTokensException)
+    )
+    expect(missing).toBe('AI_TOKENS_NOT_SUPPORTED')
+    const budget = {
+      id: 'b1',
+      tenantId: 't1',
+      scope: { type: 'user', id: 'u1' },
+      limitNanoUsd: 1_000_000_000n,
+      window: 'total',
+      softThresholds: [],
+      policy: 'block',
+      createdAt: new Date(0)
+    }
+    const store = Object.assign(makeStore(), {
+      listByTenant: () => Promise.resolve([budget]),
+      findBudgetById: () => Promise.resolve(budget),
+      getWindow: () => Promise.resolve(null),
+      listPricesAt: () => Promise.resolve([])
+    })
+    const served = (await boot({ budgets: {} }, undefined, store)).get(AiTokensAdminService)
+    expect((await served.listBudgets({ tenantId: 't1' })).items).toHaveLength(1)
+    expect((await served.getBudget({ tenantId: 't1', budgetId: 'b1' }))?.id).toBe('b1')
+    expect((await served.listPrices({})).items).toEqual([])
+  })
 })

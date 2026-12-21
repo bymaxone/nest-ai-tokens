@@ -32,7 +32,7 @@ export type UsageMeasure = (typeof USAGE_MEASURES)[number]
 const MAX_DIMENSIONS = 2
 
 /** The scope kinds a record may be billed to. */
-const SCOPE_TYPES: readonly MeteringScope['type'][] = ['tenant', 'team', 'user', 'key']
+export const SCOPE_TYPES: readonly MeteringScope['type'][] = ['tenant', 'team', 'user', 'key']
 
 /** What a caller may narrow a usage read by. Every member is optional and a member that is given is applied. */
 export interface UsageFilters {
@@ -44,7 +44,12 @@ export interface UsageFilters {
   readonly isSystemCost?: boolean
 }
 
-function oneOf<T extends string>(argument: string, value: unknown, allowed: readonly T[]): T {
+/** `value` when it is one of `allowed`, or a refusal naming `argument`. */
+export function oneOf<T extends string>(
+  argument: string,
+  value: unknown,
+  allowed: readonly T[]
+): T {
   const found = allowed.find((candidate) => candidate === value)
   if (found === undefined) throw invalid(argument)
   return found
