@@ -109,6 +109,13 @@ export interface ILedgerStore {
    */
   findById(id: string): Promise<UsageRecord | null>
   /**
+   * OPTIONAL read of one record by its id inside one tenant, for the `./admin` reads: `null` when no such record exists in that tenant,
+   * including when the id belongs to another tenant. Unlike {@link ILedgerStore.findById} the tenant is part of the key, so a caller
+   * that holds an id from elsewhere cannot read another tenant's record. A store that omits it makes `getUsageRecord` answer
+   * `AI_TOKENS_NOT_SUPPORTED`.
+   */
+  findByIdForTenant?(tenantId: string, id: string): Promise<UsageRecord | null>
+  /**
    * Rows whose marker was written before `olderThan` and not yet cleared, oldest first. Required: the owed-effects sweep
    * finishes the effects of a row whose write committed and whose legs did not, and it cannot run without the marker.
    */

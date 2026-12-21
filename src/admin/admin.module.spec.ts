@@ -218,6 +218,20 @@ describe('BymaxAiTokensAdminModule', () => {
     })
   })
 
+  /** The usage reads of the service reach the store's own methods. */
+  it('delegates the usage reads to the store', async () => {
+    const summarize = jest.fn(() => Promise.resolve([]))
+    const findByIdForTenant = jest.fn(() => Promise.resolve(null))
+    const store = Object.assign(makeStore(), { summarize, findByIdForTenant })
+    const service = (await boot({}, undefined, store)).get(AiTokensAdminService)
+    const from = new Date('2026-02-01T00:00:00.000Z')
+    const to = new Date('2026-02-02T00:00:00.000Z')
+    const page = await service.summarizeUsage({ tenantId: 't1', from, to, groupBy: ['feature'] })
+    expect(page).toMatchObject({ items: [], nextCursor: null })
+    expect(await service.getUsageRecord({ tenantId: 't1', recordId: 'r1' })).toBeNull()
+    expect(findByIdForTenant).toHaveBeenCalledWith('t1', 'r1')
+  })
+
   /** The module-level flag is accepted next to the read options and is not one of them. */
   it('accepts isGlobal next to the read options', async () => {
     const service = (await boot({}, { isGlobal: false, maxGroups: 9 })).get(AiTokensAdminService)

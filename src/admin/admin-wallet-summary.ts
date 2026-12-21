@@ -6,12 +6,20 @@
  * @layer admin
  */
 
-import { AiTokensException, settled } from '@bymax-one/nest-ai-tokens'
+import { settled } from '@bymax-one/nest-ai-tokens'
 import type { IAiTokensStore, IWalletStore, Wallet, WalletRef } from '@bymax-one/nest-ai-tokens'
 import { creditsText, nanoUsdText } from './admin-money'
-import { bounded, requireMethod, requireWallets } from './admin-reads-common'
+import { bounded, foreignRow, requireMethod, requireWallets } from './admin-reads-common'
 import type { AdminReadContext, CreditFormat, WalletReadContext } from './admin-reads-common'
-import { abortSignal, expiringWithin, owner, params, text, window } from './admin-validation'
+import {
+  abortSignal,
+  beforeEnd,
+  expiringWithin,
+  owner,
+  params,
+  text,
+  window
+} from './admin-validation'
 import type {
   AdminWalletExpiring,
   AdminWalletHeld,
@@ -121,14 +129,6 @@ export function expiringAt(
 
 type Summarize = NonNullable<IAiTokensStore['summarize']>
 
-/**
- * The last instant a ledger filter should keep for a period that ends before `end`. A period excludes its end, while a ledger filter keeps a
- * record at its own `to`, so the filter is given the millisecond before it.
- */
-function beforeEnd(end: Date): Date {
-  return new Date(end.getTime() - 1)
-}
-
 async function spentOf(
   read: Read,
   summarizeUsage: Summarize | undefined,
@@ -204,7 +204,7 @@ async function summarize(
   const owned = { type: query.ref.ownerType, id: query.ref.ownerId }
   if (wallet === null) return emptySummary(context, query, asOf, credits)
   if (wallet.tenantId !== query.ref.tenantId) {
-    throw new AiTokensException('AI_TOKENS_STORE_UNAVAILABLE', undefined, { reason: 'foreign' })
+    throw foreignRow()
   }
   const balance = money(wallet.balanceNanoUsd, credits)
   const spent = await spentOf(read, usage, query, credits)

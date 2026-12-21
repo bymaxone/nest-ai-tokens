@@ -71,6 +71,7 @@ const READS = new Set([
   'getWindow',
   'findByIdempotencyKey',
   'findById',
+  'findByIdForTenant',
   'findEffectsOwed',
   'findEffectsOwedFor',
   'findExpiredHolds',

@@ -73,6 +73,16 @@ export function requireMethod<K extends keyof IAiTokensStore>(
   return (found as (...given: unknown[]) => unknown).bind(store) as NonNullable<IAiTokensStore[K]>
 }
 
+/** The refusal of a store that failed or answered what its port does not allow; nothing of its failure is shown. */
+export function storeFailed(): AiTokensException {
+  return new AiTokensException('AI_TOKENS_STORE_UNAVAILABLE', undefined, { reason: 'failed' })
+}
+
+/** The refusal of a row that belongs to another tenant than the one asked for. */
+export function foreignRow(): AiTokensException {
+  return new AiTokensException('AI_TOKENS_STORE_UNAVAILABLE', undefined, { reason: 'foreign' })
+}
+
 /**
  * Runs the work of a read under the time limit and the caller's signal. A failure of the store that is not already a typed error becomes
  * `AI_TOKENS_STORE_UNAVAILABLE`, so a driver's message never reaches a caller.
@@ -94,7 +104,7 @@ export function bounded<T>(
         return await settled(work(stop))
       } catch (error) {
         if (error instanceof AiTokensException) throw error
-        throw new AiTokensException('AI_TOKENS_STORE_UNAVAILABLE', undefined, { reason: 'failed' })
+        throw storeFailed()
       }
     },
     context.bounds.timeoutMs,

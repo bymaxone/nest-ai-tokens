@@ -8,6 +8,7 @@ import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import { resolveAdminOptions } from './admin-options'
 import {
   abortSignal,
+  beforeEnd,
   DEFAULT_EXPIRING_WITHIN_MS,
   expiringWithin,
   kinds,
@@ -68,6 +69,12 @@ describe('text', () => {
     ['a string with a line feed', 'a\nb'],
     ['a string with a DEL', 'a\u007fb'],
     ['a string with a C1 control', 'a\u0085b'],
+    ['a string with a right-to-left override', 'a\u202eb'],
+    ['a string with a zero-width space', 'a\u200bb'],
+    ['a string with a word joiner', 'a\u2060b'],
+    ['a string with a byte order mark', 'a\ufeffb'],
+    ['a string with a line separator', 'a\u2028b'],
+    ['a string with a paragraph separator', 'a\u2029b'],
     ['a string with a lone high surrogate', 'a\ud800b'],
     ['a string with a lone low surrogate', 'a\udc00b'],
     ['a number', 7],
@@ -287,5 +294,14 @@ describe('ownerType', () => {
     expect(ownerType('team')).toBe('team')
     expect(refusal(() => ownerType('key')).argument).toBe('ownerType')
     expect(refusal(() => ownerType(3)).argument).toBe('ownerType')
+  })
+})
+
+describe('beforeEnd', () => {
+  /** An exclusive end becomes the last millisecond a store's inclusive end may hold, and the argument is left alone. */
+  it('is one millisecond before the end and leaves the end as it was', () => {
+    const end = new Date('2026-02-02T00:00:00.000Z')
+    expect(beforeEnd(end).toISOString()).toBe('2026-02-01T23:59:59.999Z')
+    expect(end.toISOString()).toBe('2026-02-02T00:00:00.000Z')
   })
 })

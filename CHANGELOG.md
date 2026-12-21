@@ -17,6 +17,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 - The `./admin` subpath (#404): `BymaxAiTokensAdminModule.forRoot` and `forRootAsync`, and `AiTokensAdminService`. The options are validated at boot (`AI_TOKENS_INVALID_CONFIG`). **Apply:** none; a host that does not import the module is unchanged.
 - `scopeToWalletRef` and the type `ResolvedAiTokensOptions` are exported from the main entry. **Apply:** none; they are read-only helpers, and the scope must come from a verified auth context.
 - `settled` is exported from the main entry: exported for the /admin subpath; not part of the supported API.
+- `AiTokensAdminService.summarizeUsage` and `getUsageRecord` (#404): one tenant's usage grouped by one or two dimensions with the totals of the whole filter, and one usage record as a view without its idempotency key, request id or hash chain. `ILedgerStore.findByIdForTenant?` is a new optional method that `getUsageRecord` needs. **Apply:** none for a host that does not call them; a custom store adds `findByIdForTenant(tenantId, id)`, which answers `null` for another tenant's id. Known limit: the store computes every group before the `maxGroups` refusal.
 - `pnpm check:admin-readonly`, a source scan that keeps a writing call out of `src/admin/`. It is a policy gate, not a proof.
 
 ## [1.6.0] - 2026-12-16

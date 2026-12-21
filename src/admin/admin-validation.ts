@@ -12,19 +12,22 @@ import type { ResolvedAdminOptions } from './admin-options'
 /** The longest identifier a read accepts, in UTF-16 code units. */
 export const MAX_TEXT_LENGTH = 256
 
-/** A control character (C0, DEL, C1), or a surrogate with no partner: what an id may not hold, since ids reach logs and headers. */
-const UNSAFE_TEXT = /\p{Cc}|\p{Cs}/u
+/**
+ * What an id may not hold, since ids reach logs, headers and screens: a control character (C0, DEL, C1), a format character such as a
+ * bidirectional override or a zero-width space, a line or paragraph separator, or a surrogate with no partner.
+ */
+const UNSAFE_TEXT = /\p{Cc}|\p{Cf}|\p{Zl}|\p{Zp}|\p{Cs}/u
 
 /** The owner kinds a wallet can have. */
 const OWNER_TYPES: readonly string[] = ['tenant', 'team', 'user']
 
 /** The refusal of a malformed argument, naming only which one. */
-function invalid(argument: string): AiTokensException {
+export function invalid(argument: string): AiTokensException {
   return new AiTokensException('AI_TOKENS_INVALID_QUERY', undefined, { argument })
 }
 
 /** The refusal of an argument above a configured ceiling, naming only which one. */
-function exceeded(argument: string): AiTokensException {
+export function exceeded(argument: string): AiTokensException {
   return new AiTokensException('AI_TOKENS_LIMIT_EXCEEDED', undefined, { argument })
 }
 
@@ -217,4 +220,15 @@ export function ownerType(value: unknown): AdminOwner['type'] | undefined {
   if (value === undefined) return undefined
   if (typeof value !== 'string' || !OWNER_TYPES.includes(value)) throw invalid('ownerType')
   return value as AdminOwner['type']
+}
+
+/**
+ * The last instant a ledger filter should keep for a period that ends before `end`. A period excludes its end, while a ledger filter keeps a
+ * record at its own `to`, so the filter is given the millisecond before it.
+ *
+ * @param end The end of a period, which the period does not hold.
+ * @returns The millisecond before it.
+ */
+export function beforeEnd(end: Date): Date {
+  return new Date(end.getTime() - 1)
 }
