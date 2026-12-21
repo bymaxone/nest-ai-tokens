@@ -356,7 +356,10 @@ describe('getWalletSummary', () => {
     expect(await left(-300_000_000n)).toBe('0')
   })
 
-  /** A period adds the spent figures from the usage summary, restricted to the owner and to enforced non-system posted usage. */
+  /**
+   * A period adds the spent figures from the usage summary, restricted to the owner and to enforced non-system posted usage. The period
+   * ends before its `to`, while a ledger filter keeps a record at its own `to`, so the store is asked up to one millisecond earlier.
+   */
   it('adds what was spent in a period', async () => {
     const from = new Date('2026-01-01T00:00:00.000Z')
     const to = new Date('2026-01-31T00:00:00.000Z')
@@ -379,7 +382,7 @@ describe('getWalletSummary', () => {
         status: ['posted'],
         enforcedOnly: true,
         from,
-        to
+        to: new Date(to.getTime() - 1)
       },
       []
     )

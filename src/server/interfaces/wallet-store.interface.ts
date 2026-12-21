@@ -133,7 +133,9 @@ export interface WalletEntryAfter {
 /** The question of {@link IWalletStore.listEntriesAfter}. */
 export interface WalletEntriesAfterQuery {
   kinds?: WalletEntryType[]
+  /** Only entries created at or after this instant. */
   from?: Date
+  /** Only entries created before this instant: the end is exclusive, unlike the `to` of {@link WalletEntryFilter}. */
   to?: Date
   order: 'asc' | 'desc'
   limit: number

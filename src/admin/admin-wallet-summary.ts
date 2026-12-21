@@ -121,6 +121,14 @@ export function expiringAt(
 
 type Summarize = NonNullable<IAiTokensStore['summarize']>
 
+/**
+ * The last instant a ledger filter should keep for a period that ends before `end`. A period excludes its end, while a ledger filter keeps a
+ * record at its own `to`, so the filter is given the millisecond before it.
+ */
+function beforeEnd(end: Date): Date {
+  return new Date(end.getTime() - 1)
+}
+
 async function spentOf(
   read: Read,
   summarizeUsage: Summarize | undefined,
@@ -138,7 +146,7 @@ async function spentOf(
         status: ['posted'],
         enforcedOnly: true,
         from: period.from,
-        to: period.to
+        to: beforeEnd(period.to)
       },
       []
     )
