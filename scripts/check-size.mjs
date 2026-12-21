@@ -78,8 +78,8 @@ const BUDGETS = [
   // 71_206 (server) is the measured size plus 30: the bundle measures 71_176, which includes the optional actor of the admin calls, its checks, and the replay signal of a wallet write.
   // 73_421 (server) is the measured size plus 30: the bundle measures 73_391, which adds the two credit conversions of `./shared` (`nanoUsdToCredits`, `creditsToNanoUsd`) that the server entry re-exports.
   // 73_015 (server) is the measured size plus 30: the bundle measures 72_985, which includes the refusal of a next-price answer that is not a date, and includes the scheduling of a price, its plan, its audit event, the rate the store decides inside its lock, the rate cache's interval for a row, a miss and a fallback row with the reads that find it, and the refusal of a store without the locked upsert or the next-price read, and the change counter that keeps a fill begun before a registry change from installing its answer.
-  // 73_667 (server) is the measured size plus 30: the bundle measures 73_637 (73_601 for the four reserved error codes of the admin reads plus the three exports the budget reads take, `windowStartFor`, `resetsAtFor` and `buildStatus`), and the 73_601 adds the four reserved error codes of the admin reads (`AI_TOKENS_INVALID_QUERY`, `AI_TOKENS_LIMIT_EXCEEDED`, `AI_TOKENS_NOT_SUPPORTED`, `AI_TOKENS_FEATURE_DISABLED`) with their statuses and messages.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 73_667 },
+  // 73_710 (server) is the measured size plus 30: the bundle measures 73_680, which adds the audit hook of the admin subpath and its token to the 73_637 below (73_601 for the four reserved error codes of the admin reads plus the three exports the budget reads take, `windowStartFor`, `resetsAtFor` and `buildStatus`), and the 73_601 adds the four reserved error codes of the admin reads (`AI_TOKENS_INVALID_QUERY`, `AI_TOKENS_LIMIT_EXCEEDED`, `AI_TOKENS_NOT_SUPPORTED`, `AI_TOKENS_FEATURE_DISABLED`) with their statuses and messages.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 73_710 },
   // 6_378 (shared) is the measured size plus 30: the bundle measures 6_348, which adds the two credit conversions (`nanoUsdToCredits`, `creditsToNanoUsd`) with their argument checks.
   // 5_933 (shared) is the measured size plus 30: the bundle measures 5_903.
   // The server, prisma and redis budgets also hold the refusal of an id that carries a lone surrogate, at each place an id reaches a hash, a lock or a key.
@@ -100,8 +100,8 @@ const BUDGETS = [
     path: 'dist/observability/index.mjs',
     brotli: 3_612
   },
-  // 10_666 is the measured size of the admin subpath (10_636) plus 30: it holds the budget reads (the window each budget is in, the cursor of its listing) and the price reads, and before them the wallet reads, the opaque cursor, the views and the money text, and the usage reads (the summary with its grouping, ordering and paging, the record view, and the validation of their filters).
-  { name: 'admin (read-only views)', path: 'dist/admin/index.mjs', brotli: 10_666 },
+  // 12_040 is the measured size of the admin subpath (12_010) plus 30: it holds the exports (the CSV and JSON text with its formula guard, and the capped read of every page) and, before them, the budget reads (the window each budget is in, the cursor of its listing) and the price reads, and before them the wallet reads, the opaque cursor, the views and the money text, and the usage reads (the summary with its grouping, ordering and paging, the record view, and the validation of their filters).
+  { name: 'admin (read-only views)', path: 'dist/admin/index.mjs', brotli: 12_040 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 }
 ]
