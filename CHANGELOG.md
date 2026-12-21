@@ -24,7 +24,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Fixed
 
-- `UsageReportService.export(filter, 'csv')` (#442): a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading apostrophe, so a spreadsheet does not run a host-written `feature`, `requestedBy`, scope id or similar as a formula (CWE-1236); a cell that holds a carriage return is quoted. Amount and count columns are not changed, so `-500` stays `-500`, and the NDJSON export is unchanged. **Apply:** a consumer that reads the CSV back sees the apostrophe in front of such a text cell, and a header or cell with a carriage return is now quoted.
+- `UsageReportService.export(filter, 'csv')` (#442): a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading apostrophe, so a spreadsheet does not run a host-written `feature`, `requestedBy`, scope id or similar as a formula (CWE-1236); a cell that holds a carriage return is quoted. A negative decimal in an amount or count column is not changed, so `-500` stays `-500`, and the NDJSON export is unchanged. **Apply:** a consumer that reads the CSV back sees the apostrophe in front of such a text cell, and a header or cell with a carriage return is now quoted.
 
 ## [1.6.0] - 2026-12-16
 

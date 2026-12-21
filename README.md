@@ -658,7 +658,7 @@ const status = await metering.getStatus(tenantId, { type: 'user', id: userId })
 return toJsonSafe(status) // bigint → decimal strings
 ```
 
-A CSV export writes a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return with a leading apostrophe, so a spreadsheet does not run it as a formula, and quotes a cell that holds a carriage return; an amount or count column is never changed (`-500` stays `-500`) and the NDJSON export is written as it is.
+A CSV export writes a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return with a leading apostrophe, so a spreadsheet does not run it as a formula, and quotes a cell that holds a carriage return; a negative decimal in an amount or count column is not changed (`-500` stays `-500`) and the NDJSON export is written as it is.
 
 `PrismaAiTokensStore` implements `summarize` as one `SELECT … GROUP BY` over `ai_usage_records`, so a summary reads no ledger row into the process and has no row cap; a store without `summarize` is aggregated in memory, which refuses a filter that matches more than `reporting.maxExportRows` rows. Both paths return the same group keys and totals, and no row when nothing matches. Two things differ on the SQL path: the `reporting.maxExportRows` cap is not applied (a summary covers every match), and a token total above `Number.MAX_SAFE_INTEGER` is refused with `AI_TOKENS_STORE_ERROR`. Cache savings use the price in force at each record's `occurredAt` on both paths, which can differ from the rate a record was charged if a retroactive price is added later; a record with no `priceVersionId` contributes 0. Row order is not guaranteed equal between the two paths (the SQL path orders by the group aliases), so sort the result when order matters.
 
