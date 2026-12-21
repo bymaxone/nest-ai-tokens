@@ -115,15 +115,16 @@ overrides:
   # plugin to mysql_clear_password and read the credentials in plaintext; fixed
   # in 3.22.0. GHSA-rgwj-5xj2-c3m3 — the compressed-protocol handler inflates
   # without bounding the output, so a decompression bomb exhausts memory; fixed
-  # only in 3.23.1. The floor is the LATER of the two: ^3.22.0 would clear the
-  # first advisory and leave the scan red on the second.
+  # only in 3.23.1. GHSA-f763-mv98-7rv9 (CVSS 7.4) is fixed only in 3.25.0. The
+  # floor is the LATEST of the three: ^3.22.0 would clear the first advisory and
+  # leave the scan red on the others.
   #
   # Build-time only, and not reachable from a consumer install: mysql2 is a
   # dependency of the `prisma` CLI (a devDependency here, never a peer), not of
   # @prisma/client, which is the optional peer this package actually exposes.
   # With `dependencies: {}` and only `dist/` published, nothing pulls it. This
   # project's datasource is postgresql, so no MySQL connection is ever opened.
-  'mysql2': '^3.23.1'
+  'mysql2': '^3.25.0'
   'protobufjs': '^7.6.5'
   # GHSA-4mjr-xmp4-gh2g and GHSA-x5fp-wj9c-mxmx (CVSS 6.3 each) — an
   # attacker-controlled `isBuffer` makes parsing degrade into a denial of service.
