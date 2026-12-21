@@ -332,6 +332,54 @@ describe('summarizeUsage', () => {
     expect(second.items.map((item) => item.group.scope)).toEqual(['user:b'])
   })
 
+  /** A record may carry no feature, so a group value may be empty; a page that ends on an empty group still gets a cursor that reads back. */
+  it('pages over groups whose value is the empty string', async () => {
+    const f = fake([], {
+      summarize: jest.fn((_filter: unknown, by: string[]) =>
+        Promise.resolve(
+          by.length === 0
+            ? [GRAND]
+            : [
+                group({ feature: '' }, { billedCostNanoUsd: 100n }),
+                group({ feature: 'chat' }, { billedCostNanoUsd: 50n })
+              ]
+        )
+      )
+    })
+    const first = await summarizeUsage(context(f.store), args({ limit: 1 }))
+    expect(first.items.map((item) => item.group.feature)).toEqual([''])
+    const second = await summarizeUsage(
+      context(f.store),
+      args({ limit: 1, cursor: first.nextCursor })
+    )
+    expect(second.items.map((item) => item.group.feature)).toEqual(['chat'])
+    expect(second.nextCursor).toBeNull()
+  })
+
+  /** A record text has no length bound of its own, so a page may end on a group value far longer than an identifier. */
+  it('pages over a group whose value is a long text', async () => {
+    const long = 'f'.repeat(1000)
+    const f = fake([], {
+      summarize: jest.fn((_filter: unknown, by: string[]) =>
+        Promise.resolve(
+          by.length === 0
+            ? [GRAND]
+            : [
+                group({ feature: long }, { billedCostNanoUsd: 100n }),
+                group({ feature: 'chat' }, { billedCostNanoUsd: 50n })
+              ]
+        )
+      )
+    })
+    const first = await summarizeUsage(context(f.store), args({ limit: 1 }))
+    expect(first.items.map((item) => item.group.feature)).toEqual([long])
+    const second = await summarizeUsage(
+      context(f.store),
+      args({ limit: 1, cursor: first.nextCursor })
+    )
+    expect(second.items.map((item) => item.group.feature)).toEqual(['chat'])
+  })
+
   /** A page that holds exactly the groups left has no next page. */
   it('answers no cursor when the page holds every group that is left', async () => {
     const f = fake()
