@@ -72,10 +72,13 @@ function positionOf(entry: Position): string[] {
   return [entry.measure.toString(), ...entry.key]
 }
 
+/** A measure as {@link positionOf} writes it: a whole number without a plus sign, a leading zero or a negative zero, and below zero when a compensation has no original in the window. */
+const MEASURE_TEXT = /^(0|-?[1-9][0-9]*)$/
+
 /** The position a cursor holds: where the last item of the previous page stood. */
 function entryAt(position: readonly string[], dimensions: readonly UsageDimension[]): Position {
   const [measure, ...key] = position
-  if (measure === undefined || !/^[0-9]+$/.test(measure) || key.length !== dimensions.length) {
+  if (measure === undefined || !MEASURE_TEXT.test(measure) || key.length !== dimensions.length) {
     throw invalidCursor()
   }
   return { key, measure: BigInt(measure) }

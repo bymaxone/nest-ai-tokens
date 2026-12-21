@@ -307,6 +307,34 @@ describe('summarizeUsage', () => {
     expect(second.totals).toEqual(first.totals)
   })
 
+  /** A compensating record is posted with negated tokens and cost, so a group that holds one without its original can have a negative measure and a page may end on it. */
+  it.each([
+    ['billedCost', 'billedCostNanoUsd', -50n, -200n],
+    ['totalTokens', 'totalTokens', -50, -200]
+  ] as const)('pages over groups whose %s is negative', async (orderBy, field, middle, last) => {
+    const f = fake([], {
+      summarize: jest.fn((_filter: unknown, by: string[]) =>
+        Promise.resolve(
+          by.length === 0
+            ? [GRAND]
+            : [
+                group({ feature: 'a' }, { [field]: field === 'totalTokens' ? 100 : 100n }),
+                group({ feature: 'b' }, { [field]: middle }),
+                group({ feature: 'c' }, { [field]: last })
+              ]
+        )
+      )
+    })
+    const first = await summarizeUsage(context(f.store), args({ orderBy, limit: 2 }))
+    expect(first.items.map((item) => item.group.feature)).toEqual(['a', 'b'])
+    const second = await summarizeUsage(
+      context(f.store),
+      args({ orderBy, limit: 2, cursor: first.nextCursor })
+    )
+    expect(second.items.map((item) => item.group.feature)).toEqual(['c'])
+    expect(second.nextCursor).toBeNull()
+  })
+
   /** A scope group is named `type:id` and the id may be as long as the longest text, so a page that ends on one still gets a cursor that reads back. */
   it('pages over scope groups whose key is as long as a scope id allows', async () => {
     const id = 'u'.repeat(256)
@@ -466,7 +494,18 @@ describe('summarizeUsage', () => {
       filters: {},
       orderBy: 'billedCost'
     })
-    for (const position of [['x', 'a'], ['-5', 'a'], ['1x', 'a'], ['5'], ['5', 'a', 'b']]) {
+    const refused = [
+      ['x', 'a'],
+      ['-0', 'a'],
+      ['007', 'a'],
+      ['+5', 'a'],
+      ['--5', 'a'],
+      ['-', 'a'],
+      ['1x', 'a'],
+      ['5'],
+      ['5', 'a', 'b']
+    ]
+    for (const position of refused) {
       const cursor = encodeCursor(id, position)
       expect(await refusal(summarizeUsage(context(f.store), args({ cursor })))).toMatchObject({
         code: 'AI_TOKENS_INVALID_QUERY',
