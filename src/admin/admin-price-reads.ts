@@ -20,6 +20,28 @@ function instantOf(value: unknown): Date | undefined {
   return new Date(value.getTime())
 }
 
+/** The filters of a price read, each checked. */
+function priceFilter(input: ReturnType<typeof params>): {
+  provider: string | undefined
+  modelPrefix: string | undefined
+  operation: (typeof AI_OPERATIONS)[number] | undefined
+  serviceTier: (typeof SERVICE_TIERS)[number] | undefined
+} {
+  return {
+    provider: input.provider === undefined ? undefined : text('provider', input.provider),
+    modelPrefix:
+      input.modelPrefix === undefined ? undefined : text('modelPrefix', input.modelPrefix),
+    operation:
+      input.operation === undefined
+        ? undefined
+        : oneOf('operation', input.operation, AI_OPERATIONS),
+    serviceTier:
+      input.serviceTier === undefined
+        ? undefined
+        : oneOf('serviceTier', input.serviceTier, SERVICE_TIERS)
+  }
+}
+
 /**
  * One page of the price rows in effect at an instant, ordered by provider, model, operation, tier and start.
  *
@@ -34,19 +56,7 @@ export async function listPrices(
   given: unknown
 ): Promise<AdminPage<PriceView>> {
   const input = params(given)
-  const filter = {
-    provider: input.provider === undefined ? undefined : text('provider', input.provider),
-    modelPrefix:
-      input.modelPrefix === undefined ? undefined : text('modelPrefix', input.modelPrefix),
-    operation:
-      input.operation === undefined
-        ? undefined
-        : oneOf('operation', input.operation, AI_OPERATIONS),
-    serviceTier:
-      input.serviceTier === undefined
-        ? undefined
-        : oneOf('serviceTier', input.serviceTier, SERVICE_TIERS)
-  }
+  const filter = priceFilter(input)
   const asked = instantOf(input.at)
   const includeScheduled = input.includeScheduled ?? false
   if (typeof includeScheduled !== 'boolean') throw invalid('includeScheduled')
