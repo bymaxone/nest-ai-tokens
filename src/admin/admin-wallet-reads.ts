@@ -5,6 +5,7 @@
  * @layer admin
  */
 
+import { settled } from '@bymax-one/nest-ai-tokens'
 import type { WalletRef } from '@bymax-one/nest-ai-tokens'
 import { decodeCursor, encodeCursor, queryId } from './admin-cursor'
 import {
@@ -81,14 +82,15 @@ export async function listWalletEntries(
     limit: limit + 1,
     ...(after === undefined ? {} : { after })
   }
-  const rows = await bounded(context, signal, () => read(ref, query))
   const credits = wallets.credits
-  return pageOf(
-    rows,
-    limit,
-    (row) => entryView(row, credits),
-    (row) => entryPosition(row.entry),
-    id
+  return bounded(context, signal, async () =>
+    pageOf(
+      await settled(read(ref, query)),
+      limit,
+      (row) => entryView(row, credits),
+      (row) => entryPosition(row.entry),
+      id
+    )
   )
 }
 
@@ -153,8 +155,10 @@ async function listOverviews(
     limit: limit + 1,
     ...(after === undefined ? {} : { after })
   }
-  const rows = await bounded(context, signal, () => fetch(query))
-  if (tenantId !== undefined && rows.some((row) => row.tenantId !== tenantId)) throw foreignRow()
   const credits = context.credits
-  return pageOf(rows, limit, (row) => overviewView(row, credits), overviewPosition, id)
+  return bounded(context, signal, async () => {
+    const rows = await settled(fetch(query))
+    if (tenantId !== undefined && rows.some((row) => row.tenantId !== tenantId)) throw foreignRow()
+    return pageOf(rows, limit, (row) => overviewView(row, credits), overviewPosition, id)
+  })
 }

@@ -559,3 +559,39 @@ describe('getBudget', () => {
     ).toMatchObject({ code: 'AI_TOKENS_STORE_UNAVAILABLE', details: { reason: 'failed' } })
   })
 })
+
+describe('a read that is stopped asks the store for nothing more', () => {
+  const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+  /** An abort while the first window is read ends the loop: the later budgets of the page are not asked for. */
+  it('asks for no more windows of a page once the caller aborted', async () => {
+    const controller = new AbortController()
+    const getWindow = jest.fn(() => {
+      controller.abort()
+      return Promise.resolve({ spentNanoUsd: 0n, spentTokens: 0, spentCount: 0 })
+    })
+    const f = fake([], { getWindow })
+    const error = await refusal(
+      listBudgets(context(f.store), { tenantId: 't1', signal: controller.signal })
+    )
+    await settle()
+    expect(error.code).toBe('AI_TOKENS_STORE_UNAVAILABLE')
+    expect(getWindow).toHaveBeenCalledTimes(1)
+  })
+
+  /** An abort while the budget is looked up ends the read before its window is asked for. */
+  it('does not ask for the window of a budget once the caller aborted', async () => {
+    const controller = new AbortController()
+    const findBudgetById = jest.fn(() => {
+      controller.abort()
+      return Promise.resolve(budget('b1'))
+    })
+    const f = fake([], { findBudgetById })
+    const error = await refusal(
+      getBudget(context(f.store), { tenantId: 't1', budgetId: 'b1', signal: controller.signal })
+    )
+    await settle()
+    expect(error.code).toBe('AI_TOKENS_STORE_UNAVAILABLE')
+    expect(f.methods.getWindow).not.toHaveBeenCalled()
+  })
+})

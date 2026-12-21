@@ -55,12 +55,14 @@ async function shownViews(
   getWindow: WindowReader,
   page: readonly Budget[],
   includeExpired: boolean,
-  now: Date
+  now: Date,
+  stop: AbortSignal
 ): Promise<BudgetView[]> {
   const items: BudgetView[] = []
   for (const budget of page) {
     const ended = budget.expiresAt !== undefined && budget.expiresAt.getTime() <= now.getTime()
     if (ended && !includeExpired) continue
+    stop.throwIfAborted()
     items.push(await withStatus(context, getWindow, budget, now))
   }
   return items
@@ -107,12 +109,12 @@ export async function listBudgets(
     limit: limit + 1,
     ...(after === undefined ? {} : { after })
   }
-  return bounded(context, signal, async () => {
+  return bounded(context, signal, async (stop) => {
     const rows = await settled(fetchPage(query))
     if (rows.some((row) => row.tenantId !== tenantId)) throw foreignRow()
     const page = rows.slice(0, limit)
     const last = page[page.length - 1]
-    const items = await shownViews(context, getWindow, page, includeExpired, now)
+    const items = await shownViews(context, getWindow, page, includeExpired, now, stop)
     return {
       items,
       nextCursor:
@@ -141,11 +143,12 @@ export async function getBudget(
   const find = requireMethod(context.store, 'findBudgetById')
   const getWindow = requireMethod(context.store, 'getWindow')
   const now = readNow(context)
-  return bounded(context, signal, async () => {
+  return bounded(context, signal, async (stop) => {
     const budget = await settled(find({ tenantId, id: budgetId }))
     if (budget === null) return null
     if (budget.tenantId !== tenantId) throw foreignRow()
     if (budget.id !== budgetId) throw storeFailed()
+    stop.throwIfAborted()
     return withStatus(context, getWindow, budget, now)
   })
 }

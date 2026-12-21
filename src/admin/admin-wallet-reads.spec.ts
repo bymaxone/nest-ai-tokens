@@ -705,3 +705,24 @@ describe('a read never writes', () => {
     }
   })
 })
+
+describe('a row the views cannot map', () => {
+  const unavailable = { code: 'AI_TOKENS_STORE_UNAVAILABLE', details: { reason: 'failed' } }
+
+  /** A malformed entry row is a store failure, never a raw TypeError that carries the driver's text. */
+  it('is answered as unavailable on the entries of a wallet', async () => {
+    const f = fake([], { listEntriesAfter: jest.fn(() => Promise.resolve([{}])) })
+    expect(await refusal(listWalletEntries(context(f.store), entriesArgs()))).toMatchObject(
+      unavailable
+    )
+  })
+
+  /** The same holds for a malformed wallet row of a tenant listing and of the across-tenants listing. */
+  it('is answered as unavailable on the wallets of a tenant and across tenants', async () => {
+    const f = fake([], { listWallets: jest.fn(() => Promise.resolve([{ tenantId: 't1' }])) })
+    expect(await refusal(listWallets(context(f.store), { tenantId: 't1' }))).toMatchObject(
+      unavailable
+    )
+    expect(await refusal(listWalletsAcrossTenants(context(f.store), {}))).toMatchObject(unavailable)
+  })
+})

@@ -5,7 +5,7 @@
  * @layer admin
  */
 
-import { AI_OPERATIONS, SERVICE_TIERS } from '@bymax-one/nest-ai-tokens'
+import { AI_OPERATIONS, SERVICE_TIERS, settled } from '@bymax-one/nest-ai-tokens'
 import { decodeCursor, encodeCursor, queryId } from './admin-cursor'
 import { priceAfter, pricePosition, priceView } from './admin-price-views'
 import { bounded, readNow, requireMethod } from './admin-reads-common'
@@ -69,12 +69,14 @@ export async function listPrices(
     limit: limit + 1,
     ...(after === undefined ? {} : { after })
   }
-  const rows = await bounded(context, signal, () => fetchPage(query))
-  const page = rows.slice(0, limit)
-  const last = page[page.length - 1]
-  return {
-    items: page.map((row) => priceView(row, at)),
-    nextCursor:
-      rows.length > limit && last !== undefined ? encodeCursor(id, pricePosition(last, at)) : null
-  }
+  return bounded(context, signal, async () => {
+    const rows = await settled(fetchPage(query))
+    const page = rows.slice(0, limit)
+    const last = page[page.length - 1]
+    return {
+      items: page.map((row) => priceView(row, at)),
+      nextCursor:
+        rows.length > limit && last !== undefined ? encodeCursor(id, pricePosition(last, at)) : null
+    }
+  })
 }

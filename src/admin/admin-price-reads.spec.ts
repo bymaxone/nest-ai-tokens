@@ -383,3 +383,15 @@ describe('listPrices', () => {
     expect(JSON.stringify(refused)).not.toContain('hunter2')
   })
 })
+
+describe('a row the views cannot map', () => {
+  /** A malformed store row is a store failure, never a raw TypeError that carries the driver's text. */
+  it('is answered as unavailable, without the text of the failure', async () => {
+    const f = fake(false, [{} as PriceVersion])
+    const error = await refusal(listPrices(context(f.store), {}))
+    expect(error).toMatchObject({
+      code: 'AI_TOKENS_STORE_UNAVAILABLE',
+      details: { reason: 'failed' }
+    })
+  })
+})
