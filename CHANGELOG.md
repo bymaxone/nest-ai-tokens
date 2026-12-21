@@ -22,6 +22,10 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 - `AiTokensAdminService.exportWalletEntries` and `exportUsageSummary` (#404): a wallet's entries or a usage summary as a CSV or JSON `Readable`, at most `maxExportRows` rows (more is `AI_TOKENS_LIMIT_EXCEEDED` before any stream), a text cell that starts as a spreadsheet formula written with an apostrophe in CSV, and one `ai_tokens.audit` event (`ai_tokens.admin.export`) with the actor. The main entry exports the DI token `BYMAX_AI_TOKENS_ADMIN_AUDIT` and the type `AiTokensAdminAudit` for the admin subpath; a host that calls the hook records an audit event like any operator action. **Apply:** none for a host that does not call them. The groups of a usage summary come from one read of the store, so they are one snapshot; a wallet export reads its entries page by page. Known limit: the time bound of a wallet export is per page, not per export.
 - `pnpm check:admin-readonly`, a source scan that keeps a writing call out of `src/admin/`. It is a policy gate, not a proof.
 
+### Fixed
+
+- `UsageReportService.export(filter, 'csv')` (#442): a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading apostrophe, so a spreadsheet does not run a host-written `feature`, `requestedBy`, scope id or similar as a formula (CWE-1236); a cell that holds a carriage return is quoted. Amount and count columns are not changed, so `-500` stays `-500`, and the NDJSON export is unchanged. **Apply:** a consumer that reads the CSV back sees the apostrophe in front of such a text cell, and a header or cell with a carriage return is now quoted.
+
 ## [1.6.0] - 2026-12-16
 
 ### Added
