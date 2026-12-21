@@ -5,8 +5,13 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common'
-import { BYMAX_AI_TOKENS_OPTIONS } from '@bymax-one/nest-ai-tokens'
-import type { ResolvedAiTokensOptions } from '@bymax-one/nest-ai-tokens'
+import type { Readable } from 'node:stream'
+import { BYMAX_AI_TOKENS_ADMIN_AUDIT, BYMAX_AI_TOKENS_OPTIONS } from '@bymax-one/nest-ai-tokens'
+import type {
+  AdminCallOptions,
+  AiTokensAdminAudit,
+  ResolvedAiTokensOptions
+} from '@bymax-one/nest-ai-tokens'
 import type {
   AiTokensAdminBudgetConfig,
   AiTokensAdminCapabilities,
@@ -32,6 +37,7 @@ import { listPrices } from './admin-price-reads'
 import { listWalletEntries, listWallets, listWalletsAcrossTenants } from './admin-wallet-reads'
 import { getUsageRecord, summarizeUsage } from './admin-usage-reads'
 import { getWalletSummary } from './admin-wallet-summary'
+import { exportUsageSummary, exportWalletEntries } from './admin-exports'
 
 /** Whether `store` has a function member called `name`. */
 function has(store: object, name: string): boolean {
@@ -71,7 +77,8 @@ function budgetsOf(budgets: ResolvedAiTokensOptions['budgets']): AiTokensAdminBu
 export class AiTokensAdminService {
   constructor(
     @Inject(BYMAX_AI_TOKENS_OPTIONS) private readonly options: ResolvedAiTokensOptions,
-    @Inject(BYMAX_AI_TOKENS_ADMIN_OPTIONS) private readonly admin: ResolvedAdminOptions
+    @Inject(BYMAX_AI_TOKENS_ADMIN_OPTIONS) private readonly admin: ResolvedAdminOptions,
+    @Inject(BYMAX_AI_TOKENS_ADMIN_AUDIT) private readonly audit: AiTokensAdminAudit
   ) {}
 
   /** Wallets are configured. */
@@ -237,5 +244,42 @@ export class AiTokensAdminService {
    */
   listPrices(params: unknown): Promise<AdminPage<PriceView>> {
     return listPrices(this.reads, params)
+  }
+
+  /**
+   * The movements of one wallet owner as CSV or JSON, one row to a chunk. The rows are read first, up to `maxExportRows`; more than that
+   * is refused before the first byte. One `ai_tokens.audit` event records the export once that check passes.
+   *
+   * @param params As {@link AiTokensAdminService.listWalletEntries}; `limit` and `cursor` are not used.
+   * @param format `'csv'` or `'json'`. A text cell that starts as a formula in a spreadsheet starts with an apostrophe in CSV.
+   * @param options `{ actor }`, the operator behind the call, from the host's verified auth context.
+   * @returns The stream.
+   * @throws {AiTokensException} As {@link AiTokensAdminService.listWalletEntries}, `AI_TOKENS_LIMIT_EXCEEDED` above `maxExportRows`,
+   * `AI_TOKENS_INVALID_CONFIG` for a bad `actor`.
+   */
+  exportWalletEntries(
+    params: unknown,
+    format: unknown,
+    options?: AdminCallOptions
+  ): Promise<Readable> {
+    return exportWalletEntries(this.reads, this.audit, params, format, options)
+  }
+
+  /**
+   * One usage summary as CSV or JSON, one row for each group, ordered as the summary is.
+   *
+   * @param params As {@link AiTokensAdminService.summarizeUsage}; `limit` and `cursor` are not used.
+   * @param format `'csv'` or `'json'`.
+   * @param options `{ actor }`, the operator behind the call, from the host's verified auth context.
+   * @returns The stream.
+   * @throws {AiTokensException} As {@link AiTokensAdminService.summarizeUsage}, `AI_TOKENS_LIMIT_EXCEEDED` above `maxExportRows`,
+   * `AI_TOKENS_INVALID_CONFIG` for a bad `actor`.
+   */
+  exportUsageSummary(
+    params: unknown,
+    format: unknown,
+    options?: AdminCallOptions
+  ): Promise<Readable> {
+    return exportUsageSummary(this.reads, this.audit, params, format, options)
   }
 }

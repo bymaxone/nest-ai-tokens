@@ -7,7 +7,11 @@
 import { Inject, Injectable, Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { BymaxAiTokensModule } from '@bymax-one/nest-ai-tokens'
-import type { AiTokensException, BymaxAiTokensModuleOptions } from '@bymax-one/nest-ai-tokens'
+import type {
+  AiTokensEvent,
+  AiTokensException,
+  BymaxAiTokensModuleOptions
+} from '@bymax-one/nest-ai-tokens'
 import { makeStore } from '../../test/fakes/module-fixtures'
 import { BymaxAiTokensAdminModule } from './admin.module'
 import type { AiTokensAdminModuleOptions } from './admin.module'
@@ -380,4 +384,75 @@ describe('BymaxAiTokensAdminModule', () => {
     expect((await served.getBudget({ tenantId: 't1', budgetId: 'b1' }))?.id).toBe('b1')
     expect((await served.listPrices({})).items).toEqual([])
   })
+
+  /** An export reaches the host's event sink as one `ai_tokens.audit` event that names the actor, and a bad actor reaches nothing. */
+  it('records one audit event for an export, with the actor', async () => {
+    const { served, audits } = await exporting()
+    const params = { tenantId: 't1', owner: { type: 'user', id: 'u1' } }
+    for await (const chunk of await served.exportWalletEntries(params, 'csv', { actor: 'op-7' })) {
+      expect(typeof chunk).toBe('string')
+    }
+    expect(audits()).toEqual([
+      {
+        action: 'ai_tokens.admin.export',
+        details: { export: 'walletEntries', tenantId: 't1', format: 'csv', rows: 1 },
+        actor: 'op-7'
+      }
+    ])
+    const summary = await served.exportUsageSummary(
+      { tenantId: 't1', from: new Date(0), to: new Date(1000), groupBy: ['feature'] },
+      'json',
+      { actor: 'op-8' }
+    )
+    let json = ''
+    for await (const chunk of summary) json += String(chunk)
+    expect(json).toBe('[]')
+    expect(audits()).toHaveLength(2)
+    await expect(served.exportWalletEntries(params, 'csv', { actor: '' })).rejects.toMatchObject({
+      response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } }
+    })
+    expect(audits()).toHaveLength(2)
+  })
 })
+
+/** A booted service over a store with one wallet entry and no usage, and the audit events its event sink has heard. */
+async function exporting(): Promise<{
+  served: AiTokensAdminService
+  audits: () => unknown[]
+}> {
+  const delivered: AiTokensEvent[] = []
+  const entry = {
+    entry: {
+      id: 'e1',
+      walletId: 'w1',
+      type: 'grant' as const,
+      amountNanoUsd: 5n,
+      priority: 0,
+      effectiveAt: new Date(0),
+      idempotencyKey: 'k',
+      createdAt: new Date(0),
+      seq: 1n
+    },
+    usage: null
+  }
+  const store = Object.assign(makeStore(), {
+    listEntriesAfter: () => Promise.resolve([entry]),
+    summarize: () => Promise.resolve([])
+  })
+  const sink = {
+    deliver: (event: AiTokensEvent): Promise<void> => {
+      delivered.push(event)
+      return Promise.resolve()
+    }
+  }
+  const moduleRef = await boot(
+    { wallets: { creditRateNanoUsd: 1_000_000n }, events: { sink } },
+    undefined,
+    store
+  )
+  return {
+    served: moduleRef.get(AiTokensAdminService),
+    audits: () =>
+      delivered.filter((event) => event.type === 'ai_tokens.audit').map((event) => event.data)
+  }
+}

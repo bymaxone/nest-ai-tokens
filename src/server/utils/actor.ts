@@ -6,6 +6,7 @@
  */
 
 import { AiTokensException } from '../errors'
+import type { AiTokensAdminAudit } from '../interfaces/admin-options.interface'
 import { assertObject, assertText, readField } from './argument-guards'
 
 /** The longest actor, in UTF-16 code units. */
@@ -57,6 +58,11 @@ export function readActorOption(options: unknown): string | undefined {
   return readActor(readField(options, 'actor', 'options.actor'))
 }
 
+/** An object with the `audit` hook of the admin plane. */
+interface AuditHooks {
+  audit: (action: string, details: Record<string, unknown>, actor?: string) => void | Promise<void>
+}
+
 /**
  * Hand an audit record to its hook. A hook that throws, or rejects, never fails the mutation the record is about: the mutation is
  * already stored, and the dispatcher behind the hook logs its own delivery failures.
@@ -67,13 +73,7 @@ export function readActorOption(options: unknown): string | undefined {
  * @param actor Who performed it, when the caller said.
  */
 export async function auditOf(
-  hooks: {
-    audit: (
-      action: string,
-      details: Record<string, unknown>,
-      actor?: string
-    ) => void | Promise<void>
-  },
+  hooks: AuditHooks,
   action: string,
   details: Record<string, unknown>,
   actor: string | undefined
@@ -82,5 +82,17 @@ export async function auditOf(
     await (actor === undefined ? hooks.audit(action, details) : hooks.audit(action, details, actor))
   } catch {
     // The mutation stands; the hook's own failure is the dispatcher's to log.
+  }
+}
+
+/**
+ * The audit hook of the admin subpath, over a dispatcher.
+ *
+ * @param hooks The object whose `audit` records the event.
+ * @returns The hook: it refuses a bad `options.actor` with `AI_TOKENS_INVALID_CONFIG` and swallows a failure of the delivery.
+ */
+export function adminAuditThrough(hooks: AuditHooks): AiTokensAdminAudit {
+  return async (action, details, options) => {
+    await auditOf(hooks, action, details, readActorOption(options))
   }
 }

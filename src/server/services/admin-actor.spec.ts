@@ -7,7 +7,7 @@
 import { BudgetService } from './budget.service'
 import { LedgerService } from './ledger.service'
 import { UsageReportService } from './usage-report.service'
-import { readActor, readActorOption } from '../utils/actor'
+import { adminAuditThrough, readActor, readActorOption } from '../utils/actor'
 import type { AiTokensException } from '../errors'
 import { InMemoryBudgetStore } from '../../../test/fakes/in-memory-budget-store'
 import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
@@ -328,5 +328,45 @@ describe('readActor and readActorOption', () => {
     expect(readActor('x')).toBe('x')
     expect(readActor('a'.repeat(256))).toHaveLength(256)
     expect(readActor('\u{1f600}')).toBe('\u{1f600}')
+  })
+})
+
+describe('the audit hook of the admin subpath', () => {
+  /** The actor of the options reaches the dispatcher, and a call without one reaches it with two arguments. */
+  it('hands the action, the details and the checked actor to the dispatcher', async () => {
+    const heard: unknown[][] = []
+    const hook = adminAuditThrough({ audit: (...args) => void heard.push(args) })
+    await hook('a.b', { tenantId: 't' }, { actor: 'ops' })
+    await hook('a.b', { tenantId: 't' })
+    await hook('a.b', { tenantId: 't' }, {})
+    expect(heard).toEqual([
+      ['a.b', { tenantId: 't' }, 'ops'],
+      ['a.b', { tenantId: 't' }],
+      ['a.b', { tenantId: 't' }]
+    ])
+  })
+
+  /** A bad actor, or options that are not an object, refuse the call and record nothing. */
+  it('refuses a bad actor and options that are not an object', async () => {
+    const heard: unknown[][] = []
+    const hook = adminAuditThrough({ audit: (...args) => void heard.push(args) })
+    await expectRejectCode(hook('a.b', {}, { actor: '' }), 'AI_TOKENS_INVALID_CONFIG')
+    await expectRejectCode(hook('a.b', {}, { actor: 'bad\nactor' }), 'AI_TOKENS_INVALID_CONFIG')
+    await expectRejectCode(hook('a.b', {}, 'ops'), 'AI_TOKENS_INVALID_CONFIG')
+    expect(heard).toEqual([])
+  })
+
+  /** A dispatcher that throws or rejects never fails the call. */
+  it('does not fail when the dispatcher throws or rejects', async () => {
+    await expect(
+      adminAuditThrough({
+        audit: () => {
+          throw new Error('boom')
+        }
+      })('a.b', {}, undefined)
+    ).resolves.toBeUndefined()
+    await expect(
+      adminAuditThrough({ audit: () => Promise.reject(new Error('boom')) })('a.b', {}, undefined)
+    ).resolves.toBeUndefined()
   })
 })

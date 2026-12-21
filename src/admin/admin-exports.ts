@@ -1,0 +1,191 @@
+/**
+ * @fileoverview The two exports of the admin plane: the movements of one wallet and one usage summary, as CSV or JSON. An export reads
+ * its rows through the same reads as a screen, with the same checks of the tenant, the window and the time limit, collects them up to
+ * `maxExportRows` and refuses before the first byte when there are more. It records one audit event, after that check passes.
+ * @layer admin
+ */
+
+import { Readable } from 'node:stream'
+import type { AiTokensAdminAudit } from '@bymax-one/nest-ai-tokens'
+import { groupBy, oneOf } from './admin-usage-query'
+import { exceeded, params, text } from './admin-validation'
+import type { AdminReadContext } from './admin-reads-common'
+import { EXPORT_FORMATS, serialize } from './admin-export-format'
+import type { Cell, Column, ExportFormat } from './admin-export-format'
+import { summarizeUsageSnapshot } from './admin-usage-reads'
+import { listWalletEntries } from './admin-wallet-reads'
+import type { AdminPage, UsageGroupView, WalletEntryView } from './admin-views.types'
+
+/** The columns of a wallet export: each movement, flat. */
+const ENTRY_COLUMNS: readonly Column<WalletEntryView>[] = [
+  { name: 'id', kind: 'text', read: (row) => row.id },
+  { name: 'at', kind: 'text', read: (row) => row.at },
+  { name: 'effectiveAt', kind: 'text', read: (row) => row.effectiveAt },
+  { name: 'kind', kind: 'text', read: (row) => row.kind },
+  { name: 'isSystemGenerated', kind: 'text', read: (row) => row.isSystemGenerated },
+  { name: 'amountNanoUsd', kind: 'number', read: (row) => row.amountNanoUsd },
+  { name: 'amountCredits', kind: 'number', read: (row) => row.amountCredits },
+  { name: 'balanceAfterNanoUsd', kind: 'number', read: (row) => row.balanceAfterNanoUsd },
+  { name: 'balanceAfterCredits', kind: 'number', read: (row) => row.balanceAfterCredits },
+  { name: 'description', kind: 'text', read: (row) => row.description },
+  { name: 'expiresAt', kind: 'text', read: (row) => row.expiresAt },
+  { name: 'refundsEntryId', kind: 'text', read: (row) => row.refundsEntryId },
+  { name: 'usageRecordId', kind: 'text', read: (row) => row.usage?.recordId ?? null },
+  { name: 'usageFeature', kind: 'text', read: (row) => row.usage?.feature ?? null },
+  { name: 'usageProvider', kind: 'text', read: (row) => row.usage?.provider ?? null },
+  { name: 'usageModel', kind: 'text', read: (row) => row.usage?.model ?? null },
+  { name: 'usageOperation', kind: 'text', read: (row) => row.usage?.operation ?? null },
+  { name: 'usageTotalTokens', kind: 'number', read: (row) => row.usage?.totalTokens ?? null }
+]
+
+/** The columns of a usage export after its dimensions: the totals of each group. */
+const TOTAL_COLUMNS: readonly Column<UsageGroupView>[] = [
+  { name: 'calls', kind: 'number', read: (row) => row.calls },
+  { name: 'totalTokens', kind: 'number', read: (row) => row.totalTokens },
+  { name: 'rawCostNanoUsd', kind: 'number', read: (row) => row.rawCostNanoUsd },
+  { name: 'surchargeNanoUsd', kind: 'number', read: (row) => row.surchargeNanoUsd },
+  { name: 'billedCostNanoUsd', kind: 'number', read: (row) => row.billedCostNanoUsd },
+  { name: 'cacheSavingsNanoUsd', kind: 'number', read: (row) => row.cacheSavingsNanoUsd }
+]
+
+/** The columns of a usage export: one text column for each dimension asked for, then the totals. */
+function usageColumns(dimensions: readonly string[]): readonly Column<UsageGroupView>[] {
+  const named = dimensions.map((dimension): Column<UsageGroupView> => ({
+    name: dimension,
+    kind: 'text',
+    read: (row): Cell => row.group[dimension]
+  }))
+  return [...named, ...TOTAL_COLUMNS]
+}
+
+/**
+ * Every row of a read, page after page, up to the ceiling of an export.
+ *
+ * @param context The context of the read.
+ * @param input The parameters of the export; its `limit` and `cursor` are not used.
+ * @param read The read of one page.
+ * @returns The rows, at most `maxExportRows`.
+ * @throws {AiTokensException} `AI_TOKENS_LIMIT_EXCEEDED` naming `maxExportRows` as soon as one more row than that exists.
+ */
+async function collect<T>(
+  context: AdminReadContext,
+  input: Readonly<Record<string, unknown>>,
+  read: (page: Readonly<Record<string, unknown>>) => Promise<AdminPage<T>>
+): Promise<T[]> {
+  const max = context.bounds.maxExportRows
+  const limit = Math.min(context.bounds.maxPageSize, max + 1)
+  const rows: T[] = []
+  let cursor: string | undefined
+  do {
+    const page = await read({ ...input, limit, cursor })
+    rows.push(...page.items)
+    if (rows.length > max) throw exceeded('maxExportRows')
+    cursor = page.nextCursor ?? undefined
+  } while (cursor !== undefined)
+  return rows
+}
+
+/** Every group of a usage summary, from one read of the store, up to the ceiling of an export. */
+async function snapshot(
+  context: AdminReadContext,
+  input: Readonly<Record<string, unknown>>
+): Promise<UsageGroupView[]> {
+  const rows = await summarizeUsageSnapshot(context, input)
+  if (rows.length > context.bounds.maxExportRows) throw exceeded('maxExportRows')
+  return rows
+}
+
+/** What one export is, for its audit event and its stream. */
+interface Release<T> {
+  readonly name: string
+  readonly tenantId: string
+  readonly format: ExportFormat
+  readonly columns: readonly Column<T>[]
+  readonly rows: readonly T[]
+}
+
+/**
+ * Records the export and opens its stream. An invalid `options.actor` refuses it before any byte; a failed delivery of the event does not.
+ *
+ * @param audit The audit hook.
+ * @param options The `AdminCallOptions` the caller passed.
+ * @param release The export.
+ * @returns The stream.
+ */
+async function openStream<T>(
+  audit: AiTokensAdminAudit,
+  options: unknown,
+  { name, tenantId, format, columns, rows }: Release<T>
+): Promise<Readable> {
+  await audit(
+    'ai_tokens.admin.export',
+    { export: name, tenantId, format, rows: rows.length },
+    options
+  )
+  return Readable.from(serialize(columns, rows, format))
+}
+
+/**
+ * The movements of one wallet owner, as CSV or JSON.
+ *
+ * @param context The context of the read.
+ * @param audit The audit hook.
+ * @param given As {@link listWalletEntries}, without `limit` and `cursor`.
+ * @param format `'csv'` or `'json'`.
+ * @param options `AdminCallOptions`: the `actor` of the audit event.
+ * @returns The stream, one row to a chunk.
+ * @throws {AiTokensException} As {@link listWalletEntries}, `AI_TOKENS_INVALID_QUERY` naming `format`, `AI_TOKENS_LIMIT_EXCEEDED` naming
+ * `maxExportRows` for more rows than that, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor`.
+ */
+export async function exportWalletEntries(
+  context: AdminReadContext,
+  audit: AiTokensAdminAudit,
+  given: unknown,
+  format: unknown,
+  options: unknown
+): Promise<Readable> {
+  const input = params(given)
+  const chosen = oneOf('format', format, EXPORT_FORMATS)
+  const tenantId = text('tenantId', input.tenantId)
+  const rows = await collect(context, input, (page) => listWalletEntries(context, page))
+  return openStream(audit, options, {
+    name: 'walletEntries',
+    tenantId,
+    format: chosen,
+    columns: ENTRY_COLUMNS,
+    rows
+  })
+}
+
+/**
+ * One usage summary, as CSV or JSON: one row for each group.
+ *
+ * @param context The context of the read.
+ * @param audit The audit hook.
+ * @param given As {@link summarizeUsageSnapshot}, without `limit` and `cursor`.
+ * @param format `'csv'` or `'json'`.
+ * @param options `AdminCallOptions`: the `actor` of the audit event.
+ * @returns The stream, one row to a chunk.
+ * @throws {AiTokensException} As {@link summarizeUsageSnapshot}, `AI_TOKENS_INVALID_QUERY` naming `format`, `AI_TOKENS_LIMIT_EXCEEDED` naming
+ * `maxExportRows` for more groups than that, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor`.
+ */
+export async function exportUsageSummary(
+  context: AdminReadContext,
+  audit: AiTokensAdminAudit,
+  given: unknown,
+  format: unknown,
+  options: unknown
+): Promise<Readable> {
+  const input = params(given)
+  const chosen = oneOf('format', format, EXPORT_FORMATS)
+  const dimensions = groupBy(input.groupBy)
+  const tenantId = text('tenantId', input.tenantId)
+  const rows = await snapshot(context, input)
+  return openStream(audit, options, {
+    name: 'usageSummary',
+    tenantId,
+    format: chosen,
+    columns: usageColumns(dimensions),
+    rows
+  })
+}

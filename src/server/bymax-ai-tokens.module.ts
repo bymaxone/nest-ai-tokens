@@ -21,6 +21,7 @@ import {
   BYMAX_AI_TOKENS_EVENT_SINK,
   BYMAX_AI_TOKENS_LEDGER_STORE,
   BYMAX_AI_TOKENS_LOGGER,
+  BYMAX_AI_TOKENS_ADMIN_AUDIT,
   BYMAX_AI_TOKENS_OBSERVABILITY,
   BYMAX_AI_TOKENS_OPTIONS,
   BYMAX_AI_TOKENS_PRICING_STORE,
@@ -60,6 +61,8 @@ import type {
 import { TelemetryEmitter } from './telemetry/otel-emitter'
 import { ContentCapture } from './services/content-capture'
 import { settled } from './utils/host-settled'
+import { adminAuditThrough } from './utils/actor'
+import type { AiTokensAdminAudit } from './interfaces/admin-options.interface'
 import {
   BudgetService,
   LedgerService,
@@ -81,6 +84,7 @@ const CORE_TOKENS = [
   BYMAX_AI_TOKENS_CONTENT_STORE,
   BYMAX_AI_TOKENS_LOGGER,
   BYMAX_AI_TOKENS_OBSERVABILITY,
+  BYMAX_AI_TOKENS_ADMIN_AUDIT,
   EVENT_DISPATCHER
 ]
 
@@ -153,6 +157,7 @@ function buildInfraProviders(): Provider[] {
       inject: [ModuleRef, BYMAX_AI_TOKENS_OPTIONS, ObservabilityTap]
     },
     { provide: EVENT_DISPATCHER, useExisting: EventDispatcher },
+    adminAuditProvider(),
     {
       provide: LedgerService,
       useFactory: (
@@ -268,6 +273,15 @@ function holdReaperProvider(): Provider {
       { token: BYMAX_AI_TOKENS_BUDGET_STORE, optional: true },
       { token: BYMAX_AI_TOKENS_WALLET_STORE, optional: true }
     ]
+  }
+}
+
+/** The audit hook of the admin subpath, over the dispatcher. */
+function adminAuditProvider(): Provider {
+  return {
+    provide: BYMAX_AI_TOKENS_ADMIN_AUDIT,
+    useFactory: (dispatcher: EventDispatcher): AiTokensAdminAudit => adminAuditThrough(dispatcher),
+    inject: [EventDispatcher]
   }
 }
 

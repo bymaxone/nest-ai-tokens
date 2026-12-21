@@ -190,6 +190,28 @@ export async function summarizeUsage(
   )
 }
 
+/**
+ * Every group of a usage summary from one read of the store, ranked as the pages are. The export reads this and not the pages: each page
+ * computes the groups again, so a group that grows between two pages can move before the cursor of the second and be lost.
+ *
+ * @param context The context of the read.
+ * @param given As {@link summarizeUsage}; its `limit` and `cursor` are not used.
+ * @returns Every group, largest first.
+ * @throws {AiTokensException} As {@link summarizeUsage}.
+ */
+export async function summarizeUsageSnapshot(
+  context: AdminReadContext,
+  given: unknown
+): Promise<UsageGroupView[]> {
+  const query = summaryQuery(context, { ...params(given), limit: undefined, cursor: undefined })
+  const summarize = requireMethod(context.store, 'summarize')
+  return bounded(context, query.signal, async (stop) => {
+    const { ranked } = await answer(summarize, query, stop)
+    if (ranked.length > context.bounds.maxGroups) throw exceeded('groupBy')
+    return ranked.map((entry) => groupView(entry.row, entry.key, query.dimensions))
+  })
+}
+
 /** The page of an answer: what the views cannot map is a store failure, because this runs inside the bound of the read. */
 function pageOf(
   maxGroups: number,
