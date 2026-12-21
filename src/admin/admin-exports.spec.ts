@@ -599,6 +599,23 @@ describe('exportUsageSummary', () => {
     expect(grouped).toBe(1)
   })
 
+  /** Exactly the ceiling of rows, and exactly `maxGroups` groups, are written: the refusal starts one above. */
+  it('writes as many groups as the ceilings allow', async () => {
+    const store = usageStore([group({ feature: 'a' }), group({ feature: 'b' })])
+    const rows = JSON.parse(
+      await drain(
+        await exportUsageSummary(
+          context(store, { maxExportRows: 2, maxGroups: 2 }),
+          hook(),
+          ASK,
+          'json',
+          undefined
+        )
+      )
+    ) as { feature: string }[]
+    expect(rows).toHaveLength(2)
+  })
+
   /** More groups than `maxGroups` is refused as the summary read refuses it, before any stream and before the event. */
   it('refuses more groups than maxGroups before the first byte', async () => {
     const store = usageStore([group({ feature: 'a' }), group({ feature: 'b' })])
