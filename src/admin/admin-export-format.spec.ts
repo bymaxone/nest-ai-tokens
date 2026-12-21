@@ -47,6 +47,7 @@ describe('csvCell', () => {
     expect(csvCell('number', '-x')).toBe("'-x")
     expect(csvCell('number', '5.')).toBe('5.')
     expect(csvCell('number', '.5')).toBe('.5')
+    expect(csvCell('number', '-1+2')).toBe("'-1+2")
   })
 
   /** Numbers and booleans are written as their text, and `null` is an empty cell. */

@@ -266,6 +266,16 @@ describe('exportWalletEntries', () => {
       code: 'AI_TOKENS_INVALID_QUERY',
       details: { argument: 'tenantId' }
     })
+    const summary = await refusal(
+      exportUsageSummary(
+        context(store),
+        hook(),
+        { ...WINDOW, groupBy: ['feature'] },
+        'csv',
+        undefined
+      )
+    )
+    expect(summary.details).toEqual({ argument: 'tenantId' })
     const notObject = await refusal(
       exportWalletEntries(context(store), hook(), 'x', 'csv', undefined)
     )
@@ -361,6 +371,27 @@ describe('exportWalletEntries', () => {
     expect(
       Object.keys(row ?? {}).filter((name) => /prompt|completion|content|text/i.test(name))
     ).toEqual([])
+  })
+
+  /** The balance, expiry and refund columns carry what the movement has, under their own names. */
+  it('writes the balance, expiry and refund columns of a movement', async () => {
+    const { store } = entriesStore([
+      entry('b', {
+        balanceAfterNanoUsd: 7_000_000_000n,
+        expiresAt: new Date('2027-01-01T00:00:00.000Z'),
+        refundsEntryId: 'e0'
+      })
+    ])
+    const text = await drain(
+      await exportWalletEntries(context(store), hook(), WALLET, 'json', undefined)
+    )
+    const [row] = JSON.parse(text) as Record<string, unknown>[]
+    expect(row).toMatchObject({
+      balanceAfterNanoUsd: '7000000000',
+      balanceAfterCredits: '7000.000000',
+      expiresAt: '2027-01-01T00:00:00.000Z',
+      refundsEntryId: 'e0'
+    })
   })
 
   /** An export with no row is `[]` as JSON, and the header alone as CSV. */

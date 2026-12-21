@@ -136,8 +136,8 @@ export async function exportWalletEntries(
 ): Promise<Readable> {
   const input = params(given)
   const chosen = oneOf('format', format, EXPORT_FORMATS)
-  const rows = await collect(context, input, (page) => listWalletEntries(context, page))
   const tenantId = text('tenantId', input.tenantId)
+  const rows = await collect(context, input, (page) => listWalletEntries(context, page))
   return openStream(audit, options, {
     name: 'walletEntries',
     tenantId,
@@ -169,8 +169,8 @@ export async function exportUsageSummary(
   const input = params(given)
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const dimensions = groupBy(input.groupBy)
-  const rows = await collect(context, input, (page) => summarizeUsage(context, page))
   const tenantId = text('tenantId', input.tenantId)
+  const rows = await collect(context, input, (page) => summarizeUsage(context, page))
   return openStream(audit, options, {
     name: 'usageSummary',
     tenantId,

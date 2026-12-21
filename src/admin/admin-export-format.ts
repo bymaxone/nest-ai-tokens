@@ -26,8 +26,8 @@ export interface Column<T> {
 /** The characters a spreadsheet reads as the start of a formula when they begin a cell. */
 const FORMULA_START = /^[=+\-@\t\r]/
 
-/** A decimal number, possibly negative: the form of every amount and every count. */
-const DECIMAL = /^-?\d+(\.\d+)?$/
+/** A negative decimal number: the only form of an amount or a count that starts as a formula. */
+const NEGATIVE_DECIMAL = /^-\d+(\.\d+)?$/
 
 /** A cell that needs quotes in CSV. */
 const NEEDS_QUOTES = /["\r\n,]/
@@ -43,8 +43,8 @@ const NEEDS_QUOTES = /["\r\n,]/
 export function csvCell(kind: ColumnKind, value: Cell): string {
   if (value === null || value === undefined) return ''
   const raw = String(value)
-  const isText = kind === 'text' || (typeof value === 'string' && !DECIMAL.test(value))
-  const safe = isText && FORMULA_START.test(raw) ? `'${raw}` : raw
+  const isNumber = kind === 'number' && (typeof value !== 'string' || NEGATIVE_DECIMAL.test(value))
+  const safe = FORMULA_START.test(raw) && !isNumber ? `'${raw}` : raw
   return NEEDS_QUOTES.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 
