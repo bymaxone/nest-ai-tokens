@@ -307,6 +307,31 @@ describe('summarizeUsage', () => {
     expect(second.totals).toEqual(first.totals)
   })
 
+  /** A scope group is named `type:id` and the id may be as long as the longest text, so a page that ends on one still gets a cursor that reads back. */
+  it('pages over scope groups whose key is as long as a scope id allows', async () => {
+    const id = 'u'.repeat(256)
+    const f = fake([], {
+      summarize: jest.fn((_filter: unknown, by: string[]) =>
+        Promise.resolve(
+          by.length === 0
+            ? [GRAND]
+            : [
+                group({ scope: `user:${id}` }, { billedCostNanoUsd: 300n }),
+                group({ scope: 'user:b' }, { billedCostNanoUsd: 200n }),
+                group({ scope: 'user:c' }, { billedCostNanoUsd: 100n })
+              ]
+        )
+      )
+    })
+    const first = await summarizeUsage(context(f.store), args({ groupBy: ['scope'], limit: 1 }))
+    expect(first.items.map((item) => item.group.scope)).toEqual([`user:${id}`])
+    const second = await summarizeUsage(
+      context(f.store),
+      args({ groupBy: ['scope'], limit: 1, cursor: first.nextCursor })
+    )
+    expect(second.items.map((item) => item.group.scope)).toEqual(['user:b'])
+  })
+
   /** A page that holds exactly the groups left has no next page. */
   it('answers no cursor when the page holds every group that is left', async () => {
     const f = fake()

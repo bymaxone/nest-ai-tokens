@@ -164,7 +164,7 @@ describe('encodeCursor and decodeCursor', () => {
     ['nine values', Array.from({ length: 9 }, () => 'k')],
     ['a number', [1]],
     ['an empty value', ['']],
-    ['an over-long value', ['k'.repeat(257)]],
+    ['an over-long value', ['k'.repeat(513)]],
     ['a value with a NUL', ['a\u0000b']],
     ['a nested array', [['k']]],
     ['a good value then an empty one', ['k', '']],
@@ -182,11 +182,11 @@ describe('encodeCursor and decodeCursor', () => {
         Array.from({ length: 9 }, () => 'k')
       )
     )
-    refused(() => encodeCursor(QUERY, ['k'.repeat(257)]))
+    refused(() => encodeCursor(QUERY, ['k'.repeat(513)]))
     refused(() => encodeCursor(QUERY, ['k', '']))
     const largest = Array.from({ length: 8 }, () => 'k'.repeat(10))
     expect(decodeCursor(encodeCursor(QUERY, largest), QUERY)).toEqual(largest)
-    expect(decodeCursor(encodeCursor(QUERY, ['k'.repeat(256)]), QUERY)).toHaveLength(1)
+    expect(decodeCursor(encodeCursor(QUERY, ['k'.repeat(512)]), QUERY)).toHaveLength(1)
   })
 
   /** A member named `__proto__` is an ordinary member of the text, so it cannot make a cursor that is not the one issued. */

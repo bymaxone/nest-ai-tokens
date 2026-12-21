@@ -16,8 +16,8 @@ export const MAX_CURSOR_LENGTH = 4096
 /** The most values a position holds. */
 const MAX_POSITION_VALUES = 8
 
-/** The longest single value of a position. */
-const MAX_POSITION_VALUE_LENGTH = 256
+/** The longest single value of a position: a scope group is named `type:id` with an id of up to 256 characters, so it is wider than one identifier. */
+const MAX_POSITION_VALUE_LENGTH = 512
 
 /** The version of the cursor layout; a cursor of another version is refused. */
 const CURSOR_VERSION = 1
