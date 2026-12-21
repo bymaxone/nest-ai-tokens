@@ -19,11 +19,14 @@ import type { ResolvedAdminOptions } from './admin-options'
 import type { AdminReadContext } from './admin-reads-common'
 import type {
   AdminPage,
+  UsageRecordView,
+  UsageSummaryPage,
   WalletEntryView,
   WalletOverviewView,
   WalletSummaryView
 } from './admin-views.types'
 import { listWalletEntries, listWallets, listWalletsAcrossTenants } from './admin-wallet-reads'
+import { getUsageRecord, summarizeUsage } from './admin-usage-reads'
 import { getWalletSummary } from './admin-wallet-summary'
 
 /** Whether `store` has a function member called `name`. */
@@ -166,5 +169,29 @@ export class AiTokensAdminService {
    */
   listWalletsAcrossTenants(params: unknown): Promise<AdminPage<WalletOverviewView>> {
     return listWalletsAcrossTenants(this.reads, params)
+  }
+
+  /**
+   * One page of the usage of one tenant in a window, grouped by one or two dimensions and ordered by a measure, largest first.
+   *
+   * @param params `tenantId`, `from`, `to` and `groupBy`, and optionally `scope`, `filters`, `orderBy`, `limit`, `cursor` and `signal`.
+   * @returns The page, and the totals of the whole filter.
+   * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` or `AI_TOKENS_LIMIT_EXCEEDED` for a bad argument or more groups than
+   * `maxGroups`, `AI_TOKENS_NOT_SUPPORTED` for a store without `summarize`, `AI_TOKENS_STORE_UNAVAILABLE` at the time limit.
+   */
+  summarizeUsage(params: unknown): Promise<UsageSummaryPage> {
+    return summarizeUsage(this.reads, params)
+  }
+
+  /**
+   * One usage record of one tenant.
+   *
+   * @param params `tenantId`, `recordId` and optionally `signal`.
+   * @returns The record, or `null` when the tenant has none with that id, which includes the id of another tenant's record.
+   * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY`, `AI_TOKENS_NOT_SUPPORTED` for a store without `findByIdForTenant`,
+   * `AI_TOKENS_STORE_UNAVAILABLE`.
+   */
+  getUsageRecord(params: unknown): Promise<UsageRecordView | null> {
+    return getUsageRecord(this.reads, params)
   }
 }

@@ -5,7 +5,6 @@
  * @layer admin
  */
 
-import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import type { WalletRef } from '@bymax-one/nest-ai-tokens'
 import { decodeCursor, encodeCursor, queryId } from './admin-cursor'
 import {
@@ -19,7 +18,7 @@ import {
   range,
   text
 } from './admin-validation'
-import { bounded, requireMethod, requireWallets } from './admin-reads-common'
+import { bounded, foreignRow, requireMethod, requireWallets } from './admin-reads-common'
 import type { AdminReadContext, WalletReadContext } from './admin-reads-common'
 import type { AdminPage, WalletEntryView, WalletOverviewView } from './admin-views.types'
 import {
@@ -30,10 +29,6 @@ import {
   overviewPosition,
   overviewView
 } from './admin-wallet-views'
-
-function foreignRow(): AiTokensException {
-  return new AiTokensException('AI_TOKENS_STORE_UNAVAILABLE', undefined, { reason: 'foreign' })
-}
 
 function pageOf<R, V>(
   rows: readonly R[],

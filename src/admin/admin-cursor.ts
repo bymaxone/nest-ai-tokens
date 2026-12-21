@@ -16,9 +16,6 @@ export const MAX_CURSOR_LENGTH = 4096
 /** The most values a position holds. */
 const MAX_POSITION_VALUES = 8
 
-/** The longest single value of a position. */
-const MAX_POSITION_VALUE_LENGTH = 256
-
 /** The version of the cursor layout; a cursor of another version is refused. */
 const CURSOR_VERSION = 1
 
@@ -61,24 +58,18 @@ export function queryId(query: Readonly<Record<string, unknown>>): string {
 }
 
 /**
- * A position that is only strings of bounded length: the form a keyset value takes once a `bigint` or an instant is written as text.
+ * A position that is only strings: the form a keyset value takes once a `bigint` or an instant is written as text. A value may be empty, and its length is bounded by the length of the whole cursor.
  *
  * @param position The values of the last row of a page, in the sort order.
  * @returns `position`.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` when it is empty, too long, or holds a value that is not short text.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` when it is empty, too long, or holds a value that is not text.
  */
 function checked(position: unknown): readonly string[] {
   if (
     !Array.isArray(position) ||
     position.length === 0 ||
     position.length > MAX_POSITION_VALUES ||
-    !position.every(
-      (value: unknown) =>
-        typeof value === 'string' &&
-        value.length > 0 &&
-        value.length <= MAX_POSITION_VALUE_LENGTH &&
-        !value.includes('\u0000')
-    )
+    !position.every((value: unknown) => typeof value === 'string' && !value.includes('\u0000'))
   ) {
     throw invalidCursor()
   }

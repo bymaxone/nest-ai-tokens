@@ -4,7 +4,12 @@
  * @layer admin
  */
 
-import type { AiOperation, WalletEntryType } from '@bymax-one/nest-ai-tokens'
+import type {
+  AiOperation,
+  ServiceTier,
+  UsageStatus,
+  WalletEntryType
+} from '@bymax-one/nest-ai-tokens'
 
 /** The owner of a wallet. */
 export interface AdminOwner {
@@ -111,4 +116,71 @@ export interface WalletOverviewView {
   readonly nextExpiresAt: string | null
   readonly lastMovementAt: string | null
   readonly createdAt: string
+}
+
+/** What a group of usage records cost and consumed. Money is a decimal string of nano-USD. */
+export interface UsageTotalsView {
+  readonly calls: number
+  readonly totalTokens: number
+  readonly rawCostNanoUsd: string
+  readonly surchargeNanoUsd: string
+  readonly billedCostNanoUsd: string
+  readonly cacheSavingsNanoUsd: string
+}
+
+/** One group of a usage summary: the value of each dimension asked for, and the totals of the records in it. */
+export interface UsageGroupView extends UsageTotalsView {
+  readonly group: Readonly<Record<string, string>>
+}
+
+/** One page of groups, with the totals of the whole filter and not of the page. */
+export interface UsageSummaryPage extends AdminPage<UsageGroupView> {
+  readonly totals: UsageTotalsView
+}
+
+/** The tokens of one usage record, by category. */
+export interface UsageRecordTokensView {
+  readonly input: number
+  readonly output: number
+  readonly cacheRead: number
+  readonly cacheWrite5m: number
+  readonly cacheWrite1h: number
+  readonly reasoning: number
+  readonly audioIn: number
+  readonly audioOut: number
+  readonly imageIn: number
+  readonly imageOut: number
+  readonly total: number
+}
+
+/** One usage record. The idempotency key, the request id and the hash chain are not part of it. */
+export interface UsageRecordView {
+  readonly id: string
+  readonly tenantId: string
+  readonly occurredAt: string
+  readonly createdAt: string
+  readonly scope: { readonly type: string; readonly id: string }
+  readonly beneficiary: { readonly type: string; readonly id: string } | null
+  readonly feature: string
+  readonly provider: string
+  readonly model: string
+  readonly requestedModel: string | null
+  readonly operation: AiOperation
+  readonly serviceTier: ServiceTier
+  readonly tags: readonly string[]
+  readonly tokens: UsageRecordTokensView
+  readonly extraUnits: Readonly<Record<string, number>> | null
+  readonly priceVersionId: string | null
+  readonly priceMissing: boolean
+  readonly rawCostNanoUsd: string
+  readonly surchargeNanoUsd: string
+  readonly billedCostNanoUsd: string
+  readonly currency: string
+  readonly status: UsageStatus
+  readonly reversedByRecordId: string | null
+  readonly reversesRecordId: string | null
+  readonly correlationId: string | null
+  readonly isSystemCost: boolean
+  readonly systemCostCategory: string | null
+  readonly enforced: boolean
 }

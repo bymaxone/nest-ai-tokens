@@ -731,7 +731,7 @@ All errors are `AiTokensException extends HttpException`. Use the exported `AI_T
 | `AI_TOKENS_STORE_ERROR`          | 500  | Persistence adapter raised an error that retrying does not fix                                      |
 | `AI_TOKENS_STORE_UNAVAILABLE`    | 503  | Persistence adapter cannot serve the call now; retry it (no `Retry-After` is set)                   |
 | `AI_TOKENS_INVALID_QUERY`        | 400  | A query argument of an admin read is malformed                                                      |
-| `AI_TOKENS_LIMIT_EXCEEDED`       | 400  | A page size or range of an admin read above the configured limit; answered 400, not a quota        |
+| `AI_TOKENS_LIMIT_EXCEEDED`       | 400  | A page size or range of an admin read above the configured limit; answered 400, not a quota         |
 | `AI_TOKENS_NOT_SUPPORTED`        | 501  | The configured store cannot serve an admin read                                                     |
 | `AI_TOKENS_FEATURE_DISABLED`     | 409  | An admin read needs a feature the module has switched off                                           |
 
@@ -1328,20 +1328,22 @@ export class AppModule {}
 
 `AiTokensAdminService.describeConfig()` answers the running configuration as plain JSON: money is a decimal string of nano-USD, a markup policy is reported as `{ kind: 'policy' }` without its function, and no store, secret or callback is shown. `capabilities` says what the store behind the module can serve, read from the methods it really has. A wallet or budget capability is off while that feature is off.
 
-| Option            | Default                      | Bound                  | Meaning                                                       |
-| ----------------- | ---------------------------- | ---------------------- | ------------------------------------------------------------- |
-| `defaultPageSize` | `50`                         | 1 to 1000              | Page size when a read omits `limit`                           |
-| `maxPageSize`     | `200`                        | 1 to 1000              | Largest `limit`; a larger one is refused, never clamped       |
-| `maxWindowMs`     | 366 days                     | up to 3650 days        | Largest `to - from` of a windowed read                        |
-| `maxGroups`       | `1000`                       | up to 100000           | Groups one usage summary may scan                             |
-| `maxExportRows`   | the module's `reporting.maxExportRows` | up to 10000000 | Rows of one export                                            |
-| `timeoutMs`       | `10000`                      | up to 2147483647       | Bound of one read                                             |
-| `creditDecimals`  | `6`                          | 0 to 9                 | Fractional digits of every credits string                     |
-| `isGlobal`        | `false`                      | —                      | Make the service injectable everywhere                        |
+| Option            | Default                                | Bound            | Meaning                                                 |
+| ----------------- | -------------------------------------- | ---------------- | ------------------------------------------------------- |
+| `defaultPageSize` | `50`                                   | 1 to 1000        | Page size when a read omits `limit`                     |
+| `maxPageSize`     | `200`                                  | 1 to 1000        | Largest `limit`; a larger one is refused, never clamped |
+| `maxWindowMs`     | 366 days                               | up to 3650 days  | Largest `to - from` of a windowed read                  |
+| `maxGroups`       | `1000`                                 | up to 100000     | Groups one usage summary may hold                       |
+| `maxExportRows`   | the module's `reporting.maxExportRows` | up to 10000000   | Rows of one export                                      |
+| `timeoutMs`       | `10000`                                | up to 2147483647 | Bound of one read                                       |
+| `creditDecimals`  | `6`                                    | 0 to 9           | Fractional digits of every credits string               |
+| `isGlobal`        | `false`                                | —                | Make the service injectable everywhere                  |
 
 A value out of bound stops boot with `AI_TOKENS_INVALID_CONFIG`.
 
 **Wallet reads.** `getWalletSummary`, `listWalletEntries`, `listWallets` and `listWalletsAcrossTenants` read wallets and never write: a read of an owner without a wallet answers zeros and does not create one. Every read names a `tenantId` taken from your verified auth context, and the one that names none, `listWalletsAcrossTenants`, is a method of its own, so no route reaches it by leaving a field out. A list answers `{ items, nextCursor }`; the cursor is opaque, not signed, and bound to the query that made it, so another tenant, owner, order or filter refuses it with `AI_TOKENS_INVALID_QUERY`. Money comes as a nano-USD string and a credits string. `held` is `null`, never `"0"`, when the store cannot tell what is held, and `expiring` is `null` when it cannot split the balance. The reads need store methods that are optional on `IWalletStore`; a list or an entries read on a store without its method is answered `AI_TOKENS_NOT_SUPPORTED`, and a read never falls back to another store method. A summary on a store without `heldFor` answers `held` as `null`. A text argument that holds a control character or a lone surrogate is refused, so an id that holds one cannot be read through `./admin`.
+
+**Usage reads.** `summarizeUsage` groups one tenant's posted and reversed usage by one or two of `feature`, `model`, `provider`, `operation`, `scope`, `day` and `month`, orders the groups by `billedCost`, `calls` or `totalTokens` (largest first, equal measures by key), and answers `{ items, nextCursor, totals }`; `totals` covers the whole filter, not the page. Its window needs both `from` and `to`, so no read aggregates the whole ledger; `to` is exclusive. It reuses `summarize` of the store, which is optional on `ILedgerStore`, so a store without it is answered `AI_TOKENS_NOT_SUPPORTED`, and a read never falls back to `query`. Summary rows carry no tenant: isolation of `summarizeUsage` is the store's contract, so a store must apply the `tenantId` it is given. **Known limit.** The store computes every group before the read counts them: a result of more than `maxGroups` groups is refused with `AI_TOKENS_LIMIT_EXCEEDED`, never cut, but only after the store has answered, so the time limit and a narrower filter or window are what bound the work. A group value is the text a record carried, empty or long, and the cursor holds the last group of a page as text of at most 4096 characters in all, so a page with a next page that ends on a group with a longer key is refused with `AI_TOKENS_INVALID_QUERY`; use a smaller `limit` or a narrower filter so that group falls inside a page. `getUsageRecord` answers one record of one tenant as a view without its idempotency key, request id or hash chain, or `null` when the tenant has none with that id; it needs `findByIdForTenant` on the store and never looks an id up without its tenant.
 
 `scopeToWalletRef(tenantId, scope)` and the type `ResolvedAiTokensOptions` are exported from the main entry so a read layer resolves a wallet and the running options the way the metering path does. Neither checks anything: `tenantId` and the scope must come from your verified auth context, never from a request body or query.
 

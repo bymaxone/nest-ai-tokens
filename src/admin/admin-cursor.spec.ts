@@ -163,11 +163,8 @@ describe('encodeCursor and decodeCursor', () => {
     ['empty', []],
     ['nine values', Array.from({ length: 9 }, () => 'k')],
     ['a number', [1]],
-    ['an empty value', ['']],
-    ['an over-long value', ['k'.repeat(257)]],
     ['a value with a NUL', ['a\u0000b']],
     ['a nested array', [['k']]],
-    ['a good value then an empty one', ['k', '']],
     ['a good value then a number', ['k', 1]]
   ])('refuses a position that is %s', (_name, position) => {
     refused(() => decodeCursor(forged({ v: 1, q: QUERY, k: position }), QUERY))
@@ -182,11 +179,15 @@ describe('encodeCursor and decodeCursor', () => {
         Array.from({ length: 9 }, () => 'k')
       )
     )
-    refused(() => encodeCursor(QUERY, ['k'.repeat(257)]))
-    refused(() => encodeCursor(QUERY, ['k', '']))
     const largest = Array.from({ length: 8 }, () => 'k'.repeat(10))
     expect(decodeCursor(encodeCursor(QUERY, largest), QUERY)).toEqual(largest)
-    expect(decodeCursor(encodeCursor(QUERY, ['k'.repeat(256)]), QUERY)).toHaveLength(1)
+  })
+
+  /** A group value is text a record carried: it may be empty and as long as the record made it, so the length of the whole cursor is the one bound. */
+  it('holds an empty value and a long one, and refuses a position that makes the cursor too long', () => {
+    const position = ['5', '', 'm'.repeat(1000)]
+    expect(decodeCursor(encodeCursor(QUERY, position), QUERY)).toEqual(position)
+    refused(() => encodeCursor(QUERY, ['m'.repeat(MAX_CURSOR_LENGTH)]))
   })
 
   /** A member named `__proto__` is an ordinary member of the text, so it cannot make a cursor that is not the one issued. */
