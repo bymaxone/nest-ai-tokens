@@ -30,3 +30,10 @@ export const BYMAX_AI_TOKENS_CONTENT_STORE = Symbol('BYMAX_AI_TOKENS_CONTENT_STO
 export const BYMAX_AI_TOKENS_LOGGER = Symbol('BYMAX_AI_TOKENS_LOGGER')
 /** The attach point of the optional `./observability` subpath. */
 export const BYMAX_AI_TOKENS_OBSERVABILITY = Symbol('BYMAX_AI_TOKENS_OBSERVABILITY')
+/**
+ * The audit hook of the `./admin` subpath: `(action, details, options?) => Promise<void>`. It validates the `actor` of `options` as every
+ * operator action does, records the event through the module's dispatcher, and never fails because that delivery did. It serves the
+ * admin subpath. A host that calls it records an audit event like any operator action, and its `options.actor` is trusted input of the
+ * same kind as the `actor` of any operator action.
+ */
+export const BYMAX_AI_TOKENS_ADMIN_AUDIT = Symbol('BYMAX_AI_TOKENS_ADMIN_AUDIT')

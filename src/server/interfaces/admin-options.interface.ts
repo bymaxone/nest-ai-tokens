@@ -14,3 +14,17 @@ export interface AdminCallOptions {
    */
   actor?: string
 }
+
+/**
+ * The function behind `BYMAX_AI_TOKENS_ADMIN_AUDIT`: it records one audit event for an admin read that leaves the process.
+ *
+ * @param action The admin action performed.
+ * @param details The context of the action; never prompt or response text.
+ * @param options The `AdminCallOptions` the caller passed, or `undefined`.
+ * @returns Once the event was handed over; a failure of the delivery does not reject it, a bad `options.actor` does.
+ */
+export type AiTokensAdminAudit = (
+  action: string,
+  details: Record<string, unknown>,
+  options?: unknown
+) => Promise<void>
