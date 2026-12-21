@@ -156,7 +156,7 @@ describe('listPrices', () => {
     expect(page.items.map((item) => item.state)).toEqual(['current', 'current', 'scheduled'])
   })
 
-  /** The instant asked decides the state, not the clock; the clock stands in only when none is given, and neither enters the cursor. */
+  /** The instant asked decides the state, not the clock; the clock stands in only when none is given; neither enters the fingerprint of the cursor. */
   it('judges at the instant given, and at the clock when none is', async () => {
     const f = fake(false, [price('a', { effectiveFrom: new Date('2026-06-01T00:00:00.000Z') })])
     const at = new Date('2026-07-01T00:00:00.000Z')
@@ -206,7 +206,7 @@ describe('listPrices', () => {
     expect(queryOf(f, 1)).toEqual({ at: NOW, includeScheduled: false, limit: 3 })
   })
 
-  /** A spare row means a next page whose cursor holds the six values of the last row shown, and resumes after it. */
+  /** A spare row means a next page whose cursor holds the six values of the last row shown and the instant the page was judged at, and resumes after it. */
   it('cuts a page, hands out a cursor and resumes after the last row shown', async () => {
     const f = fake(false, [price('p1'), price('p2'), price('p3')])
     const page = await listPrices(context(f.store), { limit: 2 })
@@ -218,7 +218,8 @@ describe('listPrices', () => {
       'chat',
       'standard',
       '2026-01-01T00:00:00.000Z',
-      'p2'
+      'p2',
+      NOW.toISOString()
     ])
     await listPrices(context(f.store), { limit: 2, cursor: page.nextCursor })
     expect(queryOf(f, 1)).toMatchObject({
@@ -239,14 +240,17 @@ describe('listPrices', () => {
     const f = fake()
     const id = queryId({ read: 'prices', includeScheduled: false })
     const stamp = '2026-01-01T00:00:00.000Z'
-    const ok = ['anthropic', 'claude-x', 'chat', 'standard', stamp, 'p']
+    const ok = ['anthropic', 'claude-x', 'chat', 'standard', stamp, 'p', stamp]
     const bad: unknown[] = [
       encodeCursor(id, ok.slice(0, 5)),
+      encodeCursor(id, ok.slice(0, 6)),
       encodeCursor(id, [...ok, 'x']),
-      encodeCursor(id, [...ok.slice(0, 4), 'yesterday', 'p']),
-      encodeCursor(id, [...ok.slice(0, 4), '2026-01-01', 'p']),
-      encodeCursor(id, ['anthropic', 'claude-x', 'dance', 'standard', stamp, 'p']),
-      encodeCursor(id, ['anthropic', 'claude-x', 'chat', 'gold', stamp, 'p']),
+      encodeCursor(id, [...ok.slice(0, 4), 'yesterday', 'p', stamp]),
+      encodeCursor(id, [...ok.slice(0, 4), '2026-01-01', 'p', stamp]),
+      encodeCursor(id, [...ok.slice(0, 6), 'yesterday']),
+      encodeCursor(id, [...ok.slice(0, 6), '2026-01-01']),
+      encodeCursor(id, ['anthropic', 'claude-x', 'dance', 'standard', stamp, 'p', stamp]),
+      encodeCursor(id, ['anthropic', 'claude-x', 'chat', 'gold', stamp, 'p', stamp]),
       encodeCursor(queryId({ read: 'prices', includeScheduled: true }), ok),
       encodeCursor(
         queryId({ read: 'prices', includeScheduled: false, at: '2026-01-01T00:00:00.000Z' }),
@@ -271,6 +275,29 @@ describe('listPrices', () => {
     const page = await listPrices(context(f.store), { at, limit: 1 })
     await listPrices(context(f.store), { at, limit: 1, cursor: page.nextCursor })
     expect(queryOf(f, 1)).toMatchObject({ after: { id: 'p1' } })
+  })
+
+  /** A walk without `at` stays at the instant its first page was judged at, even when the clock moves between pages. */
+  it('judges every page of a walk without an instant at the instant of its first page', async () => {
+    const f = fake(false, [price('p1'), price('p2'), price('p3')])
+    let clock = new Date(NOW)
+    const moving = { ...context(f.store), now: () => new Date(clock) }
+    const page = await listPrices(moving, { limit: 1 })
+    clock = new Date(NOW.getTime() + 3_600_000)
+    await listPrices(moving, { limit: 1, cursor: page.nextCursor })
+    expect(queryOf(f, 1).at).toEqual(NOW)
+    const fresh = await listPrices(moving, { limit: 1 })
+    expect(fresh.items).toHaveLength(1)
+    expect(queryOf(f, 2).at).toEqual(clock)
+  })
+
+  /** An instant asked for again wins over the one a cursor carries. */
+  it('uses the instant asked for when a cursor of the same query carries another', async () => {
+    const at = new Date('2026-07-01T00:00:00.000Z')
+    const f = fake(false, [price('p1'), price('p2')])
+    const page = await listPrices(context(f.store), { at, limit: 1 })
+    await listPrices(context(f.store), { at, limit: 1, cursor: page.nextCursor })
+    expect(queryOf(f, 1).at).toEqual(at)
   })
 
   /** Every argument is checked before the store is touched, and each refusal names its argument. */

@@ -54,19 +54,22 @@ export function priceView(row: PriceVersion, at: Date): PriceView {
 }
 
 /**
- * The position of a row in the order `(provider, model, operation, serviceTier, effectiveFrom, id)`, as the values of a cursor.
+ * The position of a row in the order `(provider, model, operation, serviceTier, effectiveFrom, id)`, as the values of a cursor,
+ * and after them the instant the page was judged at, so that the pages that follow are judged at the same instant.
  *
  * @param row The last row of a page.
- * @returns Six strings.
+ * @param at The instant the page was judged at.
+ * @returns Seven strings.
  */
-export function pricePosition(row: PriceVersion): string[] {
+export function pricePosition(row: PriceVersion, at: Date): string[] {
   return [
     row.provider,
     row.model,
     row.operation,
     row.serviceTier,
     row.effectiveFrom.toISOString(),
-    row.id
+    row.id,
+    at.toISOString()
   ]
 }
 
@@ -74,12 +77,13 @@ export function pricePosition(row: PriceVersion): string[] {
  * The position a cursor of a price listing holds.
  *
  * @param position The values of a decoded cursor.
- * @returns The key to resume after.
+ * @returns The key to resume after, and the instant the earlier page was judged at.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `cursor` when it does not hold what {@link pricePosition} writes.
  */
-export function priceAfter(position: readonly string[]): PriceListCursor {
-  if (position.length !== 6) throw invalidCursor()
-  const [provider, model, operation, serviceTier, effectiveFrom, id] = position as [
+export function priceAfter(position: readonly string[]): { after: PriceListCursor; at: Date } {
+  if (position.length !== 7) throw invalidCursor()
+  const [provider, model, operation, serviceTier, effectiveFrom, id, judged] = position as [
+    string,
     string,
     string,
     string,
@@ -87,14 +91,24 @@ export function priceAfter(position: readonly string[]): PriceListCursor {
     string,
     string
   ]
-  const from = new Date(effectiveFrom)
-  if (Number.isNaN(from.getTime()) || from.toISOString() !== effectiveFrom) throw invalidCursor()
+  const from = instantText(effectiveFrom)
+  const at = instantText(judged)
   return {
-    provider,
-    model,
-    operation: oneOf('cursor', operation, AI_OPERATIONS),
-    serviceTier: oneOf('cursor', serviceTier, SERVICE_TIERS),
-    effectiveFrom: from,
-    id
+    after: {
+      provider,
+      model,
+      operation: oneOf('cursor', operation, AI_OPERATIONS),
+      serviceTier: oneOf('cursor', serviceTier, SERVICE_TIERS),
+      effectiveFrom: from,
+      id
+    },
+    at
   }
+}
+
+/** A canonical ISO instant read back from a cursor. */
+function instantText(text: string): Date {
+  const date = new Date(text)
+  if (Number.isNaN(date.getTime()) || date.toISOString() !== text) throw invalidCursor()
+  return date
 }

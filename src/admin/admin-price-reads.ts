@@ -53,9 +53,12 @@ export async function listPrices(
   const limit = pageLimit(input.limit, context.bounds)
   const signal = abortSignal(input.signal)
   const id = queryId({ read: 'prices', includeScheduled, at: asked?.toISOString(), ...filter })
-  const after = input.cursor === undefined ? undefined : priceAfter(decodeCursor(input.cursor, id))
+  const resumed =
+    input.cursor === undefined ? undefined : priceAfter(decodeCursor(input.cursor, id))
+  const after = resumed?.after
   const fetchPage = requireMethod(context.store, 'listPricesAt')
-  const at = asked ?? readNow(context)
+  // Without `at`, a walk stays at the instant its first page was judged at, which every cursor carries.
+  const at = asked ?? resumed?.at ?? readNow(context)
   const query = {
     at,
     ...(filter.provider === undefined ? {} : { provider: filter.provider }),
@@ -72,6 +75,6 @@ export async function listPrices(
   return {
     items: page.map((row) => priceView(row, at)),
     nextCursor:
-      rows.length > limit && last !== undefined ? encodeCursor(id, pricePosition(last)) : null
+      rows.length > limit && last !== undefined ? encodeCursor(id, pricePosition(last, at)) : null
   }
 }
