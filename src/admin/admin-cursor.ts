@@ -82,8 +82,8 @@ function checked(position: unknown): readonly string[] {
  * @param query The fingerprint of the query, from {@link fingerprint}.
  * @param position The sort-order values of the last row of the page, as text.
  * @returns An opaque URL-safe string.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` when the position is empty or has an over-long value, or the result would be longer
- * than {@link MAX_CURSOR_LENGTH}.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` when the position is empty, has too many values or a value that is not text, or the
+ * result would be longer than {@link MAX_CURSOR_LENGTH}.
  */
 export function encodeCursor(query: string, position: readonly string[]): string {
   const body = JSON.stringify({ v: CURSOR_VERSION, q: query, k: checked(position) })
@@ -99,7 +99,7 @@ export function encodeCursor(query: string, position: readonly string[]): string
  * @param query The fingerprint of the query it was sent with.
  * @returns The position the previous page ended at.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` for anything that is not exactly a cursor of this query: not text, too long, not
- * the canonical encoding, not the expected members, another version, another query, or a position that is not short text.
+ * the canonical encoding, not the expected members, another version, another query, or a position that is not a short list of text values.
  */
 export function decodeCursor(cursor: unknown, query: string): readonly string[] {
   if (typeof cursor !== 'string' || cursor.length > MAX_CURSOR_LENGTH) {
