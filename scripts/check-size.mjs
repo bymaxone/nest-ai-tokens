@@ -100,8 +100,8 @@ const BUDGETS = [
     path: 'dist/observability/index.mjs',
     brotli: 3_612
   },
-  // 10_597 is the measured size of the admin subpath (10_567) plus 30: it holds the budget reads (the window each budget is in, the cursor of its listing) and the price reads, and before them the wallet reads, the opaque cursor, the views and the money text, and the usage reads (the summary with its grouping, ordering and paging, the record view, and the validation of their filters).
-  { name: 'admin (read-only views)', path: 'dist/admin/index.mjs', brotli: 10_597 },
+  // 10_666 is the measured size of the admin subpath (10_636) plus 30: it holds the budget reads (the window each budget is in, the cursor of its listing) and the price reads, and before them the wallet reads, the opaque cursor, the views and the money text, and the usage reads (the summary with its grouping, ordering and paging, the record view, and the validation of their filters).
+  { name: 'admin (read-only views)', path: 'dist/admin/index.mjs', brotli: 10_666 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 }
 ]

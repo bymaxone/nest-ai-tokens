@@ -249,6 +249,10 @@ describe('listPrices', () => {
       encodeCursor(id, [...ok.slice(0, 4), '2026-01-01', 'p', stamp]),
       encodeCursor(id, [...ok.slice(0, 6), 'yesterday']),
       encodeCursor(id, [...ok.slice(0, 6), '2026-01-01']),
+      encodeCursor(id, [...ok.slice(0, 6), '2026-01-01T00:00:00Z']),
+      encodeCursor(id, [...ok.slice(0, 6), '2026-01-01T00:00:00.000+02:00']),
+      encodeCursor(id, [...ok.slice(0, 6), '']),
+      encodeCursor(id, [...ok.slice(0, 6), '2026-13-01T00:00:00.000Z']),
       encodeCursor(id, ['anthropic', 'claude-x', 'dance', 'standard', stamp, 'p', stamp]),
       encodeCursor(id, ['anthropic', 'claude-x', 'chat', 'gold', stamp, 'p', stamp]),
       encodeCursor(queryId({ read: 'prices', includeScheduled: true }), ok),
@@ -298,6 +302,35 @@ describe('listPrices', () => {
     const page = await listPrices(context(f.store), { at, limit: 1 })
     await listPrices(context(f.store), { at, limit: 1, cursor: page.nextCursor })
     expect(queryOf(f, 1).at).toEqual(at)
+  })
+
+  /** The instant a cursor carries is read back the way `at` is: any valid date in its canonical form, and only that. */
+  it('accepts the extreme valid instants in a cursor, as `at` does', async () => {
+    const f = fake(false, [price('p1')])
+    const id = queryId({ read: 'prices', includeScheduled: false })
+    const base = ['anthropic', 'claude-x', 'chat', 'standard', '2026-01-01T00:00:00.000Z', 'p']
+    const edges = [new Date(-8.64e15), new Date(8.64e15)]
+    for (const [index, edge] of edges.entries()) {
+      await listPrices(context(f.store), { at: edge })
+      const cursor = encodeCursor(id, [...base, edge.toISOString()])
+      await listPrices(context(f.store), { cursor })
+      expect((queryOf(f, index * 2 + 1).at as Date).getTime()).toBe(edge.getTime())
+    }
+  })
+
+  /** A cursor made for one instant is not a cursor of another: the instant asked for is part of the fingerprint. */
+  it('refuses a cursor made for another instant asked for', async () => {
+    const f = fake(false, [price('p1'), price('p2')])
+    const at = new Date('2026-07-01T00:00:00.000Z')
+    const page = await listPrices(context(f.store), { at, limit: 1 })
+    expect(
+      await refusal(
+        listPrices(context(f.store), {
+          at: new Date('2026-08-01T00:00:00.000Z'),
+          cursor: page.nextCursor
+        })
+      )
+    ).toMatchObject({ code: 'AI_TOKENS_INVALID_QUERY', details: { argument: 'cursor' } })
   })
 
   /** Every argument is checked before the store is touched, and each refusal names its argument. */
