@@ -1333,7 +1333,7 @@ export class AppModule {}
 | `defaultPageSize` | `50`                                   | 1 to 1000        | Page size when a read omits `limit`                     |
 | `maxPageSize`     | `200`                                  | 1 to 1000        | Largest `limit`; a larger one is refused, never clamped |
 | `maxWindowMs`     | 366 days                               | up to 3650 days  | Largest `to - from` of a windowed read                  |
-| `maxGroups`       | `1000`                                 | up to 100000     | Groups one usage summary may scan                       |
+| `maxGroups`       | `1000`                                 | up to 100000     | Groups one usage summary may hold                       |
 | `maxExportRows`   | the module's `reporting.maxExportRows` | up to 10000000   | Rows of one export                                      |
 | `timeoutMs`       | `10000`                                | up to 2147483647 | Bound of one read                                       |
 | `creditDecimals`  | `6`                                    | 0 to 9           | Fractional digits of every credits string               |
