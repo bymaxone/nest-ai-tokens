@@ -6,7 +6,7 @@
 
 import { AI_OPERATIONS, SERVICE_TIERS } from '@bymax-one/nest-ai-tokens'
 import type { MeteringScope, ReportGroupBy } from '@bymax-one/nest-ai-tokens'
-import { invalid, params, text } from './admin-validation'
+import { invalid, MAX_TEXT_LENGTH, params, text } from './admin-validation'
 
 /** The dimensions a caller may group usage by. */
 export const USAGE_DIMENSIONS = [
@@ -33,6 +33,10 @@ const MAX_DIMENSIONS = 2
 
 /** The scope kinds a record may be billed to. */
 const SCOPE_TYPES: readonly MeteringScope['type'][] = ['tenant', 'team', 'user', 'key']
+
+/** The longest key of a scope group, `type:id`: the longest scope kind, a colon and an id of at most {@link MAX_TEXT_LENGTH}. */
+export const MAX_SCOPE_KEY_LENGTH =
+  Math.max(...SCOPE_TYPES.map((type) => type.length)) + 1 + MAX_TEXT_LENGTH
 
 /** What a caller may narrow a usage read by. Every member is optional and a member that is given is applied. */
 export interface UsageFilters {

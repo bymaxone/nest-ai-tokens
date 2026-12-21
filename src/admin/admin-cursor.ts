@@ -9,6 +9,7 @@
 
 import { createHash } from 'node:crypto'
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
+import { MAX_SCOPE_KEY_LENGTH } from './admin-usage-query'
 
 /** The longest cursor text accepted, so a read never parses a large input. */
 export const MAX_CURSOR_LENGTH = 4096
@@ -16,8 +17,8 @@ export const MAX_CURSOR_LENGTH = 4096
 /** The most values a position holds. */
 const MAX_POSITION_VALUES = 8
 
-/** The longest single value of a position: a scope group is named `type:id` with an id of up to 256 characters, so it is wider than one identifier. */
-const MAX_POSITION_VALUE_LENGTH = 512
+/** The longest single value of a position: the key of a scope group, `type:id`, is the widest value a read builds, so the bound is derived from the same parts. */
+const MAX_POSITION_VALUE_LENGTH = MAX_SCOPE_KEY_LENGTH
 
 /** The version of the cursor layout; a cursor of another version is refused. */
 const CURSOR_VERSION = 1
