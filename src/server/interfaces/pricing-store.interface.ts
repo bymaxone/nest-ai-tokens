@@ -26,6 +26,33 @@ export interface PricedModel {
  */
 export type PriceUpsertDecision = (history: readonly PriceVersion[]) => { effectiveFrom: Date }
 
+/** Where a page of {@link IPricingStore.listPricesAt} stops: the last row it returned. */
+export interface PriceListCursor {
+  provider: ProviderId
+  model: string
+  operation: AiOperation
+  serviceTier: ServiceTier
+  effectiveFrom: Date
+  id: string
+}
+
+/** A page of price rows, for the `./admin` reads. Price rows belong to no tenant. */
+export interface PriceListQuery {
+  /** The instant a row is judged in effect at. */
+  at: Date
+  provider?: ProviderId
+  /** Only models that start with this text, compared literally: a `%`, `_` or `\` in it matches itself. */
+  modelPrefix?: string
+  operation?: AiOperation
+  serviceTier?: ServiceTier
+  /** `true`: also rows whose `effectiveFrom` is after `at`. */
+  includeScheduled: boolean
+  /** The most rows to return. */
+  limit: number
+  /** Continue after this row of the ordering `(provider, model, operation, serviceTier, effectiveFrom, id)` ascending. */
+  after?: PriceListCursor
+}
+
 /** The effective-dated price registry port. */
 export interface IPricingStore {
   /**
@@ -80,6 +107,12 @@ export interface IPricingStore {
     operation: AiOperation,
     serviceTier?: ServiceTier
   ): Promise<PriceVersion[]>
+  /**
+   * Optional. The row in effect at `query.at` for each tuple, and with `includeScheduled` the rows that start after it, in the order
+   * of {@link PriceListCursor}, for the `./admin` reads. A row that ends where it began never answers. A store that omits it makes
+   * `listPrices` answer `AI_TOKENS_NOT_SUPPORTED`.
+   */
+  listPricesAt?(query: PriceListQuery): Promise<PriceVersion[]>
   /** All distinct (model, operation, serviceTier) for a provider — powers §6.6 prefix matching. */
   listModels(provider: ProviderId): Promise<PricedModel[]>
 }

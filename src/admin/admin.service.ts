@@ -19,12 +19,16 @@ import type { ResolvedAdminOptions } from './admin-options'
 import type { AdminReadContext } from './admin-reads-common'
 import type {
   AdminPage,
+  BudgetView,
+  PriceView,
   UsageRecordView,
   UsageSummaryPage,
   WalletEntryView,
   WalletOverviewView,
   WalletSummaryView
 } from './admin-views.types'
+import { getBudget, listBudgets } from './admin-budget-reads'
+import { listPrices } from './admin-price-reads'
 import { listWalletEntries, listWallets, listWalletsAcrossTenants } from './admin-wallet-reads'
 import { getUsageRecord, summarizeUsage } from './admin-usage-reads'
 import { getWalletSummary } from './admin-wallet-summary'
@@ -123,7 +127,12 @@ export class AiTokensAdminService {
   }
 
   private get reads(): AdminReadContext {
-    return { store: this.options.store, wallets: this.options.wallets, bounds: this.admin }
+    return {
+      store: this.options.store,
+      wallets: this.options.wallets,
+      budgets: this.options.budgets,
+      bounds: this.admin
+    }
   }
 
   /**
@@ -193,5 +202,40 @@ export class AiTokensAdminService {
    */
   getUsageRecord(params: unknown): Promise<UsageRecordView | null> {
     return getUsageRecord(this.reads, params)
+  }
+
+  /**
+   * One page of the budgets of one tenant, each with the status of the window it is in now. A read never rotates a window.
+   *
+   * @param params `tenantId`, and optionally `scopeType`, `scopeId`, `feature`, `includeExpired`, `limit`, `cursor` and `signal`.
+   * @returns The page.
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` without budgets, `AI_TOKENS_INVALID_QUERY` or `AI_TOKENS_LIMIT_EXCEEDED` for a bad
+   * argument, `AI_TOKENS_NOT_SUPPORTED` for a store without `listByTenant`, `AI_TOKENS_STORE_UNAVAILABLE` at the time limit.
+   */
+  listBudgets(params: unknown): Promise<AdminPage<BudgetView>> {
+    return listBudgets(this.reads, params)
+  }
+
+  /**
+   * One budget of one tenant with the status of its current window.
+   *
+   * @param params `tenantId`, `budgetId` and optionally `signal`.
+   * @returns The budget, or `null` when the tenant has none with that id, which includes the id of another tenant's budget.
+   * @throws {AiTokensException} As {@link AiTokensAdminService.listBudgets}, with the store method `findBudgetById`.
+   */
+  getBudget(params: unknown): Promise<BudgetView | null> {
+    return getBudget(this.reads, params)
+  }
+
+  /**
+   * One page of the price rows in effect at an instant. Price rows belong to no tenant: every tenant is rated at the same rows.
+   *
+   * @param params Optionally `provider`, `modelPrefix`, `operation`, `serviceTier`, `at`, `includeScheduled`, `limit`, `cursor` and `signal`.
+   * @returns The page.
+   * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` or `AI_TOKENS_LIMIT_EXCEEDED` for a bad argument, `AI_TOKENS_NOT_SUPPORTED` for a
+   * store without `listPricesAt`, `AI_TOKENS_STORE_UNAVAILABLE` at the time limit.
+   */
+  listPrices(params: unknown): Promise<AdminPage<PriceView>> {
+    return listPrices(this.reads, params)
   }
 }

@@ -6,6 +6,9 @@
 
 import type {
   AiOperation,
+  BudgetPolicy,
+  BudgetWindowKind,
+  MeteringScope,
   ServiceTier,
   UsageStatus,
   WalletEntryType
@@ -183,4 +186,79 @@ export interface UsageRecordView {
   readonly isSystemCost: boolean
   readonly systemCostCategory: string | null
   readonly enforced: boolean
+}
+
+/** The cap of a budget in each dimension; a dimension with no cap is `null`, and `0` is a cap that blocks everything. */
+export interface BudgetLimitView {
+  readonly nanoUsd: string | null
+  /** `null` while wallets are off, since no credit rate defines a credit then. */
+  readonly credits: string | null
+  readonly tokens: number | null
+  readonly count: number | null
+}
+
+/** What a budget has spent in its current window. */
+export interface BudgetSpentView {
+  readonly nanoUsd: string
+  /** `null` while wallets are off. */
+  readonly credits: string | null
+  readonly tokens: number
+  readonly count: number
+}
+
+/** The state of a budget's current window as enforcement sees it now. A read never rotates a window. */
+export interface BudgetWindowStatusView {
+  readonly windowStart: string
+  /** `null` for a window that never rotates. */
+  readonly resetsAt: string | null
+  readonly spent: BudgetSpentView
+  /** The largest share of a cap that is used, across the capped dimensions; `0` when none is capped. */
+  readonly usedFraction: number
+  /** The soft thresholds at or below `usedFraction`, in ascending order. */
+  readonly crossedThresholds: readonly number[]
+}
+
+/** One budget and the status of its current window. */
+export interface BudgetView {
+  readonly id: string
+  readonly scope: MeteringScope
+  /** Empty means every feature. */
+  readonly features: readonly string[]
+  readonly limit: BudgetLimitView
+  readonly window: BudgetWindowKind
+  readonly anchorAt: string | null
+  readonly expiresAt: string | null
+  readonly softThresholds: readonly number[]
+  readonly policy: BudgetPolicy
+  readonly createdAt: string
+  readonly status: BudgetWindowStatusView
+}
+
+/** One price row. Price rows belong to no tenant: every tenant is rated at the same rows. */
+export interface PriceView {
+  readonly id: string
+  readonly provider: string
+  readonly model: string
+  readonly operation: AiOperation
+  readonly serviceTier: ServiceTier
+  readonly inputNanoUsdPerMillion: string
+  readonly outputNanoUsdPerMillion: string
+  readonly cacheReadNanoUsdPerMillion: string
+  readonly cacheWrite5mNanoUsdPerMillion: string
+  readonly cacheWrite1hNanoUsdPerMillion: string
+  readonly reasoningNanoUsdPerMillion: string
+  readonly audioInNanoUsdPerMillion: string
+  readonly audioOutNanoUsdPerMillion: string
+  readonly imageInNanoUsdPerMillion: string
+  readonly imageOutNanoUsdPerMillion: string
+  readonly tierThresholdTokens: number | null
+  readonly tierInputNanoUsdPerMillion: string | null
+  readonly tierOutputNanoUsdPerMillion: string | null
+  readonly unitRates: Readonly<Record<string, string>>
+  readonly currency: string
+  readonly effectiveFrom: string
+  readonly effectiveTo: string | null
+  /** `'current'` at the instant asked for, or `'scheduled'` when the row starts after it. */
+  readonly state: 'current' | 'scheduled'
+  readonly source: string
 }

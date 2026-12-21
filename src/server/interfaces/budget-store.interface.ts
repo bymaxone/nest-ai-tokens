@@ -5,7 +5,7 @@
  * @layer server
  */
 
-import type { Budget, MeteringScope } from '../../shared'
+import type { Budget, MeteringScope, ScopeType } from '../../shared'
 
 /** A signed or absolute per-window spend delta across the three budget dimensions. */
 export interface BudgetDelta {
@@ -117,6 +117,31 @@ export interface StaleReferenceQuery {
   after?: StaleCursor
 }
 
+/** Where a page of {@link IBudgetStore.listByTenant} stops: the last budget it returned. */
+export interface BudgetListCursor {
+  createdAt: Date
+  id: string
+}
+
+/** A page of the budgets of one tenant, for the `./admin` reads. */
+export interface BudgetListQuery {
+  tenantId: string
+  /** Only budgets whose scope has this type. */
+  scopeType?: ScopeType
+  /** Only budgets whose scope has this id. */
+  scopeId?: string
+  /** Only budgets that count this feature, or that count every feature. */
+  feature?: string
+  /** `false`: leave out a budget whose `expiresAt` is at or before `now`. */
+  includeExpired: boolean
+  /** The instant `includeExpired` is judged at. */
+  now: Date
+  /** The most budgets to return. */
+  limit: number
+  /** Continue after this budget of the ordering `(createdAt, id)` ascending; the first page when absent. */
+  after?: BudgetListCursor
+}
+
 /** The budget port. */
 export interface IBudgetStore {
   /**
@@ -206,6 +231,11 @@ export interface IBudgetStore {
    * that only knows `pruneGivenBack` cannot spare one.
    */
   pruneGivenBackExcept?(before: Date, limit: number, exceptTenants: string[]): Promise<number>
+  /**
+   * Optional. The budgets of one tenant, ordered by `(createdAt, id)` ascending and paged by `after`, for the `./admin` reads. It
+   * reads only rows of `query.tenantId`. A store that omits it makes `listBudgets` answer `AI_TOKENS_NOT_SUPPORTED`.
+   */
+  listByTenant?(query: BudgetListQuery): Promise<Budget[]>
   /** A window's current spend, or `null` when it has no row yet. */
   getWindow(budgetId: string, windowStart: Date): Promise<BudgetWindowSpend | null>
   /** Move a budget's active window start (rotateWindow support). */

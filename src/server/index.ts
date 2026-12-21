@@ -38,6 +38,9 @@ export type {
 export { scopeToWalletRef } from './utils/scope-wallet'
 // Exported for the `./admin` subpath; not part of the supported API. The tag is not written on this line: the published-surface gate reads it as a name.
 export { settled } from './utils/host-settled'
+// Exported for the `./admin` budget reads, which show a budget's current window as the guard sees it; not part of the supported API.
+export { resetsAtFor, windowStartFor } from './utils/window-anchor'
+export { buildStatus } from './services/budget-math'
 /**
  * The options after the module validated them and filled every default, as read from the
  * `BYMAX_AI_TOKENS_OPTIONS` token. A read-only contract: a host injects it to inspect the
