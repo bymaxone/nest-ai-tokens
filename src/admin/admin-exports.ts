@@ -12,7 +12,7 @@ import { exceeded, params, text } from './admin-validation'
 import type { AdminReadContext } from './admin-reads-common'
 import { EXPORT_FORMATS, serialize } from './admin-export-format'
 import type { Cell, Column, ExportFormat } from './admin-export-format'
-import { summarizeUsage } from './admin-usage-reads'
+import { summarizeUsageSnapshot } from './admin-usage-reads'
 import { listWalletEntries } from './admin-wallet-reads'
 import type { AdminPage, UsageGroupView, WalletEntryView } from './admin-views.types'
 
@@ -85,6 +85,16 @@ async function collect<T>(
   return rows
 }
 
+/** Every group of a usage summary, from one read of the store, up to the ceiling of an export. */
+async function snapshot(
+  context: AdminReadContext,
+  input: Readonly<Record<string, unknown>>
+): Promise<UsageGroupView[]> {
+  const rows = await summarizeUsageSnapshot(context, input)
+  if (rows.length > context.bounds.maxExportRows) throw exceeded('maxExportRows')
+  return rows
+}
+
 /** What one export is, for its audit event and its stream. */
 interface Release<T> {
   readonly name: string
@@ -152,11 +162,11 @@ export async function exportWalletEntries(
  *
  * @param context The context of the read.
  * @param audit The audit hook.
- * @param given As {@link summarizeUsage}, without `limit` and `cursor`.
+ * @param given As {@link summarizeUsageSnapshot}, without `limit` and `cursor`.
  * @param format `'csv'` or `'json'`.
  * @param options `AdminCallOptions`: the `actor` of the audit event.
  * @returns The stream, one row to a chunk.
- * @throws {AiTokensException} As {@link summarizeUsage}, `AI_TOKENS_INVALID_QUERY` naming `format`, `AI_TOKENS_LIMIT_EXCEEDED` naming
+ * @throws {AiTokensException} As {@link summarizeUsageSnapshot}, `AI_TOKENS_INVALID_QUERY` naming `format`, `AI_TOKENS_LIMIT_EXCEEDED` naming
  * `maxExportRows` for more groups than that, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor`.
  */
 export async function exportUsageSummary(
@@ -170,7 +180,7 @@ export async function exportUsageSummary(
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const dimensions = groupBy(input.groupBy)
   const tenantId = text('tenantId', input.tenantId)
-  const rows = await collect(context, input, (page) => summarizeUsage(context, page))
+  const rows = await snapshot(context, input)
   return openStream(audit, options, {
     name: 'usageSummary',
     tenantId,

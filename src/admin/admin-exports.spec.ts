@@ -71,7 +71,13 @@ function group(keys: Record<string, string>, over: Partial<UsageSummary> = {}): 
 /** The context of an export over `store`. */
 function context(
   store: IAiTokensStore,
-  over: { maxExportRows?: number; maxPageSize?: number; timeoutMs?: number } = {}
+  over: {
+    maxExportRows?: number
+    maxPageSize?: number
+    maxGroups?: number
+    defaultPageSize?: number
+    timeoutMs?: number
+  } = {}
 ): AdminReadContext {
   return {
     store,
@@ -544,8 +550,8 @@ describe('exportUsageSummary', () => {
     expect(audit).not.toHaveBeenCalled()
   })
 
-  /** Pages of the summary are collected until the last. */
-  it('collects every page of the summary', async () => {
+  /** More groups than one page holds are all written. */
+  it('writes every group, not one page of them', async () => {
     const groups = ['a', 'b', 'c', 'd', 'e'].map((feature, index) =>
       group({ feature }, { billedCostNanoUsd: BigInt(1000 - index) })
     )
@@ -554,6 +560,57 @@ describe('exportUsageSummary', () => {
       await drain(await exportUsageSummary(context(store), hook(), ASK, 'json', undefined))
     ) as { feature: string }[]
     expect(rows.map((row) => row.feature)).toEqual(['a', 'b', 'c', 'd', 'e'])
+  })
+
+  /** The groups of an export are one snapshot: a group that grows while the export runs is not lost between two pages. */
+  it('reads the groups once, so a group that grows during the export is not omitted', async () => {
+    const reads: UsageSummary[][] = [
+      [
+        group({ feature: 'a' }, { billedCostNanoUsd: 100n }),
+        group({ feature: 'b' }, { billedCostNanoUsd: 90n })
+      ],
+      [
+        group({ feature: 'a' }, { billedCostNanoUsd: 100n }),
+        group({ feature: 'b' }, { billedCostNanoUsd: 110n })
+      ]
+    ]
+    let grouped = 0
+    const store: IAiTokensStore = {
+      ...makeFullStore(),
+      summarize: jest.fn((_filter: unknown, by: string[]) => {
+        if (by.length === 0) return Promise.resolve([group({})])
+        const answer = reads[Math.min(grouped, reads.length - 1)] ?? []
+        grouped += 1
+        return Promise.resolve([...answer])
+      })
+    }
+    const rows = JSON.parse(
+      await drain(
+        await exportUsageSummary(
+          context(store, { maxPageSize: 1, defaultPageSize: 1 }),
+          hook(),
+          { ...ASK, orderBy: 'billedCost' },
+          'json',
+          undefined
+        )
+      )
+    ) as { feature: string }[]
+    expect(rows.map((row) => row.feature).sort()).toEqual(['a', 'b'])
+    expect(grouped).toBe(1)
+  })
+
+  /** More groups than `maxGroups` is refused as the summary read refuses it, before any stream and before the event. */
+  it('refuses more groups than maxGroups before the first byte', async () => {
+    const store = usageStore([group({ feature: 'a' }), group({ feature: 'b' })])
+    const audit = hook()
+    const refused = await refusal(
+      exportUsageSummary(context(store, { maxGroups: 1 }), audit, ASK, 'csv', undefined)
+    )
+    expect(refused).toMatchObject({
+      code: 'AI_TOKENS_LIMIT_EXCEEDED',
+      details: { argument: 'groupBy' }
+    })
+    expect(audit).not.toHaveBeenCalled()
   })
 
   /** A bad grouping, a missing tenant and a bad format are refused as the read refuses them. */
