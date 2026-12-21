@@ -1341,6 +1341,8 @@ export class AppModule {}
 
 A value out of bound stops boot with `AI_TOKENS_INVALID_CONFIG`.
 
+**Wallet reads.** `getWalletSummary`, `listWalletEntries`, `listWallets` and `listWalletsAcrossTenants` read wallets and never write: a read of an owner without a wallet answers zeros and does not create one. Every read names a `tenantId` taken from your verified auth context, and the one that names none, `listWalletsAcrossTenants`, is a method of its own, so no route reaches it by leaving a field out. A list answers `{ items, nextCursor }`; the cursor is opaque, not signed, and bound to the query that made it, so another tenant, owner, order or filter refuses it with `AI_TOKENS_INVALID_QUERY`. Money comes as a nano-USD string and a credits string. `held` is `null`, never `"0"`, when the store cannot tell what is held, and `expiring` is `null` when it cannot split the balance. The reads need store methods that are optional on `IWalletStore`; a list or an entries read on a store without its method is answered `AI_TOKENS_NOT_SUPPORTED`, and a read never falls back to another store method. A summary on a store without `heldFor` answers `held` as `null`. A text argument that holds a control character or a lone surrogate is refused, so an id that holds one cannot be read through `./admin`.
+
 `scopeToWalletRef(tenantId, scope)` and the type `ResolvedAiTokensOptions` are exported from the main entry so a read layer resolves a wallet and the running options the way the metering path does. Neither checks anything: `tenantId` and the scope must come from your verified auth context, never from a request body or query.
 
 ---

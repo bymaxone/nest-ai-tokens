@@ -66,4 +66,28 @@ describe('creditsText', () => {
     }
     throw new Error('expected a refusal')
   })
+
+  /** A digit count outside 0 to 9, or one that is not an integer, is a refusal and never reaches the power. */
+  it.each([[-1], [10], [1.5], [Number.NaN], [Number.POSITIVE_INFINITY], [1e9]])(
+    'refuses %p decimals',
+    (decimals) => {
+      try {
+        creditsText(1n, RATE, decimals)
+      } catch (error) {
+        const body = (error as AiTokensException).getResponse() as {
+          error: { code: string; details: { reason: string } }
+        }
+        expect(body.error.code).toBe('AI_TOKENS_INVALID_CONFIG')
+        expect(body.error.details.reason).toBe('decimals must be an integer from 0 to 9')
+        return
+      }
+      throw new Error('expected a refusal')
+    }
+  )
+
+  /** Both ends of the range are accepted. */
+  it('accepts 0 and 9 decimals', () => {
+    expect(creditsText(1_500_000n, RATE, 0)).toBe('1')
+    expect(creditsText(1n, RATE, 9)).toBe('0.000001000')
+  })
 })

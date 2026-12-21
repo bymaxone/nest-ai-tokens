@@ -36,6 +36,8 @@ export type {
   ReportExportFormat
 } from './services'
 export { scopeToWalletRef } from './utils/scope-wallet'
+// Exported for the `./admin` subpath; not part of the supported API. The tag is not written on this line: the published-surface gate reads it as a name.
+export { settled } from './utils/host-settled'
 /**
  * The options after the module validated them and filled every default, as read from the
  * `BYMAX_AI_TOKENS_OPTIONS` token. A read-only contract: a host injects it to inspect the

@@ -7,7 +7,7 @@
 import { Inject, Injectable, Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { BymaxAiTokensModule } from '@bymax-one/nest-ai-tokens'
-import type { BymaxAiTokensModuleOptions } from '@bymax-one/nest-ai-tokens'
+import type { AiTokensException, BymaxAiTokensModuleOptions } from '@bymax-one/nest-ai-tokens'
 import { makeStore } from '../../test/fakes/module-fixtures'
 import { BymaxAiTokensAdminModule } from './admin.module'
 import type { AiTokensAdminModuleOptions } from './admin.module'
@@ -21,6 +21,11 @@ const booted: Compiled[] = []
 afterEach(async () => {
   await Promise.all(booted.splice(0).map((moduleRef) => moduleRef.close()))
 })
+
+/** The code a typed refusal carries. */
+function codeOf(error: AiTokensException): string {
+  return (error.getResponse() as { error: { code: string } }).error.code
+}
 
 /** A resolver the budget guard needs to exist; no row here runs a request through it. */
 const scopeResolver = (): never => {
@@ -294,5 +299,30 @@ describe('BymaxAiTokensAdminModule', () => {
       BymaxAiTokensAdminModule.forRootAsync({ isGlobal: false, useFactory: () => ({}) }).global
     ).toBeUndefined()
     expect(BymaxAiTokensAdminModule.forRootAsync({ useFactory: () => ({}) }).global).toBeUndefined()
+  })
+
+  /** Each wallet read of the service reaches the store with the module's wallet options, and a store without the method is refused as unsupported. */
+  it('delegates the wallet reads and refuses a store without their methods', async () => {
+    const service = (await boot({ wallets: {} })).get(AiTokensAdminService)
+    const owner = { type: 'user', id: 'u1' }
+    const codes = await Promise.all(
+      [
+        service.listWalletEntries({ tenantId: 't1', owner }),
+        service.listWallets({ tenantId: 't1' }),
+        service.listWalletsAcrossTenants({}),
+        service.getWalletSummary({ tenantId: 't1', owner, period: 'bad' })
+      ].map((read) =>
+        read.then(
+          () => 'none',
+          (error: unknown) => codeOf(error as AiTokensException)
+        )
+      )
+    )
+    expect(codes).toEqual([
+      'AI_TOKENS_NOT_SUPPORTED',
+      'AI_TOKENS_NOT_SUPPORTED',
+      'AI_TOKENS_NOT_SUPPORTED',
+      'AI_TOKENS_INVALID_QUERY'
+    ])
   })
 })

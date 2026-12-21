@@ -24,9 +24,14 @@ export function nanoUsdText(nanoUsd: bigint): string {
  * @param creditRateNanoUsd The nano-USD one credit is worth; it must be above zero.
  * @param decimals The number of fractional digits, 0 to 9.
  * @returns For example `"12.500000"`.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when the rate is not above zero.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when the rate is not above zero or `decimals` is not an integer from 0 to 9.
  */
 export function creditsText(nanoUsd: bigint, creditRateNanoUsd: bigint, decimals: number): string {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 9) {
+    throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+      reason: 'decimals must be an integer from 0 to 9'
+    })
+  }
   if (creditRateNanoUsd <= 0n) {
     throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
       reason: 'the credit rate must be above zero'

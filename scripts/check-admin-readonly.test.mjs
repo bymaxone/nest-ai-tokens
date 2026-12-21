@@ -89,7 +89,10 @@ const READS = new Set([
   'listEntries',
   'findDebitsBefore',
   'balanceAt',
-  'balanceBreakdown'
+  'balanceBreakdown',
+  'listEntriesAfter',
+  'listWallets',
+  'heldFor'
 ])
 
 /** The method names a port interface declares. */

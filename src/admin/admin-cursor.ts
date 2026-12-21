@@ -7,10 +7,11 @@
  * @layer admin
  */
 
+import { createHash } from 'node:crypto'
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 
 /** The longest cursor text accepted, so a read never parses a large input. */
-export const MAX_CURSOR_LENGTH = 2048
+export const MAX_CURSOR_LENGTH = 4096
 
 /** The most values a position holds. */
 const MAX_POSITION_VALUES = 8
@@ -22,13 +23,13 @@ const MAX_POSITION_VALUE_LENGTH = 256
 const CURSOR_VERSION = 1
 
 /** The refusal of any cursor that is not the one this query would hand out. */
-function invalidCursor(): AiTokensException {
+export function invalidCursor(): AiTokensException {
   return new AiTokensException('AI_TOKENS_INVALID_QUERY', undefined, { argument: 'cursor' })
 }
 
-/** Orders the keys of every object, and writes a `bigint` as its decimal text, so equal queries give equal text. */
+/** Orders the keys of every object, and writes a `bigint` as a tagged object, so equal queries give equal text and `5n` is not `'5'`. */
 function stable(_key: string, value: unknown): unknown {
-  if (typeof value === 'bigint') return value.toString()
+  if (typeof value === 'bigint') return { $bigint: value.toString() }
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
   const members = value as Record<string, unknown>
   return Object.fromEntries(
@@ -46,6 +47,17 @@ function stable(_key: string, value: unknown): unknown {
  */
 export function fingerprint(query: Readonly<Record<string, unknown>>): string {
   return JSON.stringify(query, stable)
+}
+
+/**
+ * The fingerprint of a query as a fixed-length digest, the form a cursor carries. Its length does not depend on the query, so a cursor
+ * handed out for any valid query is never refused for the size of the query that made it.
+ *
+ * @param query As for {@link fingerprint}.
+ * @returns The SHA-256 digest of the fingerprint, as 43 URL-safe characters.
+ */
+export function queryId(query: Readonly<Record<string, unknown>>): string {
+  return createHash('sha256').update(fingerprint(query), 'utf8').digest('base64url')
 }
 
 /**
