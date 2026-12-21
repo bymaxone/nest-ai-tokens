@@ -130,7 +130,7 @@
   "devDependencies": {
     "@apollo/server": "^5.5.4",
     "@arethetypeswrong/cli": "^0.18.5",
-    "@as-integrations/express5": "^1.1.2",
+    "@as-integrations/express5": "^2.0.0",
     "@bymax-one/nest-core": "^1.8.4",
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
