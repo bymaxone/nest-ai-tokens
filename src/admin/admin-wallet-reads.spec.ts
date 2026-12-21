@@ -13,6 +13,7 @@ import type {
   WalletEntryWithUsage,
   WalletOverviewRow
 } from '@bymax-one/nest-ai-tokens'
+import { makeFullStore } from '../../test/fakes/full-store'
 import { encodeCursor, queryId } from './admin-cursor'
 import { resolveAdminOptions } from './admin-options'
 import type { AdminReadContext } from './admin-reads-common'
@@ -110,8 +111,7 @@ function fake(without: readonly string[] = [], over: Record<string, jest.Mock> =
   const writes: Record<string, jest.Mock> = {}
   for (const name of WRITES) writes[name] = jest.fn(() => Promise.reject(new Error('a read wrote')))
   return {
-    // A direct cast is TS2352: "Conversion of type '{ [x: string]: jest.Mock<any, any, any>; }' to type 'IAiTokensStore' may be a mistake".
-    store: { ...writes, ...kept } as unknown as IAiTokensStore,
+    store: { ...makeFullStore(), ...writes, ...kept },
     methods: kept,
     writes: () => WRITES.reduce((sum, name) => sum + (writes[name]?.mock.calls.length ?? 0), 0)
   }

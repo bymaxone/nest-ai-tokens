@@ -65,9 +65,8 @@ export function requireMethod<K extends keyof IAiTokensStore>(
   store: IAiTokensStore,
   method: K
 ): NonNullable<IAiTokensStore[K]> {
-  // A direct cast is TS2352: "Conversion of type 'IAiTokensStore' to type 'Record<string, unknown>' may be a mistake because neither type sufficiently overlaps".
   // The store is read by a method name only to learn whether the host implemented the optional method.
-  const found = (store as unknown as Record<string, unknown>)[method as string]
+  const found: unknown = Reflect.get(store, method)
   if (typeof found !== 'function') {
     throw new AiTokensException('AI_TOKENS_NOT_SUPPORTED', undefined, { method })
   }
