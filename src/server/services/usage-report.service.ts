@@ -32,6 +32,8 @@ import { guardedStore } from '../utils/guarded-store'
 import { assertObject, assertReadFilter } from '../utils/argument-guards'
 import { withReadDates } from '../utils/date-guards'
 import { REPORT_FILTER_FIELDS, SUMMARIZE_FIELDS } from '../utils/input-fields'
+import { csvCell } from '../../shared/utils/export-format'
+import type { ColumnKind } from '../../shared/utils/export-format'
 import { jsonText } from '../utils/json-text'
 
 /** The resolved-options subset the report service consumes. */
@@ -209,12 +211,12 @@ export class UsageReportService {
     format: ReportExportFormat
   ): AsyncGenerator<string> {
     const converting = this.options.currency !== 'USD' && this.options.fx !== undefined
-    if (format === 'csv') yield `${csvLine(this.headers(converting))}\n`
+    if (format === 'csv') yield `${csvHeader(this.headers(converting))}\n`
     for (const record of records) {
       const row = await this.rowOf(record, converting)
       yield format === 'csv'
-        ? `${csvLine(row.map((cell) => cell[1]))}\n`
-        : `${jsonText(Object.fromEntries(row))}\n`
+        ? `${csvLine(row)}\n`
+        : `${jsonText(Object.fromEntries(row.map((cell) => [cell[0], cell[2]])))}\n`
     }
   }
 
@@ -232,17 +234,17 @@ export class UsageReportService {
       : base
   }
 
-  /** Build one export row as ordered `[header, cell]` pairs (all cells strings). */
-  private async rowOf(record: UsageRecord, converting: boolean): Promise<[string, string][]> {
+  /** Build one export row as ordered cells (header, kind, text). */
+  private async rowOf(record: UsageRecord, converting: boolean): Promise<ExportCell[]> {
     const cells = baseCells(record)
     if (!converting || this.options.fx === undefined) return cells
     const rate = await settled(this.options.fx(record.occurredAt, this.options.currency))
     return [
       ...cells,
-      ['presentationCurrency', this.options.currency],
-      ['rawCostConverted', convert(record.rawCostNanoUsd, rate).toString()],
-      ['surchargeConverted', convert(record.surchargeNanoUsd, rate).toString()],
-      ['billedCostConverted', convert(record.billedCostNanoUsd, rate).toString()]
+      ['presentationCurrency', 'text', this.options.currency],
+      ['rawCostConverted', 'number', convert(record.rawCostNanoUsd, rate).toString()],
+      ['surchargeConverted', 'number', convert(record.surchargeNanoUsd, rate).toString()],
+      ['billedCostConverted', 'number', convert(record.billedCostNanoUsd, rate).toString()]
     ]
   }
 
@@ -372,59 +374,71 @@ function convert(nanoUsd: bigint, fxRate: bigint): bigint {
   return (nanoUsd * fxRate) / NANO_PER_USD
 }
 
-/** Render a CSV line, quoting cells that contain a comma, quote, or newline. */
-function csvLine(cells: string[]): string {
-  return cells
-    .map((cell) => (/[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell))
-    .join(',')
+/** The header line of a CSV export: header names are text cells. */
+function csvHeader(headers: string[]): string {
+  return headers.map((header) => csvCell('text', header)).join(',')
+}
+
+/** Render a CSV line: a text cell that a spreadsheet would read as a formula is prefixed, a decimal amount keeps its sign. */
+function csvLine(row: ExportCell[]): string {
+  return row.map((cell) => csvCell(cell[1], cell[2])).join(',')
 }
 
 /** One export column: its header, and the cell a record puts under it. */
-type ExportColumn = readonly [header: string, cell: (record: UsageRecord) => string]
+type ExportColumn = readonly [
+  header: string,
+  kind: ColumnKind,
+  cell: (record: UsageRecord) => string
+]
+
+/** One cell of an export row: the header, the kind of its column and the text. */
+type ExportCell = readonly [header: string, kind: ColumnKind, cell: string]
 
 /** The §13.2 export field set, in column order: the header names and the cells of a row are both read from it. A converted export appends its fx columns. */
 function exportColumns(): ExportColumn[] {
   return [
-    ['tenantId', (record) => record.tenantId],
-    ['scopeType', (record) => record.scope.type],
-    ['scopeId', (record) => record.scope.id],
-    ['beneficiaryType', (record) => record.beneficiary?.type ?? ''],
-    ['beneficiaryId', (record) => record.beneficiary?.id ?? ''],
-    ['requestedBy', (record) => record.requestedBy ?? ''],
-    ['feature', (record) => record.feature],
-    ['tags', (record) => record.tags.join(';')],
-    ['provider', (record) => record.provider],
-    ['model', (record) => record.model],
-    ['requestedModel', (record) => record.requestedModel ?? ''],
-    ['operation', (record) => record.operation],
-    ['serviceTier', (record) => record.serviceTier],
+    ['tenantId', 'text', (record) => record.tenantId],
+    ['scopeType', 'text', (record) => record.scope.type],
+    ['scopeId', 'text', (record) => record.scope.id],
+    ['beneficiaryType', 'text', (record) => record.beneficiary?.type ?? ''],
+    ['beneficiaryId', 'text', (record) => record.beneficiary?.id ?? ''],
+    ['requestedBy', 'text', (record) => record.requestedBy ?? ''],
+    ['feature', 'text', (record) => record.feature],
+    ['tags', 'text', (record) => record.tags.join(';')],
+    ['provider', 'text', (record) => record.provider],
+    ['model', 'text', (record) => record.model],
+    ['requestedModel', 'text', (record) => record.requestedModel ?? ''],
+    ['operation', 'text', (record) => record.operation],
+    ['serviceTier', 'text', (record) => record.serviceTier],
     ...TOKEN_CATEGORIES.map((category): ExportColumn => [
       `${category}Tokens`,
+      'number',
       (record) => String(record[`${category}Tokens`])
     ]),
-    ['totalTokens', (record) => String(record.totalTokens)],
+    ['totalTokens', 'number', (record) => String(record.totalTokens)],
     [
       'extraUnits',
+      'text',
       (record) => (record.extraUnits === undefined ? '' : jsonText(record.extraUnits))
     ],
-    ['rawCostNanoUsd', (record) => record.rawCostNanoUsd.toString()],
-    ['surchargeNanoUsd', (record) => record.surchargeNanoUsd.toString()],
-    ['billedCostNanoUsd', (record) => record.billedCostNanoUsd.toString()],
-    ['markupMultiplier', (record) => String(record.markupMultiplier)],
-    ['currency', (record) => record.currency],
-    ['priceMissing', (record) => String(record.priceMissing)],
-    ['occurredAt', (record) => record.occurredAt.toISOString()],
-    ['idempotencyKey', (record) => record.idempotencyKey],
-    ['correlationId', (record) => record.correlationId ?? ''],
-    ['requestId', (record) => record.requestId ?? ''],
-    ['isSystemCost', (record) => String(record.isSystemCost)],
-    ['systemCostCategory', (record) => record.systemCostCategory ?? ''],
-    ['enforced', (record) => String(record.enforced)],
-    ['status', (record) => record.status]
+    ['rawCostNanoUsd', 'number', (record) => record.rawCostNanoUsd.toString()],
+    ['surchargeNanoUsd', 'number', (record) => record.surchargeNanoUsd.toString()],
+    ['billedCostNanoUsd', 'number', (record) => record.billedCostNanoUsd.toString()],
+    ['markupMultiplier', 'number', (record) => String(record.markupMultiplier)],
+    ['currency', 'text', (record) => record.currency],
+    ['priceMissing', 'text', (record) => String(record.priceMissing)],
+    ['occurredAt', 'text', (record) => record.occurredAt.toISOString()],
+    ['idempotencyKey', 'text', (record) => record.idempotencyKey],
+    ['correlationId', 'text', (record) => record.correlationId ?? ''],
+    ['requestId', 'text', (record) => record.requestId ?? ''],
+    ['isSystemCost', 'text', (record) => String(record.isSystemCost)],
+    ['systemCostCategory', 'text', (record) => record.systemCostCategory ?? ''],
+    ['enforced', 'text', (record) => String(record.enforced)],
+    ['status', 'text', (record) => record.status]
   ]
 }
 
-/** The ordered `[header, cell]` pairs of one record. */
-function baseCells(record: UsageRecord): [string, string][] {
-  return exportColumns().map((column): [string, string] => [column[0], column[1](record)])
+/** The ordered cells of one record. */
+function baseCells(record: UsageRecord): ExportCell[] {
+  return exportColumns().map((column): ExportCell => [column[0], column[1], column[2](record)])
 }

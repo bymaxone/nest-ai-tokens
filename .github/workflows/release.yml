@@ -82,7 +82,7 @@ jobs:
       - name: Harden runner
         # Egress is audited, not blocked: the report lists every host the job reached, which is how a
         # new outbound call from a dependency shows up.
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
 
@@ -228,7 +228,7 @@ jobs:
         # version the runner does not cache, say) adds it here, or the release fails.
         # The hosts a release is expected to reach are in egress-baseline.json, in the bymaxone/.github
         # repository next to this template (.github/workflow-templates).
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: block
           allowed-endpoints: >

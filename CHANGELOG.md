@@ -10,6 +10,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-21
+
 ### Added
 
 - `nanoUsdToCredits(nanoUsd, creditRateNanoUsd, decimals = 6)` and `creditsToNanoUsd(credits, creditRateNanoUsd)` in `./shared`: exact `bigint` conversion between nano-USD and a credits decimal string. The first rounds half away from zero at `decimals` digits (0 to 9); the second reads only a plain decimal (`-?` 1 to 21 integer digits, up to 9 fractional) and refuses a value that does not land on a whole nano-USD. Neither goes through `Number`, and a wrong argument type is a `TypeError`. `WalletBalance.credits` and the other `number` credit members keep their type.
@@ -21,6 +23,10 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 - `AiTokensAdminService.listBudgets`, `getBudget` and `listPrices` (#404): a tenant's budgets with the status of the window each is in now (judged by the clock, never rotated or written by a read), one budget by id, and the price rows in effect at an instant (price versions are global, not tenant-scoped). `IBudgetStore.listByTenant?` and `IPricingStore.listPricesAt?` are new optional methods; `listByTenant` receives `now`, which a store may ignore: the read drops expired budgets itself. `windowStartFor`, `resetsAtFor` and `buildStatus` are exported from the main entry so the reads work the window the way the guard does; they are not part of the supported API. **Apply:** none for a host that does not call them; a custom store adds the two methods.
 - `AiTokensAdminService.exportWalletEntries` and `exportUsageSummary` (#404): a wallet's entries or a usage summary as a CSV or JSON `Readable`, at most `maxExportRows` rows (more is `AI_TOKENS_LIMIT_EXCEEDED` before any stream), a text cell that starts as a spreadsheet formula written with an apostrophe in CSV, and one `ai_tokens.audit` event (`ai_tokens.admin.export`) with the actor. The main entry exports the DI token `BYMAX_AI_TOKENS_ADMIN_AUDIT` and the type `AiTokensAdminAudit` for the admin subpath; a host that calls the hook records an audit event like any operator action. **Apply:** none for a host that does not call them. The groups of a usage summary come from one read of the store, so they are one snapshot; a wallet export reads its entries page by page. Known limit: the time bound of a wallet export is per page, not per export.
 - `pnpm check:admin-readonly`, a source scan that keeps a writing call out of `src/admin/`. It is a policy gate, not a proof.
+
+### Fixed
+
+- `UsageReportService.export(filter, 'csv')` (#442): a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading apostrophe, so a spreadsheet does not run a host-written `feature`, `requestedBy`, scope id or similar as a formula (CWE-1236); a cell that holds a carriage return is quoted. A negative decimal in an amount or count column is not changed, so `-500` stays `-500`, and the NDJSON export is unchanged. **Apply:** a consumer that reads the CSV back sees the apostrophe in front of such a text cell, and a header or cell with a carriage return is now quoted.
 
 ## [1.6.0] - 2026-12-16
 
@@ -1665,4 +1671,5 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.4.1]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.4.0...v1.4.1
 [1.5.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.4.1...v1.5.0
 [1.6.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.5.0...v1.6.0
-[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.6.0...HEAD
+[1.6.1]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.6.0...v1.6.1
+[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.6.1...HEAD
