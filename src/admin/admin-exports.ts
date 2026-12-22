@@ -178,15 +178,18 @@ function usagePlan(
 type Slice = Readonly<Record<string, unknown>>
 
 /**
- * The options of a call as the audit hook is given them: when they are an object, a copy that holds only the `actor`, read once and by
- * name, so an edit the host makes to its own object while the export runs cannot change who the event names. An `actor` that cannot be
- * read becomes one the hook refuses, and so does `null`. What is not an object is handed over as it is, for the hook to refuse. The hook
- * still decides whether the actor is valid.
+ * The options of a call as the audit hook is given them: when they are an object, a copy of its `actor` and of its other own names, each read once and by name, so
+ * an edit the host makes to its own object while the export runs cannot change who the event names, and a name the hook does not take
+ * reaches it to be refused. A name that cannot be read becomes an `actor` the hook refuses, and so does `null`. What is not an object is
+ * handed over as it is, for the hook to refuse. The hook still decides whether the options are valid.
  */
 function optionsOf(options: unknown): unknown {
-  if (typeof options !== 'object' || Array.isArray(options)) return options
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) return options
   try {
-    return { actor: (options as { readonly actor?: unknown }).actor }
+    const others = Object.keys(options)
+      .filter((key) => key !== 'actor')
+      .map((key) => [key, (options as Record<string, unknown>)[key]])
+    return { ...Object.fromEntries(others), actor: (options as { readonly actor?: unknown }).actor }
   } catch {
     return { actor: null }
   }

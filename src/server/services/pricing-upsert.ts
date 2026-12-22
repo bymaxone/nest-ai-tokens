@@ -46,7 +46,7 @@ function refused(reason: string): AiTokensException {
 export function readUpsertOptions(options: unknown): ReadUpsertOptions {
   if (options === undefined) return { actor: undefined, reason: undefined, replaceScheduled: false }
   assertObject('options', options)
-  const actor = readActorOption(options)
+  const actor = readActorOption(options, ['reason', 'replaceScheduled'])
   const reason = readField(options, 'reason', 'options.reason')
   if (reason !== undefined) {
     assertText('reason', reason)

@@ -47,15 +47,32 @@ export function text(argument: string, value: unknown): string {
   return value
 }
 
+/** The names an owner or a scope holds. */
+const OWNER_MEMBERS: readonly string[] = ['type', 'id']
+
+/**
+ * Whether an object holds an own name outside `members`.
+ *
+ * @param value The object.
+ * @param members The names it may hold.
+ * @returns `true` when it holds another own name.
+ */
+export function hasOtherName(value: object, members: readonly string[]): boolean {
+  return Object.keys(value).some((key) => !members.includes(key))
+}
+
 /**
  * The owner of a wallet, as a fresh object so a later edit of the caller's own cannot change what was checked.
  *
  * @param value What the caller gave.
  * @returns The owner kind and its id.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` when the kind is unknown or the id is not an identifier.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `owner` when it holds a name other than `type` and `id`, and naming `owner.type`
+ * or `owner.id` when the kind is unknown or the id is not an identifier.
  */
 export function owner(value: unknown): AdminOwner {
   const given = value as { readonly type?: unknown; readonly id?: unknown } | null | undefined
+  if (typeof given === 'object' && given !== null && hasOtherName(given, OWNER_MEMBERS))
+    throw invalid('owner')
   const type = given?.type
   if (typeof type !== 'string' || !OWNER_TYPES.includes(type)) throw invalid('owner.type')
   return { type: type as AdminOwner['type'], id: text('owner.id', given?.id) }

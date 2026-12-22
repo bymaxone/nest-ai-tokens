@@ -370,3 +370,52 @@ describe('the audit hook of the admin subpath', () => {
     ).resolves.toBeUndefined()
   })
 })
+
+/** The reason of the refusal a call throws. */
+function reasonOf(call: () => unknown): unknown {
+  try {
+    call()
+  } catch (error) {
+    const body = (error as AiTokensException).getResponse() as {
+      error: { details: { reason: string } }
+    }
+    return body.error.details.reason
+  }
+  return undefined
+}
+
+describe('an option the call does not take', () => {
+  it('refuses a misspelled actor with the code a bad actor has, and names the option', async () => {
+    await expectRejectCode(
+      Promise.resolve().then(() => readActorOption({ actorId: 'u1' })),
+      'AI_TOKENS_INVALID_CONFIG'
+    )
+    expect(reasonOf(() => readActorOption({ actorId: 'u1' }))).toBe(
+      'options.actorId is not an option of this call'
+    )
+  })
+
+  it('accepts the names a site lists and refuses the rest', () => {
+    expect(readActorOption({ actor: 'op', reason: 'r' }, ['reason'])).toBe('op')
+    expect(reasonOf(() => readActorOption({ actor: 'op', reasons: 'r' }, ['reason']))).toBe(
+      'options.reasons is not an option of this call'
+    )
+  })
+
+  it('refuses it before a budget removal writes anything', async () => {
+    const { service, store, heard } = budgets()
+    const budget = await service.upsertBudget(budgetInput())
+    heard.length = 0
+    await expectRejectCode(
+      service.removeBudget(budget.id, TENANT, { actorId: 'u1' } as never),
+      'AI_TOKENS_INVALID_CONFIG'
+    )
+    expect(await store.findBudgetById({ tenantId: TENANT, id: budget.id })).not.toBeNull()
+    expect(heard).toEqual([])
+  })
+
+  it('refuses it at the audit hook of the admin subpath', async () => {
+    const hook = adminAuditThrough({ audit: () => undefined })
+    await expectRejectCode(hook('a', {}, { actorId: 'u1' }), 'AI_TOKENS_INVALID_CONFIG')
+  })
+})

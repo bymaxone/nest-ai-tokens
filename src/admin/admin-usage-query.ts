@@ -6,7 +6,7 @@
 
 import { AI_OPERATIONS, SERVICE_TIERS } from '@bymax-one/nest-ai-tokens'
 import type { MeteringScope, ReportGroupBy } from '@bymax-one/nest-ai-tokens'
-import { invalid, params, text } from './admin-validation'
+import { hasOtherName, invalid, params, text } from './admin-validation'
 
 /** The dimensions a caller may group usage by. */
 export const USAGE_DIMENSIONS = [
@@ -92,6 +92,7 @@ export function orderBy(value: unknown): UsageMeasure {
 export function usageScope(value: unknown): MeteringScope | undefined {
   if (value === undefined) return undefined
   const given = params(value)
+  if (hasOtherName(given, ['type', 'id'])) throw invalid('scope')
   const type = oneOf('scope', given.type, SCOPE_TYPES)
   return { type, id: text('scope', given.id) }
 }

@@ -92,10 +92,10 @@ function full(read: AdminRead): Record<string, unknown> {
 
 const NOOP_AUDIT: AiTokensAdminAudit = () => Promise.resolve()
 
-/** Every read that takes a list, how it is called, and the list it takes. */
 /** The two names an export accepts and never uses: it returns every row, so it has no page to cut or to resume. */
 const EXPORT_UNUSED: readonly string[] = ['limit', 'cursor']
 
+/** Every read that takes a list, how it is called, and the list it takes. */
 const READS: readonly (readonly [string, AdminRead, (given: unknown) => Promise<unknown>])[] = [
   ['listWalletEntries', 'walletEntries', (g) => listWalletEntries(context(), g)],
   ['listWallets', 'wallets', (g) => listWallets(context(), g)],
@@ -204,6 +204,26 @@ describe('an unknown member of the parameters', () => {
     ).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', details: { argument: 'extra' } })
   })
 
+  it.each([
+    ['a control character', 'a\nb'],
+    ['a format character', 'a\u202Eb'],
+    ['a zero-width space', 'a\u200Bb'],
+    ['a line separator', 'a\u2028b'],
+    ['a paragraph separator', 'a\u2029b'],
+    ['a cut surrogate pair', `${'x'.repeat(63)}\u{1F600}`]
+  ])('names `params` for a name with %s', (_what, name) => {
+    let argument: unknown
+    try {
+      readParams({ [name]: 1 }, ['a'])
+    } catch (error) {
+      const body = (error as AiTokensException).getResponse() as {
+        error: { details: { argument: string } }
+      }
+      argument = body.error.details.argument
+    }
+    expect(argument).toBe('params')
+  })
+
   it('cuts the name to 64 characters and leaves out a name with a control character', () => {
     const cut = (): unknown => readParams({ ['x'.repeat(200)]: 1 }, ['a'])
     expect(cut).toThrow()
@@ -255,4 +275,63 @@ describe('the lists of members', () => {
       ).toEqual([])
     }
   )
+})
+
+describe('an unknown name inside an owner or a scope', () => {
+  const OWNER = { type: 'user', id: 'u1' }
+  const SCOPE = { type: 'team', id: 'a' }
+  it.each([
+    [
+      'owner',
+      'a wallet read',
+      (o: unknown) => listWalletEntries(context(), { tenantId: 't1', owner: o })
+    ],
+    [
+      'owner',
+      'a wallet export',
+      (o: unknown) =>
+        exportWalletEntries(context(), NOOP_AUDIT, { tenantId: 't1', owner: o }, 'csv', {
+          actor: 'a'
+        })
+    ],
+    [
+      'scope',
+      'a usage read',
+      (o: unknown) => summarizeUsage(context(), { ...full('usageSummary'), scope: o })
+    ],
+    [
+      'scope',
+      'a usage export',
+      (o: unknown) =>
+        exportUsageSummary(context(), NOOP_AUDIT, { ...full('usageSummary'), scope: o }, 'csv', {
+          actor: 'a'
+        })
+    ]
+  ] as const)(
+    'refuses an extra name in the %s of %s, which answered a wider set',
+    async (name, _w, call) => {
+      const base = name === 'owner' ? OWNER : SCOPE
+      expect(await refusal(call({ ...base, feature: 'chat' }))).toEqual({
+        code: 'AI_TOKENS_INVALID_QUERY',
+        details: { argument: name }
+      })
+    }
+  )
+})
+
+describe('an unknown name in the options of an export', () => {
+  it('hands the name on, so the audit hook can refuse it', async () => {
+    const heard: unknown[] = []
+    await exportUsageSummary(
+      context(),
+      (_action, _details, options) => {
+        heard.push(options)
+        return Promise.resolve()
+      },
+      full('usageSummary'),
+      'csv',
+      { actorId: 'u1' }
+    )
+    expect(heard).toEqual([expect.objectContaining({ actorId: 'u1' })])
+  })
 })
