@@ -28,10 +28,13 @@ function chunks(rows: readonly Row[], format: 'csv' | 'json'): string[] {
 
 describe('csvCell', () => {
   /** Each start a spreadsheet reads as a formula gets an apostrophe in a text cell. */
-  it.each(['=1+1', '+1', '-x', '@SUM(A1)', '\tx', '\rx', '\nx'])('guards the text cell %j', (value) => {
-    const cell = csvCell('text', value)
-    expect(cell.replace(/^"/, '').startsWith("'")).toBe(true)
-  })
+  it.each(['=1+1', '+1', '-x', '@SUM(A1)', '\tx', '\rx', '\nx'])(
+    'guards the text cell %j',
+    (value) => {
+      const cell = csvCell('text', value)
+      expect(cell.replace(/^"/, '').startsWith("'")).toBe(true)
+    }
+  )
 
   /** A negative decimal amount is a number and is written as it is; a text cell that starts with a minus is guarded. */
   it('keeps a negative amount and guards a text cell that starts with a minus', () => {
