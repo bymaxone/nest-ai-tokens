@@ -158,7 +158,7 @@ describe('an unknown member of the parameters', () => {
     })
   })
 
-  it('refuses a tenant on the read across tenants, which answered every tenant until now', async () => {
+  it('refuses a tenant on the read across tenants, which reads every tenant', async () => {
     expect(await refusal(listWalletsAcrossTenants(context(), { tenantId: 't1' }))).toEqual({
       code: 'AI_TOKENS_INVALID_QUERY',
       details: { argument: 'tenantId' }
@@ -169,7 +169,7 @@ describe('an unknown member of the parameters', () => {
     ['owner', 'listWallets', (g: unknown) => listWallets(context(), g), 'wallets'],
     ['scope', 'listWalletEntries', (g: unknown) => listWalletEntries(context(), g), 'walletEntries']
   ] as const)(
-    'refuses `%s` on %s, a name that was ignored and left the answer wider',
+    'refuses `%s` on %s, a name the read does not take',
     async (name, _read, call, list) => {
       expect(await refusal(call({ ...full(list), [name]: { type: 'user', id: 'u1' } }))).toEqual({
         code: 'AI_TOKENS_INVALID_QUERY',
@@ -308,7 +308,7 @@ describe('an unknown name inside an owner or a scope', () => {
         })
     ]
   ] as const)(
-    'refuses an extra name in the %s of %s, which answered a wider set',
+    'refuses an extra name in the %s of %s, a name the read does not take',
     async (name, _w, call) => {
       const base = name === 'owner' ? OWNER : SCOPE
       expect(await refusal(call({ ...base, feature: 'chat' }))).toEqual({

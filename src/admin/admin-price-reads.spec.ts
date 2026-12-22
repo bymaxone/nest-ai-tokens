@@ -201,7 +201,7 @@ describe('listPrices', () => {
       includeScheduled: true,
       limit: 4
     })
-    // Prices are platform-wide: a tenantId used to be ignored and is now refused, so it never reads as a narrowing that did not happen.
+    // Prices are platform-wide: a tenantId is refused, so it never reads as a narrowing to one tenant.
     expect(await refusal(listPrices(context(f.store), { tenantId: 't1' }))).toMatchObject({
       code: 'AI_TOKENS_INVALID_QUERY',
       details: { argument: 'tenantId' }
