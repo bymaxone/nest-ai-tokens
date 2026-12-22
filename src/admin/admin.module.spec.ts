@@ -395,7 +395,13 @@ describe('BymaxAiTokensAdminModule', () => {
     expect(audits()).toEqual([
       {
         action: 'ai_tokens.admin.export',
-        details: { export: 'walletEntries', tenantId: 't1', format: 'csv', rows: 1 },
+        details: {
+          export: 'walletEntries',
+          tenantId: 't1',
+          format: 'csv',
+          rows: 1,
+          owner: { type: 'user', id: 'u1' }
+        },
         actor: 'op-7'
       }
     ])

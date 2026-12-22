@@ -116,18 +116,16 @@ export function usageFilters(value: unknown): UsageFilters {
   if (value === undefined) return {}
   const given = params(value)
   if (Object.keys(given).some((key) => !FILTER_KEYS.includes(key))) throw invalid('filters')
-  const isSystemCost = given.isSystemCost
+  const { feature, provider, model, operation, serviceTier, isSystemCost } = given
   if (isSystemCost !== undefined && typeof isSystemCost !== 'boolean') throw invalid('filters')
   return {
-    ...(given.feature === undefined ? {} : { feature: text('filters', given.feature) }),
-    ...(given.provider === undefined ? {} : { provider: text('filters', given.provider) }),
-    ...(given.model === undefined ? {} : { model: text('filters', given.model) }),
-    ...(given.operation === undefined
+    ...(feature === undefined ? {} : { feature: text('filters', feature) }),
+    ...(provider === undefined ? {} : { provider: text('filters', provider) }),
+    ...(model === undefined ? {} : { model: text('filters', model) }),
+    ...(operation === undefined ? {} : { operation: oneOf('filters', operation, AI_OPERATIONS) }),
+    ...(serviceTier === undefined
       ? {}
-      : { operation: oneOf('filters', given.operation, AI_OPERATIONS) }),
-    ...(given.serviceTier === undefined
-      ? {}
-      : { serviceTier: oneOf('filters', given.serviceTier, SERVICE_TIERS) }),
+      : { serviceTier: oneOf('filters', serviceTier, SERVICE_TIERS) }),
     ...(isSystemCost === undefined ? {} : { isSystemCost })
   }
 }

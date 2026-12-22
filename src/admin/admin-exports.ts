@@ -7,8 +7,9 @@
 
 import { Readable } from 'node:stream'
 import type { AiTokensAdminAudit } from '@bymax-one/nest-ai-tokens'
-import { groupBy, oneOf } from './admin-usage-query'
-import { exceeded, params, text } from './admin-validation'
+import { groupBy, oneOf, usageFilters, usageScope } from './admin-usage-query'
+import { exceeded, kinds, owner, params, range, text, window } from './admin-validation'
+import { requireWallets } from './admin-reads-common'
 import type { AdminReadContext } from './admin-reads-common'
 import { EXPORT_FORMATS, serialize } from '../shared/utils/export-format'
 import type { Cell, Column, ExportFormat } from '../shared/utils/export-format'
@@ -95,11 +96,107 @@ async function snapshot(
   return rows
 }
 
+/** An end of a window as the audit event writes it: the instant in ISO form, or absent when the read left that end open. */
+function instantOf(end: Date | undefined): string | undefined {
+  return end?.toISOString()
+}
+
+/**
+ * What an export takes from the parameters, read once and by name before its first await: `read` is what the reads are given, a plain
+ * object of copies, and `slice` is what the audit event says. Both come from the same values, so the event names what the rows are, whatever
+ * the host does to its own object while the export runs and whether a member is a field, an accessor or inherited.
+ */
+interface Plan {
+  readonly read: Readonly<Record<string, unknown>>
+  readonly slice: Slice
+}
+
+/** The plan of a wallet export, checked in the order the read checks: the owner, the kinds, then the window. */
+function walletPlan(
+  input: Readonly<Record<string, unknown>>,
+  context: AdminReadContext,
+  tenantId: string
+): Plan {
+  const who = owner(input.owner)
+  const chosen = kinds(input.kinds)
+  const { from, to } = range(input.from, input.to, context.bounds)
+  return {
+    read: {
+      tenantId,
+      owner: who,
+      kinds: chosen,
+      from,
+      to,
+      order: input.order,
+      signal: input.signal
+    },
+    slice: {
+      owner: who,
+      ...(from === undefined ? {} : { from: instantOf(from) }),
+      ...(to === undefined ? {} : { to: instantOf(to) }),
+      ...(chosen === undefined ? {} : { kinds: chosen })
+    }
+  }
+}
+
+/**
+ * The plan of a usage export. The export has already checked the dimensions and the tenant; this checks the scope, the window and the
+ * filters, in that order.
+ */
+function usagePlan(
+  input: Readonly<Record<string, unknown>>,
+  context: AdminReadContext,
+  tenantId: string,
+  dimensions: readonly string[]
+): Plan {
+  const scope = usageScope(input.scope)
+  const period = window(input.from, input.to, context.bounds)
+  const filters = usageFilters(input.filters)
+  return {
+    read: {
+      tenantId,
+      scope,
+      from: period.from,
+      to: period.to,
+      groupBy: dimensions,
+      filters,
+      orderBy: input.orderBy,
+      signal: input.signal
+    },
+    slice: {
+      from: period.from.toISOString(),
+      to: period.to.toISOString(),
+      groupBy: dimensions,
+      ...(scope === undefined ? {} : { scope }),
+      filters
+    }
+  }
+}
+
+/** What the audit event says besides the export, the tenant, the format and the row count: which slice of the data it was. */
+type Slice = Readonly<Record<string, unknown>>
+
+/**
+ * The options of a call as the audit hook is given them: when they are an object, a copy that holds only the `actor`, read once and by
+ * name, so an edit the host makes to its own object while the export runs cannot change who the event names. An `actor` that cannot be
+ * read becomes one the hook refuses, and so does `null`. What is not an object is handed over as it is, for the hook to refuse. The hook
+ * still decides whether the actor is valid.
+ */
+function optionsOf(options: unknown): unknown {
+  if (typeof options !== 'object' || Array.isArray(options)) return options
+  try {
+    return { actor: (options as { readonly actor?: unknown }).actor }
+  } catch {
+    return { actor: null }
+  }
+}
+
 /** What one export is, for its audit event and its stream. */
 interface Release<T> {
   readonly name: string
   readonly tenantId: string
   readonly format: ExportFormat
+  readonly slice: Slice
   readonly columns: readonly Column<T>[]
   readonly rows: readonly T[]
 }
@@ -115,11 +212,11 @@ interface Release<T> {
 async function openStream<T>(
   audit: AiTokensAdminAudit,
   options: unknown,
-  { name, tenantId, format, columns, rows }: Release<T>
+  { name, tenantId, format, slice, columns, rows }: Release<T>
 ): Promise<Readable> {
   await audit(
     'ai_tokens.admin.export',
-    { export: name, tenantId, format, rows: rows.length },
+    { export: name, tenantId, format, rows: rows.length, ...slice },
     options
   )
   return Readable.from(serialize(columns, rows, format))
@@ -147,11 +244,15 @@ export async function exportWalletEntries(
   const input = params(given)
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const tenantId = text('tenantId', input.tenantId)
-  const rows = await collect(context, input, (page) => listWalletEntries(context, page))
-  return openStream(audit, options, {
+  const audited = optionsOf(options)
+  requireWallets(context)
+  const { read, slice } = walletPlan(input, context, tenantId)
+  const rows = await collect(context, read, (page) => listWalletEntries(context, page))
+  return openStream(audit, audited, {
     name: 'walletEntries',
     tenantId,
     format: chosen,
+    slice,
     columns: ENTRY_COLUMNS,
     rows
   })
@@ -180,11 +281,14 @@ export async function exportUsageSummary(
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const dimensions = groupBy(input.groupBy)
   const tenantId = text('tenantId', input.tenantId)
-  const rows = await snapshot(context, input)
-  return openStream(audit, options, {
+  const audited = optionsOf(options)
+  const { read, slice } = usagePlan(input, context, tenantId, dimensions)
+  const rows = await snapshot(context, read)
+  return openStream(audit, audited, {
     name: 'usageSummary',
     tenantId,
     format: chosen,
+    slice,
     columns: usageColumns(dimensions),
     rows
   })

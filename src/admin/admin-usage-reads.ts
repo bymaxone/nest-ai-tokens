@@ -6,6 +6,7 @@
  * @layer admin
  */
 
+import { settled } from '@bymax-one/nest-ai-tokens'
 import type { IAiTokensStore, LedgerFilter, UsageSummary } from '@bymax-one/nest-ai-tokens'
 import { decodeCursor, encodeCursor, invalidCursor, queryId } from './admin-cursor'
 import { bounded, foreignRow, requireMethod } from './admin-reads-common'
@@ -157,16 +158,22 @@ interface Answer {
   readonly total: UsageSummary | undefined
 }
 
-/** What the store answers: every group ranked, and the grand-total row. A figure or a list that is not what the port promises fails inside the bound of the read, and is a store failure. */
+/** Every group the store answers, ranked. A figure or a list that is not what the port promises fails inside the bound of the read, and is a store failure. */
+async function groupsOf(summarize: Summarize, query: SummaryQuery): Promise<Ranked[]> {
+  const rows = await settled(summarize(query.filter, query.dimensions))
+  return rank(rows, query.dimensions, query.measure)
+}
+
+/** What the store answers: every group ranked, and the grand-total row. */
 async function answer(
   summarize: Summarize,
   query: SummaryQuery,
   stop: AbortSignal
 ): Promise<Answer> {
-  const rows = await summarize(query.filter, query.dimensions)
+  const ranked = await groupsOf(summarize, query)
   stop.throwIfAborted()
-  const totals = await summarize(query.filter, [])
-  return { ranked: rank(rows, query.dimensions, query.measure), total: totals[0] }
+  const totals = await settled(summarize(query.filter, []))
+  return { ranked, total: totals[0] }
 }
 
 /**
@@ -205,8 +212,8 @@ export async function summarizeUsageSnapshot(
 ): Promise<UsageGroupView[]> {
   const query = summaryQuery(context, { ...params(given), limit: undefined, cursor: undefined })
   const summarize = requireMethod(context.store, 'summarize')
-  return bounded(context, query.signal, async (stop) => {
-    const { ranked } = await answer(summarize, query, stop)
+  return bounded(context, query.signal, async () => {
+    const ranked = await groupsOf(summarize, query)
     if (ranked.length > context.bounds.maxGroups) throw exceeded('groupBy')
     return ranked.map((entry) => groupView(entry.row, entry.key, query.dimensions))
   })
@@ -254,7 +261,7 @@ export async function getUsageRecord(
   const signal = abortSignal(input.signal)
   const find = requireMethod(context.store, 'findByIdForTenant')
   return bounded(context, signal, async () => {
-    const record = await find(tenantId, recordId)
+    const record = await settled(find(tenantId, recordId))
     if (record === null) return null
     if (record.tenantId !== tenantId) throw foreignRow()
     return recordView(record)
