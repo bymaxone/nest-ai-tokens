@@ -395,6 +395,6 @@ describe.each(['budgets', 'wallets', 'ledger'] as const)('the %s group set to nu
     expect(() => {
       validateOptions(options)
     }).not.toThrow()
-    expect(applyDefaults(options as never)[group]).toEqual(applyDefaults(withStore as never)[group])
+    expect(applyDefaults(options)[group]).toEqual(applyDefaults(withStore)[group])
   })
 })

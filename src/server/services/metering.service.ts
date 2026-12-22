@@ -674,12 +674,7 @@ export class MeteringService {
     assertHold(hold)
     assertCaller(caller, signature)
     const record = await this.ledger.findById(hold.id)
-    if (
-      record !== null &&
-      record.tenantId === caller.tenantId &&
-      sameScope(record.scope, caller.scope)
-    )
-      return record
+    if (record?.tenantId === caller.tenantId && sameScope(record.scope, caller.scope)) return record
     throw new AiTokensException(
       'AI_TOKENS_HOLD_NOT_FOUND',
       undefined,
