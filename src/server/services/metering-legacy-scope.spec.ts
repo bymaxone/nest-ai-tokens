@@ -434,8 +434,9 @@ describe('MeteringInterceptor without a hold', () => {
   )
 
   /**
-   * Every text the record keeps is checked before the handler runs, from either source of the payer: a call served and then refused at
-   * the record is spend nothing meters.
+   * Every text of the payer's context is checked before the handler runs, from either source of the payer: a call served and then refused
+   * at the record is spend nothing meters. The provider, model and operation of the usage come from the handler's result, so they can only
+   * be checked after it.
    */
   describe.each(['resolver', 'guard'] as const)(
     'a record text over the bound from the %s',
