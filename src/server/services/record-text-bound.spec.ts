@@ -145,12 +145,24 @@ describe('the text bound where no hold is made', () => {
   /** `meter()` without an estimate has no hold to refuse the text, so it refuses it itself, before the metered call is made. */
   it.each([
     ['scope.id', { scope: { type: 'user' as const, id: OVER } }, 'context.scope.id'],
-    ['scope.id with a control character', { scope: { type: 'user' as const, id: 'a\nb' } }, 'context.scope.id'],
+    [
+      'scope.id with a control character',
+      { scope: { type: 'user' as const, id: 'a\nb' } },
+      'context.scope.id'
+    ],
     ['feature', { feature: OVER }, 'context.feature'],
     ['baseModel', { baseModel: OVER }, 'context.baseModel'],
     ['systemCostCategory', { systemCostCategory: 'a\nb' }, 'context.systemCostCategory'],
-    ['beneficiary.type', { beneficiary: { type: OVER as 'user', id: 'b1' } }, 'context.beneficiary.type'],
-    ['beneficiary.id', { beneficiary: { type: 'user' as const, id: OVER } }, 'context.beneficiary.id']
+    [
+      'beneficiary.type',
+      { beneficiary: { type: OVER as 'user', id: 'b1' } },
+      'context.beneficiary.type'
+    ],
+    [
+      'beneficiary.id',
+      { beneficiary: { type: 'user' as const, id: OVER } },
+      'context.beneficiary.id'
+    ]
   ])('refuses %s on meter() before its function runs', async (_label, over, field) => {
     const built = build({ strict: false })
     const fn = jest.fn(() => Promise.resolve(normalized()))
@@ -171,6 +183,25 @@ describe('the text bound where no hold is made', () => {
     const preset = { provider: OVER, model: 'm', operation: 'chat' } as never
     const reason = await reasonOf(() => built.service.hold(context({ preset }), estimate))
     expect(reason).toContain('context.preset.provider')
+    expect(await built.ledgerStore.query({ tenantId: 'tenant-1' })).toEqual([])
+  })
+})
+
+describe('the text bound on the operation of a usage a normalizer returns', () => {
+  /** The operation of a custom normalizer's result is not held to the known list, and a summary groups by it. */
+  it.each([
+    ['one unit over the bound', text(MAX_RECORD_TEXT_LENGTH + 1)],
+    ['a control character', 'a\nb']
+  ])('refuses %s, naming the field, and writes nothing', async (_label, operation) => {
+    const built = build({ strict: false })
+    const reason = await reasonOf(() =>
+      built.service.record({
+        context: context(),
+        usage: {},
+        normalizer: () => normalized({ operation: operation as NormalizedUsage['operation'] })
+      })
+    )
+    expect(reason).toContain('usage.operation')
     expect(await built.ledgerStore.query({ tenantId: 'tenant-1' })).toEqual([])
   })
 })

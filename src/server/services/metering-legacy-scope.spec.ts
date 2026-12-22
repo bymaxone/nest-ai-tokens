@@ -359,12 +359,24 @@ class Route {
   }
 }
 
+/** A scope of a known type, so that the refusal under test is the text's and not the type's. */
+const KNOWN_SCOPE = { type: 'user', id: 'a1' } as const
+
+/** A route whose feature is over the record bound: on the resolver path the call's feature is the decorator's. */
+class LongFeatureRoute {
+  @Meter({ feature: 'f'.repeat(257) })
+  metered(): void {
+    /* Never called: only the function itself is read. */
+  }
+}
+
 /** Run the interceptor over a route whose payer comes from the host's resolver, or from the guard's request enrichment. */
 function intercept(
   built: Built,
   payer: unknown,
   from: 'resolver' | 'guard',
-  handler: () => unknown
+  handler: () => unknown,
+  route: typeof Route = Route
 ): Promise<unknown> {
   const request =
     from === 'guard'
@@ -372,8 +384,8 @@ function intercept(
       : {}
   const http = { getRequest: (): object => request, getResponse: (): object => ({}) }
   const execution = asHttp({
-    getHandler: () => Reflect.get(Route.prototype, 'metered'),
-    getClass: () => Route,
+    getHandler: () => Reflect.get(route.prototype, 'metered') as unknown,
+    getClass: () => route,
     switchToHttp: () => http
   })
   const next: CallHandler = { handle: () => defer(() => of(handler())) }
@@ -420,6 +432,65 @@ describe('MeteringInterceptor without a hold', () => {
       expect(append).not.toHaveBeenCalled()
     }
   )
+
+  /**
+   * Every text the record keeps is checked before the handler runs, from either source of the payer: a call served and then refused at
+   * the record is spend nothing meters.
+   */
+  describe.each(['resolver', 'guard'] as const)(
+    'a record text over the bound from the %s',
+    (from) => {
+      it.each([
+        ['context.beneficiary.type', { beneficiary: { type: 'u'.repeat(257), id: 'b1' } }],
+        ['context.beneficiary.id', { beneficiary: { type: 'user', id: 'b'.repeat(257) } }],
+        ['context.baseModel', { baseModel: 'm'.repeat(257) }],
+        ['context.systemCostCategory', { systemCostCategory: 'c'.repeat(257) }],
+        ['context.baseModel', { baseModel: 'm\u0007' }],
+        ['context.beneficiary.id', { beneficiary: { type: 'user', id: 'b\u0000' } }]
+      ] as const)('refuses %s before the handler runs', async (field, over) => {
+        const built = await build()
+        const append = jest.spyOn(built.ledgerStore, 'append')
+        const handler = jest.fn(() => ({ usage: USAGE }))
+        const refusal = await reasonOf(
+          intercept(
+            built,
+            context({ scope: KNOWN_SCOPE, ...(over as Partial<MeteringContext>) }),
+            from,
+            handler
+          )
+        )
+        expect(refusal).toMatchObject({ error: { code: 'AI_TOKENS_INVALID_CONFIG' } })
+        expect(JSON.stringify(refusal)).toContain(field)
+        expect(handler).not.toHaveBeenCalled()
+        expect(append).not.toHaveBeenCalled()
+      })
+    }
+  )
+
+  /** On the guard path the feature is the request's, on the resolver path the decorator's: each is refused before the handler runs. */
+  it('refuses a feature over the bound from the guard before the handler runs', async () => {
+    const built = await build()
+    const append = jest.spyOn(built.ledgerStore, 'append')
+    const handler = jest.fn(() => ({ usage: USAGE }))
+    const refusal = await reasonOf(
+      intercept(built, context({ scope: KNOWN_SCOPE, feature: 'f'.repeat(257) }), 'guard', handler)
+    )
+    expect(JSON.stringify(refusal)).toContain('context.feature')
+    expect(handler).not.toHaveBeenCalled()
+    expect(append).not.toHaveBeenCalled()
+  })
+
+  it('refuses a decorator feature over the bound from the resolver before the handler runs', async () => {
+    const built = await build()
+    const append = jest.spyOn(built.ledgerStore, 'append')
+    const handler = jest.fn(() => ({ usage: USAGE }))
+    const refusal = await reasonOf(
+      intercept(built, context({ scope: KNOWN_SCOPE }), 'resolver', handler, LongFeatureRoute)
+    )
+    expect(JSON.stringify(refusal)).toContain('context.feature')
+    expect(handler).not.toHaveBeenCalled()
+    expect(append).not.toHaveBeenCalled()
+  })
 
   /** A known scope type runs the handler and records what it returned. */
   it('runs the handler and records for a known scope type', async () => {

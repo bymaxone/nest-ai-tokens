@@ -42,11 +42,12 @@ function normalizeWith(normalizer: UsageNormalizer, usage: unknown): NormalizedU
   }
 }
 
-/** The usage once its counts can be billed and its provider and model are texts a record may be written under. */
+/** The usage once its counts can be billed and its provider, model and operation are texts a record may be written under. */
 function checkedUsage(usage: NormalizedUsage): NormalizedUsage {
   const counted = checkUsageCounts(usage)
   assertRecordText('usage.provider', counted.provider)
   assertRecordText('usage.model', counted.model)
+  assertRecordText('usage.operation', counted.operation)
   return counted
 }
 
