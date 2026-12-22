@@ -396,9 +396,9 @@ describe('MeteringInterceptor without a hold', () => {
       const append = jest.spyOn(built.ledgerStore, 'append')
       const handler = jest.fn(() => ({ usage: USAGE }))
       const payer = context({ scope: { type: 'user', id: 'a'.repeat(257) } })
-      expect(await reasonOf(intercept(built, payer, from, handler))).toMatchObject({
-        error: { code: 'AI_TOKENS_INVALID_CONFIG' }
-      })
+      const refusal = await reasonOf(intercept(built, payer, from, handler))
+      expect(refusal).toMatchObject({ error: { code: 'AI_TOKENS_INVALID_CONFIG' } })
+      expect(JSON.stringify(refusal)).toContain('context.scope.id')
       expect(handler).not.toHaveBeenCalled()
       expect(append).not.toHaveBeenCalled()
     }
