@@ -144,15 +144,20 @@ describe('the text bound where no hold is made', () => {
 
   /** `meter()` without an estimate has no hold to refuse the text, so it refuses it itself, before the metered call is made. */
   it.each([
-    ['scope.id', { scope: { type: 'user' as const, id: OVER } }],
-    ['scope.id with a control character', { scope: { type: 'user' as const, id: 'a\nb' } }]
-  ])('refuses %s on meter() before its function runs', async (_label, over) => {
+    ['scope.id', { scope: { type: 'user' as const, id: OVER } }, 'context.scope.id'],
+    ['scope.id with a control character', { scope: { type: 'user' as const, id: 'a\nb' } }, 'context.scope.id'],
+    ['feature', { feature: OVER }, 'context.feature'],
+    ['baseModel', { baseModel: OVER }, 'context.baseModel'],
+    ['systemCostCategory', { systemCostCategory: 'a\nb' }, 'context.systemCostCategory'],
+    ['beneficiary.type', { beneficiary: { type: OVER as 'user', id: 'b1' } }, 'context.beneficiary.type'],
+    ['beneficiary.id', { beneficiary: { type: 'user' as const, id: OVER } }, 'context.beneficiary.id']
+  ])('refuses %s on meter() before its function runs', async (_label, over, field) => {
     const built = build({ strict: false })
     const fn = jest.fn(() => Promise.resolve(normalized()))
     const reason = await reasonOf(() =>
       built.service.meter(fn, context(over), (usage: unknown) => usage)
     )
-    expect(reason).toMatch(/context\.scope\.id/)
+    expect(reason).toContain(field)
     expect(fn).not.toHaveBeenCalled()
     expect(await built.ledgerStore.query({ tenantId: 'tenant-1' })).toEqual([])
   })

@@ -504,6 +504,21 @@ export function assertPayer(value: { tenantId?: unknown; scope?: unknown }): voi
 }
 
 /**
+ * Throw unless every text of a metering context that a usage record keeps and a summary groups by is within the record bound.
+ *
+ * @param value A metering context whose scope is already known to be a scope.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the first text over the bound or holding a control character.
+ */
+export function assertRecordContextTexts(value: Record<string, unknown>): void {
+  assertRecordScope('context.scope', value.scope)
+  if (value.beneficiary !== undefined) assertRecordScope('context.beneficiary', value.beneficiary)
+  assertRecordText('context.feature', value.feature)
+  for (const field of CONTEXT_GROUPED_FIELDS) {
+    if (value[field] !== undefined) assertRecordText(`context.${field}`, value[field])
+  }
+}
+
+/**
  * Throw unless `value` is a metering context whose identifying fields are strings and whose scopes are scopes.
  *
  * @param value What the caller passed.
@@ -512,13 +527,8 @@ export function assertPayer(value: { tenantId?: unknown; scope?: unknown }): voi
 export function assertMeteringContext(value: unknown): void {
   assertObject('context', value)
   assertPayer(value)
-  assertRecordScope('context.scope', value.scope)
-  if (value.beneficiary !== undefined) assertRecordScope('context.beneficiary', value.beneficiary)
-  assertRecordText('context.feature', value.feature)
+  assertRecordContextTexts(value)
   for (const field of CONTEXT_TEXT_FIELDS) assertOptionalText(`context.${field}`, value[field])
-  for (const field of CONTEXT_GROUPED_FIELDS) {
-    if (value[field] !== undefined) assertRecordText(`context.${field}`, value[field])
-  }
   if (value.extraUnits !== undefined) assertUnitCounts(value.extraUnits)
 }
 
