@@ -285,7 +285,9 @@ describe('exportWalletEntries', () => {
       owner: { type: 'user', id: 'u1' },
       ...recorded
     })
-    expect(Object.keys(details)).not.toContain('kinds')
+    expect(Object.keys(details).sort()).toEqual(
+      Object.keys(recorded).concat(['export', 'format', 'owner', 'rows', 'tenantId']).sort()
+    )
   })
 
   /** A refusal of the actor happens before the stream exists, and nothing is written. */
@@ -527,6 +529,24 @@ describe('exportUsageSummary', () => {
       },
       { actor: 'op' }
     )
+  })
+
+  /** A usage export with no scope records no `scope` key at all, not a key that holds nothing. */
+  it('leaves the scope out of the event when none was given', async () => {
+    const store = usageStore([group({ feature: 'a' })])
+    const audit = hook()
+    await exportUsageSummary(context(store), audit, ASK, 'csv', undefined)
+    const details = (audit.mock.calls[0] as unknown[])[1] as Record<string, unknown>
+    expect(Object.keys(details).sort()).toEqual([
+      'export',
+      'filters',
+      'format',
+      'from',
+      'groupBy',
+      'rows',
+      'tenantId',
+      'to'
+    ])
   })
 
   /** The event says which slice was exported: the window, the dimensions, the scope and the filters. */
