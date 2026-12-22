@@ -101,8 +101,7 @@ const BUDGETS = [
     brotli: 3_612
   },
   // 12_135 is the measured size of the admin subpath (12_105) plus 30: it holds the exports (the CSV and JSON text with its formula guard, the capped read of every page, and the single read of the usage groups) and, before them, the budget reads (the window each budget is in, the cursor of its listing) and the price reads, and before them the wallet reads, the opaque cursor, the views and the money text, and the usage reads (the summary with its grouping, ordering and paging, the record view, and the validation of their filters).
-  // 12_269 is the measured size of the admin subpath (12_239) plus 30: it adds to the above the slice of an export in its audit event (the owner, the window, the kinds, the dimensions, the scope and the filters), read again through the same checks as the read itself.
-  // 12_353 is the measured size of the admin subpath (12_323) plus 30: it adds to the above the plan of an export, which reads each member of the parameters once, by name, before the store is read and builds both the read and the audit event from those copies, so a getter, an inherited member or an edit made while the export runs cannot make the event name another slice than the rows.
+  // 12_353 is the measured size of the admin subpath (12_323) plus 30: besides the above it holds the audit slice of an export (the owner, the window, the kinds, the dimensions, the scope and the filters) and the plan that feeds both the read and that slice, which reads each member of the parameters once, by name, before the store is read, so the event names the slice the rows were read for.
   { name: 'admin (read-only views)', path: 'dist/admin/index.mjs', brotli: 12_353 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 }
