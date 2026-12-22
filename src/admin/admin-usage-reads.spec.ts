@@ -384,7 +384,7 @@ describe('summarizeUsage', () => {
     expect(second.nextCursor).toBeNull()
   })
 
-  /** A record text has no length bound of its own, so a page may end on a group value far longer than an identifier. */
+  /** A row stored before record texts were bounded may carry a group value far longer than an identifier; a page may still end on it while the key fits a cursor. */
   it('pages over a group whose value is a long text', async () => {
     const long = 'f'.repeat(1000)
     const f = fake([], {

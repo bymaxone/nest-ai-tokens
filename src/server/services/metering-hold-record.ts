@@ -10,7 +10,7 @@ import { AiTokensException } from '../errors'
 import type { Hold, MeteringContext } from '../interfaces'
 import { defined } from '../utils/defined'
 import { suppliedDetails } from '../utils/detail-text'
-import { assertObject, assertPayer, assertScopeType } from '../utils/argument-guards'
+import { assertObject, assertPayer, assertRecordScope, assertScopeType } from '../utils/argument-guards'
 import { checkUsageCounts } from './hold-support'
 import type { resolveHoldEstimate } from './hold-support'
 import type { LedgerAppendInput } from './ledger.service'
@@ -114,6 +114,7 @@ export function captureRating(
 export function assertMeterContext(context: MeteringContext): void {
   assertObject('context', context)
   assertPayer(context)
+  assertRecordScope('context.scope', context.scope)
   assertScopeType('context.scope', context.scope.type)
 }
 

@@ -388,6 +388,22 @@ describe('MeteringInterceptor without a hold', () => {
     }
   )
 
+  /** A scope id the record bound refuses is refused before the handler runs, from either source of the payer. */
+  it.each(['resolver', 'guard'] as const)(
+    'refuses a scope id over the record bound from the %s before the handler runs',
+    async (from) => {
+      const built = await build()
+      const append = jest.spyOn(built.ledgerStore, 'append')
+      const handler = jest.fn(() => ({ usage: USAGE }))
+      const payer = context({ scope: { type: 'user', id: 'a'.repeat(257) } })
+      expect(await reasonOf(intercept(built, payer, from, handler))).toMatchObject({
+        error: { code: 'AI_TOKENS_INVALID_CONFIG' }
+      })
+      expect(handler).not.toHaveBeenCalled()
+      expect(append).not.toHaveBeenCalled()
+    }
+  )
+
   /** A known scope type runs the handler and records what it returned. */
   it('runs the handler and records for a known scope type', async () => {
     const built = await build()

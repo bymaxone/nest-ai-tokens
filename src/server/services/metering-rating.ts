@@ -25,6 +25,7 @@ import {
   unpricedUnits
 } from './hold-support'
 import type { MarkupResolver, ResolvedMarkup } from './markup.resolver'
+import { assertRecordText } from '../utils/argument-guards'
 import type { PricingService } from './pricing.service'
 import type { RatingResult } from './record-replay'
 import { requireReportedCost } from './record-replay'
@@ -41,11 +42,19 @@ function normalizeWith(normalizer: UsageNormalizer, usage: unknown): NormalizedU
   }
 }
 
+/** The usage once its counts can be billed and its provider and model are texts a record may be written under. */
+function checkedUsage(usage: NormalizedUsage): NormalizedUsage {
+  const counted = checkUsageCounts(usage)
+  assertRecordText('usage.provider', counted.provider)
+  assertRecordText('usage.model', counted.model)
+  return counted
+}
+
 /** Resolve the normalizer chain and produce the normalized usage. */
 export function resolveNormalizedUsage(input: RecordInput): NormalizedUsage {
   const normalizer = input.normalizer ?? input.preset?.normalizer
-  if (normalizer !== undefined) return checkUsageCounts(normalizeWith(normalizer, input.usage))
-  if (isNormalizedUsage(input.usage)) return checkUsageCounts(input.usage)
+  if (normalizer !== undefined) return checkedUsage(normalizeWith(normalizer, input.usage))
+  if (isNormalizedUsage(input.usage)) return checkedUsage(input.usage)
   throw new AiTokensException('AI_TOKENS_UNKNOWN_PROVIDER', undefined, {
     reason: 'raw usage requires a preset or normalizer, or an already-normalized usage'
   })
