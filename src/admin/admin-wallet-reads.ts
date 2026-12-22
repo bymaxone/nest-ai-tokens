@@ -5,6 +5,7 @@
  * @layer admin
  */
 
+import { ADMIN_MEMBERS } from './admin-members'
 import { settled } from '@bymax-one/nest-ai-tokens'
 import type { WalletRef } from '@bymax-one/nest-ai-tokens'
 import { decodeCursor, encodeCursor, queryId } from './admin-cursor'
@@ -14,7 +15,7 @@ import {
   order,
   owner,
   pageLimit,
-  params,
+  readParams,
   ownerType,
   range,
   text
@@ -60,7 +61,7 @@ export async function listWalletEntries(
   given: unknown
 ): Promise<AdminPage<WalletEntryView>> {
   const wallets = requireWallets(context)
-  const input = params(given)
+  const input = readParams(given, ADMIN_MEMBERS.walletEntries)
   const tenantId = text('tenantId', input.tenantId)
   const who = owner(input.owner)
   const filter = {
@@ -107,7 +108,7 @@ export async function listWallets(
   given: unknown
 ): Promise<AdminPage<WalletOverviewView>> {
   const wallets = requireWallets(context)
-  const input = params(given)
+  const input = readParams(given, ADMIN_MEMBERS.wallets)
   const tenantId = text('tenantId', input.tenantId)
   return listOverviews(wallets, input, 'wallets', ownerType(input.ownerType), tenantId)
 }
@@ -126,7 +127,7 @@ export async function listWalletsAcrossTenants(
   given: unknown
 ): Promise<AdminPage<WalletOverviewView>> {
   const wallets = requireWallets(context)
-  const input = params(given)
+  const input = readParams(given, ADMIN_MEMBERS.walletsAcrossTenants)
   return listOverviews(
     wallets,
     input,

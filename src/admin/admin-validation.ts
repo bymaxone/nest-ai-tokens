@@ -126,6 +126,35 @@ export function params(value: unknown): Readonly<Record<string, unknown>> {
   return value as Readonly<Record<string, unknown>>
 }
 
+/** The longest member name a refusal repeats, in UTF-16 code units. */
+const MAX_MEMBER_NAME = 64
+
+/** A name the caller gave, as a refusal may repeat it: cut short, and `params` when it holds a character an id may not. */
+function memberName(name: string): string {
+  const cut = name.slice(0, MAX_MEMBER_NAME)
+  return UNSAFE_TEXT.test(cut) ? 'params' : cut
+}
+
+/**
+ * The parameters of a read, whose own members must all be among the names the read takes, so that a typo never reads as a member that was
+ * left out and never widens the answer.
+ *
+ * @param value What the caller passed.
+ * @param members The names the read takes.
+ * @returns The object, read only.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `params` for a value that is not an object, and naming the first own member
+ * outside `members`, cut short (`params` when the name holds a character an id may not), for any other; the value is never repeated.
+ */
+export function readParams(
+  value: unknown,
+  members: readonly string[]
+): Readonly<Record<string, unknown>> {
+  const given = params(value)
+  const unknown = Object.keys(given).find((key) => !members.includes(key))
+  if (unknown !== undefined) throw invalid(memberName(unknown))
+  return given
+}
+
 /**
  * The abort signal of a read.
  *

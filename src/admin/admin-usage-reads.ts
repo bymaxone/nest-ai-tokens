@@ -7,6 +7,7 @@
  */
 
 import { settled } from '@bymax-one/nest-ai-tokens'
+import { ADMIN_MEMBERS } from './admin-members'
 import type { IAiTokensStore, LedgerFilter, UsageSummary } from '@bymax-one/nest-ai-tokens'
 import { decodeCursor, encodeCursor, invalidCursor, queryId } from './admin-cursor'
 import { bounded, foreignRow, requireMethod } from './admin-reads-common'
@@ -19,7 +20,7 @@ import {
   beforeEnd,
   exceeded,
   pageLimit,
-  params,
+  readParams,
   text,
   window
 } from './admin-validation'
@@ -113,7 +114,7 @@ function ledgerFilter(
 }
 
 function summaryQuery(context: AdminReadContext, given: unknown): SummaryQuery {
-  const input = params(given)
+  const input = readParams(given, ADMIN_MEMBERS.usageSummary)
   const tenantId = text('tenantId', input.tenantId)
   const scope = usageScope(input.scope)
   const period = window(input.from, input.to, context.bounds)
@@ -210,7 +211,11 @@ export async function summarizeUsageSnapshot(
   context: AdminReadContext,
   given: unknown
 ): Promise<UsageGroupView[]> {
-  const query = summaryQuery(context, { ...params(given), limit: undefined, cursor: undefined })
+  const query = summaryQuery(context, {
+    ...readParams(given, ADMIN_MEMBERS.usageSummary),
+    limit: undefined,
+    cursor: undefined
+  })
   const summarize = requireMethod(context.store, 'summarize')
   return bounded(context, query.signal, async () => {
     const ranked = await groupsOf(summarize, query)
@@ -255,7 +260,7 @@ export async function getUsageRecord(
   context: AdminReadContext,
   given: unknown
 ): Promise<UsageRecordView | null> {
-  const input = params(given)
+  const input = readParams(given, ADMIN_MEMBERS.usageRecord)
   const tenantId = text('tenantId', input.tenantId)
   const recordId = text('recordId', input.recordId)
   const signal = abortSignal(input.signal)

@@ -7,8 +7,9 @@
 
 import { Readable } from 'node:stream'
 import type { AiTokensAdminAudit } from '@bymax-one/nest-ai-tokens'
+import { ADMIN_MEMBERS } from './admin-members'
 import { groupBy, oneOf, usageFilters, usageScope } from './admin-usage-query'
-import { exceeded, kinds, owner, params, range, text, window } from './admin-validation'
+import { exceeded, kinds, owner, range, readParams, text, window } from './admin-validation'
 import { requireWallets } from './admin-reads-common'
 import type { AdminReadContext } from './admin-reads-common'
 import { EXPORT_FORMATS, serialize } from '../shared/utils/export-format'
@@ -241,7 +242,7 @@ export async function exportWalletEntries(
   format: unknown,
   options: unknown
 ): Promise<Readable> {
-  const input = params(given)
+  const input = readParams(given, ADMIN_MEMBERS.walletEntries)
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const tenantId = text('tenantId', input.tenantId)
   const audited = optionsOf(options)
@@ -277,7 +278,7 @@ export async function exportUsageSummary(
   format: unknown,
   options: unknown
 ): Promise<Readable> {
-  const input = params(given)
+  const input = readParams(given, ADMIN_MEMBERS.usageSummary)
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const dimensions = groupBy(input.groupBy)
   const tenantId = text('tenantId', input.tenantId)

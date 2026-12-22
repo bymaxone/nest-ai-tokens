@@ -6,6 +6,7 @@
  * @layer admin
  */
 
+import { ADMIN_MEMBERS } from './admin-members'
 import { settled } from '@bymax-one/nest-ai-tokens'
 import type { IAiTokensStore, IWalletStore, Wallet, WalletRef } from '@bymax-one/nest-ai-tokens'
 import { creditsText, nanoUsdText } from './admin-money'
@@ -16,7 +17,7 @@ import {
   beforeEnd,
   expiringWithin,
   owner,
-  params,
+  readParams,
   text,
   window
 } from './admin-validation'
@@ -42,7 +43,7 @@ function money(nanoUsd: bigint, credits: CreditFormat): { nanoUsd: string; credi
 }
 
 function summaryQuery(context: AdminReadContext, given: unknown): SummaryQuery {
-  const input = params(given)
+  const input = readParams(given, ADMIN_MEMBERS.walletSummary)
   const tenantId = text('tenantId', input.tenantId)
   const who = owner(input.owner)
   const period = input.period === undefined ? undefined : periodOf(context, input.period)
@@ -58,7 +59,7 @@ function periodOf(
   context: AdminReadContext,
   value: unknown
 ): { readonly from: Date; readonly to: Date } {
-  const given = params(value)
+  const given = readParams(value, ADMIN_MEMBERS.walletPeriod)
   return window(given.from, given.to, context.bounds)
 }
 
