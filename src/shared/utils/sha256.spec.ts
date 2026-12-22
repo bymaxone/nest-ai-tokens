@@ -36,10 +36,10 @@ describe('sha256Hex', () => {
 
   /**
    * Every 32-bit step wraps modulo 2^32, so a word left negative or above 2^32 must still
-   * hash exactly like the platform digest. Lengths 0..200 cross every padding boundary
-   * and several block counts; the bytes come from a fixed generator so a failure replays.
+   * hash exactly like the platform digest. The characters come from a fixed generator so a
+   * failure replays; those above 0x7f encode to two bytes, so the encoded length varies.
    */
-  it('matches the platform digest for every length from 0 to 200 bytes', () => {
+  it('matches the platform digest for every length from 0 to 200 characters', () => {
     let seed = 0x2545f491
     const next = (): number => {
       seed = (Math.imul(seed, 1664525) + 1013904223) | 0
@@ -47,6 +47,20 @@ describe('sha256Hex', () => {
     }
     for (let length = 0; length <= 200; length++) {
       const input = String.fromCharCode(...Array.from({ length }, next))
+      expect(sha256Hex(input)).toBe(createHash('sha256').update(input, 'utf8').digest('hex'))
+    }
+  })
+
+  /** An ASCII character is one byte, so these inputs cross every padding boundary of 0..200 bytes. */
+  it('matches the platform digest for every length from 0 to 200 bytes of ASCII', () => {
+    let seed = 0x1badb002
+    const next = (): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) | 0
+      return (seed >>> 24) & 0x7f
+    }
+    for (let length = 0; length <= 200; length++) {
+      const input = String.fromCharCode(...Array.from({ length }, next))
+      expect(new TextEncoder().encode(input).length).toBe(length)
       expect(sha256Hex(input)).toBe(createHash('sha256').update(input, 'utf8').digest('hex'))
     }
   })
