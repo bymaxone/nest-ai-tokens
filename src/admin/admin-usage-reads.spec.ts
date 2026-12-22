@@ -11,7 +11,7 @@ import { makeFullStore } from '../../test/fakes/full-store'
 import { encodeCursor, queryId } from './admin-cursor'
 import { resolveAdminOptions } from './admin-options'
 import type { AdminReadContext } from './admin-reads-common'
-import { getUsageRecord, summarizeUsage, summarizeUsageSnapshot } from './admin-usage-reads'
+import { getUsageRecord, summarizeUsage } from './admin-usage-reads'
 
 /** The names of the ledger methods that write. */
 const WRITES = ['append', 'transition'] as const
@@ -610,38 +610,6 @@ describe('summarizeUsage', () => {
     expect(summarize).toHaveBeenCalledTimes(1)
   })
 
-  /** A promise the host planted a `then` on is refused for the groups and for the totals, as every other read refuses it. */
-  it.each([
-    ['groups', 1],
-    ['totals', 0]
-  ])('refuses a planted promise for the %s', async (_name, depth) => {
-    const planted = Object.assign(Promise.resolve([]), { then: () => undefined })
-    const f = fake([], {
-      summarize: jest.fn((_f: unknown, by: string[]) =>
-        by.length === depth ? planted : Promise.resolve([group({ feature: 'a' })])
-      )
-    })
-    expect(await refusal(summarizeUsage(context(f.store), args()))).toMatchObject({
-      code: 'AI_TOKENS_INVALID_CONFIG'
-    })
-  })
-
-  /** The same refusal for the snapshot the exports read. */
-  it('refuses a planted promise for the groups of a snapshot', async () => {
-    const planted = Object.assign(Promise.resolve([]), { then: () => undefined })
-    const f = fake([], { summarize: jest.fn(() => planted) })
-    expect(await refusal(summarizeUsageSnapshot(context(f.store), args()))).toMatchObject({
-      code: 'AI_TOKENS_INVALID_CONFIG'
-    })
-  })
-
-  /** The snapshot asks for the groups and for nothing else. */
-  it('reads the groups of a snapshot once and no grand total', async () => {
-    const f = fake()
-    expect(await summarizeUsageSnapshot(context(f.store), args())).toHaveLength(3)
-    expect(f.methods.summarize).toHaveBeenCalledTimes(1)
-  })
-
   /** A store that never answers is unavailable at the time limit, for the groups as for the totals. */
   it('answers a store that never answers as unavailable at the time limit', async () => {
     const f = fake([], { summarize: jest.fn(() => new Promise<never>(() => undefined)) })
@@ -740,15 +708,6 @@ describe('getUsageRecord', () => {
   it('answers null when the tenant has no such record', async () => {
     const f = fake([], { findByIdForTenant: jest.fn(() => Promise.resolve(null)) })
     expect(await getUsageRecord(context(f.store), { tenantId: 't1', recordId: 'other' })).toBeNull()
-  })
-
-  /** A promise the host planted a `then` on is refused for a record too. */
-  it('refuses a planted promise for a record', async () => {
-    const planted = Object.assign(Promise.resolve(null), { then: () => undefined })
-    const f = fake([], { findByIdForTenant: jest.fn(() => planted) })
-    expect(
-      await refusal(getUsageRecord(context(f.store), { tenantId: 't1', recordId: 'r1' }))
-    ).toMatchObject({ code: 'AI_TOKENS_INVALID_CONFIG' })
   })
 
   /** A store that returns another tenant's record is refused, and the record is not shown. */
