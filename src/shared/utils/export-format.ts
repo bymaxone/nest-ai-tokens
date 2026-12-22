@@ -25,7 +25,7 @@ export interface Column<T> {
 }
 
 /** The characters a spreadsheet reads as the start of a formula when they begin a cell. */
-const FORMULA_START = /^[=+\-@\t\r]/
+const FORMULA_START = /^[=+\-@\t\r\n]/
 
 /** A negative decimal number: the only form of an amount or a count that starts as a formula. */
 const NEGATIVE_DECIMAL = /^-\d+(\.\d+)?$/

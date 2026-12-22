@@ -79,7 +79,9 @@ const BUDGETS = [
   // 73_421 (server) is the measured size plus 30: the bundle measures 73_391, which adds the two credit conversions of `./shared` (`nanoUsdToCredits`, `creditsToNanoUsd`) that the server entry re-exports.
   // 73_015 (server) is the measured size plus 30: the bundle measures 72_985, which includes the refusal of a next-price answer that is not a date, and includes the scheduling of a price, its plan, its audit event, the rate the store decides inside its lock, the rate cache's interval for a row, a miss and a fallback row with the reads that find it, and the refusal of a store without the locked upsert or the next-price read, and the change counter that keeps a fill begun before a registry change from installing its answer.
   // 73_957 (server) is the measured size plus 30: the bundle measures 73_927, which includes the column kinds of the usage report export and the shared CSV cell writer, the audit hook of the admin subpath and its token, the four reserved error codes of the admin reads (`AI_TOKENS_INVALID_QUERY`, `AI_TOKENS_LIMIT_EXCEEDED`, `AI_TOKENS_NOT_SUPPORTED`, `AI_TOKENS_FEATURE_DISABLED`) with their statuses and messages, and the three exports the budget reads take (`windowStartFor`, `resetsAtFor`, `buildStatus`).
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 73_957 },
+  // The 73_957 above was set against a measure of 73_927; the bundle at 1.6.1 measures 73_935, so that budget left 22 bytes and not 30.
+  // 73_982 (server) is the measured size plus 30: the bundle measures 73_952, which includes the line feed as a start of a formula in the shared CSV cell writer.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 73_982 },
   // 6_378 (shared) is the measured size plus 30: the bundle measures 6_348, which adds the two credit conversions (`nanoUsdToCredits`, `creditsToNanoUsd`) with their argument checks.
   // 5_933 (shared) is the measured size plus 30: the bundle measures 5_903.
   // The server, prisma and redis budgets also hold the refusal of an id that carries a lone surrogate, at each place an id reaches a hash, a lock or a key.
@@ -101,7 +103,8 @@ const BUDGETS = [
     brotli: 3_612
   },
   // 12_135 is the measured size of the admin subpath (12_105) plus 30: it holds the exports (the CSV and JSON text with its formula guard, the capped read of every page, and the single read of the usage groups) and, before them, the budget reads (the window each budget is in, the cursor of its listing) and the price reads, and before them the wallet reads, the opaque cursor, the views and the money text, and the usage reads (the summary with its grouping, ordering and paging, the record view, and the validation of their filters).
-  { name: 'admin (read-only views)', path: 'dist/admin/index.mjs', brotli: 12_135 },
+  // 12_269 is the measured size of the admin subpath (12_239) plus 30: it adds to the above the slice of an export in its audit event (the owner, the window, the kinds, the dimensions, the scope and the filters), read again through the same checks as the read itself.
+  { name: 'admin (read-only views)', path: 'dist/admin/index.mjs', brotli: 12_269 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 }
 ]

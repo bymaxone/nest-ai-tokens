@@ -7,8 +7,8 @@
 
 import { Readable } from 'node:stream'
 import type { AiTokensAdminAudit } from '@bymax-one/nest-ai-tokens'
-import { groupBy, oneOf } from './admin-usage-query'
-import { exceeded, params, text } from './admin-validation'
+import { groupBy, oneOf, usageFilters, usageScope } from './admin-usage-query'
+import { exceeded, kinds, owner, params, range, text, window } from './admin-validation'
 import type { AdminReadContext } from './admin-reads-common'
 import { EXPORT_FORMATS, serialize } from '../shared/utils/export-format'
 import type { Cell, Column, ExportFormat } from '../shared/utils/export-format'
@@ -95,11 +95,45 @@ async function snapshot(
   return rows
 }
 
+/** An end of a window as the audit event writes it: the instant in ISO form, or absent when the read left that end open. */
+function instantOf(end: Date | undefined): string | undefined {
+  return end?.toISOString()
+}
+
+/** The slice a wallet export reads, as the audit event records it: the owner, the ends of the window and the kinds, each only when given. */
+function walletSlice(input: Readonly<Record<string, unknown>>, context: AdminReadContext): Slice {
+  const { from, to } = range(input.from, input.to, context.bounds)
+  const chosen = kinds(input.kinds)
+  return {
+    owner: owner(input.owner),
+    ...(from === undefined ? {} : { from: instantOf(from) }),
+    ...(to === undefined ? {} : { to: instantOf(to) }),
+    ...(chosen === undefined ? {} : { kinds: chosen })
+  }
+}
+
+/** The slice a usage export reads, as the audit event records it: the window, the dimensions, the scope and the filters. */
+function usageSlice(input: Readonly<Record<string, unknown>>, context: AdminReadContext): Slice {
+  const period = window(input.from, input.to, context.bounds)
+  const scope = usageScope(input.scope)
+  return {
+    from: period.from.toISOString(),
+    to: period.to.toISOString(),
+    groupBy: groupBy(input.groupBy),
+    ...(scope === undefined ? {} : { scope }),
+    filters: usageFilters(input.filters)
+  }
+}
+
+/** What the audit event says besides the export, the tenant, the format and the row count: which slice of the data it was. */
+type Slice = Readonly<Record<string, unknown>>
+
 /** What one export is, for its audit event and its stream. */
 interface Release<T> {
   readonly name: string
   readonly tenantId: string
   readonly format: ExportFormat
+  readonly slice: Slice
   readonly columns: readonly Column<T>[]
   readonly rows: readonly T[]
 }
@@ -115,11 +149,11 @@ interface Release<T> {
 async function openStream<T>(
   audit: AiTokensAdminAudit,
   options: unknown,
-  { name, tenantId, format, columns, rows }: Release<T>
+  { name, tenantId, format, slice, columns, rows }: Release<T>
 ): Promise<Readable> {
   await audit(
     'ai_tokens.admin.export',
-    { export: name, tenantId, format, rows: rows.length },
+    { export: name, tenantId, format, rows: rows.length, ...slice },
     options
   )
   return Readable.from(serialize(columns, rows, format))
@@ -152,6 +186,7 @@ export async function exportWalletEntries(
     name: 'walletEntries',
     tenantId,
     format: chosen,
+    slice: walletSlice(input, context),
     columns: ENTRY_COLUMNS,
     rows
   })
@@ -185,6 +220,7 @@ export async function exportUsageSummary(
     name: 'usageSummary',
     tenantId,
     format: chosen,
+    slice: usageSlice(input, context),
     columns: usageColumns(dimensions),
     rows
   })

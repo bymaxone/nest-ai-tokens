@@ -10,6 +10,16 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Changed
+
+- The `ai_tokens.admin.export` audit event says which slice was exported: a wallet export adds the `owner` and the `from`, `to` and `kinds` it was given, a usage export adds `from`, `to`, `groupBy`, the `scope` when given and the `filters`. **Apply:** none; the event gains keys and loses none, so a sink that reads `export`, `tenantId`, `format` and `rows` is unaffected.
+- A CSV text cell that starts with a line feed is written with a leading apostrophe, as one that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is. **Apply:** none; a number or amount column is unchanged.
+- The usage export reads the groups of the summary once and no longer asks the store for a grand total that it never used. **Apply:** none.
+
+### Fixed
+
+- `getUsageRecord`, `summarizeUsage` and the usage export wait for the promise of the store through `settled`, as the other admin reads do, so a promise with a planted `then` is refused with `AI_TOKENS_INVALID_CONFIG` there too. **Apply:** none.
+
 ## [1.6.1] - 2026-12-21
 
 ### Added

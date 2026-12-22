@@ -229,10 +229,63 @@ describe('exportWalletEntries', () => {
     expect(audit).toHaveBeenCalledTimes(1)
     expect(audit).toHaveBeenCalledWith(
       'ai_tokens.admin.export',
-      { export: 'walletEntries', tenantId: 't1', format: 'json', rows: 3 },
+      {
+        export: 'walletEntries',
+        tenantId: 't1',
+        format: 'json',
+        rows: 3,
+        owner: { type: 'user', id: 'u1' }
+      },
       options
     )
     expect((JSON.parse(await drain(stream)) as unknown[]).length).toBe(3)
+  })
+
+  /** The event says which slice was exported: the owner, each end of the window and the kinds, and only what was given. */
+  it('records the owner, the window and the kinds of a wallet export', async () => {
+    const { store } = entriesStore([entry('a')])
+    const audit = hook()
+    await exportWalletEntries(
+      context(store),
+      audit,
+      { ...WALLET, from: WINDOW.from, to: WINDOW.to, kinds: ['grant', 'debit'] },
+      'csv',
+      undefined
+    )
+    expect(audit).toHaveBeenCalledWith(
+      'ai_tokens.admin.export',
+      {
+        export: 'walletEntries',
+        tenantId: 't1',
+        format: 'csv',
+        rows: 1,
+        owner: { type: 'user', id: 'u1' },
+        from: '2026-01-01T00:00:00.000Z',
+        to: '2026-02-01T00:00:00.000Z',
+        kinds: ['grant', 'debit']
+      },
+      undefined
+    )
+  })
+
+  /** One end of the window, given alone, is the only end in the event. */
+  it.each([
+    ['from', { from: WINDOW.from }, { from: '2026-01-01T00:00:00.000Z' }],
+    ['to', { to: WINDOW.to }, { to: '2026-02-01T00:00:00.000Z' }]
+  ])('records only the %s end of an open window', async (_end, given, recorded) => {
+    const { store } = entriesStore([entry('a')])
+    const audit = hook()
+    await exportWalletEntries(context(store), audit, { ...WALLET, ...given }, 'json', undefined)
+    const details = (audit.mock.calls[0] as unknown[])[1] as Record<string, unknown>
+    expect(details).toEqual({
+      export: 'walletEntries',
+      tenantId: 't1',
+      format: 'json',
+      rows: 1,
+      owner: { type: 'user', id: 'u1' },
+      ...recorded
+    })
+    expect(Object.keys(details)).not.toContain('kinds')
   })
 
   /** A refusal of the actor happens before the stream exists, and nothing is written. */
@@ -462,9 +515,60 @@ describe('exportUsageSummary', () => {
     )
     expect(audit).toHaveBeenCalledWith(
       'ai_tokens.admin.export',
-      { export: 'usageSummary', tenantId: 't1', format: 'csv', rows: 2 },
+      {
+        export: 'usageSummary',
+        tenantId: 't1',
+        format: 'csv',
+        rows: 2,
+        from: '2026-01-01T00:00:00.000Z',
+        to: '2026-02-01T00:00:00.000Z',
+        groupBy: ['feature'],
+        filters: {}
+      },
       { actor: 'op' }
     )
+  })
+
+  /** The event says which slice was exported: the window, the dimensions, the scope and the filters. */
+  it('records the scope and the filters of a usage export', async () => {
+    const store = usageStore([group({ feature: 'a', model: 'm' })])
+    const audit = hook()
+    await exportUsageSummary(
+      context(store),
+      audit,
+      {
+        ...ASK,
+        groupBy: ['feature', 'model'],
+        scope: { type: 'team', id: 'x1' },
+        filters: { provider: 'openai', isSystemCost: false }
+      },
+      'json',
+      undefined
+    )
+    expect(audit).toHaveBeenCalledWith(
+      'ai_tokens.admin.export',
+      {
+        export: 'usageSummary',
+        tenantId: 't1',
+        format: 'json',
+        rows: 1,
+        from: '2026-01-01T00:00:00.000Z',
+        to: '2026-02-01T00:00:00.000Z',
+        groupBy: ['feature', 'model'],
+        scope: { type: 'team', id: 'x1' },
+        filters: { provider: 'openai', isSystemCost: false }
+      },
+      undefined
+    )
+  })
+
+  /** The export reads the groups once: the grand total of the summary is not asked for. */
+  it('asks the store for the groups and not for a grand total', async () => {
+    const summarize = jest.fn(() => Promise.resolve([group({ feature: 'a' })]))
+    const store: IAiTokensStore = { ...makeFullStore(), summarize }
+    await exportUsageSummary(context(store), hook(), ASK, 'csv', undefined)
+    expect(summarize).toHaveBeenCalledTimes(1)
+    expect(summarize).toHaveBeenCalledWith(expect.anything(), ['feature'])
   })
 
   /** Two dimensions give two text columns in the order asked for. */

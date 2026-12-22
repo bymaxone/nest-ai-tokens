@@ -28,7 +28,7 @@ function chunks(rows: readonly Row[], format: 'csv' | 'json'): string[] {
 
 describe('csvCell', () => {
   /** Each start a spreadsheet reads as a formula gets an apostrophe in a text cell. */
-  it.each(['=1+1', '+1', '-x', '@SUM(A1)', '\tx', '\rx'])('guards the text cell %j', (value) => {
+  it.each(['=1+1', '+1', '-x', '@SUM(A1)', '\tx', '\rx', '\nx'])('guards the text cell %j', (value) => {
     const cell = csvCell('text', value)
     expect(cell.replace(/^"/, '').startsWith("'")).toBe(true)
   })
@@ -73,6 +73,8 @@ describe('csvCell', () => {
   it('guards and quotes one cell', () => {
     expect(csvCell('text', '=a,"b"')).toBe('"\'=a,""b"""')
     expect(csvCell('text', '\rx')).toBe('"\'\rx"')
+    expect(csvCell('text', '\nx')).toBe('"\'\nx"')
+    expect(csvCell('number', '\n5')).toBe('"\'\n5"')
   })
 
   /** A formula in the middle of a cell, or after a space, is not the start of one. */
