@@ -1,0 +1,265 @@
+/**
+ * @fileoverview What an export takes from the parameters the host passed: it reads each member once, by name, before the first await, so a
+ * host that edits or reuses its object while the export runs, or that passes a class whose members are accessors or inherited, gets rows and
+ * an audit event that name the same slice.
+ * @layer test
+ */
+
+import type { Readable } from 'node:stream'
+import type {
+  IAiTokensStore,
+  UsageSummary,
+  WalletEntry,
+  WalletEntryWithUsage
+} from '@bymax-one/nest-ai-tokens'
+import { makeFullStore } from '../../test/fakes/full-store'
+import { resolveAdminOptions } from './admin-options'
+import type { AdminReadContext } from './admin-reads-common'
+import { exportUsageSummary, exportWalletEntries } from './admin-exports'
+
+const FROM = '2026-01-01T00:00:00.000Z'
+const TO = '2026-02-01T00:00:00.000Z'
+
+/** One wallet entry. */
+function entry(id: string): WalletEntryWithUsage {
+  const base: WalletEntry = {
+    id,
+    walletId: 'w1',
+    type: 'grant',
+    amountNanoUsd: 5_000_000_000n,
+    priority: 0,
+    effectiveAt: new Date(FROM),
+    idempotencyKey: `key-${id}`,
+    createdAt: new Date(FROM),
+    seq: 7n
+  }
+  return { entry: base, usage: null }
+}
+
+/** One usage group. */
+function group(keys: Record<string, string>): UsageSummary {
+  return {
+    group: keys,
+    records: 2,
+    totalTokens: 300,
+    tokens: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite5m: 0,
+      cacheWrite1h: 0,
+      reasoning: 0,
+      audioIn: 0,
+      audioOut: 0,
+      imageIn: 0,
+      imageOut: 0
+    },
+    rawCostNanoUsd: 1_000n,
+    surchargeNanoUsd: 250n,
+    billedCostNanoUsd: 1_250n,
+    cacheSavingsNanoUsd: 40n
+  }
+}
+
+/** The context of an export over `store`, with pages of one row. */
+function context(store: IAiTokensStore): AdminReadContext {
+  return {
+    store,
+    wallets: {
+      enabled: true,
+      creditRateNanoUsd: 1_000_000n,
+      overdraftNanoUsd: 0n,
+      burnOrder: 'expiry'
+    },
+    bounds: resolveAdminOptions({ defaultPageSize: 1, maxPageSize: 1 }, 500)
+  }
+}
+
+/** What a stream wrote. */
+async function drain(stream: Readable): Promise<string> {
+  let text = ''
+  for await (const chunk of stream) text += String(chunk)
+  return text
+}
+
+/** The audit hook, which records its calls. */
+function hook(): jest.Mock<Promise<void>, [string, Record<string, unknown>, unknown?]> {
+  return jest.fn((_action: string, _details: Record<string, unknown>, _options?: unknown) =>
+    Promise.resolve()
+  )
+}
+
+/** The details of the one audit event a hook saw. */
+function eventOf(
+  audit: jest.Mock<Promise<void>, [string, Record<string, unknown>, unknown?]>
+): Record<string, unknown> {
+  expect(audit).toHaveBeenCalledTimes(1)
+  return (audit.mock.calls[0] as unknown[])[1] as Record<string, unknown>
+}
+
+/** What the store was asked of a wallet: the ref and the query of each page. */
+interface EntriesCall {
+  ref: { ownerType: string; ownerId: string }
+  query: { kinds?: string[]; from?: Date; to?: Date; after?: { id: string } }
+}
+
+/** A store of three entries, served a page at a time, that runs `between` after each page is asked. */
+function pagedStore(between: (page: number) => void): {
+  store: IAiTokensStore
+  calls: EntriesCall[]
+} {
+  const rows = [entry('a'), entry('b'), entry('c')]
+  const calls: EntriesCall[] = []
+  const read = jest.fn(
+    (ref: EntriesCall['ref'], query: EntriesCall['query'] & { limit: number }) => {
+      calls.push({ ref: { ...ref }, query: { ...query } })
+      const start =
+        query.after === undefined ? 0 : rows.findIndex((r) => r.entry.id === query.after?.id) + 1
+      between(calls.length)
+      return Promise.resolve(rows.slice(start, start + query.limit))
+    }
+  )
+  return { store: { ...makeFullStore(), listEntriesAfter: read }, calls }
+}
+
+/** A store whose summary waits for `release` and counts the filters it was asked for. */
+function gatedUsageStore(release: Promise<void>): {
+  store: IAiTokensStore
+  filters: unknown[]
+} {
+  const filters: unknown[] = []
+  const summarize = jest.fn(async (filter: unknown, by: string[]) => {
+    filters.push(filter)
+    await release
+    return by.length === 0 ? [group({})] : [group({ feature: 'a' })]
+  })
+  return { store: { ...makeFullStore(), summarize }, filters }
+}
+
+describe('a wallet export and the parameters it was given', () => {
+  /** One params object reused by a batch: the event of each export names the owner and the window that export read. */
+  it('records the slice it read when the host edits its parameters between two pages', async () => {
+    const given = {
+      tenantId: 't1',
+      owner: { type: 'user', id: 'u1' },
+      from: new Date(FROM),
+      to: new Date(TO),
+      kinds: ['grant', 'debit']
+    }
+    const { store, calls } = pagedStore((page) => {
+      if (page !== 1) return
+      given.owner.id = 'u2'
+      given.from.setTime(0)
+      given.to.setTime(1)
+      given.kinds[0] = 'debit'
+    })
+    const audit = hook()
+    const text = await drain(
+      await exportWalletEntries(context(store), audit, given, 'csv', undefined)
+    )
+    expect(calls.length).toBeGreaterThan(1)
+    for (const call of calls) {
+      expect(call.ref.ownerId).toBe('u1')
+      expect(call.query.from?.toISOString()).toBe(FROM)
+      expect(call.query.to?.toISOString()).toBe(TO)
+      expect(call.query.kinds).toEqual(['grant', 'debit'])
+    }
+    expect(text.split('\r\n').length).toBe(5)
+    expect(eventOf(audit)).toMatchObject({
+      owner: { type: 'user', id: 'u1' },
+      from: FROM,
+      to: TO,
+      kinds: ['grant', 'debit']
+    })
+  })
+
+  /** A class whose window, kinds and owner are accessors or inherited is read as a plain object would be. */
+  it('applies members that come from a getter or a prototype, and records them', async () => {
+    class Params {
+      readonly tenantId = 't1'
+      get owner(): { type: string; id: string } {
+        return { type: 'user', id: 'u1' }
+      }
+      get kinds(): string[] {
+        return ['debit']
+      }
+      get from(): Date {
+        return new Date(FROM)
+      }
+    }
+    const { store, calls } = pagedStore(() => undefined)
+    const audit = hook()
+    await exportWalletEntries(context(store), audit, new Params(), 'csv', undefined)
+    expect(calls[0]?.ref.ownerId).toBe('u1')
+    expect(calls[0]?.query.kinds).toEqual(['debit'])
+    expect(calls[0]?.query.from?.toISOString()).toBe(FROM)
+    expect(eventOf(audit)).toMatchObject({ kinds: ['debit'], from: FROM })
+  })
+})
+
+describe('a usage export and the parameters it was given', () => {
+  const window = (): { from: Date; to: Date } => ({ from: new Date(FROM), to: new Date(TO) })
+
+  /** The host edits its object while the store is answering: rows and event keep the slice that was asked. */
+  it('records the slice it read when the host edits its parameters while the store answers', async () => {
+    let open: () => void = () => undefined
+    const { store, filters } = gatedUsageStore(new Promise<void>((resolve) => (open = resolve)))
+    const given = {
+      tenantId: 't1',
+      ...window(),
+      groupBy: ['feature'],
+      scope: { type: 'user', id: 's1' },
+      filters: { feature: 'chat' }
+    }
+    const audit = hook()
+    const pending = exportUsageSummary(context(store), audit, given, 'csv', undefined)
+    await new Promise((resolve) => setImmediate(resolve))
+    given.scope.id = 's2'
+    given.filters.feature = 'other'
+    given.groupBy[0] = 'model'
+    given.from.setTime(0)
+    given.to.setTime(1)
+    open()
+    await drain(await pending)
+    expect(filters[0]).toMatchObject({
+      scope: { type: 'user', id: 's1' },
+      from: new Date(FROM),
+      feature: 'chat'
+    })
+    expect(eventOf(audit)).toMatchObject({
+      from: FROM,
+      to: TO,
+      groupBy: ['feature'],
+      scope: { type: 'user', id: 's1' },
+      filters: { feature: 'chat' }
+    })
+  })
+
+  /** A class whose scope, filters and window are accessors or inherited exports the narrowed slice and says so. */
+  it('applies members that come from a getter or a prototype, and records them', async () => {
+    class Params {
+      readonly tenantId = 't1'
+      readonly groupBy = ['feature']
+      get scope(): { type: string; id: string } {
+        return { type: 'user', id: 's1' }
+      }
+      get filters(): { feature: string } {
+        return { feature: 'chat' }
+      }
+      get from(): Date {
+        return new Date(FROM)
+      }
+      get to(): Date {
+        return new Date(TO)
+      }
+    }
+    const { store, filters } = gatedUsageStore(Promise.resolve())
+    const audit = hook()
+    await drain(await exportUsageSummary(context(store), audit, new Params(), 'csv', undefined))
+    expect(filters[0]).toMatchObject({ scope: { type: 'user', id: 's1' }, feature: 'chat' })
+    expect(eventOf(audit)).toMatchObject({
+      scope: { type: 'user', id: 's1' },
+      filters: { feature: 'chat' }
+    })
+  })
+})

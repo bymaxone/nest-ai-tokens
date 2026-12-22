@@ -12,13 +12,14 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Changed
 
-- The `ai_tokens.admin.export` audit event says which slice was exported: a wallet export adds the `owner` and the `from`, `to` and `kinds` it was given, a usage export adds `from`, `to`, `groupBy`, the `scope` when given and the `filters`. **Apply:** none; the event gains keys and loses none, so a sink that reads `export`, `tenantId`, `format` and `rows` is unaffected.
+- The `ai_tokens.admin.export` audit event says which slice was exported: a wallet export adds the `owner` and the `from`, `to` and `kinds` it was given (the kinds in the library's order, as the read applies them), a usage export adds `from`, `to`, `groupBy`, the `scope` when given and the `filters`. **Apply:** none; the event gains keys and loses none, so a sink that reads `export`, `tenantId`, `format` and `rows` is unaffected.
 - A CSV text cell that starts with a line feed is written with a leading apostrophe, as one that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is. **Apply:** none; a number or amount column is unchanged.
 - The usage export reads the groups of the summary once and no longer asks the store for a grand total that it never used. **Apply:** none.
 
 ### Fixed
 
 - `getUsageRecord`, `summarizeUsage` and the usage export wait for the promise of the store through `settled`, so a promise with a planted `then` is refused with `AI_TOKENS_INVALID_CONFIG` there too. **Apply:** none.
+- An export reads its parameters once, by name, before it reads the store, and its audit event is built from those same values. Before, the event was built after the read from the object the host still held, so a host that edited or reused that object while the export ran got an event that named another slice than the one exported; and a parameter that came from a getter or a prototype, such as a class instance, was ignored by the read and exported more than was asked. **Apply:** an export now applies a member that comes from a getter or a prototype, where it ignored it and exported more.
 
 ## [1.6.1] - 2026-12-21
 

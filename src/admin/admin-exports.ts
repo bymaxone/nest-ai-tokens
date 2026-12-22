@@ -9,6 +9,7 @@ import { Readable } from 'node:stream'
 import type { AiTokensAdminAudit } from '@bymax-one/nest-ai-tokens'
 import { groupBy, oneOf, usageFilters, usageScope } from './admin-usage-query'
 import { exceeded, kinds, owner, params, range, text, window } from './admin-validation'
+import { requireWallets } from './admin-reads-common'
 import type { AdminReadContext } from './admin-reads-common'
 import { EXPORT_FORMATS, serialize } from '../shared/utils/export-format'
 import type { Cell, Column, ExportFormat } from '../shared/utils/export-format'
@@ -100,28 +101,64 @@ function instantOf(end: Date | undefined): string | undefined {
   return end?.toISOString()
 }
 
-/** The slice a wallet export reads, as the audit event records it: the owner, the ends of the window and the kinds, each only when given. */
-function walletSlice(input: Readonly<Record<string, unknown>>, context: AdminReadContext): Slice {
-  const { from, to } = range(input.from, input.to, context.bounds)
+/**
+ * What an export takes from the parameters, read once and by name before its first await: `read` is what the reads are given, a plain
+ * object of copies, and `slice` is what the audit event says. Both come from the same values, so the event names what the rows are, whatever
+ * the host does to its own object while the export runs and whether a member is a field, an accessor or inherited.
+ */
+interface Plan {
+  readonly read: Readonly<Record<string, unknown>>
+  readonly slice: Slice
+}
+
+/** The plan of a wallet export, checked in the order the read checks: the owner, the kinds, then the window. */
+function walletPlan(input: Readonly<Record<string, unknown>>, context: AdminReadContext): Plan {
+  const who = owner(input.owner)
   const chosen = kinds(input.kinds)
+  const { from, to } = range(input.from, input.to, context.bounds)
   return {
-    owner: owner(input.owner),
-    ...(from === undefined ? {} : { from: instantOf(from) }),
-    ...(to === undefined ? {} : { to: instantOf(to) }),
-    ...(chosen === undefined ? {} : { kinds: chosen })
+    read: {
+      tenantId: input.tenantId,
+      owner: who,
+      kinds: chosen,
+      from,
+      to,
+      order: input.order,
+      signal: input.signal
+    },
+    slice: {
+      owner: who,
+      ...(from === undefined ? {} : { from: instantOf(from) }),
+      ...(to === undefined ? {} : { to: instantOf(to) }),
+      ...(chosen === undefined ? {} : { kinds: chosen })
+    }
   }
 }
 
-/** The slice a usage export reads, as the audit event records it: the window, the dimensions, the scope and the filters. */
-function usageSlice(input: Readonly<Record<string, unknown>>, context: AdminReadContext): Slice {
-  const period = window(input.from, input.to, context.bounds)
+/** The plan of a usage export, checked in the order the read checks: the scope, the window, the dimensions, the filters. */
+function usagePlan(input: Readonly<Record<string, unknown>>, context: AdminReadContext): Plan {
   const scope = usageScope(input.scope)
+  const period = window(input.from, input.to, context.bounds)
+  const dimensions = groupBy(input.groupBy)
+  const filters = usageFilters(input.filters)
   return {
-    from: period.from.toISOString(),
-    to: period.to.toISOString(),
-    groupBy: groupBy(input.groupBy),
-    ...(scope === undefined ? {} : { scope }),
-    filters: usageFilters(input.filters)
+    read: {
+      tenantId: input.tenantId,
+      scope,
+      from: period.from,
+      to: period.to,
+      groupBy: dimensions,
+      filters,
+      orderBy: input.orderBy,
+      signal: input.signal
+    },
+    slice: {
+      from: period.from.toISOString(),
+      to: period.to.toISOString(),
+      groupBy: dimensions,
+      ...(scope === undefined ? {} : { scope }),
+      filters
+    }
   }
 }
 
@@ -181,12 +218,14 @@ export async function exportWalletEntries(
   const input = params(given)
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const tenantId = text('tenantId', input.tenantId)
-  const rows = await collect(context, input, (page) => listWalletEntries(context, page))
+  requireWallets(context)
+  const { read, slice } = walletPlan(input, context)
+  const rows = await collect(context, read, (page) => listWalletEntries(context, page))
   return openStream(audit, options, {
     name: 'walletEntries',
     tenantId,
     format: chosen,
-    slice: walletSlice(input, context),
+    slice,
     columns: ENTRY_COLUMNS,
     rows
   })
@@ -215,12 +254,13 @@ export async function exportUsageSummary(
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const dimensions = groupBy(input.groupBy)
   const tenantId = text('tenantId', input.tenantId)
-  const rows = await snapshot(context, input)
+  const { read, slice } = usagePlan(input, context)
+  const rows = await snapshot(context, read)
   return openStream(audit, options, {
     name: 'usageSummary',
     tenantId,
     format: chosen,
-    slice: usageSlice(input, context),
+    slice,
     columns: usageColumns(dimensions),
     rows
   })
