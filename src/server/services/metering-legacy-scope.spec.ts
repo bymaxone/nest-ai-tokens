@@ -295,6 +295,23 @@ describe('scope types at entry', () => {
     expect(fn).not.toHaveBeenCalled()
   })
 
+  /** A context with no tenant is refused by name before the metered call is made: the record is written under that tenant. */
+  it('refuses a context with no tenant on meter() before its function runs', async () => {
+    const built = await funded()
+    const fn = jest.fn(() => Promise.resolve(USAGE))
+    expect(
+      await reasonOf(
+        built.metering.meter(fn, context({ tenantId: undefined as never }), (usage) => usage)
+      )
+    ).toMatchObject({
+      error: {
+        code: 'AI_TOKENS_INVALID_CONFIG',
+        details: { reason: 'context.tenantId must be a string' }
+      }
+    })
+    expect(fn).not.toHaveBeenCalled()
+  })
+
   /** A caller that passes no context at all gets the typed refusal, not a failed property read. */
   it.each([undefined, null])(
     'refuses %s as the context of meter() before its function runs',
