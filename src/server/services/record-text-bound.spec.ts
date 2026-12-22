@@ -174,6 +174,50 @@ describe('the text bound where no hold is made', () => {
     expect(await built.ledgerStore.query({ tenantId: 'tenant-1' })).toEqual([])
   })
 
+  /** A host's own preset names the provider the record carries: an id the bound refuses is refused before the function is called. */
+  it.each([
+    ['over the bound', OVER],
+    ['with a control character', 'deepseek\r']
+  ])(
+    'refuses a preset provider %s on meter() before its function runs',
+    async (_label, provider) => {
+      const built = build({ strict: false })
+      const fn = jest.fn(() => Promise.resolve(normalized()))
+      const preset = {
+        provider,
+        normalizer: (raw: unknown) => raw,
+        ratingMode: 'rate-table'
+      } as never
+      const reason = await reasonOf(() =>
+        built.service.meter(fn, context({ preset }), (usage: unknown) => usage)
+      )
+      expect(reason).toContain('context.preset.provider')
+      expect(reason).not.toContain(provider)
+      expect(fn).not.toHaveBeenCalled()
+      expect(await built.ledgerStore.query({ tenantId: 'tenant-1' })).toEqual([])
+    }
+  )
+
+  /**
+   * `record()` runs after the provider call and stores `usage.provider`, which is bounded on its own: a preset whose own provider is
+   * refused but whose normalizer stamps a valid one still records. `input.preset` is the only preset `record()` reads.
+   */
+  it('records under the stamped provider when the preset of the input has a provider the bound refuses', async () => {
+    const built = build({ strict: false })
+    const preset = {
+      provider: OVER,
+      normalizer: () => normalized({ provider: 'openai' }),
+      ratingMode: 'rate-table'
+    } as never
+    const recorded = await built.service.record({
+      usage: { raw: true },
+      preset,
+      context: context()
+    })
+    expect(recorded.provider).toBe('openai')
+    expect(await built.ledgerStore.query({ tenantId: 'tenant-1' })).toHaveLength(1)
+  })
+
   /** A token estimate and a bare context take their provider from the preset, so the preset is bounded too. */
   it.each([
     ['a tokens estimate', { tokens: 10 }],

@@ -31,7 +31,12 @@ import type { EventDispatcher } from '../events/event-dispatcher'
 import type { Hold, MeteringContext } from '../interfaces'
 import { absorbHostCall } from '../utils/absorb-host-call'
 import { appendWatch } from '../utils/append-watch'
-import { assertPayer, assertRecordContextTexts, assertScopeType } from '../utils/argument-guards'
+import {
+  assertPayer,
+  assertRecordContextTexts,
+  assertRecordPreset,
+  assertScopeType
+} from '../utils/argument-guards'
 import { defined } from '../utils/defined'
 import { fieldOf, fieldsOf } from '../utils/field-names'
 import { settled } from '../utils/host-settled'
@@ -167,6 +172,7 @@ export class MeteringInterceptor implements NestInterceptor {
     const context = await this.resolveContext(executionContext, config, enrichment)
     assertPayer(context)
     assertRecordContextTexts({ ...context })
+    if (config.preset !== undefined) assertRecordPreset('preset', config.preset)
     assertScopeType('context.scope', context.scope.type)
     return context
   }

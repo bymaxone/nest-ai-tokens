@@ -370,6 +370,21 @@ class LongFeatureRoute {
   }
 }
 
+/** A route whose preset names a provider no record can be written under, on either source of the payer. */
+class BadPresetRoute {
+  @Meter({
+    feature: 'f',
+    preset: {
+      provider: 'p'.repeat(257),
+      normalizer: (raw: unknown) => raw,
+      ratingMode: 'rate-table'
+    } as never
+  })
+  metered(): void {
+    /* Never called: only the function itself is read. */
+  }
+}
+
 /** Run the interceptor over a route whose payer comes from the host's resolver, or from the guard's request enrichment. */
 function intercept(
   built: Built,
@@ -492,6 +507,22 @@ describe('MeteringInterceptor without a hold', () => {
     expect(handler).not.toHaveBeenCalled()
     expect(append).not.toHaveBeenCalled()
   })
+
+  /** A preset provider the bound refuses is spend nothing meters once the handler has run, so it is refused before. */
+  it.each(['resolver', 'guard'] as const)(
+    'refuses a preset provider over the bound from the %s before the handler runs',
+    async (from) => {
+      const built = await build()
+      const append = jest.spyOn(built.ledgerStore, 'append')
+      const handler = jest.fn(() => ({ usage: USAGE }))
+      const refusal = await reasonOf(
+        intercept(built, context({ scope: KNOWN_SCOPE }), from, handler, BadPresetRoute)
+      )
+      expect(JSON.stringify(refusal)).toContain('preset.provider')
+      expect(handler).not.toHaveBeenCalled()
+      expect(append).not.toHaveBeenCalled()
+    }
+  )
 
   /** A known scope type runs the handler and records what it returned. */
   it('runs the handler and records for a known scope type', async () => {

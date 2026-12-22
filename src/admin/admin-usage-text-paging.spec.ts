@@ -56,11 +56,11 @@ async function readOver(records: readonly Texts[]): Promise<AdminReadContext> {
     { currency: 'USD', reporting: { maxExportRows: 10_000 } },
     () => undefined
   )
-  const store = {
+  const store: IAiTokensStore = {
     ...makeFullStore(),
     summarize: (filter: object, by: string[]) =>
       reports.summarize({ ...filter, groupBy: by } as never)
-  } as unknown as IAiTokensStore
+  }
   return {
     store,
     wallets: { enabled: false },

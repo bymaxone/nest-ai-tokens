@@ -32,6 +32,14 @@ describe('the longest group key of a summary', () => {
     expect(cursor.length).toBeLessThanOrEqual(MAX_CURSOR_LENGTH)
   })
 
+  /** A `scope` group is `type:id`, so its key carries the longest type (`tenant`) before an id as long as a record text may be. */
+  it('fits one cursor when one group is a scope with the longest type and the other a text as long as a record text may be', () => {
+    const scope = `tenant:${wide(MAX_RECORD_TEXT_LENGTH)}`
+    expect(cursorOf(scope, wide(MAX_RECORD_TEXT_LENGTH)).length).toBeLessThanOrEqual(
+      MAX_CURSOR_LENGTH
+    )
+  })
+
   it('does not fit one cursor when the texts are as long and hold control characters, which is why those are refused', () => {
     expect(() =>
       cursorOf(controls(MAX_RECORD_TEXT_LENGTH), controls(MAX_RECORD_TEXT_LENGTH))

@@ -519,6 +519,21 @@ export function assertRecordContextTexts(value: Record<string, unknown>): void {
 }
 
 /**
+ * Throw unless the provider of a preset is a text a record may be written under: a host's own preset names the provider its records
+ * carry, so an id the bound refuses is refused where the preset is given and not after the call it would have metered.
+ *
+ * @param name The argument the reason names.
+ * @param preset What the caller passed as a preset.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the argument and the bound, and never the value.
+ */
+export function assertRecordPreset(name: string, preset: unknown): void {
+  assertRecordText(
+    `${name}.provider`,
+    (preset as { provider?: unknown } | null | undefined)?.provider
+  )
+}
+
+/**
  * Throw unless `value` is a metering context whose identifying fields are strings and whose scopes are scopes.
  *
  * @param value What the caller passed.

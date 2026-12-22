@@ -10,7 +10,13 @@ import { AiTokensException } from '../errors'
 import type { Hold, MeteringContext } from '../interfaces'
 import { defined } from '../utils/defined'
 import { suppliedDetails } from '../utils/detail-text'
-import { assertObject, assertPayer, assertRecordContextTexts, assertScopeType } from '../utils/argument-guards'
+import {
+  assertObject,
+  assertPayer,
+  assertRecordContextTexts,
+  assertRecordPreset,
+  assertScopeType
+} from '../utils/argument-guards'
 import { checkUsageCounts } from './hold-support'
 import type { resolveHoldEstimate } from './hold-support'
 import type { LedgerAppendInput } from './ledger.service'
@@ -115,6 +121,7 @@ export function assertMeterContext(context: MeteringContext): void {
   assertObject('context', context)
   assertPayer(context)
   assertRecordContextTexts(context)
+  if (context.preset !== undefined) assertRecordPreset('context.preset', context.preset)
   assertScopeType('context.scope', context.scope.type)
 }
 

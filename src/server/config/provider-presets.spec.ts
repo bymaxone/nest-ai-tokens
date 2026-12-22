@@ -5,6 +5,28 @@
 import { providerPresets } from './provider-presets'
 
 describe('providerPresets', () => {
+  /** An id a record cannot be written under is refused when the preset is built, not after each call it would have metered. */
+  it.each([
+    ['over the bound', 'p'.repeat(257)],
+    ['with a trailing carriage return', 'deepseek\r'],
+    ['not a string', 3 as unknown as string]
+  ])('refuses an openaiCompatible id %s', (_label, id) => {
+    let thrown: unknown
+    try {
+      providerPresets.openaiCompatible(id)
+    } catch (error) {
+      thrown = error
+    }
+    const body = (
+      thrown as { getResponse(): { error: { details: { reason: string } } } }
+    ).getResponse()
+    expect(body.error.details.reason).toContain('providerPresets.openaiCompatible id')
+  })
+
+  it('accepts an id at the bound', () => {
+    expect(providerPresets.openaiCompatible('p'.repeat(256)).provider).toHaveLength(256)
+  })
+
   /** The provider id prices and reports a record; the rating mode says whether the provider's own cost is taken. */
   it.each([
     ['openaiChat', 'openai', 'rate-table'],

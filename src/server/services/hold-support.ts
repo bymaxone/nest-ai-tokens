@@ -23,7 +23,13 @@ import { ratedCost } from '../utils/rated-cost'
 import { AiTokensException } from '../errors'
 import { setErrorMessage } from '../errors/set-error-message'
 import type { HoldCaller, HoldEstimate, MeteringContext } from '../interfaces'
-import { assertObject, assertOptionalText, assertRecordText, labelOf } from '../utils/argument-guards'
+import {
+  assertObject,
+  assertOptionalText,
+  assertRecordPreset,
+  assertRecordText,
+  labelOf
+} from '../utils/argument-guards'
 import { isCount, isNonNegativeBigint } from '../utils/numeric-guards'
 import type { PricingService } from './pricing.service'
 
@@ -316,7 +322,7 @@ async function rateHoldEstimate(
     return resolveTokenEstimate(pricing, context, estimate.tokens, serviceTier, at)
   }
   const tokenCounts = zeroTokenCounts()
-  if (context.preset !== undefined) assertRecordText('context.preset.provider', context.preset.provider)
+  if (context.preset !== undefined) assertRecordPreset('context.preset', context.preset)
   return {
     provider: context.preset?.provider ?? UNSPECIFIED,
     model: context.baseModel ?? UNSPECIFIED,
@@ -342,7 +348,7 @@ async function resolveTokenEstimate(
     })
   }
   const provider = context.preset.provider
-  assertRecordText('context.preset.provider', provider)
+  assertRecordPreset('context.preset', context.preset)
   const model = context.baseModel ?? UNSPECIFIED
   let rawEstimateNanoUsd = 0n
   if (context.baseModel !== undefined) {
