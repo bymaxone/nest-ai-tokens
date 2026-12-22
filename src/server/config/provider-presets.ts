@@ -24,6 +24,7 @@ import {
   normalizeOpenRouterUsage,
   normalizeVercelAiSdkUsage
 } from '../../shared'
+import { assertRecordText } from '../utils/argument-guards'
 
 /** The normalizers of this library's own presets, whose reads of a raw response the library vouches for. */
 const BUILT_IN_NORMALIZERS = new WeakSet<UsageNormalizer>()
@@ -61,6 +62,12 @@ export const providerPresets = {
   vercelAiSdk: preset('openai', normalizeVercelAiSdkUsage, 'rate-table'),
   openrouter: preset('openrouter', normalizeOpenRouterUsage, 'provider-reported'),
   /** A custom OpenAI-compatible provider (DeepSeek, xAI, Groq, …); its records carry `id`. */
-  openaiCompatible: (id: string): ProviderPreset =>
-    preset(id, (raw) => ({ ...normalizeOpenAiCompatibleUsage(raw), provider: id }), 'rate-table')
+  openaiCompatible: (id: string): ProviderPreset => {
+    assertRecordText('providerPresets.openaiCompatible id', id)
+    return preset(
+      id,
+      (raw) => ({ ...normalizeOpenAiCompatibleUsage(raw), provider: id }),
+      'rate-table'
+    )
+  }
 }

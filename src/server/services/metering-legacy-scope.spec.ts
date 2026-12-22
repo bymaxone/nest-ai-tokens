@@ -295,6 +295,23 @@ describe('scope types at entry', () => {
     expect(fn).not.toHaveBeenCalled()
   })
 
+  /** A context with no tenant is refused by name before the metered call is made: the record is written under that tenant. */
+  it('refuses a context with no tenant on meter() before its function runs', async () => {
+    const built = await funded()
+    const fn = jest.fn(() => Promise.resolve(USAGE))
+    expect(
+      await reasonOf(
+        built.metering.meter(fn, context({ tenantId: undefined as never }), (usage) => usage)
+      )
+    ).toMatchObject({
+      error: {
+        code: 'AI_TOKENS_INVALID_CONFIG',
+        details: { reason: 'context.tenantId must be a string' }
+      }
+    })
+    expect(fn).not.toHaveBeenCalled()
+  })
+
   /** A caller that passes no context at all gets the typed refusal, not a failed property read. */
   it.each([undefined, null])(
     'refuses %s as the context of meter() before its function runs',
@@ -342,12 +359,39 @@ class Route {
   }
 }
 
+/** A scope of a known type, so that the refusal under test is the text's and not the type's. */
+const KNOWN_SCOPE = { type: 'user', id: 'a1' } as const
+
+/** A route whose feature is over the record bound: on the resolver path the call's feature is the decorator's. */
+class LongFeatureRoute {
+  @Meter({ feature: 'f'.repeat(257) })
+  metered(): void {
+    /* Never called: only the function itself is read. */
+  }
+}
+
+/** A route whose preset names a provider no record can be written under, on either source of the payer. */
+class BadPresetRoute {
+  @Meter({
+    feature: 'f',
+    preset: {
+      provider: 'p'.repeat(257),
+      normalizer: (raw: unknown) => raw,
+      ratingMode: 'rate-table'
+    } as never
+  })
+  metered(): void {
+    /* Never called: only the function itself is read. */
+  }
+}
+
 /** Run the interceptor over a route whose payer comes from the host's resolver, or from the guard's request enrichment. */
 function intercept(
   built: Built,
   payer: unknown,
   from: 'resolver' | 'guard',
-  handler: () => unknown
+  handler: () => unknown,
+  route: typeof Route = Route
 ): Promise<unknown> {
   const request =
     from === 'guard'
@@ -355,8 +399,8 @@ function intercept(
       : {}
   const http = { getRequest: (): object => request, getResponse: (): object => ({}) }
   const execution = asHttp({
-    getHandler: () => Reflect.get(Route.prototype, 'metered'),
-    getClass: () => Route,
+    getHandler: () => Reflect.get(route.prototype, 'metered') as unknown,
+    getClass: () => route,
     switchToHttp: () => http
   })
   const next: CallHandler = { handle: () => defer(() => of(handler())) }
@@ -385,6 +429,98 @@ describe('MeteringInterceptor without a hold', () => {
       expect(append).not.toHaveBeenCalled()
       expect(settleFailed).not.toHaveBeenCalled()
       expect(await built.balance()).toBe(GRANT)
+    }
+  )
+
+  /** A scope id the record bound refuses is refused before the handler runs, from either source of the payer. */
+  it.each(['resolver', 'guard'] as const)(
+    'refuses a scope id over the record bound from the %s before the handler runs',
+    async (from) => {
+      const built = await build()
+      const append = jest.spyOn(built.ledgerStore, 'append')
+      const handler = jest.fn(() => ({ usage: USAGE }))
+      const payer = context({ scope: { type: 'user', id: 'a'.repeat(257) } })
+      const refusal = await reasonOf(intercept(built, payer, from, handler))
+      expect(refusal).toMatchObject({ error: { code: 'AI_TOKENS_INVALID_CONFIG' } })
+      expect(JSON.stringify(refusal)).toContain('context.scope.id')
+      expect(handler).not.toHaveBeenCalled()
+      expect(append).not.toHaveBeenCalled()
+    }
+  )
+
+  /**
+   * Every text of the payer's context is checked before the handler runs, from either source of the payer: a call served and then refused
+   * at the record is spend nothing meters. The provider, model and operation of the usage come from the handler's result, so they can only
+   * be checked after it.
+   */
+  describe.each(['resolver', 'guard'] as const)(
+    'a record text over the bound from the %s',
+    (from) => {
+      it.each([
+        ['context.beneficiary.type', { beneficiary: { type: 'u'.repeat(257), id: 'b1' } }],
+        ['context.beneficiary.id', { beneficiary: { type: 'user', id: 'b'.repeat(257) } }],
+        ['context.baseModel', { baseModel: 'm'.repeat(257) }],
+        ['context.systemCostCategory', { systemCostCategory: 'c'.repeat(257) }],
+        ['context.baseModel', { baseModel: 'm\u0007' }],
+        ['context.beneficiary.id', { beneficiary: { type: 'user', id: 'b\u0000' } }]
+      ] as const)('refuses %s before the handler runs', async (field, over) => {
+        const built = await build()
+        const append = jest.spyOn(built.ledgerStore, 'append')
+        const handler = jest.fn(() => ({ usage: USAGE }))
+        const refusal = await reasonOf(
+          intercept(
+            built,
+            context({ scope: KNOWN_SCOPE, ...(over as Partial<MeteringContext>) }),
+            from,
+            handler
+          )
+        )
+        expect(refusal).toMatchObject({ error: { code: 'AI_TOKENS_INVALID_CONFIG' } })
+        expect(JSON.stringify(refusal)).toContain(field)
+        expect(handler).not.toHaveBeenCalled()
+        expect(append).not.toHaveBeenCalled()
+      })
+    }
+  )
+
+  /** On the guard path the feature is the request's, on the resolver path the decorator's: each is refused before the handler runs. */
+  it('refuses a feature over the bound from the guard before the handler runs', async () => {
+    const built = await build()
+    const append = jest.spyOn(built.ledgerStore, 'append')
+    const handler = jest.fn(() => ({ usage: USAGE }))
+    const refusal = await reasonOf(
+      intercept(built, context({ scope: KNOWN_SCOPE, feature: 'f'.repeat(257) }), 'guard', handler)
+    )
+    expect(JSON.stringify(refusal)).toContain('context.feature')
+    expect(handler).not.toHaveBeenCalled()
+    expect(append).not.toHaveBeenCalled()
+  })
+
+  it('refuses a decorator feature over the bound from the resolver before the handler runs', async () => {
+    const built = await build()
+    const append = jest.spyOn(built.ledgerStore, 'append')
+    const handler = jest.fn(() => ({ usage: USAGE }))
+    const refusal = await reasonOf(
+      intercept(built, context({ scope: KNOWN_SCOPE }), 'resolver', handler, LongFeatureRoute)
+    )
+    expect(JSON.stringify(refusal)).toContain('context.feature')
+    expect(handler).not.toHaveBeenCalled()
+    expect(append).not.toHaveBeenCalled()
+  })
+
+  /** A preset provider the bound refuses is spend nothing meters once the handler has run, so it is refused before. */
+  it.each(['resolver', 'guard'] as const)(
+    'refuses a preset provider over the bound from the %s before the handler runs',
+    async (from) => {
+      const built = await build()
+      const append = jest.spyOn(built.ledgerStore, 'append')
+      const handler = jest.fn(() => ({ usage: USAGE }))
+      const refusal = await reasonOf(
+        intercept(built, context({ scope: KNOWN_SCOPE }), from, handler, BadPresetRoute)
+      )
+      expect(JSON.stringify(refusal)).toContain('preset.provider')
+      expect(handler).not.toHaveBeenCalled()
+      expect(append).not.toHaveBeenCalled()
     }
   )
 

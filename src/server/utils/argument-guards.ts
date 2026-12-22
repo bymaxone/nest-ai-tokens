@@ -222,6 +222,17 @@ export function assertObject(
 }
 
 /**
+ * The most UTF-16 units a text of a record may have, the same bound as an identifier a read accepts. A usage summary groups by at most
+ * two dimensions and pages by a cursor of at most 4096 characters that carries the key of the last group: two texts of this length, at
+ * the three UTF-8 bytes a unit takes at most, fit it with room to spare, while a text with control characters (six bytes a unit once
+ * written as JSON) would not, which is why those are refused too.
+ */
+export const MAX_RECORD_TEXT_LENGTH = 256
+
+/** Any control character: a C0 or C1 control, NUL and DEL included. */
+const CONTROL_CHARACTER = /\p{Cc}/u
+
+/**
  * Throw unless `value` is a string.
  *
  * @param name The argument the reason names.
@@ -234,6 +245,21 @@ export function assertText(name: string, value: unknown): asserts value is strin
   if (value.includes('\u0000')) throw refused(`${name} must not contain a NUL character`)
   // UTF-8 writes a lone surrogate as U+FFFD, so two ids that differ only in one would reach the same hash, lock, key or unique column.
   if (!isWellFormedText(value)) throw refused(`${name} must be well-formed UTF-16`)
+}
+
+/**
+ * Throw unless `value` is a string a record may be written under: well-formed, of at most {@link MAX_RECORD_TEXT_LENGTH} UTF-16 units
+ * and without a control character. The text is a key a summary groups by and a cursor carries, so it is bounded where it is written.
+ *
+ * @param name The argument the reason names.
+ * @param value What the caller passed.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the argument and the bound, and never the value.
+ */
+export function assertRecordText(name: string, value: unknown): asserts value is string {
+  assertText(name, value)
+  if (value.length > MAX_RECORD_TEXT_LENGTH)
+    throw refused(`${name} must be at most ${String(MAX_RECORD_TEXT_LENGTH)} characters`)
+  if (CONTROL_CHARACTER.test(value)) throw refused(`${name} must not contain a control character`)
 }
 
 /**
@@ -435,6 +461,19 @@ export function assertOwnerType(ownerType: string): void {
 }
 
 /**
+ * Throw unless `value` is a scope whose `type` and `id` are texts a record may be written under.
+ *
+ * @param name The argument the reason names.
+ * @param value What the caller passed.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when it is not a scope or a text is refused by {@link assertRecordText}.
+ */
+export function assertRecordScope(name: string, value: unknown): void {
+  assertObject(name, value)
+  assertRecordText(`${name}.type`, value.type)
+  assertRecordText(`${name}.id`, value.id)
+}
+
+/**
  * Throw unless the payer scope of a new operation is of a known type. Capture, release and reverse do not call it, so that a record
  * already stored under another type stays drainable.
  *
@@ -448,13 +487,10 @@ export function assertScopeType(name: string, type: string): void {
 }
 
 /** The optional text fields of a metering context. */
-const CONTEXT_TEXT_FIELDS = [
-  'requestedBy',
-  'baseModel',
-  'idempotencyKey',
-  'correlationId',
-  'systemCostCategory'
-] as const
+const CONTEXT_TEXT_FIELDS = ['requestedBy', 'idempotencyKey', 'correlationId'] as const
+
+/** The optional fields of a metering context a record keeps as a text a summary groups by. */
+const CONTEXT_GROUPED_FIELDS = ['baseModel', 'systemCostCategory'] as const
 
 /**
  * Throw unless `value` names who pays for a metered call: a `tenantId` that is a string and a `scope` that is a scope.
@@ -468,6 +504,36 @@ export function assertPayer(value: { tenantId?: unknown; scope?: unknown }): voi
 }
 
 /**
+ * Throw unless every text of a metering context that a usage record keeps and a summary groups by is within the record bound.
+ *
+ * @param value A metering context whose scope is already known to be a scope.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the first text over the bound or holding a control character.
+ */
+export function assertRecordContextTexts(value: Record<string, unknown>): void {
+  assertRecordScope('context.scope', value.scope)
+  if (value.beneficiary !== undefined) assertRecordScope('context.beneficiary', value.beneficiary)
+  assertRecordText('context.feature', value.feature)
+  for (const field of CONTEXT_GROUPED_FIELDS) {
+    if (value[field] !== undefined) assertRecordText(`context.${field}`, value[field])
+  }
+}
+
+/**
+ * Throw unless the provider of a preset is a text a record may be written under: a host's own preset names the provider its records
+ * carry, so an id the bound refuses is refused where the preset is given and not after the call it would have metered.
+ *
+ * @param name The argument the reason names.
+ * @param preset What the caller passed as a preset.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the argument and the bound, and never the value.
+ */
+export function assertRecordPreset(name: string, preset: unknown): void {
+  assertRecordText(
+    `${name}.provider`,
+    (preset as { provider?: unknown } | null | undefined)?.provider
+  )
+}
+
+/**
  * Throw unless `value` is a metering context whose identifying fields are strings and whose scopes are scopes.
  *
  * @param value What the caller passed.
@@ -476,8 +542,7 @@ export function assertPayer(value: { tenantId?: unknown; scope?: unknown }): voi
 export function assertMeteringContext(value: unknown): void {
   assertObject('context', value)
   assertPayer(value)
-  if (value.beneficiary !== undefined) assertScope('context.beneficiary', value.beneficiary)
-  assertText('context.feature', value.feature)
+  assertRecordContextTexts(value)
   for (const field of CONTEXT_TEXT_FIELDS) assertOptionalText(`context.${field}`, value[field])
   if (value.extraUnits !== undefined) assertUnitCounts(value.extraUnits)
 }

@@ -29,6 +29,7 @@ import {
   assertOptionalAmount,
   assertOptionalCount,
   assertOptionalText,
+  assertRecordText,
   assertText
 } from '../utils/argument-guards'
 import { readDate, snapshotOf, withReadDates } from '../utils/date-guards'
@@ -245,7 +246,8 @@ export class PricingService implements OnModuleInit {
   async upsertPrice(given: NewPriceVersion, options?: UpsertPriceOptions): Promise<PriceVersion> {
     assertObject('input', given)
     const input = withReadDates(given, PRICE_FIELDS, ['effectiveFrom'])
-    for (const field of ['provider', 'model', 'operation'] as const) assertText(field, input[field])
+    for (const field of ['provider', 'model', 'operation'] as const)
+      assertRecordText(field, input[field])
     assertOptionalText('serviceTier', input.serviceTier)
     for (const field of RATE_FIELDS) assertOptionalAmount(field, input[field])
     assertOptionalCount('tierThresholdTokens', input.tierThresholdTokens)
