@@ -60,6 +60,7 @@
     "check:mutants": "node scripts/check-mutation-directives.mjs",
     "check:published": "node scripts/check-published-surface.mjs && node scripts/check-realm-guard-seam.mjs && node scripts/check-no-core-in-dist.mjs",
     "check:trufflehog-version": "node scripts/check-trufflehog-version.mjs",
+    "check:package": "test -n \"$PACKAGE_TARBALL\" && attw \"$PACKAGE_TARBALL\" --profile esm-only && pnpm check:runtime && pnpm size",
     "check:runtime": "node scripts/check-bundle-classes.mjs && node scripts/check-consumer-runtime.mjs",
     "clean": "node -e \"const {rmSync}=require('node:fs');for(const d of ['dist','coverage'])rmSync(d,{recursive:true,force:true})\"",
     "db:generate": "prisma generate",

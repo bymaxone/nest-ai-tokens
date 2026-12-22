@@ -31,6 +31,7 @@ jobs:
     uses: bymaxone/.github/.github/workflows/node-lib-ci.yml@v1
     with:
       run-build: false # build + integrity + size verified in the `verify` job below
+      package-gates-command: pnpm check:package
       node-version: '26'
       # Unit coverage (100% per implemented file); e2e runs separately.
       peer-latest: >-

@@ -15,7 +15,8 @@ import { checkText } from './check-trufflehog-version.mjs'
 
 /**
  * Limits on every child process. A hung one is killed outright, since a child can ignore
- * SIGTERM, and the call then fails with ETIMEDOUT.
+ * SIGTERM. A synchronous call then fails with ETIMEDOUT; an asynchronous `spawn` closes with a null
+ * code and the signal SIGKILL, and emits no error.
  */
 const CHILD_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' }
 

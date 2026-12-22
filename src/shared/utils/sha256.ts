@@ -34,7 +34,7 @@ K_WORDS.forEach((value, index) => {
 
 /** Rotate a 32-bit word right by `n` bits. */
 function rotr(x: number, n: number): number {
-  return ((x >>> n) | (x << (32 - n))) >>> 0
+  return (x >>> n) | (x << (32 - n))
 }
 
 /** Fill message-schedule words 16..63 from the first 16 (in place). */
@@ -44,7 +44,7 @@ function expandSchedule(w: DataView): void {
     const w2 = w.getUint32((i - 2) * 4)
     const s0 = rotr(w15, 7) ^ rotr(w15, 18) ^ (w15 >>> 3)
     const s1 = rotr(w2, 17) ^ rotr(w2, 19) ^ (w2 >>> 10)
-    w.setUint32(i * 4, (w.getUint32((i - 16) * 4) + s0 + w.getUint32((i - 7) * 4) + s1) >>> 0)
+    w.setUint32(i * 4, w.getUint32((i - 16) * 4) + s0 + w.getUint32((i - 7) * 4) + s1)
   }
 }
 
@@ -62,23 +62,23 @@ function compressBlock(h: DataView, w: DataView): void {
   for (let i = 0; i < 64; i++) {
     const s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)
     const ch = (e & f) ^ (~e & g)
-    const t1 = (hh + s1 + ch + kView.getUint32(i * 4) + w.getUint32(i * 4)) >>> 0
+    const t1 = (hh + s1 + ch + kView.getUint32(i * 4) + w.getUint32(i * 4)) | 0
     const s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)
     const maj = (a & b) ^ (a & c) ^ (b & c)
-    const t2 = (s0 + maj) >>> 0
+    const t2 = (s0 + maj) | 0
     hh = g
     g = f
     f = e
-    e = (d + t1) >>> 0
+    e = (d + t1) | 0
     d = c
     c = b
     b = a
-    a = (t1 + t2) >>> 0
+    a = (t1 + t2) | 0
   }
 
   const next = [a, b, c, d, e, f, g, hh]
   next.forEach((value, index) => {
-    h.setUint32(index * 4, (h.getUint32(index * 4) + value) >>> 0)
+    h.setUint32(index * 4, h.getUint32(index * 4) + value)
   })
 }
 

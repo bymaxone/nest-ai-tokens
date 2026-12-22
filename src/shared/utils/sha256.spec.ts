@@ -3,6 +3,8 @@
  * @layer shared
  */
 
+import { createHash } from 'node:crypto'
+
 import { sha256Hex } from './sha256'
 
 describe('sha256Hex', () => {
@@ -30,5 +32,44 @@ describe('sha256Hex', () => {
   it('hashes multi-byte UTF-8 content', () => {
     expect(sha256Hex('héllo·世界')).toHaveLength(64)
     expect(sha256Hex('héllo·世界')).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  /**
+   * Every 32-bit step wraps modulo 2^32, so a word left negative or above 2^32 must still
+   * hash exactly like the platform digest. The characters come from a fixed generator so a
+   * failure replays; those above 0x7f encode to two bytes, so the encoded length varies.
+   */
+  it('matches the platform digest for every length from 0 to 200 characters', () => {
+    let seed = 0x2545f491
+    const next = (): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) | 0
+      return (seed >>> 24) & 0xff
+    }
+    for (let length = 0; length <= 200; length++) {
+      const input = String.fromCharCode(...Array.from({ length }, next))
+      expect(sha256Hex(input)).toBe(createHash('sha256').update(input, 'utf8').digest('hex'))
+    }
+  })
+
+  /** An ASCII character is one byte, so these inputs cross every padding boundary of 0..200 bytes. */
+  it('matches the platform digest for every length from 0 to 200 bytes of ASCII', () => {
+    let seed = 0x1badb002
+    const next = (): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) | 0
+      return (seed >>> 24) & 0x7f
+    }
+    for (let length = 0; length <= 200; length++) {
+      const input = String.fromCharCode(...Array.from({ length }, next))
+      expect(new TextEncoder().encode(input).length).toBe(length)
+      expect(sha256Hex(input)).toBe(createHash('sha256').update(input, 'utf8').digest('hex'))
+    }
+  })
+
+  /** Multi-byte input changes the encoded length, so it crosses different block boundaries. */
+  it('matches the platform digest for multi-byte text of every length up to 80 characters', () => {
+    for (let length = 0; length <= 80; length++) {
+      const input = 'é世😀'.repeat(length).slice(0, length * 2)
+      expect(sha256Hex(input)).toBe(createHash('sha256').update(input, 'utf8').digest('hex'))
+    }
   })
 })
