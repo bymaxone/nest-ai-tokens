@@ -402,6 +402,27 @@ describe('an option the call does not take', () => {
     )
   })
 
+  it('refuses options whose names cannot be listed', () => {
+    const hostile = new Proxy(
+      {},
+      {
+        ownKeys: () => {
+          throw new Error('secret-detail')
+        }
+      }
+    )
+    expect(reasonOf(() => readActorOption(hostile))).toBe('options could not be read')
+  })
+
+  it('refuses a name with a control character without repeating it, and cuts a long one', () => {
+    expect(reasonOf(() => readActorOption({ 'a\nb': 1 }))).toBe(
+      'options holds a name this call does not take'
+    )
+    expect(reasonOf(() => readActorOption({ ['x'.repeat(200)]: 1 }))).toBe(
+      `options.${'x'.repeat(64)} is not an option of this call`
+    )
+  })
+
   it('refuses it before a budget removal writes anything', async () => {
     const { service, store, heard } = budgets()
     const budget = await service.upsertBudget(budgetInput())
