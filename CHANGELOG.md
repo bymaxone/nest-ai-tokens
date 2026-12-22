@@ -18,7 +18,7 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Fixed
 
-- `getUsageRecord`, `summarizeUsage` and the usage export wait for the promise of the store through `settled`, as the other admin reads do, so a promise with a planted `then` is refused with `AI_TOKENS_INVALID_CONFIG` there too. **Apply:** none.
+- `getUsageRecord`, `summarizeUsage` and the usage export wait for the promise of the store through `settled`, so a promise with a planted `then` is refused with `AI_TOKENS_INVALID_CONFIG` there too. **Apply:** none.
 
 ## [1.6.1] - 2026-12-21
 
