@@ -62,15 +62,17 @@ function group(keys: Record<string, string>): UsageSummary {
 }
 
 /** The context of an export over `store`, with pages of one row. */
-function context(store: IAiTokensStore): AdminReadContext {
+function context(store: IAiTokensStore, withWallets = true): AdminReadContext {
   return {
     store,
-    wallets: {
-      enabled: true,
-      creditRateNanoUsd: 1_000_000n,
-      overdraftNanoUsd: 0n,
-      burnOrder: 'expiry'
-    },
+    wallets: withWallets
+      ? {
+          enabled: true,
+          creditRateNanoUsd: 1_000_000n,
+          overdraftNanoUsd: 0n,
+          burnOrder: 'expiry'
+        }
+      : { enabled: false },
     bounds: resolveAdminOptions({ defaultPageSize: 1, maxPageSize: 1 }, 500)
   }
 }
@@ -194,6 +196,26 @@ describe('a wallet export and the parameters it was given', () => {
     expect(calls[0]?.query.kinds).toEqual(['debit'])
     expect(calls[0]?.query.from?.toISOString()).toBe(FROM)
     expect(eventOf(audit)).toMatchObject({ kinds: ['debit'], from: FROM })
+  })
+})
+
+/** A module with no wallets refuses a wallet export first, before it looks at the owner, the kinds or the window. */
+describe('a wallet export of a module with no wallets', () => {
+  it('is refused as disabled before its other parameters are checked', async () => {
+    const { store } = pagedStore(() => undefined)
+    const off = context(store, false)
+    const audit = hook()
+    const refused = await exportWalletEntries(
+      off,
+      audit,
+      { tenantId: 't1', owner: { type: 'nobody', id: 'u1' }, kinds: [] },
+      'csv',
+      undefined
+    ).catch((error: unknown) => error as { getResponse: () => { error: { code: string } } })
+    expect(
+      (refused as { getResponse: () => { error: { code: string } } }).getResponse().error.code
+    ).toBe('AI_TOKENS_FEATURE_DISABLED')
+    expect(audit).not.toHaveBeenCalled()
   })
 })
 
