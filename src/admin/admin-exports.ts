@@ -139,7 +139,10 @@ function walletPlan(
   }
 }
 
-/** The plan of a usage export, checked in the order the read checks: the scope, the window, the dimensions, the filters. */
+/**
+ * The plan of a usage export. The export has already checked the dimensions and the tenant; this checks the scope, the window and the
+ * filters, in that order.
+ */
 function usagePlan(
   input: Readonly<Record<string, unknown>>,
   context: AdminReadContext,
@@ -172,6 +175,21 @@ function usagePlan(
 
 /** What the audit event says besides the export, the tenant, the format and the row count: which slice of the data it was. */
 type Slice = Readonly<Record<string, unknown>>
+
+/**
+ * The options of a call as the audit hook is given them: when they are an object, a copy that holds only the `actor`, read once and by
+ * name, so an edit the host makes to its own object while the export runs cannot change who the event names. An `actor` that cannot be
+ * read becomes one the hook refuses. What is not an object is handed over as it is, for the hook to refuse. The hook still decides whether
+ * the actor is valid.
+ */
+function optionsOf(options: unknown): unknown {
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) return options
+  try {
+    return { actor: (options as { readonly actor?: unknown }).actor }
+  } catch {
+    return { actor: null }
+  }
+}
 
 /** What one export is, for its audit event and its stream. */
 interface Release<T> {
@@ -226,10 +244,11 @@ export async function exportWalletEntries(
   const input = params(given)
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const tenantId = text('tenantId', input.tenantId)
+  const audited = optionsOf(options)
   requireWallets(context)
   const { read, slice } = walletPlan(input, context, tenantId)
   const rows = await collect(context, read, (page) => listWalletEntries(context, page))
-  return openStream(audit, options, {
+  return openStream(audit, audited, {
     name: 'walletEntries',
     tenantId,
     format: chosen,
@@ -262,9 +281,10 @@ export async function exportUsageSummary(
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const dimensions = groupBy(input.groupBy)
   const tenantId = text('tenantId', input.tenantId)
+  const audited = optionsOf(options)
   const { read, slice } = usagePlan(input, context, tenantId, dimensions)
   const rows = await snapshot(context, read)
-  return openStream(audit, options, {
+  return openStream(audit, audited, {
     name: 'usageSummary',
     tenantId,
     format: chosen,

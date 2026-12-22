@@ -7,6 +7,7 @@
 
 import type { Readable } from 'node:stream'
 import type {
+  AiTokensAdminAudit,
   IAiTokensStore,
   UsageSummary,
   WalletEntry,
@@ -15,6 +16,7 @@ import type {
 import { makeFullStore } from '../../test/fakes/full-store'
 import { resolveAdminOptions } from './admin-options'
 import type { AdminReadContext } from './admin-reads-common'
+import { adminAuditThrough } from '../server/utils/actor'
 import { exportUsageSummary, exportWalletEntries } from './admin-exports'
 
 const FROM = '2026-01-01T00:00:00.000Z'
@@ -347,4 +349,151 @@ describe('a member that answers differently each time it is read', () => {
     expect(text.split('\r\n')[0]?.startsWith('feature,')).toBe(true)
     expect(eventOf(audit)).toMatchObject({ groupBy: ['feature'] })
   })
+
+  /** Each filter is checked and then used, so a getter that answers differently the second time would pass the check and filter on another value. */
+  it('reads each filter of a usage export once', async () => {
+    const { store, filters } = gatedUsageStore(Promise.resolve())
+    const reads: Record<string, number> = {}
+    const answers: Record<string, unknown> = {
+      feature: 'chat',
+      provider: 'openai',
+      model: 'gpt',
+      operation: 'chat',
+      serviceTier: 'standard',
+      isSystemCost: false
+    }
+    const given: Record<string, unknown> = {}
+    for (const [name, value] of Object.entries(answers)) {
+      Object.defineProperty(given, name, {
+        enumerable: true,
+        get: (): unknown => {
+          reads[name] = (reads[name] ?? 0) + 1
+          return value
+        }
+      })
+    }
+    const audit = hook()
+    await drain(
+      await exportUsageSummary(
+        context(store),
+        audit,
+        {
+          tenantId: 't1',
+          from: new Date(FROM),
+          to: new Date(TO),
+          groupBy: ['feature'],
+          filters: given
+        },
+        'csv',
+        undefined
+      )
+    )
+    expect(reads).toEqual({
+      feature: 1,
+      provider: 1,
+      model: 1,
+      operation: 1,
+      serviceTier: 1,
+      isSystemCost: 1
+    })
+    expect(filters[0]).toMatchObject({ feature: 'chat', provider: 'openai', model: 'gpt' })
+    expect(eventOf(audit)).toMatchObject({ filters: { feature: 'chat', provider: 'openai' } })
+  })
+})
+
+describe('the actor of an export', () => {
+  const WALLET = { tenantId: 't1', owner: { type: 'user', id: 'u1' } }
+  const USAGE = { tenantId: 't1', from: new Date(FROM), to: new Date(TO), groupBy: ['feature'] }
+
+  /** The actor the hook was handed, which is what the event names. */
+  function actorGiven(audit: ReturnType<typeof hook>): unknown {
+    expect(audit).toHaveBeenCalledTimes(1)
+    return ((audit.mock.calls[0] as unknown[])[2] as { actor?: unknown }).actor
+  }
+
+  /** Both exports, each over a store that lets `between` run while it answers. */
+  function exportsWith(
+    between: () => void
+  ): Record<
+    'wallet' | 'usage',
+    (options: unknown, audit: AiTokensAdminAudit) => Promise<Readable>
+  > {
+    return {
+      wallet: (options, audit) =>
+        exportWalletEntries(context(pagedStore(between).store), audit, WALLET, 'csv', options),
+      usage: (options, audit) => {
+        const release = Promise.resolve().then(between)
+        return exportUsageSummary(
+          context(gatedUsageStore(release).store),
+          audit,
+          USAGE,
+          'csv',
+          options
+        )
+      }
+    }
+  }
+
+  it.each(['wallet', 'usage'] as const)(
+    'names the actor the %s export was called with',
+    async (which) => {
+      const options = { actor: 'first' }
+      const audit = hook()
+      const run = exportsWith(() => {
+        options.actor = 'second'
+      })[which]
+      await drain(await run(options, audit))
+      expect(actorGiven(audit)).toBe('first')
+    }
+  )
+
+  it.each(['wallet', 'usage'] as const)('reads the actor of the %s export once', async (which) => {
+    let reads = 0
+    const options = {}
+    Object.defineProperty(options, 'actor', {
+      enumerable: true,
+      get: (): string => `actor-${String(++reads)}`
+    })
+    const audit = hook()
+    await drain(await exportsWith(() => undefined)[which](options, audit))
+    expect(reads).toBe(1)
+    expect(actorGiven(audit)).toBe('actor-1')
+  })
+
+  it.each(['wallet', 'usage'] as const)(
+    'refuses a bad actor of the %s export with no stream',
+    async (which) => {
+      const inner = jest.fn(() => Promise.resolve())
+      const audit = adminAuditThrough({ audit: inner })
+      const run = exportsWith(() => undefined)[which]
+      const unreadable = {}
+      Object.defineProperty(unreadable, 'actor', {
+        get: (): string => {
+          throw new Error('host')
+        }
+      })
+      class Operator {
+        readonly actor = 'line\nbreak'
+      }
+      const refusals = [
+        { actor: '' },
+        { actor: 'a\nb' },
+        { actor: 5 },
+        unreadable,
+        new Operator(),
+        null,
+        'someone',
+        ['x']
+      ]
+      for (const options of refusals) {
+        const refused = await run(options, audit).catch(
+          (error: unknown) => error as { getResponse: () => { error: { code: string } } }
+        )
+        expect(
+          (refused as { getResponse: () => { error: { code: string } } }).getResponse().error.code
+        ).toBe('AI_TOKENS_INVALID_CONFIG')
+      }
+      expect(inner).not.toHaveBeenCalled()
+    }
+  )
 })
