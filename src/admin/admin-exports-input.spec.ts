@@ -263,3 +263,66 @@ describe('a usage export and the parameters it was given', () => {
     })
   })
 })
+
+describe('a member that answers differently each time it is read', () => {
+  /** A members list for a plain object whose `name` accessor answers the next of `answers` at each read, and counts the reads. */
+  function changing(
+    name: string,
+    answers: readonly unknown[]
+  ): { reads: () => number; into: object } {
+    let count = 0
+    const into = {}
+    Object.defineProperty(into, name, {
+      enumerable: true,
+      get: (): unknown => answers[Math.min(count++, answers.length - 1)]
+    })
+    return { reads: () => count, into }
+  }
+
+  /** The tenant the rows are read for is the one the event names, and the member is read once. */
+  it('reads the tenant of a wallet export once', async () => {
+    const { store, calls } = pagedStore(() => undefined)
+    const tenant = changing('tenantId', ['t1', 't2'])
+    const given = Object.defineProperties(
+      { owner: { type: 'user', id: 'u1' } },
+      Object.getOwnPropertyDescriptors(tenant.into)
+    )
+    const audit = hook()
+    await exportWalletEntries(context(store), audit, given, 'csv', undefined)
+    expect(tenant.reads()).toBe(1)
+    expect(calls.length).toBeGreaterThan(0)
+    expect(eventOf(audit)).toMatchObject({ tenantId: 't1' })
+  })
+
+  /** As above for a usage export, whose store filter carries the tenant. */
+  it('reads the tenant of a usage export once', async () => {
+    const { store, filters } = gatedUsageStore(Promise.resolve())
+    const tenant = changing('tenantId', ['t1', 't2'])
+    const given = Object.defineProperties(
+      { from: new Date(FROM), to: new Date(TO), groupBy: ['feature'] },
+      Object.getOwnPropertyDescriptors(tenant.into)
+    )
+    const audit = hook()
+    await drain(await exportUsageSummary(context(store), audit, given, 'csv', undefined))
+    expect(tenant.reads()).toBe(1)
+    expect(filters[0]).toMatchObject({ tenantId: 't1' })
+    expect(eventOf(audit)).toMatchObject({ tenantId: 't1' })
+  })
+
+  /** The columns, the rows read and the event name the same dimensions, and the member is read once. */
+  it('reads the dimensions of a usage export once', async () => {
+    const { store } = gatedUsageStore(Promise.resolve())
+    const dimensions = changing('groupBy', [['feature'], ['model']])
+    const given = Object.defineProperties(
+      { tenantId: 't1', from: new Date(FROM), to: new Date(TO) },
+      Object.getOwnPropertyDescriptors(dimensions.into)
+    )
+    const audit = hook()
+    const text = await drain(
+      await exportUsageSummary(context(store), audit, given, 'csv', undefined)
+    )
+    expect(dimensions.reads()).toBe(1)
+    expect(text.split('\r\n')[0]?.startsWith('feature,')).toBe(true)
+    expect(eventOf(audit)).toMatchObject({ groupBy: ['feature'] })
+  })
+})

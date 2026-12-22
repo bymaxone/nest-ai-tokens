@@ -112,13 +112,17 @@ interface Plan {
 }
 
 /** The plan of a wallet export, checked in the order the read checks: the owner, the kinds, then the window. */
-function walletPlan(input: Readonly<Record<string, unknown>>, context: AdminReadContext): Plan {
+function walletPlan(
+  input: Readonly<Record<string, unknown>>,
+  context: AdminReadContext,
+  tenantId: string
+): Plan {
   const who = owner(input.owner)
   const chosen = kinds(input.kinds)
   const { from, to } = range(input.from, input.to, context.bounds)
   return {
     read: {
-      tenantId: input.tenantId,
+      tenantId,
       owner: who,
       kinds: chosen,
       from,
@@ -136,14 +140,18 @@ function walletPlan(input: Readonly<Record<string, unknown>>, context: AdminRead
 }
 
 /** The plan of a usage export, checked in the order the read checks: the scope, the window, the dimensions, the filters. */
-function usagePlan(input: Readonly<Record<string, unknown>>, context: AdminReadContext): Plan {
+function usagePlan(
+  input: Readonly<Record<string, unknown>>,
+  context: AdminReadContext,
+  tenantId: string,
+  dimensions: readonly string[]
+): Plan {
   const scope = usageScope(input.scope)
   const period = window(input.from, input.to, context.bounds)
-  const dimensions = groupBy(input.groupBy)
   const filters = usageFilters(input.filters)
   return {
     read: {
-      tenantId: input.tenantId,
+      tenantId,
       scope,
       from: period.from,
       to: period.to,
@@ -219,7 +227,7 @@ export async function exportWalletEntries(
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const tenantId = text('tenantId', input.tenantId)
   requireWallets(context)
-  const { read, slice } = walletPlan(input, context)
+  const { read, slice } = walletPlan(input, context, tenantId)
   const rows = await collect(context, read, (page) => listWalletEntries(context, page))
   return openStream(audit, options, {
     name: 'walletEntries',
@@ -254,7 +262,7 @@ export async function exportUsageSummary(
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const dimensions = groupBy(input.groupBy)
   const tenantId = text('tenantId', input.tenantId)
-  const { read, slice } = usagePlan(input, context)
+  const { read, slice } = usagePlan(input, context, tenantId, dimensions)
   const rows = await snapshot(context, read)
   return openStream(audit, options, {
     name: 'usageSummary',
