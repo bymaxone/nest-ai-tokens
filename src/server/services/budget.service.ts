@@ -594,7 +594,7 @@ export class BudgetService {
   /** The budget of the tenant for `key`, or `null`; a store that returns another tenant's budget is not believed. The row is copied as fields before its tenant is compared, so a tenant planted on Object.prototype is not the row's. */
   private async findOwned(key: BudgetKey): Promise<Budget | null> {
     const budget = budgetRow(await this.store.findBudgetById(key))
-    return budget !== null && budget.tenantId === key.tenantId ? budget : null
+    return budget?.tenantId === key.tenantId ? budget : null
   }
 
   /** The tenant's budgets that apply to `scope`; a store that returns another tenant's budget is not believed. */
