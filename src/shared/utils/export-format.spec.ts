@@ -4,8 +4,8 @@
  * @layer test
  */
 
-import { csvCell, serialize } from './admin-export-format'
-import type { Column } from './admin-export-format'
+import { csvCell, serialize } from './export-format'
+import type { Column } from './export-format'
 
 /** One row of the spec's columns. */
 interface Row {
