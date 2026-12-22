@@ -1,7 +1,8 @@
 /**
  * @fileoverview The text of an export: CSV or JSON, one row at a time. Each column declares its kind, because the guard against a cell a
  * spreadsheet would read as a formula belongs to text cells only: a decimal amount such as `-500` is a number and stays as it is.
- * @layer admin
+ * Internal, not exported from the public barrel: the admin exports and the usage report both write their CSV through it.
+ * @layer shared
  */
 
 /** The formats of an export. */
