@@ -42,7 +42,7 @@ jobs:
       # well inside it. With twelve shards of the ES module suite, run with `maxTestRunnerReuse` 0 and
       # `--no-compilation-cache`, the slowest shard took 307 to 332 minutes on the runs that finished,
       # and one run lost a shard at the 350 minute ceiling. Eighteen shards give each two thirds of the
-      # mutants of twelve, which brings a 338 minute shard to about 225 while the plan stays balanced.
+      # mutants of twelve, which brings a 332 minute shard to about 221 while the plan stays balanced.
       # The ceiling stays at 350, under the hosted limit of 360 minutes, and cannot rise: the shard
       # count is what is raised when the slowest shard nears it. Re-measure and move the count when the
       # suite changes.
