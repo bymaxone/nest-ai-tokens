@@ -178,10 +178,10 @@ function usagePlan(
 type Slice = Readonly<Record<string, unknown>>
 
 /**
- * The options of a call as the audit hook is given them: when they are an object, a copy of its `actor` and of its other own names, each read once and by name, so
- * an edit the host makes to its own object while the export runs cannot change who the event names, and a name the hook does not take
- * reaches it to be refused. A name that cannot be read becomes an `actor` the hook refuses, and so does `null`. What is not an object is
- * handed over as it is, for the hook to refuse. The hook still decides whether the options are valid.
+ * The options of a call as the audit hook is given them. When they are an object, a copy of its `actor` and of its other own names, each
+ * read once and by name, so an edit the host makes to its own object while the export runs cannot change who the event names, and a name
+ * the hook does not take reaches it to be refused. A name that cannot be read becomes an `actor` the hook refuses. What is not an
+ * object, `null` included, is handed over as it is, for the hook to refuse. The hook still decides whether the options are valid.
  */
 function optionsOf(options: unknown): unknown {
   if (typeof options !== 'object' || options === null || Array.isArray(options)) return options
@@ -236,7 +236,7 @@ async function openStream<T>(
  * @param options `AdminCallOptions`: the `actor` of the audit event.
  * @returns The stream, one row to a chunk.
  * @throws {AiTokensException} As {@link listWalletEntries}, `AI_TOKENS_INVALID_QUERY` naming `format`, `AI_TOKENS_LIMIT_EXCEEDED` naming
- * `maxExportRows` for more rows than that, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor`.
+ * `maxExportRows` for more rows than that, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
  */
 export async function exportWalletEntries(
   context: AdminReadContext,
@@ -272,7 +272,7 @@ export async function exportWalletEntries(
  * @param options `AdminCallOptions`: the `actor` of the audit event.
  * @returns The stream, one row to a chunk.
  * @throws {AiTokensException} As {@link summarizeUsageSnapshot}, `AI_TOKENS_INVALID_QUERY` naming `format`, `AI_TOKENS_LIMIT_EXCEEDED` naming
- * `maxExportRows` for more groups than that, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor`.
+ * `maxExportRows` for more groups than that, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
  */
 export async function exportUsageSummary(
   context: AdminReadContext,
