@@ -185,7 +185,7 @@ describe('an unknown member of the parameters', () => {
     })
   })
 
-  it('refuses a misspelled member of the period, as it did when `from` or `to` was missing', async () => {
+  it('refuses a misspelled or an extra member of the period', async () => {
     const base = { tenantId: 't1', owner: { type: 'user', id: 'u1' } }
     expect(
       await refusal(
