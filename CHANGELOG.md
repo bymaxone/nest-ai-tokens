@@ -10,6 +10,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-23
+
 ### Breaking
 
 - The texts a usage record is written under, and a usage summary groups by, are bounded at the write boundary (#440): they may be at most 256 UTF-16 units (`MAX_RECORD_TEXT_LENGTH`) and may not contain a control character (C0, DEL or C1, NUL included). A refusal is `AI_TOKENS_INVALID_CONFIG` whose `reason` names the argument and the bound and never repeats the value; it is thrown before anything is written or reserved (a hold with an idempotency key may read its stored row first for a preset provider), so nothing is written, reserved or priced. The reason is that a usage summary pages by a cursor of at most 4096 characters that carries the key of the last group: two texts of up to 256 units fit it, and a longer text, or one full of control characters (six bytes a unit once written as JSON), could make a summary grouped by it impossible to page past that group. The cursor limit is unchanged.
@@ -1694,4 +1696,5 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.5.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.4.1...v1.5.0
 [1.6.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.5.0...v1.6.0
 [1.6.1]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.6.0...v1.6.1
-[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.6.1...HEAD
+[1.7.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.6.1...v1.7.0
+[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.7.0...HEAD
