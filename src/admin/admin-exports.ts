@@ -7,8 +7,9 @@
 
 import { Readable } from 'node:stream'
 import type { AiTokensAdminAudit } from '@bymax-one/nest-ai-tokens'
+import { ADMIN_MEMBERS } from './admin-members'
 import { groupBy, oneOf, usageFilters, usageScope } from './admin-usage-query'
-import { exceeded, kinds, owner, params, range, text, window } from './admin-validation'
+import { exceeded, kinds, owner, range, readParams, text, window } from './admin-validation'
 import { requireWallets } from './admin-reads-common'
 import type { AdminReadContext } from './admin-reads-common'
 import { EXPORT_FORMATS, serialize } from '../shared/utils/export-format'
@@ -177,15 +178,18 @@ function usagePlan(
 type Slice = Readonly<Record<string, unknown>>
 
 /**
- * The options of a call as the audit hook is given them: when they are an object, a copy that holds only the `actor`, read once and by
- * name, so an edit the host makes to its own object while the export runs cannot change who the event names. An `actor` that cannot be
- * read becomes one the hook refuses, and so does `null`. What is not an object is handed over as it is, for the hook to refuse. The hook
- * still decides whether the actor is valid.
+ * The options of a call as the audit hook is given them. When they are an object, a copy of its `actor` and of its other own names, each
+ * read once and by name, so an edit the host makes to its own object while the export runs cannot change who the event names, and a name
+ * the hook does not take reaches it to be refused. A name that cannot be read becomes an `actor` the hook refuses. What is not an
+ * object, `null` included, is handed over as it is, for the hook to refuse. The hook still decides whether the options are valid.
  */
 function optionsOf(options: unknown): unknown {
-  if (typeof options !== 'object' || Array.isArray(options)) return options
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) return options
   try {
-    return { actor: (options as { readonly actor?: unknown }).actor }
+    const others = Object.keys(options)
+      .filter((key) => key !== 'actor')
+      .map((key) => [key, (options as Record<string, unknown>)[key]])
+    return { ...Object.fromEntries(others), actor: (options as { readonly actor?: unknown }).actor }
   } catch {
     return { actor: null }
   }
@@ -232,7 +236,7 @@ async function openStream<T>(
  * @param options `AdminCallOptions`: the `actor` of the audit event.
  * @returns The stream, one row to a chunk.
  * @throws {AiTokensException} As {@link listWalletEntries}, `AI_TOKENS_INVALID_QUERY` naming `format`, `AI_TOKENS_LIMIT_EXCEEDED` naming
- * `maxExportRows` for more rows than that, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor`.
+ * `maxExportRows` for more rows than that, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
  */
 export async function exportWalletEntries(
   context: AdminReadContext,
@@ -241,7 +245,7 @@ export async function exportWalletEntries(
   format: unknown,
   options: unknown
 ): Promise<Readable> {
-  const input = params(given)
+  const input = readParams(given, ADMIN_MEMBERS.walletEntries)
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const tenantId = text('tenantId', input.tenantId)
   const audited = optionsOf(options)
@@ -268,7 +272,7 @@ export async function exportWalletEntries(
  * @param options `AdminCallOptions`: the `actor` of the audit event.
  * @returns The stream, one row to a chunk.
  * @throws {AiTokensException} As {@link summarizeUsageSnapshot}, `AI_TOKENS_INVALID_QUERY` naming `format`, `AI_TOKENS_LIMIT_EXCEEDED` naming
- * `maxExportRows` for more groups than that, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor`.
+ * `maxExportRows` for more groups than that, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
  */
 export async function exportUsageSummary(
   context: AdminReadContext,
@@ -277,7 +281,7 @@ export async function exportUsageSummary(
   format: unknown,
   options: unknown
 ): Promise<Readable> {
-  const input = params(given)
+  const input = readParams(given, ADMIN_MEMBERS.usageSummary)
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const dimensions = groupBy(input.groupBy)
   const tenantId = text('tenantId', input.tenantId)

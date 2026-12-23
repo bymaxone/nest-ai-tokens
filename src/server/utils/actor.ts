@@ -45,16 +45,40 @@ export function readActor(value: unknown): string | undefined {
   return value
 }
 
+/** The longest option name a refusal repeats, in UTF-16 code units. */
+const MAX_OPTION_NAME = 64
+
+/** A name that may be repeated in a refusal: no control, format or separator character, and well-formed UTF-16. */
+const REPEATABLE_NAME = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]+$/u
+
 /**
- * The actor of the options of a method, checked.
+ * The actor of the options of a method, checked. An own name of the options that is neither `actor` nor in `others` is refused, so a
+ * misspelled `actor` never reads as no actor and the audit event never loses the operator it should name.
  *
  * @param options The options the caller passed, or `undefined`.
+ * @param others The other names this call takes in its options; omitted when it takes only `actor`.
  * @returns The actor, or `undefined` when the options hold none.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when the options are not an object, cannot be read, or hold an invalid actor.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when the options are not an object, cannot be read, hold a name the call does not
+ * take (the name is repeated cut to 64 characters, and only when it holds no control, format or separator character; the value never is),
+ * or hold an invalid actor.
  */
-export function readActorOption(options: unknown): string | undefined {
+export function readActorOption(options: unknown, others?: readonly string[]): string | undefined {
   if (options === undefined) return undefined
   assertObject('options', options)
+  let unknown: string | undefined
+  try {
+    unknown = Object.keys(options).find((key) => key !== 'actor' && others?.includes(key) !== true)
+  } catch {
+    throw refused('options could not be read')
+  }
+  if (unknown !== undefined) {
+    const cut = unknown.slice(0, MAX_OPTION_NAME)
+    throw refused(
+      REPEATABLE_NAME.test(cut)
+        ? `options.${cut} is not an option of this call`
+        : 'options holds a name this call does not take'
+    )
+  }
   return readActor(readField(options, 'actor', 'options.actor'))
 }
 

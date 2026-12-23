@@ -201,8 +201,12 @@ describe('listPrices', () => {
       includeScheduled: true,
       limit: 4
     })
-    await listPrices(context(f.store), { tenantId: 't1' })
-    expect(queryOf(f, 1)).toEqual({ at: NOW, includeScheduled: false, limit: 3 })
+    // Prices are platform-wide: a tenantId is refused, so it never reads as a narrowing to one tenant.
+    expect(await refusal(listPrices(context(f.store), { tenantId: 't1' }))).toMatchObject({
+      code: 'AI_TOKENS_INVALID_QUERY',
+      details: { argument: 'tenantId' }
+    })
+    expect(f.methods.listPricesAt).toHaveBeenCalledTimes(1)
   })
 
   /** A spare row means a next page whose cursor holds the six values of the last row shown and the instant the page was judged at, and resumes after it. */

@@ -47,15 +47,32 @@ export function text(argument: string, value: unknown): string {
   return value
 }
 
+/** The names an owner or a scope holds. */
+const OWNER_MEMBERS: readonly string[] = ['type', 'id']
+
+/**
+ * Whether an object holds an own name outside `members`.
+ *
+ * @param value The object.
+ * @param members The names it may hold.
+ * @returns `true` when it holds another own name.
+ */
+export function hasOtherName(value: object, members: readonly string[]): boolean {
+  return Object.keys(value).some((key) => !members.includes(key))
+}
+
 /**
  * The owner of a wallet, as a fresh object so a later edit of the caller's own cannot change what was checked.
  *
  * @param value What the caller gave.
  * @returns The owner kind and its id.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` when the kind is unknown or the id is not an identifier.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `owner` when it holds a name other than `type` and `id`, and naming `owner.type`
+ * or `owner.id` when the kind is unknown or the id is not an identifier.
  */
 export function owner(value: unknown): AdminOwner {
   const given = value as { readonly type?: unknown; readonly id?: unknown } | null | undefined
+  if (typeof given === 'object' && given !== null && hasOtherName(given, OWNER_MEMBERS))
+    throw invalid('owner')
   const type = given?.type
   if (typeof type !== 'string' || !OWNER_TYPES.includes(type)) throw invalid('owner.type')
   return { type: type as AdminOwner['type'], id: text('owner.id', given?.id) }
@@ -124,6 +141,35 @@ export const DEFAULT_EXPIRING_WITHIN_MS = 30 * 86_400_000
 export function params(value: unknown): Readonly<Record<string, unknown>> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw invalid('params')
   return value as Readonly<Record<string, unknown>>
+}
+
+/** The longest member name a refusal repeats, in UTF-16 code units. */
+const MAX_MEMBER_NAME = 64
+
+/** A name the caller gave, as a refusal may repeat it: cut short, and `params` when it holds a character an id may not. */
+function memberName(name: string): string {
+  const cut = name.slice(0, MAX_MEMBER_NAME)
+  return UNSAFE_TEXT.test(cut) ? 'params' : cut
+}
+
+/**
+ * The parameters of a read, whose own members must all be among the names the read takes, so that a typo never reads as a member that was
+ * left out and never widens the answer.
+ *
+ * @param value What the caller passed.
+ * @param members The names the read takes.
+ * @returns The object, read only.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `params` for a value that is not an object, and naming the first own member
+ * outside `members`, cut short (`params` when the name holds a character an id may not), for any other; the value is never repeated.
+ */
+export function readParams(
+  value: unknown,
+  members: readonly string[]
+): Readonly<Record<string, unknown>> {
+  const given = params(value)
+  const unknown = Object.keys(given).find((key) => !members.includes(key))
+  if (unknown !== undefined) throw invalid(memberName(unknown))
+  return given
 }
 
 /**

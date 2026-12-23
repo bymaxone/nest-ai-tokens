@@ -5,6 +5,7 @@
  * @layer admin
  */
 
+import { ADMIN_MEMBERS } from './admin-members'
 import { SCOPE_TYPES, oneOf } from './admin-usage-query'
 import { budgetAfter, budgetPosition, budgetView, currentWindowStart } from './admin-budget-views'
 import { decodeCursor, encodeCursor, queryId } from './admin-cursor'
@@ -18,7 +19,7 @@ import {
   storeFailed
 } from './admin-reads-common'
 import type { AdminReadContext } from './admin-reads-common'
-import { abortSignal, invalid, pageLimit, params, text } from './admin-validation'
+import { abortSignal, invalid, pageLimit, readParams, text } from './admin-validation'
 import type { AdminPage, BudgetView } from './admin-views.types'
 import { settled } from '@bymax-one/nest-ai-tokens'
 import type { Budget } from '@bymax-one/nest-ai-tokens'
@@ -82,7 +83,7 @@ export async function listBudgets(
   given: unknown
 ): Promise<AdminPage<BudgetView>> {
   requireBudgets(context)
-  const input = params(given)
+  const input = readParams(given, ADMIN_MEMBERS.budgets)
   const tenantId = text('tenantId', input.tenantId)
   const filter = {
     scopeType:
@@ -136,7 +137,7 @@ export async function getBudget(
   given: unknown
 ): Promise<BudgetView | null> {
   requireBudgets(context)
-  const input = params(given)
+  const input = readParams(given, ADMIN_MEMBERS.budget)
   const tenantId = text('tenantId', input.tenantId)
   const budgetId = text('budgetId', input.budgetId)
   const signal = abortSignal(input.signal)
