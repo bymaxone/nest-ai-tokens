@@ -2,7 +2,7 @@
  * @fileoverview The own names of an input that a call does not take. The services read an input by the names of its type, so a name it
  * does not list (a misspelled `limit`, `tenantId` or `actor`) would be dropped without a word and the call would run as if it had
  * been left out: a read widens, a write loses the field that made it safe. Each call that opts in refuses such a name instead, with the
- * typed invalid-configuration error, before it reads a value or reaches a store.
+ * typed invalid-configuration error, before it reaches a store.
  * @layer server
  */
 
@@ -11,7 +11,7 @@ import { AiTokensException } from '../errors'
 /** The longest name a refusal repeats, in UTF-16 code units. */
 const MAX_NAME_ECHO = 64
 
-/** A name that may be repeated in a refusal: no control, format or separator character, and well-formed UTF-16. */
+/** A name that may be repeated in a refusal: no control or format character, no line or paragraph separator, and well-formed UTF-16. */
 const REPEATABLE_NAME = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]+$/u
 
 /** The typed refusal of an input, which never repeats a value. */
@@ -41,7 +41,7 @@ export function otherNameOf(
 }
 
 /**
- * A name as a refusal may repeat it: cut to 64 characters, and only when it holds no control, format or separator character and is
+ * A name as a refusal may repeat it: cut to 64 characters, and only when it holds no control or format character and no line or paragraph separator and is
  * well-formed UTF-16, which a log line that prints the refusal could otherwise be forged by.
  *
  * @param name The name the caller used.

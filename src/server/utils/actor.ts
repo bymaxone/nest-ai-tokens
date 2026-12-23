@@ -54,7 +54,7 @@ export function readActor(value: unknown): string | undefined {
  * @param others The other names this call takes in its options; omitted when it takes only `actor`.
  * @returns The actor, or `undefined` when the options hold none.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when the options are not an object, cannot be read, hold a name the call does not
- * take (the name is repeated cut to 64 characters, and only when it holds no control, format or separator character; the value never is),
+ * take (the name is repeated cut to 64 characters, and only when it holds no control or format character and no line or paragraph separator; the value never is),
  * or hold an invalid actor.
  */
 export function readActorOption(options: unknown, others?: readonly string[]): string | undefined {
