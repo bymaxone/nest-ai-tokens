@@ -32,8 +32,8 @@ import {
   assertRecordText,
   assertText
 } from '../utils/argument-guards'
-import { readDate, snapshotOf, withReadDates } from '../utils/date-guards'
-import { PRICE_FIELDS, RESOLVE_RATE_FIELDS } from '../utils/input-fields'
+import { readDate, snapshotOf, withStrictDates } from '../utils/date-guards'
+import { PRICE_FIELDS, PRICE_SHAPE, RESOLVE_RATE_FIELDS } from '../utils/input-fields'
 import { normalizeModelId } from '../utils/model-id'
 import { isValidDate } from '../utils/numeric-guards'
 import { auditOf } from '../utils/actor'
@@ -245,7 +245,7 @@ export class PricingService implements OnModuleInit {
    */
   async upsertPrice(given: NewPriceVersion, options?: UpsertPriceOptions): Promise<PriceVersion> {
     assertObject('input', given)
-    const input = withReadDates(given, PRICE_FIELDS, ['effectiveFrom'])
+    const input = withStrictDates(given, PRICE_SHAPE, ['effectiveFrom'])
     for (const field of ['provider', 'model', 'operation'] as const)
       assertRecordText(field, input[field])
     assertOptionalText('serviceTier', input.serviceTier)

@@ -603,8 +603,10 @@ describe('PricingService.seedFromSnapshot', () => {
     await service.seedFromSnapshot()
     const seeded = (await store.getPriceHistory('openai', 'gpt-5', 'chat', 'standard'))[0]
     if (seeded === undefined) throw new Error('seed row missing')
+    // A stored row carries the `id` and the `effectiveTo` the store gave it, which an upsert does not take.
+    const { id: _id, effectiveTo: _effectiveTo, ...given } = seeded
     await service.upsertPrice({
-      ...seeded,
+      ...given,
       inputNanoUsdPerMillion: 999n,
       effectiveFrom: new Date('2026-09-01T00:00:00.000Z')
     })

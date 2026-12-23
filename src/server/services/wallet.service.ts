@@ -34,15 +34,15 @@ import {
   assertText,
   assertWalletRef
 } from '../utils/argument-guards'
-import { readShape, snapshotOf, withReadDates } from '../utils/date-guards'
+import { readShape, snapshotOf, snapshotStrict, withStrictDates } from '../utils/date-guards'
 import {
-  ADJUST_FIELDS,
-  BALANCE_OPTION_FIELDS,
-  DEBIT_FIELDS,
-  GRANT_FIELDS,
-  REFUND_FIELDS,
+  ADJUST_SHAPE,
+  BALANCE_OPTION_SHAPE,
+  DEBIT_SHAPE,
+  GRANT_SHAPE,
+  REFUND_SHAPE,
   SETTLE_ADJUSTMENT_FIELDS,
-  WALLET_ENTRY_FILTER_FIELDS,
+  WALLET_ENTRY_FILTER_SHAPE,
   WALLET_REF_FIELDS
 } from '../utils/input-fields'
 import { isNonZeroBigint, isPositiveBigint } from '../utils/numeric-guards'
@@ -272,7 +272,7 @@ export class WalletService {
   /** The instant a balance is evaluated at: now when none is given, now for one up to the tolerance behind it, a refusal for one further behind. */
   private resolveAsOf(given: BalanceOptions): Date {
     assertObject('options', given)
-    const read = withReadDates(given, BALANCE_OPTION_FIELDS, ['asOf'], 'options ')
+    const read = withStrictDates(given, BALANCE_OPTION_SHAPE, ['asOf'], 'options ')
     const asOf = read.asOf as Date | undefined
     const now = this.now()
     if (asOf === undefined) return now
@@ -296,7 +296,7 @@ export class WalletService {
   async grant(ref: WalletRef, given: GrantInput): Promise<WalletEntry> {
     ref = this.assertOwner(ref)
     assertObject('input', given)
-    const input = withReadDates(given, GRANT_FIELDS, ['effectiveAt', 'expiresAt'], 'grant ')
+    const input = withStrictDates(given, GRANT_SHAPE, ['effectiveAt', 'expiresAt'], 'grant ')
     assertEntryText(input, true)
     const actor = readActor(input.actor)
     const now = this.now()
@@ -376,7 +376,7 @@ export class WalletService {
   async debit(ref: WalletRef, given: DebitInput): Promise<WalletEntry> {
     ref = this.assertOwner(ref)
     assertObject('input', given)
-    const input = snapshotOf(given, DEBIT_FIELDS)
+    const input = snapshotStrict(given, DEBIT_SHAPE)
     assertEntryText(input, false)
     const now = this.now()
     if (!isPositiveBigint(input.amountNanoUsd))
@@ -424,7 +424,7 @@ export class WalletService {
   async refund(ref: WalletRef, given: RefundInput): Promise<WalletEntry> {
     ref = this.storedOwner(ref)
     assertObject('input', given)
-    const input = snapshotOf(given, REFUND_FIELDS)
+    const input = snapshotStrict(given, REFUND_SHAPE)
     assertEntryText(input, true)
     const now = this.now()
     if (!isPositiveBigint(input.amountNanoUsd))
@@ -494,7 +494,7 @@ export class WalletService {
   async adjust(ref: WalletRef, given: AdjustInput): Promise<WalletEntry> {
     ref = this.assertOwner(ref)
     assertObject('input', given)
-    const input = snapshotOf(given, ADJUST_FIELDS)
+    const input = snapshotStrict(given, ADJUST_SHAPE)
     assertEntryText(input, true)
     const actor = readActor(input.actor)
     const now = this.now()
@@ -583,7 +583,7 @@ export class WalletService {
     const clean =
       filter === undefined
         ? undefined
-        : withReadDates(filter, WALLET_ENTRY_FILTER_FIELDS, ['from', 'to'])
+        : withStrictDates(filter, WALLET_ENTRY_FILTER_SHAPE, ['from', 'to'])
     if (clean !== undefined) {
       assertOptionalCount('limit', clean.limit)
       assertOptionalCount('offset', clean.offset)

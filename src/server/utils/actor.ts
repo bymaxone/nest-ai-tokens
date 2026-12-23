@@ -8,6 +8,7 @@
 import { AiTokensException } from '../errors'
 import type { AiTokensAdminAudit } from '../interfaces/admin-options.interface'
 import { assertObject, assertText, readField } from './argument-guards'
+import { echoableName, otherNameOf } from './own-names'
 
 /** The longest actor, in UTF-16 code units. */
 export const MAX_ACTOR_LENGTH = 256
@@ -45,14 +46,8 @@ export function readActor(value: unknown): string | undefined {
   return value
 }
 
-/** The longest option name a refusal repeats, in UTF-16 code units. */
-const MAX_OPTION_NAME = 64
-
-/** A name that may be repeated in a refusal: no control, format or separator character, and well-formed UTF-16. */
-const REPEATABLE_NAME = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]+$/u
-
 /**
- * The actor of the options of a method, checked. An own name of the options that is neither `actor` nor in `others` is refused, so a
+ * The actor of the options of a method, checked. An own enumerable name of the options that is neither `actor` nor in `others` is refused, so a
  * misspelled `actor` never reads as no actor and the audit event never loses the operator it should name.
  *
  * @param options The options the caller passed, or `undefined`.
@@ -65,18 +60,17 @@ const REPEATABLE_NAME = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]+$/u
 export function readActorOption(options: unknown, others?: readonly string[]): string | undefined {
   if (options === undefined) return undefined
   assertObject('options', options)
-  let unknown: string | undefined
-  try {
-    unknown = Object.keys(options).find((key) => key !== 'actor' && others?.includes(key) !== true)
-  } catch {
-    throw refused('options could not be read')
-  }
+  const unknown = otherNameOf(
+    options,
+    (key) => key === 'actor' || others?.includes(key) === true,
+    'options could not be read'
+  )
   if (unknown !== undefined) {
-    const cut = unknown.slice(0, MAX_OPTION_NAME)
+    const shown = echoableName(unknown)
     throw refused(
-      REPEATABLE_NAME.test(cut)
-        ? `options.${cut} is not an option of this call`
-        : 'options holds a name this call does not take'
+      shown === undefined
+        ? 'options holds a name this call does not take'
+        : `options.${shown} is not an option of this call`
     )
   }
   return readActor(readField(options, 'actor', 'options.actor'))
@@ -113,7 +107,7 @@ export async function auditOf(
  * The audit hook of the admin subpath, over a dispatcher.
  *
  * @param hooks The object whose `audit` records the event.
- * @returns The hook: it refuses a bad `options.actor` with `AI_TOKENS_INVALID_CONFIG` and swallows a failure of the delivery.
+ * @returns The hook: it refuses a bad `options.actor`, or a name the options do not take, with `AI_TOKENS_INVALID_CONFIG` and swallows a failure of the delivery.
  */
 export function adminAuditThrough(hooks: AuditHooks): AiTokensAdminAudit {
   return async (action, details, options) => {

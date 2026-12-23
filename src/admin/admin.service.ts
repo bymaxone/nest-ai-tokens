@@ -255,7 +255,7 @@ export class AiTokensAdminService {
    * @param options `{ actor }`, the operator behind the call, from the host's verified auth context.
    * @returns The stream.
    * @throws {AiTokensException} As {@link AiTokensAdminService.listWalletEntries}, `AI_TOKENS_LIMIT_EXCEEDED` above `maxExportRows`,
-   * `AI_TOKENS_INVALID_CONFIG` for a bad `actor`.
+   * `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
    */
   exportWalletEntries(
     params: unknown,
@@ -273,7 +273,7 @@ export class AiTokensAdminService {
    * @param options `{ actor }`, the operator behind the call, from the host's verified auth context.
    * @returns The stream.
    * @throws {AiTokensException} As {@link AiTokensAdminService.summarizeUsage}, `AI_TOKENS_LIMIT_EXCEEDED` above `maxExportRows`,
-   * `AI_TOKENS_INVALID_CONFIG` for a bad `actor`.
+   * `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
    */
   exportUsageSummary(
     params: unknown,

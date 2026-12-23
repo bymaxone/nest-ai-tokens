@@ -26,6 +26,7 @@ import {
 import { isDate } from '../../shared/utils/is-date'
 import { isValidDate } from './numeric-guards'
 import { descriptor } from './descriptor'
+import { refuseOtherName } from './own-names'
 
 /** The first instant of the supported range, 0001-01-01T00:00:00.000Z, in milliseconds since the epoch. */
 const FIRST_SUPPORTED_MS = -62_135_596_800_000
@@ -108,6 +109,15 @@ export function readShape(
   const ownNested = ownEntry(shape, 'nested')
   const ownRaw = ownEntry(shape, 'raw')
   const ownLimits = ownEntry(shape, 'limits')
+  // A strict shape refuses a name it does not list before it reads any field, so a call that refuses has read nothing of the input.
+  if (ownEntry(shape, 'strict') === true) {
+    refuseOtherName(
+      input,
+      shape.fields,
+      (ownEntry(shape, 'tolerated') as string[] | undefined) ?? [],
+      prefix
+    )
+  }
   const nested = ownNested as Shape['nested']
   const raw = ownRaw as Shape['raw']
   const limits = ownLimits as Shape['limits']
@@ -220,24 +230,38 @@ export function readHoldEstimate<T>(estimate: T, visit: Visit): T {
 }
 
 /**
- * A snapshot of an input object, read once, by the names in `fields`, with its date fields replaced by valid dates; see {@link readShape}.
+ * A snapshot of an input object, read once, by the names in `shape`, with its date fields replaced by valid dates; see {@link readShape}. The call refuses an own name outside `shape`, which lists the fields and the objects nested in it.
  *
  * @param input The object the caller supplied.
- * @param fields The fields of its type, by name.
+ * @param shape The fields of its type, which must be strict.
  * @param dates The names of its date fields.
  * @param prefix Text put before a field's name in a refusal.
  * @returns A new object with no prototype, holding the values read.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the field that cannot be read or is not a valid date.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the name the call does not take, the field that cannot be read or the
+ * date that is not valid.
  */
-export function withReadDates<T extends object>(
+export function withStrictDates<T extends object>(
   input: T,
-  fields: FieldList<T>,
+  shape: Shape,
   dates: readonly (keyof T & string)[],
   prefix = ''
 ): T {
-  const copy = readShape(input, { fields }, prefix)
+  const copy = readShape(input, shape, prefix)
   readDates(copy, dates, prefix)
   return copy as T
+}
+
+/**
+ * {@link snapshotOf} for a call that refuses an own name outside `shape`.
+ *
+ * @param input The object the caller supplied.
+ * @param shape The fields of its type, which must be strict.
+ * @param prefix Text put before a field's name in a refusal.
+ * @returns A new object holding the values read.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the name the call does not take or the field that cannot be read.
+ */
+export function snapshotStrict<T extends object>(input: T, shape: Shape, prefix = ''): T {
+  return readShape(input, shape, prefix) as T
 }
 
 /**

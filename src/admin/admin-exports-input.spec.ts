@@ -6,6 +6,7 @@
  */
 
 import type { Readable } from 'node:stream'
+import type { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import type {
   AiTokensAdminAudit,
   IAiTokensStore,
@@ -494,6 +495,74 @@ describe('the actor of an export', () => {
         ).toBe('AI_TOKENS_INVALID_CONFIG')
       }
       expect(inner).not.toHaveBeenCalled()
+    }
+  )
+
+  /** The reason an export refused with, or `undefined` when it did not refuse. */
+  async function refusedWith(run: Promise<Readable>): Promise<string | undefined> {
+    try {
+      await run
+    } catch (error) {
+      const body = (error as AiTokensException).getResponse() as {
+        error: { code: string; details?: { reason?: string } }
+      }
+      return `${body.error.code} ${body.error.details?.reason ?? ''}`
+    }
+    return undefined
+  }
+
+  /** The two exports over a store that holds no row at all. */
+  function emptyExports(): Record<
+    'wallet' | 'usage',
+    (options: unknown, audit: AiTokensAdminAudit) => Promise<Readable>
+  > {
+    const store: IAiTokensStore = {
+      ...makeFullStore(),
+      listEntriesAfter: () => Promise.resolve([]),
+      summarize: () => Promise.resolve([])
+    }
+    return {
+      wallet: (options, audit) =>
+        exportWalletEntries(context(store), audit, WALLET, 'csv', options),
+      usage: (options, audit) => exportUsageSummary(context(store), audit, USAGE, 'csv', options)
+    }
+  }
+
+  /** A name the options do not take is refused by the real hook with no stream, whether or not the export has a row to write. */
+  it.each(['wallet', 'usage'] as const)(
+    'refuses a name the options of the %s export do not take, with rows or none',
+    async (which) => {
+      for (const run of [exportsWith(() => undefined)[which], emptyExports()[which]]) {
+        const inner = jest.fn(() => Promise.resolve())
+        const audit = adminAuditThrough({ audit: inner })
+        expect(await refusedWith(run({ actor: 'op', actorId: 'x' }, audit))).toBe(
+          'AI_TOKENS_INVALID_CONFIG options.actorId is not an option of this call'
+        )
+        expect(inner).not.toHaveBeenCalled()
+      }
+    }
+  )
+
+  /** A name whose getter throws, or an own `__proto__`, is a name of the options like another: refused, and the host's error never repeated. */
+  it.each(['wallet', 'usage'] as const)(
+    'refuses a hostile name in the options of the %s export',
+    async (which) => {
+      const throwing = { actor: 'op' }
+      Object.defineProperty(throwing, 'other', {
+        enumerable: true,
+        get: (): never => {
+          throw new Error('host-private-text')
+        }
+      })
+      const planted = JSON.parse('{"__proto__":{"actor":"forged"},"actor":"op"}') as object
+      const run = exportsWith(() => undefined)[which]
+      for (const options of [throwing, planted]) {
+        const inner = jest.fn(() => Promise.resolve())
+        const reason = await refusedWith(run(options, adminAuditThrough({ audit: inner })))
+        expect(reason).toMatch(/^AI_TOKENS_INVALID_CONFIG /)
+        expect(reason).not.toContain('host-private-text')
+        expect(inner).not.toHaveBeenCalled()
+      }
     }
   )
 })

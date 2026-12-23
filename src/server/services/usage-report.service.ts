@@ -30,8 +30,8 @@ import { settled } from '../utils/host-settled'
 import { ownCopy } from '../utils/own-copy'
 import { guardedStore } from '../utils/guarded-store'
 import { assertObject, assertReadFilter } from '../utils/argument-guards'
-import { withReadDates } from '../utils/date-guards'
-import { REPORT_FILTER_FIELDS, SUMMARIZE_FIELDS } from '../utils/input-fields'
+import { withStrictDates } from '../utils/date-guards'
+import { REPORT_FILTER_SHAPE, SUMMARIZE_SHAPE } from '../utils/input-fields'
 import { csvCell } from '../../shared/utils/export-format'
 import type { ColumnKind } from '../../shared/utils/export-format'
 import { jsonText } from '../utils/json-text'
@@ -133,7 +133,7 @@ export class UsageReportService {
    */
   async summarize(input: SummarizeInput): Promise<UsageSummary[]> {
     assertObject('input', input)
-    const { groupBy, ...filter } = withReadDates(input, SUMMARIZE_FIELDS, ['from', 'to'])
+    const { groupBy, ...filter } = withStrictDates(input, SUMMARIZE_SHAPE, ['from', 'to'])
     assertReadFilter(filter)
     assertGroupBy(groupBy)
     const max = this.options.reporting.maxExportRows
@@ -173,7 +173,7 @@ export class UsageReportService {
     options?: AdminCallOptions
   ): Promise<Readable> {
     const actor = readActorOption(options)
-    const filter = withReadDates(given, REPORT_FILTER_FIELDS, ['from', 'to'])
+    const filter = withStrictDates(given, REPORT_FILTER_SHAPE, ['from', 'to'])
     assertReadFilter(filter)
     const max = this.options.reporting.maxExportRows
     const records = await this.store.query(toLedgerFilter(filter, max + 1))

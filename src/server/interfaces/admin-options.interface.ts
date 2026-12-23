@@ -21,7 +21,7 @@ export interface AdminCallOptions {
  * @param action The admin action performed.
  * @param details The context of the action; never prompt or response text.
  * @param options The `AdminCallOptions` the caller passed, or `undefined`.
- * @returns Once the event was handed over; a failure of the delivery does not reject it, a bad `options.actor` does.
+ * @returns Once the event was handed over; a failure of the delivery does not reject it, a bad `options.actor` or a name the options do not take does.
  */
 export type AiTokensAdminAudit = (
   action: string,
