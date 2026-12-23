@@ -380,32 +380,35 @@ export const NORMALIZED_USAGE_FIELDS: FieldList<NormalizedUsage> = {
 /** A scope a strict call reads: a third name in it is refused. */
 const STRICT_SCOPE_SHAPE: Shape = { fields: SCOPE_FIELDS, strict: true }
 
-/** The shape of a strict input whose `scope` and `beneficiary` are read by the names of a scope. */
-function strictFilter(fields: object, beneficiary: boolean): Shape {
+/** The shape of a strict input whose `scope` is read by the names of a scope. */
+function strictScoped(fields: object): Shape {
+  return { fields, strict: true, nested: { scope: STRICT_SCOPE_SHAPE } }
+}
+
+/** The shape of a strict input whose `scope` and `beneficiary` are both read by the names of a scope. */
+function strictFilter(fields: object): Shape {
   return {
     fields,
     strict: true,
-    nested: beneficiary
-      ? { scope: STRICT_SCOPE_SHAPE, beneficiary: STRICT_SCOPE_SHAPE }
-      : { scope: STRICT_SCOPE_SHAPE }
+    nested: { scope: STRICT_SCOPE_SHAPE, beneficiary: STRICT_SCOPE_SHAPE }
   }
 }
 
 /** A ledger filter, which refuses a name it does not take. */
-export const LEDGER_FILTER_SHAPE: Shape = strictFilter(LEDGER_FILTER_FIELDS, true)
+export const LEDGER_FILTER_SHAPE: Shape = strictFilter(LEDGER_FILTER_FIELDS)
 
 /** The input of a summary, which refuses a name it does not take. */
-export const SUMMARIZE_SHAPE: Shape = strictFilter(SUMMARIZE_FIELDS, true)
+export const SUMMARIZE_SHAPE: Shape = strictFilter(SUMMARIZE_FIELDS)
 
 /** A report filter, which refuses a name it does not take. */
-export const REPORT_FILTER_SHAPE: Shape = strictFilter(REPORT_FILTER_FIELDS, true)
+export const REPORT_FILTER_SHAPE: Shape = strictFilter(REPORT_FILTER_FIELDS)
 
 /**
  * A budget definition, which refuses a name it does not take. `createdAt` is the one name it drops without a refusal: a budget the
  * service returned carries it, and handing that budget back to `upsertBudget` is how a host edits one.
  */
 export const UPSERT_BUDGET_SHAPE: Shape = {
-  ...strictFilter(UPSERT_BUDGET_FIELDS, false),
+  ...strictScoped(UPSERT_BUDGET_FIELDS),
   tolerated: ['createdAt']
 }
 

@@ -115,7 +115,7 @@ export function readShape(
     refuseOtherName(
       input,
       shape.fields,
-      (ownEntry(shape, 'tolerated') as string[] | undefined) ?? [],
+      ownEntry(shape, 'tolerated') as readonly string[] | undefined,
       prefix
     )
   }

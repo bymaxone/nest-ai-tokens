@@ -303,6 +303,37 @@ describe('a third name in a scope a server call reads', () => {
         'scope.'
       ],
       [
+        'a report summary beneficiary',
+        (extra) =>
+          new UsageReportService(new InMemoryLedgerStore(), new InMemoryPricingStore(), {
+            currency: 'USD',
+            reporting: { maxExportRows: 100 }
+          }).summarize({
+            ...WINDOW,
+            groupBy: ['feature'],
+            beneficiary: { ...USER_SCOPE, ...extra }
+          }),
+        'beneficiary.'
+      ],
+      [
+        'a report export scope',
+        (extra) =>
+          new UsageReportService(new InMemoryLedgerStore(), new InMemoryPricingStore(), {
+            currency: 'USD',
+            reporting: { maxExportRows: 100 }
+          }).export({ ...WINDOW, scope: { ...USER_SCOPE, ...extra } }, 'csv'),
+        'scope.'
+      ],
+      [
+        'a report export beneficiary',
+        (extra) =>
+          new UsageReportService(new InMemoryLedgerStore(), new InMemoryPricingStore(), {
+            currency: 'USD',
+            reporting: { maxExportRows: 100 }
+          }).export({ ...WINDOW, beneficiary: { ...USER_SCOPE, ...extra } }, 'csv'),
+        'beneficiary.'
+      ],
+      [
         'a budget scope',
         (extra) =>
           budgetRig((b) =>

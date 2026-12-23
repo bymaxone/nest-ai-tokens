@@ -57,21 +57,21 @@ export function echoableName(name: string): string | undefined {
  *
  * @param input The object the caller passed.
  * @param fields The fields of its type, by name.
- * @param ignored The names the call drops without a refusal.
- * @param prefix Text put before a name in a refusal, as `'grant '` or `'scope.'`.
+ * @param ignored The names the call drops without a refusal, or `undefined` when it drops none.
+ * @param prefix Empty, or text put before a name in a refusal that ends in one separator, as `'grant '` or `'scope.'`.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` naming the name (cut to 64 characters, and only when it may be repeated) or
  * the input when its names cannot be listed.
  */
 export function refuseOtherName(
   input: object,
   fields: object,
-  ignored: readonly string[],
+  ignored: readonly string[] | undefined,
   prefix: string
 ): void {
-  const label = prefix.replace(/[. ]$/u, '') || 'input'
+  const label = prefix.slice(0, -1) || 'input'
   const other = otherNameOf(
     input,
-    (name) => Object.hasOwn(fields, name) || ignored.includes(name),
+    (name) => Object.hasOwn(fields, name) || ignored?.includes(name) === true,
     `${label} could not be read`
   )
   if (other === undefined) return
