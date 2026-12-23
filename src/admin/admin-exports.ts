@@ -206,7 +206,7 @@ interface Release<T> {
 }
 
 /**
- * Records the export and opens its stream. An invalid `options.actor` refuses it before any byte; a failed delivery of the event does not.
+ * Records the export and opens its stream. A bad `options.actor`, or a name the options do not take, refuses it before any byte; a failed delivery of the event does not.
  *
  * @param audit The audit hook.
  * @param options The `AdminCallOptions` the caller passed.

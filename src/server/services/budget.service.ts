@@ -29,8 +29,8 @@ import {
   assertTenant,
   assertTexts
 } from '../utils/argument-guards'
-import { lookupScope, readDate, readOptionalDate, withReadDates } from '../utils/date-guards'
-import { UPSERT_BUDGET_FIELDS } from '../utils/input-fields'
+import { lookupScope, readDate, readOptionalDate, withStrictDates } from '../utils/date-guards'
+import { UPSERT_BUDGET_SHAPE } from '../utils/input-fields'
 import { auditOf, readActor, readActorOption } from '../utils/actor'
 import type { AdminCallOptions } from '../interfaces'
 import { effectivePolicy, isBudgetPolicy } from '../utils/enum-guards'
@@ -135,7 +135,8 @@ export class BudgetService {
 
   /**
    * Create or replace a budget (ADMIN PLANE — §14.4; restrict to privileged roles).
-   * Applies the §10.2 normative validation and emits `ai_tokens.audit`.
+   * Applies the §10.2 normative validation and emits `ai_tokens.audit`. A name the input does not take is refused;
+   * `createdAt`, which a stored budget carries, is tolerated and dropped.
    *
    * @param request The budget definition (`softThresholds`/`policy` default from options).
    * @returns The stored budget.
@@ -143,7 +144,7 @@ export class BudgetService {
    */
   async upsertBudget(request: UpsertBudgetInput): Promise<Budget> {
     assertObject('input', request)
-    const input = withReadDates(request, UPSERT_BUDGET_FIELDS, ['anchorAt', 'expiresAt'])
+    const input = withStrictDates(request, UPSERT_BUDGET_SHAPE, ['anchorAt', 'expiresAt'])
     const actor = readActor(input.actor)
     assertBudgetShape(input)
     assertTenant(input.tenantId)

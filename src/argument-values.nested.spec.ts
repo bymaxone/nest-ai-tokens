@@ -23,6 +23,19 @@ afterAll(() => {
   setRealmGuard(true)
 })
 
+/** The reason a snapshot of `input`, whose one field is `inner`, refuses with; `undefined` when it reads. */
+function innerReason(inner: unknown): string | undefined {
+  try {
+    snapshotOf({ inner }, { inner: true })
+  } catch (error) {
+    const body = (error as AiTokensException).getResponse() as {
+      error: { details?: { reason?: string } }
+    }
+    return body.error.details?.reason
+  }
+  return undefined
+}
+
 describe('a list or an object nested in an input', () => {
   const throwing = (target: unknown[]): unknown[] =>
     new Proxy(target, {
@@ -94,18 +107,13 @@ describe('a list or an object nested in an input', () => {
     expect(reads).toBe(1)
   })
 
-  it('refuses an object that contains itself, and nesting deeper than eight levels', async () => {
-    const { run, args } = await callOf('budgets.upsertBudget')
+  it('refuses an object that contains itself, and nesting deeper than eight levels', () => {
     const loop: Record<string, unknown> = { type: 'user', id: 'u' }
     loop.self = loop
-    at(args, [0]).scope = loop
-    expect(await reasonOf(() => run(args))).toMatch(
-      /^AI_TOKENS_INVALID_CONFIG scope.*could not be read$/
-    )
+    expect(innerReason(loop)).toMatch(/^inner.* could not be read$/)
     let deep: Record<string, unknown> = { type: 'user', id: 'u' }
     for (let level = 0; level < 9; level += 1) deep = { inner: deep }
-    at(args, [0]).scope = deep
-    expect(await reasonOf(() => run(args))).toMatch(/could not be read$/)
+    expect(innerReason(deep)).toMatch(/could not be read$/)
   })
 
   it('keeps the values of honest nested lists and objects', async () => {
@@ -147,14 +155,20 @@ describe('a list or an object nested in an input', () => {
 
   it.each([
     [6, undefined],
-    [7, 'scope.n1.n2.n3.n4.n5.n6.n7 could not be read']
-  ])('reads an object nested %s levels below the scope: %s', async (levels, refusal) => {
-    const { run, args } = await callOf('budgets.upsertBudget')
+    [7, 'inner.n1.n2.n3.n4.n5.n6.n7 could not be read']
+  ])('reads an object nested %s levels below a field: %s', (levels, refusal) => {
     let nested: Record<string, unknown> = {}
     for (let level = levels; level >= 1; level -= 1) nested = { [`n${String(level)}`]: nested }
-    at(args, [0]).scope = { type: 'user', id: 'u', ...nested }
-    const reason = await reasonOf(() => run(args))
-    expect(reason).toBe(refusal === undefined ? undefined : `AI_TOKENS_INVALID_CONFIG ${refusal}`)
+    expect(innerReason({ type: 'user', id: 'u', ...nested })).toBe(refusal)
+  })
+
+  /** A scope of a budget is read by the names of a scope, so a name beyond its two is refused whatever it holds. */
+  it('refuses a name in the scope of a budget, nested or not', async () => {
+    const { run, args } = await callOf('budgets.upsertBudget')
+    at(args, [0]).scope = { type: 'user', id: 'u', n1: { n2: {} } }
+    expect(await reasonOf(() => run(args))).toBe(
+      'AI_TOKENS_INVALID_CONFIG scope.n1 is not a field of this input'
+    )
   })
 
   it('names the element of a list that cannot be read, and the field of a nested object', async () => {
@@ -205,52 +219,56 @@ describe('a list or an object nested in an input', () => {
 
     it.each(HOSTILE_KEYS)(
       'is written as a marker when it holds %s and its getter throws',
-      async (_label, key) => {
-        const { run, args } = await callOf('budgets.upsertBudget')
-        const scope: Record<string, unknown> = { type: 'user', id: 'u' }
-        Object.defineProperty(scope, key, {
+      (_label, key) => {
+        const inner: Record<string, unknown> = { type: 'user', id: 'u' }
+        Object.defineProperty(inner, key, {
           get: (): never => {
             throw new Error('host-private-text')
           },
           enumerable: true
         })
-        at(args, [0]).scope = scope
-        expect(await reasonOf(() => run(args))).toBe(
-          'AI_TOKENS_INVALID_CONFIG scope.<key> could not be read'
-        )
+        expect(innerReason(inner)).toBe('inner.<key> could not be read')
       }
     )
 
     it.each(HOSTILE_KEYS)(
       'is written as a marker when it holds %s and the nesting under it is too deep',
-      async (_label, key) => {
-        const { run, args } = await callOf('budgets.upsertBudget')
+      (_label, key) => {
         let deep: Record<string, unknown> = {}
         for (let level = 0; level < 9; level += 1) deep = { [key]: deep }
-        at(args, [0]).scope = { type: 'user', id: 'u', ...deep }
-        const reason = (await reasonOf(() => run(args))) ?? ''
-        expect(reason).toMatch(/^AI_TOKENS_INVALID_CONFIG scope(\.<key>)+ could not be read$/)
+        const reason = innerReason({ type: 'user', id: 'u', ...deep }) ?? ''
+        expect(reason).toMatch(/^inner(\.<key>)+ could not be read$/)
         expect(reason).not.toContain('SENTINEL')
       }
     )
 
-    it('is written as it is when it is a plain key', async () => {
-      const { run, args } = await callOf('budgets.upsertBudget')
-      const scope: Record<string, unknown> = { type: 'user', id: 'u' }
-      Object.defineProperty(scope, 'plainKey1', {
+    it('is written as it is when it is a plain key', () => {
+      const inner: Record<string, unknown> = { type: 'user', id: 'u' }
+      Object.defineProperty(inner, 'plainKey1', {
         get: (): never => {
           throw new Error('host-private-text')
         },
         enumerable: true
       })
-      at(args, [0]).scope = scope
-      expect(await reasonOf(() => run(args))).toBe(
-        'AI_TOKENS_INVALID_CONFIG scope.plainKey1 could not be read'
-      )
+      expect(innerReason(inner)).toBe('inner.plainKey1 could not be read')
     })
 
-    it('is never read at the top of the input, where fields are read by the names of their type', async () => {
-      const { run, args } = await callOf('budgets.upsertBudget')
+    /** A call that refuses a name its input does not take never repeats one that holds a line break or a control character. */
+    it.each(HOSTILE_KEYS)(
+      'is not repeated by a call that refuses it when it holds %s',
+      async (_label, key) => {
+        const { run, args } = await callOf('budgets.upsertBudget')
+        at(args, [0]).scope = { type: 'user', id: 'u', [key]: 1 }
+        const reason = (await reasonOf(() => run(args))) ?? ''
+        expect(reason).not.toContain('SENTINEL')
+        expect(reason).toMatch(
+          /^AI_TOKENS_INVALID_CONFIG (scope holds a name this input does not take|scope\.k{64} is not a field of this input)$/
+        )
+      }
+    )
+
+    it('is never read at the top of the input of a call that takes only the names of its type', async () => {
+      const { run, args } = await callOf('pricing.resolveRate')
       Object.defineProperty(at(args, [0]), 'bad\nkey SENTINEL', {
         get: (): never => {
           throw new Error('host-private-text')

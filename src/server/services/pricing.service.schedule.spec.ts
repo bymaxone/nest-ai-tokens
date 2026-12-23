@@ -556,13 +556,15 @@ describe('PricingService.seedFromSnapshot — a scheduled price', () => {
     const seeded = (await rows(store))[0]
     if (seeded === undefined) throw new Error('seed row missing')
     const at = NOW + DAY_MS
+    // A stored row carries the `id` and the `effectiveTo` the store gave it, which an upsert does not take.
+    const { id: _id, effectiveTo: _effectiveTo, ...given } = seeded
     await service.upsertPrice({
-      ...seeded,
+      ...given,
       inputNanoUsdPerMillion: 5n,
       effectiveFrom: new Date(at)
     })
     await service.upsertPrice(
-      { ...seeded, inputNanoUsdPerMillion: 6n, effectiveFrom: new Date(at) },
+      { ...given, inputNanoUsdPerMillion: 6n, effectiveFrom: new Date(at) },
       { replaceScheduled: true }
     )
     const before = await rows(store)

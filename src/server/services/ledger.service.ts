@@ -38,8 +38,8 @@ import {
   assertText,
   assertTextList
 } from '../utils/argument-guards'
-import { readOptionalDate, withReadDates } from '../utils/date-guards'
-import { LEDGER_FILTER_FIELDS } from '../utils/input-fields'
+import { readOptionalDate, withStrictDates } from '../utils/date-guards'
+import { LEDGER_FILTER_SHAPE } from '../utils/input-fields'
 import { hashedModelOf } from '../utils/hashed-model'
 import { computePayloadHash } from '../utils/payload-hash'
 import { isLedgerIdempotencyConflict } from './ledger-idempotency-conflict'
@@ -254,7 +254,7 @@ export class LedgerService {
   /** Default the status filter to the balance-contributing statuses when unset. */
   private withBalanceStatuses(filter: LedgerFilter): LedgerFilter {
     assertObject('filter', filter)
-    const clean = withReadDates(filter, LEDGER_FILTER_FIELDS, ['from', 'to'])
+    const clean = withStrictDates(filter, LEDGER_FILTER_SHAPE, ['from', 'to'])
     assertReadFilter(clean)
     assertOptionalCount('limit', clean.limit)
     assertOptionalCount('offset', clean.offset)

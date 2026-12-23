@@ -47,6 +47,10 @@ export interface Shape {
   readonly raw?: readonly string[]
   /** The deepest nesting allowed in the named fields that are copied, where it is not the default of an argument. */
   readonly limits?: Readonly<Record<string, number>>
+  /** Refuse an own name the shape does not list, instead of dropping it; the refusal comes before any field is read. */
+  readonly strict?: true
+  /** The names a strict shape drops without a refusal, because a value the library returned carries them. */
+  readonly tolerated?: readonly string[]
 }
 
 /** The variant of a hold estimate that is rated by model. */
@@ -372,3 +376,59 @@ export const NORMALIZED_USAGE_FIELDS: FieldList<NormalizedUsage> = {
   providerReportedCostNanoUsd: true,
   raw: true
 }
+
+/** A scope a strict call reads: a third name in it is refused. */
+const STRICT_SCOPE_SHAPE: Shape = { fields: SCOPE_FIELDS, strict: true }
+
+/** The shape of a strict input whose `scope` is read by the names of a scope. */
+function strictScoped(fields: object): Shape {
+  return { fields, strict: true, nested: { scope: STRICT_SCOPE_SHAPE } }
+}
+
+/** The shape of a strict input whose `scope` and `beneficiary` are both read by the names of a scope. */
+function strictFilter(fields: object): Shape {
+  return {
+    fields,
+    strict: true,
+    nested: { scope: STRICT_SCOPE_SHAPE, beneficiary: STRICT_SCOPE_SHAPE }
+  }
+}
+
+/** A ledger filter, which refuses a name it does not take. */
+export const LEDGER_FILTER_SHAPE: Shape = strictFilter(LEDGER_FILTER_FIELDS)
+
+/** The input of a summary, which refuses a name it does not take. */
+export const SUMMARIZE_SHAPE: Shape = strictFilter(SUMMARIZE_FIELDS)
+
+/** A report filter, which refuses a name it does not take. */
+export const REPORT_FILTER_SHAPE: Shape = strictFilter(REPORT_FILTER_FIELDS)
+
+/**
+ * A budget definition, which refuses a name it does not take. `createdAt` is the one name it drops without a refusal: a budget the
+ * service returned carries it, and handing that budget back to `upsertBudget` is how a host edits one.
+ */
+export const UPSERT_BUDGET_SHAPE: Shape = {
+  ...strictScoped(UPSERT_BUDGET_FIELDS),
+  tolerated: ['createdAt']
+}
+
+/** The input of a price, which refuses a name it does not take. */
+export const PRICE_SHAPE: Shape = { fields: PRICE_FIELDS, strict: true }
+
+/** The filter of wallet entries, which refuses a name it does not take. */
+export const WALLET_ENTRY_FILTER_SHAPE: Shape = { fields: WALLET_ENTRY_FILTER_FIELDS, strict: true }
+
+/** The options of a balance read, which refuse a name they do not take. */
+export const BALANCE_OPTION_SHAPE: Shape = { fields: BALANCE_OPTION_FIELDS, strict: true }
+
+/** The input of a grant, which refuses a name it does not take. */
+export const GRANT_SHAPE: Shape = { fields: GRANT_FIELDS, strict: true }
+
+/** The input of a debit, which refuses a name it does not take. */
+export const DEBIT_SHAPE: Shape = { fields: DEBIT_FIELDS, strict: true }
+
+/** The input of a refund, which refuses a name it does not take. */
+export const REFUND_SHAPE: Shape = { fields: REFUND_FIELDS, strict: true }
+
+/** The input of an adjustment, which refuses a name it does not take. */
+export const ADJUST_SHAPE: Shape = { fields: ADJUST_FIELDS, strict: true }

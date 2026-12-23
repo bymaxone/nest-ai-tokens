@@ -326,25 +326,45 @@ describe('an object whose getter answers once', () => {
   })
 })
 
+/** The calls that refuse a name their input does not take: they list the keys of that input, once, to find one. */
+const STRICT_ROWS = new Set([
+  'budgets.upsertBudget@0',
+  'wallets.grant@1',
+  'wallets.debit@1',
+  'wallets.refund@1',
+  'wallets.adjust@1',
+  'wallets.getEntries@1',
+  'pricing.upsertPrice@0',
+  'ledger.query@0',
+  'ledger.sumCost@0',
+  'reports.summarize@0'
+])
+
 describe('an input read by the names of its type', () => {
-  /** The fields are read by name, so the keys of the host's object are never listed: a trap for it is never reached. */
-  it.each(SNAPSHOT_ROWS)('does not list the keys of the input of %s at %j', async (name, path) => {
-    const { run, args } = await callOf(name)
-    let listed = 0
-    const original = at(args, path.slice(0, -1))[defined(path.at(-1))] as object
-    setAt(
-      args,
-      path,
-      new Proxy(original, {
-        ownKeys(target) {
-          listed += 1
-          return Reflect.ownKeys(target)
-        }
-      })
-    )
-    await reasonOf(() => run(args))
-    expect(listed).toBe(0)
-  })
+  /**
+   * The fields are read by name, so the keys of the host's object are not listed: a trap for it is never reached. A call that refuses a
+   * name its input does not take lists them once, and no more than once.
+   */
+  it.each(SNAPSHOT_ROWS)(
+    'lists the keys of the input of %s at %j as often as it must',
+    async (name, path) => {
+      const { run, args } = await callOf(name)
+      let listed = 0
+      const original = at(args, path.slice(0, -1))[defined(path.at(-1))] as object
+      setAt(
+        args,
+        path,
+        new Proxy(original, {
+          ownKeys(target) {
+            listed += 1
+            return Reflect.ownKeys(target)
+          }
+        })
+      )
+      await reasonOf(() => run(args))
+      expect(listed).toBe(STRICT_ROWS.has(`${name}@${path.join('.')}`) ? 1 : 0)
+    }
+  )
 })
 
 describe('an input whose fields are accessors of its class', () => {
@@ -472,23 +492,7 @@ describe('an input whose fields are accessors of its class', () => {
     ]
   ]
   const HONEST_CHAINS: readonly (readonly [string, () => object])[] = [
-    [
-      'an ownKeys trap that throws, which is never called',
-      () =>
-        new Proxy(
-          {},
-          {
-            ownKeys: (): never => {
-              throw new Error('host-private-text')
-            }
-          }
-        )
-    ],
     ['a null prototype', () => Object.assign(Object.create(null) as object, { limit: 5 })],
-    [
-      'an own __proto__ key',
-      () => JSON.parse('{"__proto__":{"limit":"many"},"limit":5}') as object
-    ],
     ['a frozen object', () => Object.freeze({ limit: 5 })],
     [
       'a class that holds its fields as getters and a method',
@@ -514,6 +518,33 @@ describe('an input whose fields are accessors of its class', () => {
     const { run, args } = await callOf('wallets.getEntries')
     setAt(args, [1], make())
     expect(await reasonOf(() => run(args))).toBeUndefined()
+  })
+
+  /** A call that lists the names of its input, to refuse one it does not take, refuses an input whose names cannot be listed. */
+  it('refuses an ownKeys trap that throws, naming the input and not the text of the trap', async () => {
+    const { run, args } = await callOf('wallets.getEntries')
+    setAt(
+      args,
+      [1],
+      new Proxy(
+        {},
+        {
+          ownKeys: (): never => {
+            throw new Error('host-private-text')
+          }
+        }
+      )
+    )
+    expect(await reasonOf(() => run(args))).toBe('AI_TOKENS_INVALID_CONFIG input could not be read')
+  })
+
+  /** An own `__proto__` key is a name of the input, not its prototype: it is not a field, so it is refused, and the value it holds is not read. */
+  it('refuses an own __proto__ key as a name the call does not take', async () => {
+    const { run, args } = await callOf('wallets.getEntries')
+    setAt(args, [1], JSON.parse('{"__proto__":{"limit":"many"},"limit":5}') as object)
+    expect(await reasonOf(() => run(args))).toBe(
+      'AI_TOKENS_INVALID_CONFIG __proto__ is not a field of this input'
+    )
   })
 
   it('refuses a getter of the class that throws, naming the field', async () => {
