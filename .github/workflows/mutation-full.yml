@@ -39,13 +39,13 @@ jobs:
       # runners vary 1.8x on the same work (27.3 s to 48.8 s net dry run), and the planner balances by
       # recorded duration without weighing static mutants, so shard times spread widely on equal
       # weights. A ceiling that cuts a shard loses that shard's whole slice, so a slice must finish
-      # well inside it. The slowest shard of twelve took 307 to 338 minutes on four runs of the
-      # ES module suite, run with `maxTestRunnerReuse` 0 and `--no-compilation-cache`, and one
-      # shard was cut at the ceiling after 350 minutes. Eighteen shards give each two thirds of the
+      # well inside it. With twelve shards of the ES module suite, run with `maxTestRunnerReuse` 0 and
+      # `--no-compilation-cache`, the slowest shard took 307 to 332 minutes on the runs that finished,
+      # and one run lost a shard at the 350 minute ceiling. Eighteen shards give each two thirds of the
       # mutants of twelve, which brings a 338 minute shard to about 225 while the plan stays balanced.
       # The ceiling stays at 350, under the hosted limit of 360 minutes, and cannot rise: the shard
-      # count is what is raised when the slowest shard nears it. The reusable workflow accepts up to
-      # twenty shards. Re-measure and move the count when the suite changes.
+      # count is what is raised when the slowest shard nears it. Re-measure and move the count when the
+      # suite changes.
       timeout-minutes: 350
       # A unit spec the mutation run did not run fails the job; the one spec that reads source text
       # instead of executing it is listed with its reason in scripts/mutation-inventory.exempt.json.
