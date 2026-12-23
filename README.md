@@ -594,10 +594,10 @@ another realm and a subclass of `Date` are dates, at the JSON boundary of `toJso
 before any store call, so that a typo such as `limitt` never reads as a limit that was left out: `PricingService.upsertPrice`,
 `LedgerService.query` and `sumCost`, `UsageReportService.summarize` and `export`, `BudgetService.upsertBudget`, and, on `WalletService`,
 `getEntries`, `getBalance`, `getBalanceBreakdown`, `grant`, `debit`, `refund` and `adjust`, including the `scope` inside a filter or a budget
-and the `beneficiary` inside a filter. The reason names the name that was refused, and never repeats one that holds a control or separator character. A
+and the `beneficiary` inside a filter. The reason names the name that was refused, cut to 64 characters, and leaves it out when it holds a control, format or separator character or is not well-formed UTF-16. A
 price read from a store carries `id` and `effectiveTo`, which `upsertPrice` does not take: leave both out before passing it back. A budget
 read from the service carries `createdAt`, the one extra name `upsertBudget` drops without a refusal. `record`, `hold`, `capture`,
-`release` and `reverse` keep reading only the names they list and ignore the rest, as before.
+`release` and `reverse` read only the names they list and ignore the rest.
 
 ---
 

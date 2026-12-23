@@ -109,7 +109,8 @@ export function readShape(
   const ownNested = ownEntry(shape, 'nested')
   const ownRaw = ownEntry(shape, 'raw')
   const ownLimits = ownEntry(shape, 'limits')
-  // A strict shape refuses a name it does not list before it reads any field, so a call that refuses has read nothing of the input.
+  // A strict shape refuses a name it does not list before it reads any field of its own; a `scope` or `beneficiary` nested in it is a shape of
+  // its own and is checked when it is reached, after the fields before it were read.
   if (ownEntry(shape, 'strict') === true) {
     refuseOtherName(
       input,

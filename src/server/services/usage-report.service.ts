@@ -173,6 +173,7 @@ export class UsageReportService {
     options?: AdminCallOptions
   ): Promise<Readable> {
     const actor = readActorOption(options)
+    assertObject('filter', given)
     const filter = withStrictDates(given, REPORT_FILTER_SHAPE, ['from', 'to'])
     assertReadFilter(filter)
     const max = this.options.reporting.maxExportRows

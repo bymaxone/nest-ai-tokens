@@ -259,6 +259,19 @@ describe('a server call refuses a name it does not take', () => {
   })
 })
 
+describe('a usage export whose filter is not an object', () => {
+  it.each([
+    ['a string', 'x'.repeat(1000)],
+    ['an array', []],
+    ['null', null],
+    ['a missing filter', undefined]
+  ])('refuses %s before it reads a name or reaches the store', async (_label, given) => {
+    const rig = reportRig((r) => r.export(given as never, 'csv'))()
+    expect(await refusalOf(() => rig.run({}))).toBe('filter must be an object')
+    expect(rig.calls).toEqual([])
+  })
+})
+
 describe('a third name in a scope a server call reads', () => {
   const SCOPED: readonly [string, (extra: Record<string, unknown>) => Promise<unknown>, string][] =
     [
@@ -396,7 +409,7 @@ describe('the names a server call keeps', () => {
     await expect(budgets.reconcileWindow(stored.id, TENANT, NOW)).resolves.toBeUndefined()
   })
 
-  /** The calls that meter a request read what they list and drop the rest, as they did: a name they do not list is not refused. */
+  /** The calls that meter a request read what they list and drop the rest: a name they do not list is not refused. */
   it.each([
     ['metering.record', [0]],
     ['metering.record', [0, 'context']],
