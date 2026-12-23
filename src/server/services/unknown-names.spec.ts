@@ -272,6 +272,18 @@ describe('a usage export whose filter is not an object', () => {
   })
 })
 
+describe('a budget upsert whose input is not an object', () => {
+  it.each([
+    ['a string', 'x'],
+    ['an array', []],
+    ['null', null]
+  ])('refuses %s and names the input', async (_label, given) => {
+    const rig = budgetRig((b) => b.upsertBudget(given as never))()
+    expect(await refusalOf(() => rig.run({}))).toBe('input must be an object')
+    expect(rig.calls).toEqual([])
+  })
+})
+
 describe('a third name in a scope a server call reads', () => {
   const SCOPED: readonly [string, (extra: Record<string, unknown>) => Promise<unknown>, string][] =
     [
