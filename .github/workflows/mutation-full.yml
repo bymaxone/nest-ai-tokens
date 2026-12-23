@@ -37,25 +37,21 @@ jobs:
       # The ceiling is per shard job. A shard costs about (static mutants x its dry-run seconds x 2.2 +
       # other mutants x 1 s) / test runners, because each static mutant re-runs the whole suite. Hosted
       # runners vary 1.8x on the same work (27.3 s to 48.8 s net dry run), and the planner balances by
-      # test executions without weighing static mutants, so shard times spread widely on equal
-      # weights. Measured on eight shards at concurrency 2: seven finished in 59 to 155 minutes, and
-      # one, holding 2072 mutants against 624 to 1496 in the others, was cut at the ceiling of that run, 200.
-      # A ceiling that cuts a shard loses that shard's whole slice, so a slice must be small enough to
-      # finish well inside it: twelve shards give each about two thirds of the mutants of eight.
-      # Re-measure and move the ceiling when the suite or the shard count changes.
-      # Those times are from the CommonJS suite with a test runner kept for the whole run. The ES module
-      # suite, run with `maxTestRunnerReuse` 0 and `--no-compilation-cache`, was timed on run 49503055299
-      # (twelve shards, all finished, score 100): the shards took 79 to 244 minutes, the slowest 244. The
-      # run before it, with the runner kept (reuse 2), cut one shard at this ceiling and lost another
-      # runner, so it has no score. Twice the slowest shard is 488 minutes, over what a hosted job may
-      # run, so the ceiling stays at 350, under the 360 limit, and what bounds it is the hosted limit.
-      # Move it when the suite or the shard count changes and a run is measured again.
+      # recorded duration without weighing static mutants, so shard times spread widely on equal
+      # weights. A ceiling that cuts a shard loses that shard's whole slice, so a slice must finish
+      # well inside it. The slowest shard of twelve took 307 to 338 minutes on four runs of the
+      # ES module suite, run with `maxTestRunnerReuse` 0 and `--no-compilation-cache`, and one
+      # shard was cut at the ceiling after 350 minutes. Eighteen shards give each two thirds of the
+      # mutants of twelve, which brings a 338 minute shard to about 225 while the plan stays balanced.
+      # The ceiling stays at 350, under the hosted limit of 360 minutes, and cannot rise: the shard
+      # count is what is raised when the slowest shard nears it. The reusable workflow accepts up to
+      # twenty shards. Re-measure and move the count when the suite changes.
       timeout-minutes: 350
       # A unit spec the mutation run did not run fails the job; the one spec that reads source text
       # instead of executing it is listed with its reason in scripts/mutation-inventory.exempt.json.
       inventory: enforce
       inventory-node-options: '--experimental-vm-modules'
-      # Twelve shards at concurrency 2: with the checker, each runs 1 checker and 1 test runner, then
+      # Eighteen shards at concurrency 2: with the checker, each runs 1 checker and 1 test runner, then
       # 2 runners once checking ends. The cold run grows with the suite, so it is split across runners
       # instead of given a longer one. A test runner grows to several GiB over a long run and the
       # hosted runner has 16 GB, so two of them and their parent are what one runner holds. The count
@@ -64,5 +60,5 @@ jobs:
       # The static mutants (368 of the 4,795 tested) each re-run the whole suite. The files with most
       # of them are the seed table (64), argument-guards.ts (50), prisma/sql.ts (34),
       # prototype-guard.ts (34) and store-availability.ts (32).
-      shards: 12
+      shards: 18
       concurrency: 2
