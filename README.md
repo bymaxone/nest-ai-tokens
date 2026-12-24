@@ -149,6 +149,10 @@ installed package:
 - `node_modules/@bymax-one/nest-ai-tokens/dist/prisma/migrations/0005_wallet_entry_order_indexes.sql` — the indexes and the
   foreign key that go with 0004, kept apart because they lock writes while they build. Apply it after 0004, in a quiet
   period on a large ledger; its header says how to build the indexes with `CONCURRENTLY` by hand instead.
+- `node_modules/@bymax-one/nest-ai-tokens/dist/prisma/migrations/0006_pending_holds_and_budget_order_indexes.sql` — two
+  indexes, no column: the pending holds of a wallet owner (what its held amount sums) and a tenant's budgets in their listing
+  order. The store is correct without them and only reads more rows. Apply it after 0005, in a quiet period on a large ledger; its
+  header says how to build them with `CONCURRENTLY` by hand instead.
 - `node_modules/@bymax-one/nest-ai-tokens/dist/prisma/schema.prisma.fragment` — the same models
   for merging into your own Prisma schema if you manage migrations with `prisma migrate`.
 

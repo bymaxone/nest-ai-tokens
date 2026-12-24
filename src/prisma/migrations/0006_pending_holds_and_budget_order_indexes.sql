@@ -1,0 +1,22 @@
+-- ---------------------------------------------------------------------------
+-- Pending holds by owner, and budgets by tenant in their listing order: TWO INDEXES (no column, no constraint).
+--
+--   "ai_usage_records_pending_scope_idx"   (tenantId, scopeType, scopeId) WHERE status = 'pending'. A wallet owner's held amount
+--                                          sums its pending holds; without this index the sum walks the owner's whole history
+--                                          through the (tenantId, scopeType, scopeId, occurredAt) index. Partial, so it holds
+--                                          only the holds that are open and stays small.
+--   "ai_budgets_tenantId_createdAt_id_idx" (tenantId, createdAt, id): the order a tenant's budgets are listed in, so a page of
+--                                          one tenant's budgets reads the index and does not sort the tenant's budgets.
+--
+-- The store is correct without them: the held amount and the budget listing only read more rows.
+--
+-- Locking: CREATE INDEX (without CONCURRENTLY, which cannot run in the implicit transaction of this file) blocks writes to the
+-- table for its duration, and does not block reads. Apply it after 0005, in a quiet period on a large ledger; or create the two
+-- indexes by hand with CREATE INDEX CONCURRENTLY IF NOT EXISTS under other names, outside a transaction, and skip this file.
+--
+-- Rollback (safe at any time):
+--   DROP INDEX IF EXISTS "ai_budgets_tenantId_createdAt_id_idx";
+--   DROP INDEX IF EXISTS "ai_usage_records_pending_scope_idx";
+-- ---------------------------------------------------------------------------
+CREATE INDEX "ai_usage_records_pending_scope_idx" ON "ai_usage_records" ("tenantId", "scopeType", "scopeId") WHERE "status" = 'pending';
+CREATE INDEX "ai_budgets_tenantId_createdAt_id_idx" ON "ai_budgets" ("tenantId", "createdAt", "id");

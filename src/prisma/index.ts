@@ -62,8 +62,11 @@ import type {
   RefundToSourceInput,
   ReplayOptions,
   WalletBalanceBreakdown,
+  WalletEntriesAfterQuery,
   WalletEntryFilter,
-  WalletEntryPage
+  WalletEntryPage,
+  WalletEntryWithUsage,
+  WalletHeld
 } from '../server'
 // By package specifier, not by relative path: entry points are separate
 // bundles, so a relative import would copy the class into this one and the
@@ -111,8 +114,6 @@ import {
   mapUsageRow,
   mapWalletEntryRow,
   mapWalletRow,
-  priceLockKey,
-  insertPriceSql,
   statusAssignments,
   awaitStatement,
   storeError,
@@ -128,13 +129,20 @@ import {
   type BreakdownRow
 } from './balance-statements'
 import { refundWithin } from './refund-to-source'
+import { seedPriceWithin, upsertPriceWithin } from './price-writes'
+import {
+  mapWalletEntryWithUsageRow,
+  mapWalletHeldRow,
+  walletEntriesAfterSql,
+  walletHeldSql,
+  type WalletEntryWithUsageRow,
+  type WalletHeldRow
+} from './wallet-reads-sql'
 import { appendEntryWithin, debitWithin, reconcileWithin } from './wallet-transactions'
 import { untilAborted } from './abortable'
 import {
   activeHoldsSql,
-  closeOpenPriceSql,
   costSummarySql,
-  existingPriceSql,
   expiredHoldsSql,
   pingSql,
   priceHistorySql,
@@ -257,6 +265,13 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     return rows[0] === undefined ? null : mapUsageRow(rows[0])
   }
 
+  async findByIdForTenant(tenantId: string, id: string): Promise<UsageRecord | null> {
+    const rows = await this.prisma.query<UsageRow[]>(
+      sql`SELECT * FROM "ai_usage_records" WHERE "tenantId" = ${tenantId} AND "id" = ${id} LIMIT 1`
+    )
+    return rows[0] === undefined ? null : mapUsageRow(rows[0])
+  }
+
   async findExpiredHolds(
     olderThan: Date,
     limit: number,
@@ -340,23 +355,8 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     }))
   }
 
-  async upsertPriceVersion(
-    input: NewPriceVersion,
-    decide: PriceUpsertDecision
-  ): Promise<PriceVersion> {
-    const serviceTier: ServiceTier = input.serviceTier ?? 'standard'
-    const key = priceLockKey(input.provider, input.model, input.operation, serviceTier)
-    return this.prisma.transaction(async (tx) => {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key})::bigint)`)
-      // Read after the lock, in the same transaction: a writer that held it has committed, so `decide` sees its rows.
-      const history = await tx.query<PriceRow[]>(
-        priceHistorySql(input.provider, input.model, input.operation, serviceTier)
-      )
-      const { effectiveFrom } = decide(history.map(mapPriceRow))
-      await tx.execute(closeOpenPriceSql(input, serviceTier, effectiveFrom))
-      const rows = await tx.query<PriceRow[]>(insertPriceSql(input, serviceTier, effectiveFrom))
-      return mapPriceRow(firstOrThrow(rows))
-    })
+  upsertPriceVersion(input: NewPriceVersion, decide: PriceUpsertDecision): Promise<PriceVersion> {
+    return upsertPriceWithin(this.prisma, input, decide)
   }
 
   /**
@@ -366,17 +366,8 @@ export class PrismaAiTokensStore implements IAiTokensStore {
    * tuple, the loser finds the winner's row and inserts nothing, and the lock is released
    * when the transaction ends rather than when the connection does.
    */
-  async seedPrice(input: NewPriceVersion): Promise<boolean> {
-    const serviceTier: ServiceTier = input.serviceTier ?? 'standard'
-    const effectiveFrom = input.effectiveFrom ?? new Date()
-    const key = priceLockKey(input.provider, input.model, input.operation, serviceTier)
-    return this.prisma.transaction(async (tx) => {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key})::bigint)`)
-      const existing = await tx.query<{ id: string }[]>(existingPriceSql(input, serviceTier))
-      if (existing.length > 0) return false
-      await tx.query(insertPriceSql(input, serviceTier, effectiveFrom))
-      return true
-    })
+  seedPrice(input: NewPriceVersion): Promise<boolean> {
+    return seedPriceWithin(this.prisma, input)
   }
 
   async getPriceHistory(
@@ -595,6 +586,21 @@ export class PrismaAiTokensStore implements IAiTokensStore {
       this.prisma.query<{ total: bigint }[]>(walletEntriesCountSql(where))
     )
     return { entries: entries.map(mapWalletEntryRow), total: Number(counts[0]?.total ?? 0n) }
+  }
+
+  async heldFor(ref: WalletRef): Promise<WalletHeld> {
+    const rows = await this.prisma.query<WalletHeldRow[]>(walletHeldSql(ref))
+    return mapWalletHeldRow(rows[0])
+  }
+
+  async listEntriesAfter(
+    ref: WalletRef,
+    query: WalletEntriesAfterQuery
+  ): Promise<WalletEntryWithUsage[]> {
+    const rows = await this.prisma.query<WalletEntryWithUsageRow[]>(
+      walletEntriesAfterSql(ref, query)
+    )
+    return rows.map(mapWalletEntryWithUsageRow)
   }
 
   async refundToSource(ref: WalletRef, input: RefundToSourceInput): Promise<WalletEntry> {
