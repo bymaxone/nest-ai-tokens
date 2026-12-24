@@ -73,12 +73,8 @@ const BUDGETS = [
   // 68_107 (server) is the measured size plus 30: the bundle measures 68_077.
   // 69_869 (server) is the measured size plus 30: the bundle measures 69_839.
   // 70_206 (server) is the measured size plus 30: the bundle measures 70_176, which includes the store the guard hands its state to the interceptor in.
-  // 70_658 (server) is the measured size plus 30: the bundle measures 70_628, which includes the capability contribution.
-  // 70_688 (server) is the measured size plus 30: the bundle measures 70_658.
-  // 71_206 (server) is the measured size plus 30: the bundle measures 71_176, which includes the optional actor of the admin calls, its checks, and the replay signal of a wallet write.
-  // 75_089 (server) is the measured size (75_059) plus 30: the bundle also holds the reserved wallet key prefixes, the removal answer of a budget and the stored budget a rotation returns.
+  // 75_089 (server) is a ceiling set at the measured size plus 30 when the bundle measured 75_059 (now 75_025): the bundle also holds the reserved wallet key prefixes, the removal answer of a budget and the stored budget a rotation returns.
   { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 75_089 },
-  // 6_378 (shared) is the measured size plus 30: the bundle measures 6_348, which adds the two credit conversions (`nanoUsdToCredits`, `creditsToNanoUsd`) with their argument checks.
   // 5_933 (shared) is the measured size plus 30: the bundle measures 5_903.
   // The server, prisma and redis budgets also hold the refusal of an id that carries a lone surrogate, at each place an id reaches a hash, a lock or a key.
   // 3_830 (redis) is the measured size plus 30: the bundle measures 3_800, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
@@ -98,8 +94,8 @@ const BUDGETS = [
     path: 'dist/observability/index.mjs',
     brotli: 3_612
   },
-  // 17_091 (admin) is the measured size (17_061) plus 30: the bundle holds the reads and the exports, and the actions service with its parsers of money, text, dates and idempotency keys, the shared `isDate` brand test, the reserved key test, the two wallet actions (`grantCredits`, `adjustBalance`) and the three budget actions (`upsertBudget`, `removeBudget`, `rotateBudgetWindow`) with the check of a count cap against the 32-bit column and of a window start against the clock.
-  { name: 'admin (views and actions)', path: 'dist/admin/index.mjs', brotli: 17_091 },
+  // 17_969 (admin) is the measured size (17_939) plus 30: the bundle holds the reads and the exports, and the actions service with its parsers of money, text, dates and idempotency keys, the shared `isDate` brand test, the reserved key test, the two wallet actions (`grantCredits`, `adjustBalance`), the three budget actions (`upsertBudget`, `removeBudget`, `rotateBudgetWindow`) with the check of a count cap against the 32-bit column and of a window start against the clock, the price action (`upsertPrice`) with its rate parsers, and the exported parameter types, which compile to no code but are checked against the member lists at build time.
+  { name: 'admin (views and actions)', path: 'dist/admin/index.mjs', brotli: 17_969 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 }
 ]

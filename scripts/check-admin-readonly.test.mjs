@@ -168,7 +168,7 @@ function serviceMethods() {
 }
 
 describe('every public method of a service is classified', () => {
-  /** A service method in neither list would let an action-less read file write unseen, as `upsertPrice` once did. */
+  /** A service method in neither list would let a read file call a write unseen. */
   it('is a writer or a read, never neither and never both', () => {
     const methods = serviceMethods()
     assert.ok(methods.length > 30, `only ${methods.length} service methods were found`)

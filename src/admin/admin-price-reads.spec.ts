@@ -3,6 +3,7 @@
  * resumed, how a cursor is tied to the read, what a store without the method gets, that a read never writes and that no tenant enters it.
  * @layer test
  */
+import { runInNewContext } from 'node:vm'
 
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import type { IAiTokensStore, PriceVersion } from '@bymax-one/nest-ai-tokens'
@@ -319,6 +320,14 @@ describe('listPrices', () => {
       await listPrices(context(f.store), { cursor })
       expect((queryOf(f, index * 2 + 1).at as Date).getTime()).toBe(edge.getTime())
     }
+  })
+
+  /** A Date made in another realm is an instant like any other. */
+  it('takes the instant asked for from another realm', async () => {
+    const f = fake(false, [price('p1')])
+    const at = runInNewContext('new Date(1782864000000)') as Date
+    const page = await listPrices(context(f.store), { at })
+    expect(page.items).toHaveLength(1)
   })
 
   /** A cursor made for one instant is not a cursor of another: the instant asked for is part of the fingerprint. */
