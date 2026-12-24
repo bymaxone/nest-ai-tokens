@@ -695,7 +695,7 @@ describe('budget actions: a throwing audit sink and another tenant', () => {
     expect(await store.findBudgetById?.({ tenantId: 't1', id: 'b-1' })).toBeDefined()
     await expect(
       actions.removeBudget({ tenantId: 't1', budgetId: 'b-1', actor: 'op-1' })
-    ).resolves.toBeDefined()
+    ).resolves.toEqual({ budgetId: 'b-1', removed: true })
     expect(await store.findBudgetById?.({ tenantId: 't1', id: 'b-1' })).toBeNull()
     expect(named(audits)).toEqual([
       'ai_tokens.budget.upserted',
@@ -720,7 +720,7 @@ describe('budget actions: a throwing audit sink and another tenant', () => {
         actor: 'op-1'
       })
     )
-    expect(refusal(error).code).toBeDefined()
+    expect(refusal(error).code).toBe('AI_TOKENS_INVALID_CONFIG')
     expect([writes, audits]).toEqual([[], []])
     expect(await store.findBudgetById?.({ tenantId: 't2', id: 'b-1' })).toEqual(before)
     expect(await store.getWindow?.(before as never, new Date())).toEqual(windowBefore)
