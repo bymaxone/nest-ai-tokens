@@ -28,16 +28,18 @@ We aim to acknowledge receipt within 2 business days and provide a resolution ti
 
 The following operations mutate billing state and MUST be guarded by a host-side admin check:
 
-| Method                         | Risk                              |
-| ------------------------------ | --------------------------------- |
-| `WalletService.grant()`        | Creates credits from nothing      |
-| `WalletService.adjust()`       | Corrects a wallet balance         |
-| `PricingService.upsertPrice()` | Changes what future calls cost    |
-| `BudgetService.upsertBudget()` | Creates or raises spending limits |
-| `BudgetService.removeBudget()` | Removes enforcement               |
-| `BudgetService.rotateWindow()` | Resets usage counters             |
-| `MeteringService.reverse()`    | Compensation + credit refund      |
-| `UsageReportService.export()`  | Bulk read of billing data         |
+| Method                                        | Risk                              |
+| --------------------------------------------- | --------------------------------- |
+| `WalletService.grant()`                       | Creates credits from nothing      |
+| `WalletService.adjust()`                      | Corrects a wallet balance         |
+| `AiTokensAdminActionsService.grantCredits()`  | Creates credits from nothing      |
+| `AiTokensAdminActionsService.adjustBalance()` | Corrects a wallet balance         |
+| `PricingService.upsertPrice()`                | Changes what future calls cost    |
+| `BudgetService.upsertBudget()`                | Creates or raises spending limits |
+| `BudgetService.removeBudget()`                | Removes enforcement               |
+| `BudgetService.rotateWindow()`                | Resets usage counters             |
+| `MeteringService.reverse()`                   | Compensation + credit refund      |
+| `UsageReportService.export()`                 | Bulk read of billing data         |
 
 Every admin-plane mutation emits an `ai_tokens.audit` event with actor propagation via `requestedBy`.
 

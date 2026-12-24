@@ -40,7 +40,12 @@ const distDir =
  */
 const OWNED = {
   // The admin module and its read service: the root bundle does not export either, and a host injects them by class.
-  admin: ['AiTokensAdminService', 'BymaxAiTokensAdminModule', 'ExportSlots'],
+  admin: [
+    'AiTokensAdminService',
+    'AiTokensAdminActionsService',
+    'BymaxAiTokensAdminModule',
+    'ExportSlots'
+  ],
   // `Sql`, `SqlClient` and `SqlExecutor` are the adapter's own statement type and executors: nothing outside
   // this bundle receives one, so nothing checks `instanceof` against it, and the bundle must carry them.
   // `BudgetApplications` and `RefusedByLimit` are the keyed budget movements and the signal that rolls a refused

@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { WRITES, checkText } from './check-admin-readonly.mjs'
+import { ACTION_WRITES, WRITES, checkText } from './check-admin-readonly.mjs'
 
 /** Limits on every child process; a hung one is killed outright. */
 const CHILD_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' }
@@ -185,14 +185,40 @@ describe('the command', () => {
     assert.match(result.stdout, /1 admin source file/)
   })
 
-  /** A spec may call a writer to set up its fixture, and the actions directory is where writes belong. */
-  it('skips specs and the actions directory', () => {
+  /** A spec may call a writer to set up its fixture, and the actions directory may call the writes it is allowed. */
+  it('skips specs and lets an action call an allowed write', () => {
     const root = repository({
       'src/admin/ok.ts': 'export const f = 1\n',
       'src/admin/ok.spec.ts': 'store.append(1)\n',
-      'src/admin/actions/do.ts': 'wallet.grant(1)\n'
+      'src/admin/actions/do.ts': 'wallet.grant(1)\nwallet.adjust(2)\n',
+      'src/admin/actions/do.spec.ts': 'store.append(1)\n'
     })
     assert.equal(gate('--root', root).status, 0)
+  })
+
+  /** An action that calls a write off the list fails, whether it is a service method or a store port method. */
+  it('fails an action that calls a write that is not allowed', () => {
+    for (const call of ['wallet.debit(1)', 'store.append(1)', "wallet['refund'](1)"]) {
+      const root = repository({
+        'src/admin/ok.ts': 'export const f = 1\n',
+        'src/admin/actions/bad.ts': `export const f = () => {\n  return ${call}\n}\n`
+      })
+      const result = gate('--root', root)
+      assert.equal(result.status, 1, call)
+      assert.match(
+        result.stderr,
+        /src\/admin\/actions\/bad\.ts:2 calls \w+\(\).*an action may call only grant, adjust/,
+        call
+      )
+    }
+  })
+
+  /** The allowed list is the two wallet writes of this stage, and nothing else. */
+  it('allows only grant and adjust in an action', () => {
+    assert.deepEqual([...ACTION_WRITES].sort(), ['adjust', 'grant'])
+    assert.deepEqual(checkText('a.ts', 'w.grant(1)\nw.adjust(1)\nw.hold(1)', ACTION_WRITES), [
+      { line: 3, method: 'hold' }
+    ])
   })
 
   /** No admin source at all is the wrong directory, never a clean result. */

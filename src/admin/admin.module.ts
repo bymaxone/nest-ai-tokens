@@ -1,5 +1,5 @@
 /**
- * @fileoverview The admin module: read-only views over a running `BymaxAiTokensModule`. It must be imported next to that module, which
+ * @fileoverview The admin module: read-only views and validated actions over a running `BymaxAiTokensModule`. It must be imported next to that module, which
  * is global, and it validates its own options at boot.
  * @layer admin
  */
@@ -10,6 +10,7 @@ import type { ResolvedAiTokensOptions } from '@bymax-one/nest-ai-tokens'
 import { resolveAdminOptions } from './admin-options'
 import type { AiTokensAdminOptions } from './admin-options'
 import { BYMAX_AI_TOKENS_ADMIN_OPTIONS } from './admin.constants'
+import { AiTokensAdminActionsService } from './actions/admin-actions.service'
 import { AiTokensAdminService } from './admin.service'
 
 /** Options of the admin module: the read options, and where the module is visible. */
@@ -40,10 +41,10 @@ function resolve(
 
 /** The service and its resolved options. */
 function coreProviders(options: Provider): Provider[] {
-  return [options, AiTokensAdminService]
+  return [options, AiTokensAdminService, AiTokensAdminActionsService]
 }
 
-/** Read-only admin views over the metering module. */
+/** Admin views over the metering module (`AiTokensAdminService`, read-only) and its validated actions (`AiTokensAdminActionsService`). */
 @Module({})
 export class BymaxAiTokensAdminModule {
   /**
@@ -61,7 +62,7 @@ export class BymaxAiTokensAdminModule {
         useFactory: (main: ResolvedAiTokensOptions) => resolve(options, main),
         inject: [BYMAX_AI_TOKENS_OPTIONS]
       }),
-      exports: [AiTokensAdminService]
+      exports: [AiTokensAdminService, AiTokensAdminActionsService]
     }
   }
 
@@ -82,7 +83,7 @@ export class BymaxAiTokensAdminModule {
           resolve(await async.useFactory(...args), main),
         inject: [BYMAX_AI_TOKENS_OPTIONS, ...(async.inject ?? [])]
       }),
-      exports: [AiTokensAdminService]
+      exports: [AiTokensAdminService, AiTokensAdminActionsService]
     }
   }
 }
