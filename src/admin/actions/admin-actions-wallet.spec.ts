@@ -4,6 +4,7 @@
  * @layer test
  */
 
+import { runInNewContext } from 'node:vm'
 import { Test } from '@nestjs/testing'
 import { BymaxAiTokensModule } from '@bymax-one/nest-ai-tokens'
 import type { AiTokensEvent, AiTokensException, IAiTokensStore } from '@bymax-one/nest-ai-tokens'
@@ -104,6 +105,10 @@ async function boot(options: { wallets?: boolean; throwing?: boolean } = {}): Pr
   }
 }
 
+/** The first and the last instant the wallet service accepts: the start of the year 1 and the end of the year 9999. */
+const FIRST_SUPPORTED_MS = -62_135_596_800_000
+const LAST_SUPPORTED_MS = 253_402_300_799_999
+
 const OWNER = { type: 'tenant', id: 't1' }
 
 /** A grant's parameters, with `over` replacing members and `undefined` removing one. */
@@ -203,6 +208,9 @@ const GRANT_REFUSALS: readonly Row[] = [
   ['effectiveAt', 'a string', '2030-01-01'],
   ['expiresAt', 'a date in the past', new Date(0)],
   ['expiresAt', 'an invalid date', new Date(Number.NaN)],
+  ['effectiveAt', 'a date before the year 1', new Date(FIRST_SUPPORTED_MS - 1)],
+  ['effectiveAt', 'a date after the year 9999', new Date(LAST_SUPPORTED_MS + 1)],
+  ['expiresAt', 'a date after the year 9999', new Date(LAST_SUPPORTED_MS + 1)],
   [
     'expiresAt',
     'a date not after effectiveAt',
@@ -258,6 +266,52 @@ describe('grantCredits', () => {
       })
     )
     expect(dated.effectiveAt).toBe(later.toISOString())
+  })
+
+  /** The first and the last supported instant are accepted, as the wallet service accepts them. */
+  it('accepts an effective date and an expiry at the ends of the supported range', async () => {
+    const { actions } = await boot()
+    await expect(
+      actions.grantCredits(
+        grant({
+          effectiveAt: new Date(FIRST_SUPPORTED_MS),
+          expiresAt: new Date(LAST_SUPPORTED_MS)
+        })
+      )
+    ).resolves.toMatchObject({ kind: 'grant' })
+  })
+
+  /** Something that only looks like a date is a refusal, never a raw error from reading it. */
+  it.each([
+    ['a proxy of a date', () => new Proxy(new Date('2031-01-01'), {})],
+    ['an object that only inherits from Date', () => Object.create(Date.prototype) as unknown]
+  ])('refuses %s as an expiry, naming the member', async (_what, make) => {
+    const { actions, calls, audits } = await boot()
+    const error = await actions
+      .grantCredits(grant({ expiresAt: make() }))
+      .catch((e: unknown): unknown => e)
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'expiresAt' })
+    expect(calls()).toBe(0)
+    expect(audits).toHaveLength(0)
+  })
+
+  /** A date from another realm, and a subclass whose own getTime throws, are dates: the intrinsic reads them. */
+  it.each([
+    ['a date from another realm', () => runInNewContext('new Date("2031-01-01")') as unknown],
+    [
+      'a date whose subclass throws from getTime',
+      () =>
+        new (class extends Date {
+          override getTime(): number {
+            throw new Error('getTime')
+          }
+        })('2031-01-01')
+    ]
+  ])('accepts %s as an expiry', async (_what, make) => {
+    const { actions } = await boot()
+    await expect(actions.grantCredits(grant({ expiresAt: make() }))).resolves.toMatchObject({
+      kind: 'grant'
+    })
   })
 
   /** A priority is any 32-bit whole number, both ends included. */

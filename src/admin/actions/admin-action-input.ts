@@ -7,6 +7,7 @@
 
 import { creditsToNanoUsd } from '@bymax-one/nest-ai-tokens'
 import { invalid, text } from '../admin-validation'
+import { isDate } from '../../shared/utils/is-date'
 
 /** The longest reason, in UTF-16 code units, counted after the text is trimmed. */
 export const MAX_REASON_LENGTH = 500
@@ -14,6 +15,10 @@ export const MAX_REASON_LENGTH = 500
 /** The largest and smallest signed 64-bit amount, which no stored amount may pass. */
 const MAX_AMOUNT = 9_223_372_036_854_775_807n
 const MIN_AMOUNT = -MAX_AMOUNT - 1n
+
+/** The first instant, 0001-01-01T00:00:00.000Z, and the last, 9999-12-31T23:59:59.999Z, that a date may name, in milliseconds. */
+const FIRST_INSTANT = -62_135_596_800_000
+const LAST_INSTANT = 253_402_300_799_999
 
 /** The largest priority a grant holds, a signed 32-bit integer. */
 const MAX_PRIORITY = 2_147_483_647
@@ -106,12 +111,12 @@ export function money(argument: string, value: unknown, creditRateNanoUsd: bigin
  * @param argument The parameter name, for the refusal.
  * @param value What the caller gave, or `undefined`.
  * @returns A copy of the date, or `undefined`.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `argument` for anything but a valid `Date`.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `argument` for anything but a valid `Date` from the year 1 to the year 9999.
  */
 export function optionalInstant(argument: string, value: unknown): Date | undefined {
   if (value === undefined) return undefined
-  const time = value instanceof Date ? value.getTime() : Number.NaN
-  if (Number.isNaN(time)) throw invalid(argument)
+  const time = isDate(value) ? Date.prototype.getTime.call(value) : Number.NaN
+  if (Number.isNaN(time) || time < FIRST_INSTANT || time > LAST_INSTANT) throw invalid(argument)
   return new Date(time)
 }
 
