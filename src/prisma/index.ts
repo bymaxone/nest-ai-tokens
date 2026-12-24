@@ -355,7 +355,10 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     }))
   }
 
-  upsertPriceVersion(input: NewPriceVersion, decide: PriceUpsertDecision): Promise<PriceVersion> {
+  async upsertPriceVersion(
+    input: NewPriceVersion,
+    decide: PriceUpsertDecision
+  ): Promise<PriceVersion> {
     return upsertPriceWithin(this.prisma, input, decide)
   }
 
@@ -366,7 +369,7 @@ export class PrismaAiTokensStore implements IAiTokensStore {
    * tuple, the loser finds the winner's row and inserts nothing, and the lock is released
    * when the transaction ends rather than when the connection does.
    */
-  seedPrice(input: NewPriceVersion): Promise<boolean> {
+  async seedPrice(input: NewPriceVersion): Promise<boolean> {
     return seedPriceWithin(this.prisma, input)
   }
 

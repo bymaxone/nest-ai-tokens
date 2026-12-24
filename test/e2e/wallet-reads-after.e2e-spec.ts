@@ -1,22 +1,25 @@
 /**
  * @fileoverview E2E: the three reads the admin screens use, against a real PostgreSQL. The held amount of an owner equals what its holds
  * debited and stops at the owner and the tenant; a usage record is found only inside its tenant; a page of entries resumes from a position
- * in both directions across rows written before migration 0004 (no sequence), and the two new indexes serve the statements they were made for.
+ * in both directions across rows written before migration 0004 (no sequence), and the pending-hold index of migration 0006 serves the held
+ * amount and the order index of the entries serves each resumed position. (The budget index of 0006 belongs to the budget listing.)
  * @layer test
  */
 
 import type { HoldEstimate, WalletRef } from '@bymax-one/nest-ai-tokens'
 import { grantEntry } from '../contracts/wallet-store.contract'
+import { usageRecord } from '../fakes/budget-fixtures'
 import {
   bootMeteringModule,
   e2eContext,
+  e2eUsage,
   grantWallet,
   seedPrice,
   startPostgres,
   type Booted,
   type PostgresFixture
 } from './harness'
-import { walletHeldSql } from '../../src/prisma/wallet-reads-sql'
+import { walletEntriesAfterSql, walletHeldSql } from '../../src/prisma/wallet-reads-sql'
 
 const ESTIMATE: HoldEstimate = {
   provider: 'openai',
@@ -45,9 +48,35 @@ async function balanceOf(ref: WalletRef): Promise<bigint> {
 }
 
 describe('heldFor and findByIdForTenant against PostgreSQL', () => {
-  /** Invariant: what an owner has held is exactly what its open holds took from the wallet, and a settled or released hold holds nothing. */
-  it('equals the wallet debit of the open holds and drops a hold once it is released or captured', async () => {
+  /** Invariant: what an owner has held is exactly what its open, enforced holds took from the wallet; a released, a captured, an unenforced and a system hold hold nothing. */
+  it('equals the wallet debit of the open holds and counts only the enforced, non-system, pending ones', async () => {
     await expect(pg.store.heldFor(OWNER)).resolves.toEqual({ nanoUsd: 0n, count: 0 })
+    // Pending records of the owner's scope that never reserved the wallet: not enforced, and a system cost.
+    await pg.store.append(
+      usageRecord({
+        tenantId: 'e2e',
+        scope: { type: 'user', id: 'u1' },
+        status: 'pending',
+        enforced: false,
+        billedCostNanoUsd: 999n,
+        idempotencyKey: 'held-unenforced'
+      }),
+      'hash'
+    )
+    await pg.store.append(
+      usageRecord({
+        tenantId: 'e2e',
+        scope: { type: 'user', id: 'u1' },
+        status: 'pending',
+        isSystemCost: true,
+        enforced: false,
+        billedCostNanoUsd: 777n,
+        idempotencyKey: 'held-system'
+      }),
+      'hash'
+    )
+    await expect(pg.store.heldFor(OWNER)).resolves.toEqual({ nanoUsd: 0n, count: 0 })
+
     const before = await balanceOf(OWNER)
     const first = await app.metering.hold(e2eContext({ idempotencyKey: 'held-1' }), ESTIMATE)
     const second = await app.metering.hold(e2eContext({ idempotencyKey: 'held-2' }), ESTIMATE)
@@ -61,7 +90,11 @@ describe('heldFor and findByIdForTenant against PostgreSQL', () => {
       nanoUsd: second.estimatedCostNanoUsd,
       count: 1
     })
-    await app.metering.release(second, e2eContext(), 'released by the test')
+    await app.metering.capture(
+      second,
+      e2eContext(),
+      e2eUsage({ inputTokens: 400, outputTokens: 100 })
+    )
     await expect(pg.store.heldFor(OWNER)).resolves.toEqual({ nanoUsd: 0n, count: 0 })
   })
 
@@ -172,4 +205,119 @@ describe('listEntriesAfter against PostgreSQL', () => {
     })
     expect(plan).toContain('ai_usage_records_pending_scope_idx')
   })
+})
+
+describe('the usage of an entry against PostgreSQL', () => {
+  const OWNER_P2: WalletRef = { tenantId: 'pager', ownerType: 'user', ownerId: 'p2' }
+
+  /** Invariant: an entry carries the usage of its own tenant's record, and a record of another tenant is never joined. */
+  it('joins the usage record of the same tenant and none of another tenant', async () => {
+    const own = await pg.store.append(
+      usageRecord({
+        tenantId: 'pager',
+        scope: { type: 'user', id: 'p2' },
+        feature: 'f-own',
+        totalTokens: 123,
+        idempotencyKey: 'u-own'
+      }),
+      'hash'
+    )
+    const foreign = await pg.store.append(
+      usageRecord({ tenantId: 'pager-other', feature: 'f-foreign', idempotencyKey: 'u-foreign' }),
+      'hash'
+    )
+    await pg.store.appendEntry(OWNER_P2, grantEntry({ idempotencyKey: 'plain', amountNanoUsd: 1n }))
+    await pg.store.appendEntry(
+      OWNER_P2,
+      grantEntry({ idempotencyKey: 'with-own', amountNanoUsd: 1n, usageRecordId: own.id })
+    )
+    await pg.store.appendEntry(
+      OWNER_P2,
+      grantEntry({ idempotencyKey: 'with-foreign', amountNanoUsd: 1n, usageRecordId: foreign.id })
+    )
+    const rows = await pg.store.listEntriesAfter(OWNER_P2, { order: 'asc', limit: 10 })
+    const usageOf = (key: string): unknown =>
+      rows.find((row) => row.entry.idempotencyKey === key)?.usage
+    expect(usageOf('with-own')).toEqual({
+      recordId: own.id,
+      feature: 'f-own',
+      provider: 'openai',
+      model: 'gpt-5',
+      operation: 'chat',
+      totalTokens: 123
+    })
+    expect(usageOf('with-foreign')).toBeNull()
+    expect(usageOf('plain')).toBeNull()
+    expect(rows.map((row) => row.entry.idempotencyKey)).toEqual([
+      'plain',
+      'with-own',
+      'with-foreign'
+    ])
+  })
+})
+
+describe('the index of each resumed position against PostgreSQL', () => {
+  const REF: WalletRef = { tenantId: 'plans', ownerType: 'user', ownerId: 'o' }
+  const AT = new Date('2026-01-02T00:00:00.000Z')
+
+  beforeAll(async () => {
+    // A wallet large enough for the planner to prefer its indexes: 20 entries written before migration 0004 (no seq) and 20 000 after.
+    await pg.prisma.$executeRawUnsafe(
+      `INSERT INTO "ai_wallets" ("id","tenantId","ownerType","ownerId","balanceNanoUsd") VALUES ('plans-w','plans','user','o',0)`
+    )
+    await pg.prisma.$executeRawUnsafe(
+      `INSERT INTO "ai_wallet_entries" ("id","walletId","type","amountNanoUsd","idempotencyKey","createdAt","seq")
+       SELECT 'pe'||g,'plans-w','grant',1,'pk'||g, now() - (g||' seconds')::interval, CASE WHEN g<=20 THEN NULL ELSE g END
+       FROM generate_series(1,20020) g`
+    )
+    await pg.prisma.$executeRawUnsafe('ANALYZE "ai_wallet_entries"')
+  }, 120_000)
+
+  async function planOf(order: 'asc' | 'desc', seq: bigint | null): Promise<string> {
+    const statement = walletEntriesAfterSql(REF, {
+      order,
+      limit: 25,
+      after: { seq, createdAt: AT, id: 'e-position' }
+    })
+    return pg.prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('SET LOCAL enable_seqscan = off')
+      const rows = await tx.$queryRawUnsafe<Record<string, string>[]>(
+        `EXPLAIN ${statement.text}`,
+        ...statement.values
+      )
+      return rows.map((row) => Object.values(row).join(' ')).join('\n')
+    })
+  }
+
+  /** Invariant: a page resumed at a sequenced position is bounded by that position's seq in the (walletId, seq) index and reads no table scan. */
+  it.each([
+    ['asc', />/],
+    ['desc', /</]
+  ] as const)(
+    'serves a %s page resumed after a sequenced entry by a bounded seq condition',
+    async (order, bound) => {
+      const plan = await planOf(order, 10_000n)
+      expect(plan).not.toContain('Seq Scan on ai_wallet_entries')
+      expect(plan).toMatch(/Index Scan( Backward)? using "ai_wallet_entries_walletId_seq_key"/)
+      const condition = plan
+        .split('\n')
+        .find((line) => line.includes('Index Cond') && line.includes('seq'))
+      expect(condition).toMatch(new RegExp(`seq ${bound.source} '10000'`))
+    }
+  )
+
+  /** Invariant: a page resumed at an entry without a seq reads those entries through the order index, bounded by the position's (createdAt, id). */
+  it.each([
+    ['asc', />/],
+    ['desc', /</]
+  ] as const)(
+    'serves a %s page resumed after an entry without a seq from the order index',
+    async (order, bound) => {
+      const plan = await planOf(order, null)
+      expect(plan).not.toContain('Seq Scan on ai_wallet_entries')
+      expect(plan).toContain('Index Scan using ai_wallet_entries_order_idx')
+      const condition = plan.split('\n').find((line) => line.includes('ROW("createdAt", id)'))
+      expect(condition).toMatch(new RegExp(`ROW\\("createdAt", id\\) ${bound.source} ROW`))
+    }
+  )
 })

@@ -13,15 +13,28 @@ import type {
 import { mapWalletEntryRow, walletEntryOrderSql, type WalletEntryRow } from './adapter-sql'
 import { join, sql, type Sql } from './sql'
 
-/** A wallet entry row with the columns of the usage record it points at, `NULL` all together when it points at none. */
-export interface WalletEntryWithUsageRow extends WalletEntryRow {
-  usageFeature: string | null
-  usageProvider: string | null
-  usageModel: string | null
-  usageOperation: string | null
-  usageTotalTokens: number | null
-  usageRowId: string | null
+/** The usage columns of a row whose entry points at no usage record, or at one the join did not find: all of them `NULL` together. */
+interface NoUsageColumns {
+  usageRowId: null
+  usageFeature: null
+  usageProvider: null
+  usageModel: null
+  usageOperation: null
+  usageTotalTokens: null
 }
+
+/** The usage columns of a row whose join found its record. Each column is `NOT NULL` in `ai_usage_records` (migration 0001), so all are set. */
+interface FoundUsageColumns {
+  usageRowId: string
+  usageFeature: string
+  usageProvider: string
+  usageModel: string
+  usageOperation: AiOperation
+  usageTotalTokens: number
+}
+
+/** A wallet entry row with the usage record it points at: every usage column set, or every usage column `NULL`. */
+export type WalletEntryWithUsageRow = WalletEntryRow & (FoundUsageColumns | NoUsageColumns)
 
 /** What the sum of an owner's pending holds returns. */
 export interface WalletHeldRow {
@@ -74,7 +87,8 @@ const DESCENDING_SEQ = sql`"seq" DESC, "createdAt" DESC, "id" DESC`
  * The page's rows, at most `limit`, in the order of the entries. The order is `seq` with the rows that have none (written before migration
  * 0004) first when ascending and last when descending. One predicate over that order cannot use the index, so a position is read as at most
  * two branches that can: the rows after it among those that have a `seq`, and the rows that have none. `seq` is unique inside a wallet, so a
- * position that has one needs no tie-break on the other columns.
+ * position that has one needs no tie-break on the other columns. The rows with a `seq` are read through the unique index on `(walletId, seq)`,
+ * bounded by the position's `seq`; the rows without one through `ai_wallet_entries_order_idx`, bounded by the position's `(createdAt, id)`.
  */
 function pageSql(parts: Sql[], query: WalletEntriesAfterQuery): Sql {
   const { limit, after } = query
@@ -125,11 +139,11 @@ export function mapWalletEntryWithUsageRow(row: WalletEntryWithUsageRow): Wallet
       ? null
       : {
           recordId: row.usageRowId,
-          feature: row.usageFeature ?? '',
-          provider: row.usageProvider ?? '',
-          model: row.usageModel ?? '',
-          operation: (row.usageOperation ?? '') as AiOperation,
-          totalTokens: row.usageTotalTokens ?? 0
+          feature: row.usageFeature,
+          provider: row.usageProvider,
+          model: row.usageModel,
+          operation: row.usageOperation,
+          totalTokens: row.usageTotalTokens
         }
   return { entry: mapWalletEntryRow(row), usage }
 }

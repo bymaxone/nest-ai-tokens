@@ -25,14 +25,14 @@ import { sql } from './sql'
  * @param decide Chooses the effective start from the history read under the lock.
  * @returns The saved version.
  */
-export function upsertPriceWithin(
+export async function upsertPriceWithin(
   prisma: SqlClient,
   input: NewPriceVersion,
   decide: PriceUpsertDecision
 ): Promise<PriceVersion> {
   const serviceTier: ServiceTier = input.serviceTier ?? 'standard'
   const key = priceLockKey(input.provider, input.model, input.operation, serviceTier)
-  return prisma.transaction(async (tx) => {
+  return await prisma.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key})::bigint)`)
     // Read after the lock, in the same transaction: a writer that held it has committed, so `decide` sees its rows.
     const history = await tx.query<PriceRow[]>(
@@ -52,11 +52,11 @@ export function upsertPriceWithin(
  * @param input The price to seed.
  * @returns Whether a row was inserted.
  */
-export function seedPriceWithin(prisma: SqlClient, input: NewPriceVersion): Promise<boolean> {
+export async function seedPriceWithin(prisma: SqlClient, input: NewPriceVersion): Promise<boolean> {
   const serviceTier: ServiceTier = input.serviceTier ?? 'standard'
   const effectiveFrom = input.effectiveFrom ?? new Date()
   const key = priceLockKey(input.provider, input.model, input.operation, serviceTier)
-  return prisma.transaction(async (tx) => {
+  return await prisma.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key})::bigint)`)
     const existing = await tx.query<{ id: string }[]>(existingPriceSql(input, serviceTier))
     if (existing.length > 0) return false
