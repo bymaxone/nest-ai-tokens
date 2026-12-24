@@ -274,6 +274,15 @@ describe('budget actions: upsertBudget', () => {
     expect(refusal(error).code).toBe('AI_TOKENS_FEATURE_DISABLED')
     expect(writes).toEqual([])
   })
+
+  /** A module whose read options turn budgets off refuses even with the service present. */
+  it('is disabled while the read options say budgets are off', async () => {
+    const { actions, writes } = await boot()
+    Reflect.set(Reflect.get(actions, 'budget') as object, 'read', { budgets: { enabled: false } })
+    const error = await refused(actions.upsertBudget(save()))
+    expect(refusal(error).code).toBe('AI_TOKENS_FEATURE_DISABLED')
+    expect(writes).toEqual([])
+  })
 })
 
 describe('budget actions: a window that cannot be read', () => {
