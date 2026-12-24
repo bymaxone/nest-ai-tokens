@@ -10,6 +10,10 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Added
+
+- `AiTokensAdminActionsService` from `@bymax-one/nest-ai-tokens/admin`, the first writes of the admin plane (#404, part 1): `grantCredits(params)` and `adjustBalance(params)`. Each takes one object (`tenantId`, `owner`, `amount`, `reason`, `idempotencyKey`, `actor`; `grantCredits` also takes `priority`, `effectiveAt` and `expiresAt`), refuses a name it does not take, and returns the entry as a `WalletEntryView`. `amount` is `{ nanoUsd }` (a decimal string) or `{ credits }` (a decimal string, converted with the wallet rate), never a number; `0` and `-0` are refused, and a grant must be positive. A bad value is refused with `AI_TOKENS_INVALID_QUERY` and `details.argument`, before any store call or audit event; a refusal that depends on stored state keeps the code the wallet service gives it. A replay of the same key and payload returns the stored entry and records no second event. The module has no controller and no guard: mount the service behind your own authorization and read `actor` from your verified session, never from a request body. **Apply:** nothing changes unless you inject the service; with `wallets` off the actions answer `AI_TOKENS_FEATURE_DISABLED`.
+
 ### Changed
 
 - An admin export holds its rows as the values of their cells, one buffer for each page it reads, and parses one page at a time as the stream is read (#459), and the bytes of the stream are the same as before. **Apply:** none.

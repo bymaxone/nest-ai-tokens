@@ -4,7 +4,8 @@
  * can happen, since a call made through an alias, a destructured name or a computed key is not seen.
  * @layer scripts
  *
- * Read: tracked `*.ts` files under `src/admin/` that are not specs and not under `src/admin/actions/` (the one place meant to write).
+ * Read: tracked `*.ts` files under `src/admin/` that are not specs. The reads may call no writing method. The files under
+ * `src/admin/actions/` (the one place meant to write) may call only the writing methods of `ACTION_WRITES`, which each action PR extends.
  * A violation is a call whose callee is a property or a string-literal element access named like a writing method of the store ports
  * and the services (`append`, `appendEntry`, `conditionalDebit`, `upsert`, `reverse`, `grant`, ...), or a raw Prisma write
  * (`$executeRaw`, `$executeRawUnsafe`, `$transaction`). Known limit: `const { append } = store; append(x)` and `store[name](x)` pass unseen.
@@ -22,8 +23,12 @@ import ts from 'typescript'
 /** Limits on every child process; a hung one is killed outright. */
 const CHILD_LIMITS = { timeout: 30_000, killSignal: 'SIGKILL' }
 
-const SOURCE = /^src\/admin\/(?!actions\/).*\.ts$/
+const SOURCE = /^src\/admin\/.*\.ts$/
+const ACTIONS = /^src\/admin\/actions\//
 const SPEC = /\.(?:spec|test)\.ts$/
+
+/** The writing methods the actions may call: the wallet service's `grant` and `adjust`. A later action adds its own here, in its own PR. */
+export const ACTION_WRITES = new Set(['grant', 'adjust'])
 
 /** The methods of the store ports and the services that write, plus the raw Prisma writers. */
 export const WRITES = new Set([
@@ -84,14 +89,15 @@ function member(node) {
  *
  * @param {string} path The file's path.
  * @param {string} text The source.
+ * @param {ReadonlySet<string>} [allowed] The writing methods this file may call; none when absent.
  * @returns {{line: number, method: string}[]}
  */
-export function checkText(path, text) {
+export function checkText(path, text, allowed = new Set()) {
   const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
   const problems = []
   const visit = (node) => {
     const method = ts.isCallExpression(node) ? member(node.expression) : null
-    if (method !== null && WRITES.has(method)) {
+    if (method !== null && WRITES.has(method) && !allowed.has(method)) {
       const { line } = file.getLineAndCharacterOfPosition(node.getStart(file))
       problems.push({ line: line + 1, method })
     }
@@ -127,10 +133,14 @@ function main(argv) {
   }
   let failed = 0
   for (const path of sources) {
-    for (const { line, method } of checkText(path, readFileSync(join(root, path), 'utf8'))) {
+    for (const { line, method } of checkText(
+      path,
+      readFileSync(join(root, path), 'utf8'),
+      ACTIONS.test(path) ? ACTION_WRITES : undefined
+    )) {
       failed += 1
       console.error(
-        `✖ ${path}:${line} calls ${method}(), which writes; the admin reads never write.`
+        `✖ ${path}:${line} calls ${method}(), which writes; ${ACTIONS.test(path) ? 'an action may call only ' + [...ACTION_WRITES].join(', ') : 'the admin reads never write'}.`
       )
     }
   }
