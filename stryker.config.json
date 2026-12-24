@@ -53,6 +53,8 @@
     "src/prisma/raw-client.ts",
     "src/prisma/refund-split.ts",
     "src/prisma/store-boundary.ts",
+    "src/prisma/price-writes.ts",
+    "src/prisma/wallet-reads-sql.ts",
     "!src/**/*.spec.ts"
   ],
   "thresholds": {
