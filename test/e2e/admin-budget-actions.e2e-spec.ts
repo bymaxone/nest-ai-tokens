@@ -154,4 +154,23 @@ describe('admin budget actions on PostgreSQL', () => {
       removed: false
     })
   })
+
+  it('saves a count cap of 2147483647 and refuses one above the column before PostgreSQL does', async () => {
+    const top = await actions.upsertBudget({
+      ...SAVE,
+      scope: { type: 'user', id: 'u5' },
+      limit: { count: 2_147_483_647 }
+    })
+    expect(top.limit.count).toBe(2_147_483_647)
+    audits.length = 0
+    const refused = actions.upsertBudget({
+      ...SAVE,
+      scope: { type: 'user', id: 'u6' },
+      limit: { count: 2_147_483_648 }
+    })
+    await expect(refused).rejects.toMatchObject({
+      response: { error: { code: 'AI_TOKENS_INVALID_QUERY', details: { argument: 'limit.count' } } }
+    })
+    expect(audits).toEqual([])
+  })
 })

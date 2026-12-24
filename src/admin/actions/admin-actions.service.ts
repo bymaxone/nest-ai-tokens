@@ -72,8 +72,11 @@ export class AiTokensAdminActionsService {
   }
 
   /**
-   * Create a budget, or change the one with the given `id`. The answer is the stored budget with the status of its current window; the status is
-   * `null` when the window could not be read in time, which does not undo the write.
+   * Create a budget, or REPLACE the one with the given `id`: what the call leaves out is cleared, not kept (a cap becomes no cap, `features`
+   * every feature, `expiresAt` and `anchorAt` are cleared, `policy` and `softThresholds` return to the module's defaults), so read the budget
+   * first and send every member to keep. Budget ids are one namespace across tenants: an id another tenant holds is refused, which tells the
+   * caller it exists, so leave `id` out on create. The answer is the stored budget with the status of its current window; the status is `null`
+   * when the window could not be read in time, which does not undo the write.
    *
    * @param params An `UpsertBudgetParams`, checked in form; the service judges the ranges.
    * @returns The stored budget.
@@ -95,12 +98,16 @@ export class AiTokensAdminActionsService {
   }
 
   /**
-   * Force a fresh window now or at `newWindowStart` and re-anchor the budget. Two writes make it up (the budget with its new anchor, then the
-   * start of the window), so a call that failed between them is completed by repeating it with the same `newWindowStart`.
+   * Force a fresh window now or at `newWindowStart` (not later than now) and re-anchor the budget. A past start resets the window containing
+   * that date; the window containing now is reset only when it is the same one, and the answer's `status` is always the window containing now.
+   * Two writes make it up (the budget with its new anchor, then the start of the window). A call that failed between them has moved the anchor
+   * and recorded no audit event: repeat it with the same `newWindowStart`, or read `anchorAt` back when none was given, which also zeroes what was
+   * spent in that window since. The write is of the row the call read, so one that overlaps a removal or a save can bring back the removed
+   * budget or the old limits; this is a known limit.
    *
    * @param params A `RotateBudgetWindowParams`.
    * @returns The re-anchored budget with the status of its new window.
-   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` or `AI_TOKENS_INVALID_CONFIG` for an unknown budget.
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` (including a `newWindowStart` later than now) or `AI_TOKENS_INVALID_CONFIG` for an unknown budget.
    */
   rotateBudgetWindow(params: unknown): Promise<BudgetActionView> {
     return rotateBudgetWindow(this.budget, params)

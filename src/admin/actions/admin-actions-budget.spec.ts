@@ -156,6 +156,45 @@ describe('budget actions: upsertBudget', () => {
     expect(named(audits)).toEqual(['ai_tokens.budget.upserted'])
   })
 
+  /** The largest count the `Int` column holds is a cap a save keeps. */
+  it('keeps a count cap of 2147483647', async () => {
+    const { actions } = await boot()
+    const view = await actions.upsertBudget(save({ limit: { count: 2_147_483_647 } }))
+    expect(view.limit.count).toBe(2_147_483_647)
+  })
+
+  /** A save with an id replaces the budget: what it omits is cleared, not kept (the documented contract of `id`). */
+  it('replaces the budget with the given id: omitted members are cleared', async () => {
+    const { actions, store } = await boot()
+    const anchor = new Date('2026-01-01T00:00:00.000Z')
+    await actions.upsertBudget(
+      save({
+        id: 'b-1',
+        features: ['chat'],
+        limit: { nanoUsd: '5', tokens: 9, count: 3 },
+        anchorAt: anchor,
+        expiresAt: new Date('2099-01-01T00:00:00.000Z'),
+        softThresholds: [0.9],
+        policy: 'throttle'
+      })
+    )
+    const view = await actions.upsertBudget(save({ id: 'b-1', limit: { count: 1 } }))
+    expect(view).toMatchObject({
+      features: [],
+      limit: { nanoUsd: null, tokens: null, count: 1 },
+      anchorAt: null,
+      expiresAt: null,
+      softThresholds: [0.8, 1],
+      policy: 'block'
+    })
+    const kept = await store.findBudgetById?.({ tenantId: 't1', id: 'b-1' })
+    expect([kept?.anchorAt, kept?.expiresAt, kept?.features ?? []]).toEqual([
+      undefined,
+      undefined,
+      []
+    ])
+  })
+
   /** The dates a save may carry are kept as given. */
   it('keeps an anchor and an expiry', async () => {
     const { actions } = await boot()
@@ -224,6 +263,7 @@ describe('budget actions: upsertBudget', () => {
     ['a cap written as a number', { limit: { nanoUsd: 5 } }, 'limit.nanoUsd'],
     ['a fractional token cap', { limit: { tokens: 1.5 } }, 'limit.tokens'],
     ['a negative count cap', { limit: { count: -1 } }, 'limit.count'],
+    ['a count cap above the Int column', { limit: { count: 2_147_483_648 } }, 'limit.count'],
     ['a window of an unknown kind', { window: 'year' }, 'window'],
     ['a custom window of text', { window: { customSeconds: '60' } }, 'window'],
     ['a features list that is not a list', { features: 'chat' }, 'features'],
@@ -417,6 +457,54 @@ describe('budget actions: rotateBudgetWindow', () => {
     expect(view).toMatchObject({ id: 'b-1', anchorAt: START.toISOString() })
     expect(view.status?.windowStart).toBe(START.toISOString())
     expect(named(audits)).toEqual(['ai_tokens.budget.rotated'])
+  })
+
+  /** A start later than now is refused naming it, with no write and no event; now itself and the past are accepted. */
+  describe('with the admin clock held at one instant', () => {
+    const NOW = new Date('2026-06-01T12:00:00.000Z')
+
+    /** A module with one budget saved, then the clock held at `NOW`. */
+    async function held(): Promise<Harness> {
+      const harness = await boot()
+      await harness.actions.upsertBudget(save({ id: 'b-1', window: 'day' }))
+      harness.audits.length = 0
+      harness.writes.length = 0
+      const context = Reflect.get(harness.actions, 'budget') as { read: object }
+      Reflect.set(context.read, 'now', () => new Date(NOW))
+      return harness
+    }
+
+    it.each([
+      ['now itself', 0],
+      ['an hour ago', -3_600_000]
+    ])('accepts %s', async (_name, offset) => {
+      const { actions } = await held()
+      const start = new Date(NOW.getTime() + offset)
+      const view = await actions.rotateBudgetWindow({
+        tenantId: 't1',
+        budgetId: 'b-1',
+        newWindowStart: start,
+        actor: 'op-1'
+      })
+      expect(view.anchorAt).toBe(start.toISOString())
+    })
+
+    it('refuses a start one millisecond after now, with no write and no event', async () => {
+      const { actions, writes, audits } = await held()
+      const error = await refused(
+        actions.rotateBudgetWindow({
+          tenantId: 't1',
+          budgetId: 'b-1',
+          newWindowStart: new Date(NOW.getTime() + 1),
+          actor: 'op-1'
+        })
+      )
+      expect(refusal(error)).toEqual({
+        code: 'AI_TOKENS_INVALID_QUERY',
+        argument: 'newWindowStart'
+      })
+      expect([writes, audits]).toEqual([[], []])
+    })
   })
 
   /** An unknown id and another tenant's id are refused alike, with no write and no event. */

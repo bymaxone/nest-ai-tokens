@@ -47,20 +47,25 @@ export interface AdjustBalanceParams extends WalletActionParams {
   readonly amount: MoneyInput
 }
 
-/** The caps of a budget: at least one, and `0` blocks everything. */
+/** The caps of a budget: at least one. Under policy `block`, `0` blocks every call; the other policies signal and let it through. */
 export interface BudgetLimitParams {
   /** Whole nano-USD as a decimal string, from 0. */
   readonly nanoUsd?: string
   /** A whole number of tokens, from 0. */
   readonly tokens?: number
-  /** A whole number of operations, from 0. */
+  /** A whole number of operations, from 0 to 2147483647 (the column is a 32-bit integer). */
   readonly count?: number
 }
 
 /** The parameters of `upsertBudget`. */
 export interface UpsertBudgetParams {
   readonly tenantId: string
-  /** The budget to change; absent creates one. */
+  /**
+   * The budget to REPLACE; absent creates one. A save with an `id` is a replacement, not a merge: a cap you leave out becomes no cap, `features`
+   * becomes every feature, `expiresAt` and `anchorAt` are cleared (including the anchor a rotation set, so the current window can change), and
+   * `policy` and `softThresholds` go back to the module's defaults. Read the budget first and send every member you want to keep. Budget ids
+   * are one namespace across tenants, so an id another tenant holds is refused, which tells the caller it exists: leave `id` out on create.
+   */
   readonly id?: string
   readonly scope: MeteringScope
   /** Empty or absent means every feature. */
@@ -86,6 +91,9 @@ export interface RemoveBudgetParams {
 
 /** The parameters of `rotateBudgetWindow`. */
 export interface RotateBudgetWindowParams extends RemoveBudgetParams {
-  /** The new window start; absent means now. */
+  /**
+   * The new window start; absent means now. A date later than now is refused. A past date sets the anchor in the past: the window that is reset
+   * is the one containing that date, and the window containing now is reset only when it is the same one.
+   */
   readonly newWindowStart?: Date
 }

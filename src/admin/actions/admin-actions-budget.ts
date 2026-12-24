@@ -14,7 +14,7 @@ import type {
 } from '@bymax-one/nest-ai-tokens'
 import type { Logger } from '@nestjs/common'
 import { budgetActionView } from '../admin-budget-reads'
-import type { AdminReadContext } from '../admin-reads-common'
+import { readNow, type AdminReadContext } from '../admin-reads-common'
 import { SCOPE_TYPES, oneOf } from '../admin-usage-query'
 import { hasOtherName, invalid, readParams, text } from '../admin-validation'
 import type { BudgetActionView } from '../admin-views.types'
@@ -63,6 +63,16 @@ function whole(argument: string, value: unknown): number {
   return value
 }
 
+/** The largest count the `Int` column of a budget holds. */
+const MAX_COUNT = 2_147_483_647
+
+/** A count cap the `Int` column can hold; a larger one would reach PostgreSQL and come back as an adapter error. */
+function counted(value: unknown): number {
+  const count = whole('limit.count', value)
+  if (count > MAX_COUNT) throw invalid('limit.count')
+  return count
+}
+
 /** The caps of a budget, as the service takes them; the service decides whether at least one is given. */
 function limitsOf(
   value: unknown
@@ -76,7 +86,7 @@ function limitsOf(
   return {
     ...(limitNanoUsd === undefined ? {} : { limitNanoUsd }),
     ...(given.tokens === undefined ? {} : { limitTokens: whole('limit.tokens', given.tokens) }),
-    ...(given.count === undefined ? {} : { limitCount: whole('limit.count', given.count) })
+    ...(given.count === undefined ? {} : { limitCount: counted(given.count) })
   }
 }
 
@@ -150,7 +160,7 @@ function readUpsert(value: unknown): UpsertBudgetInput {
 }
 
 /**
- * Create a budget, or change the one with the given `id`.
+ * Create a budget, or replace the one with the given `id`: what the call omits is cleared, not kept.
  *
  * @param context What the action runs in.
  * @param value A `UpsertBudgetParams`.
@@ -189,9 +199,9 @@ export async function removeBudget(
 }
 
 /**
- * Force a fresh window now, or at `newWindowStart`, and re-anchor the budget. The service makes two writes, the budget with its new anchor and
- * then the start of the window, so a failure between them leaves the anchor moved and the window not: repeat the call with the same
- * `newWindowStart` to complete it.
+ * Force a fresh window now, or at `newWindowStart` (not later than now), and re-anchor the budget. The service makes two writes, the budget with
+ * its new anchor and then the start of the window, so a failure between them leaves the anchor moved, the window not and no audit event: repeat
+ * the call with the same `newWindowStart` to complete it.
  *
  * @param context What the action runs in.
  * @param value `tenantId`, `budgetId`, `actor` and optionally `newWindowStart`.
@@ -208,6 +218,9 @@ export async function rotateBudgetWindow(
   const tenantId = text('tenantId', given.tenantId)
   const budgetId = text('budgetId', given.budgetId)
   const newWindowStart = optionalInstant('newWindowStart', given.newWindowStart)
+  if (newWindowStart !== undefined && newWindowStart.getTime() > readNow(context.read).getTime()) {
+    throw invalid('newWindowStart')
+  }
   const budget = await service.rotateWindow(budgetId, tenantId, newWindowStart, {
     actor: actor(given.actor)
   })

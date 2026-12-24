@@ -44,7 +44,7 @@ The following operations mutate billing state and MUST be guarded by a host-side
 | `MeteringService.reverse()`                        | Compensation + credit refund      |
 | `UsageReportService.export()`                      | Bulk read of billing data         |
 
-Every admin-plane mutation emits an `ai_tokens.audit` event whose `data` carries `action`, `details` and the `actor` the caller passed (the member is absent when none was given). `requestedBy` is a field of a usage record and is not part of the audit event.
+Every admin-plane mutation emits an `ai_tokens.audit` event whose `data` carries `action`, `details` and the `actor` the caller passed (the member is absent when none was given). `requestedBy` is a field of a usage record and is not part of the audit event. One case is recorded late: `rotateBudgetWindow` is two writes, and when the second fails the anchor has moved and no event is emitted until the call is repeated (with the same `newWindowStart`, or with `anchorAt` read back when none was given).
 
 ### Data plane (safe for request-scoped use)
 
