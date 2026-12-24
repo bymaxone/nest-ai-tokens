@@ -14,7 +14,6 @@ import type {
 } from '@bymax-one/nest-ai-tokens'
 import type { Logger } from '@nestjs/common'
 import { budgetActionView } from '../admin-budget-reads'
-import { requireMethod } from '../admin-reads-common'
 import type { AdminReadContext } from '../admin-reads-common'
 import { SCOPE_TYPES, oneOf } from '../admin-usage-query'
 import { hasOtherName, invalid, readParams, text } from '../admin-validation'
@@ -185,10 +184,7 @@ export async function removeBudget(
   const tenantId = text('tenantId', given.tenantId)
   const budgetId = text('budgetId', given.budgetId)
   const by = actor(given.actor)
-  const find = requireMethod(context.read.store, 'findBudgetById')
-  const found = await find({ tenantId, id: budgetId })
-  const removed = found?.tenantId === tenantId
-  await service.removeBudget(budgetId, tenantId, { actor: by })
+  const removed = await service.removeBudget(budgetId, tenantId, { actor: by })
   return { budgetId, removed }
 }
 

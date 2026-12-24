@@ -184,19 +184,21 @@ export class BudgetService {
    * @param budgetId The budget id.
    * @param tenantId The owning tenant (audit context).
    * @param options The actor behind the call, for the audit event.
+   * @returns `true` once the budget was removed and audited, `false` for an id the tenant does not have; two callers that both read it before either removes may both get `true`.
    */
   async removeBudget(
     budgetId: string,
     tenantId: string,
     options?: AdminCallOptions
-  ): Promise<void> {
+  ): Promise<boolean> {
     assertTexts({ budgetId })
     assertTenant(tenantId)
     const actor = readActorOption(options)
     // A budget of another tenant answers as an unknown id does: nothing is removed and nothing is audited.
-    if ((await this.findOwned({ tenantId, id: budgetId })) === null) return
+    if ((await this.findOwned({ tenantId, id: budgetId })) === null) return false
     await this.store.remove({ tenantId, id: budgetId })
     await auditOf(this.events, 'ai_tokens.budget.removed', { tenantId, budgetId }, actor)
+    return true
   }
 
   /**

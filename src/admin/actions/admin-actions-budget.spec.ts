@@ -52,16 +52,14 @@ interface Harness {
 /** The store methods that write a budget. */
 const WRITERS = new Set(['upsert', 'remove', 'setWindowStart'])
 
-/** Both modules over a store that records its writes and window reads, with `tweak` replacing members of it. */
-async function boot(
-  tweak: Record<string, unknown> = {},
-  options: { budgets?: boolean; timeoutMs?: number } = {}
-): Promise<Harness> {
-  const inner = makeFullStore()
-  const later: Record<string, unknown> = {}
-  const writes: string[] = []
-  const reads: string[] = []
-  const store = new Proxy(inner, {
+/** The full store behind a proxy that records its writes and window reads, with `tweak` and `later` replacing members of it. */
+function recordingStore(
+  tweak: Record<string, unknown>,
+  later: Record<string, unknown>,
+  writes: string[],
+  reads: string[]
+): IAiTokensStore {
+  return new Proxy(makeFullStore(), {
     get(target, name, receiver): unknown {
       if (typeof name === 'string' && name in later) return later[name]
       if (typeof name === 'string' && name in tweak) return tweak[name]
@@ -76,6 +74,17 @@ async function boot(
     has: (target, name) =>
       typeof name === 'string' && name in tweak ? tweak[name] !== undefined : name in target
   })
+}
+
+/** Both modules over a store that records its writes and window reads, with `tweak` replacing members of it. */
+async function boot(
+  tweak: Record<string, unknown> = {},
+  options: { budgets?: boolean; timeoutMs?: number } = {}
+): Promise<Harness> {
+  const later: Record<string, unknown> = {}
+  const writes: string[] = []
+  const reads: string[] = []
+  const store = recordingStore(tweak, later, writes, reads)
   const audits: AiTokensEvent[] = []
   const sink = {
     deliver: (event: AiTokensEvent): Promise<void> => {
@@ -305,6 +314,16 @@ describe('budget actions: removeBudget', () => {
     expect(await store.findBudgetById?.({ tenantId: 't2', id: 'b-2' })).not.toBeNull()
   })
 
+  /** The answer is the service's own: a budget that is gone when the service reads it is not removed, written or audited. */
+  it('answers not removed when the budget is gone before the service reads it', async () => {
+    const { actions, audits, writes } = await boot({
+      findBudgetById: () => Promise.resolve(null)
+    })
+    const answer = await actions.removeBudget({ tenantId: 't1', budgetId: 'b-1', actor: 'op-1' })
+    expect(answer).toEqual({ budgetId: 'b-1', removed: false })
+    expect([writes, audits]).toEqual([[], []])
+  })
+
   it.each([
     ['an unknown member', { extra: 1 }, 'extra'],
     ['a missing budget id', { budgetId: undefined }, 'budgetId'],
@@ -362,6 +381,7 @@ describe('budget actions: rotateBudgetWindow', () => {
   /** The two writes of a rotation: a repeat with the same start completes one whose second write failed. */
   it('is completed by a repeat with the same start after the second write failed once', async () => {
     let failed = false
+    const starts: unknown[][] = []
     const inner = makeFullStore()
     const harness = await boot({
       setWindowStart: (...args: Parameters<NonNullable<IAiTokensStore['setWindowStart']>>) => {
@@ -369,6 +389,7 @@ describe('budget actions: rotateBudgetWindow', () => {
           failed = true
           return Promise.reject(new Error('down'))
         }
+        starts.push(args)
         return inner.setWindowStart?.(...args)
       }
     })
@@ -379,6 +400,8 @@ describe('budget actions: rotateBudgetWindow', () => {
     expect(harness.audits).toEqual([])
     const view = await harness.actions.rotateBudgetWindow(given)
     expect(view.anchorAt).toBe(START.toISOString())
+    expect(starts).toHaveLength(1)
+    expect(starts[0]).toEqual([{ tenantId: 't1', id: 'b-1' }, START])
     expect(named(harness.audits)).toEqual(['ai_tokens.budget.rotated'])
   })
 
