@@ -156,6 +156,31 @@ describe('budget actions: upsertBudget', () => {
     expect(named(audits)).toEqual(['ai_tokens.budget.upserted'])
   })
 
+  /** The dates a save may carry are kept as given. */
+  it('keeps an anchor and an expiry', async () => {
+    const { actions } = await boot()
+    const anchorAt = new Date(Date.now() - 3_600_000)
+    const expiresAt = new Date(Date.now() + 86_400_000)
+    const view = await actions.upsertBudget(save({ anchorAt, expiresAt, softThresholds: [0.5] }))
+    expect(view).toMatchObject({
+      anchorAt: anchorAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      softThresholds: [0.5]
+    })
+  })
+
+  /** Parameters that are not an object are refused before anything is read. */
+  it.each([
+    ['null', null],
+    ['an array', []],
+    ['a text', 'x']
+  ])('refuses %s as the parameters', async (_name, given) => {
+    const { actions, writes } = await boot()
+    const error = await refused(actions.upsertBudget(given as never))
+    expect(refusal(error).code).toBe('AI_TOKENS_INVALID_QUERY')
+    expect(writes).toEqual([])
+  })
+
   /** A zero cap is a hard block, never an absent one. */
   it('keeps a limit of zero', async () => {
     const { actions } = await boot()
@@ -191,6 +216,9 @@ describe('budget actions: upsertBudget', () => {
     ['a missing actor', { actor: undefined }, 'actor'],
     ['a scope of an unknown kind', { scope: { type: 'org', id: 'x' } }, 'scope.type'],
     ['a scope with another member', { scope: { type: 'user', id: 'x', y: 1 } }, 'scope'],
+    ['a limit that is text', { limit: 'x' }, 'limit'],
+    ['a scope that is null', { scope: null }, 'scope'],
+    ['a custom window that is a list', { window: [] }, 'window'],
     ['a limit with another member', { limit: { nanoUsd: '1', credits: '1' } }, 'limit'],
     ['a negative nano-USD cap', { limit: { nanoUsd: '-1' } }, 'limit.nanoUsd'],
     ['a cap written as a number', { limit: { nanoUsd: 5 } }, 'limit.nanoUsd'],

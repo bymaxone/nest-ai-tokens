@@ -145,9 +145,16 @@ describe('BudgetService — CRUD (§10.5)', () => {
   it('removes a budget and audits', async () => {
     const { service, store, audits } = makeService()
     const budget = await service.upsertBudget(budgetInput())
-    await service.removeBudget(budget.id, TENANT)
+    expect(await service.removeBudget(budget.id, TENANT)).toBe(true)
     expect(await store.findBudgetById({ tenantId: TENANT, id: budget.id })).toBeNull()
     expect(audits).toContain('ai_tokens.budget.removed')
+  })
+
+  /** removeBudget answers false, writing and auditing nothing, for an id the tenant does not have. */
+  it('answers false for an unknown budget and audits nothing', async () => {
+    const { service, audits } = makeService()
+    expect(await service.removeBudget('nope', TENANT)).toBe(false)
+    expect(audits).not.toContain('ai_tokens.budget.removed')
   })
 
   /** list returns applicable budgets, defaulting to tenant-wide. */
@@ -164,8 +171,13 @@ describe('BudgetService — CRUD (§10.5)', () => {
     const { service, store, audits } = makeService()
     const budget = await service.upsertBudget(budgetInput())
     await service.consume(context(), delta(40n))
-    await service.rotateWindow(budget.id, TENANT, new Date('2026-06-20T00:00:00.000Z'))
+    const stored = await service.rotateWindow(
+      budget.id,
+      TENANT,
+      new Date('2026-06-20T00:00:00.000Z')
+    )
     const rotated = await store.findBudgetById({ tenantId: TENANT, id: budget.id })
+    expect(stored).toEqual(rotated)
     expect(rotated?.anchorAt).toEqual(new Date('2026-06-20T00:00:00.000Z'))
     expect(
       (await store.getWindow(budget.id, new Date('2026-06-20T00:00:00.000Z')))?.spentNanoUsd
