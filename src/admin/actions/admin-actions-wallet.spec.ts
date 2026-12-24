@@ -34,11 +34,15 @@ function clockOf(actions: AiTokensAdminActionsService, start: Date): (at: Date) 
 }
 
 /** The code a typed refusal carries, and the details it names. */
-function refusal(error: unknown): { code: string; argument: unknown } {
+function refusal(error: unknown): { code: string; argument: unknown; feature?: unknown } {
   const body = (error as AiTokensException).getResponse() as {
-    error: { code: string; details?: { argument?: unknown } }
+    error: { code: string; details?: { argument?: unknown; feature?: unknown } }
   }
-  return { code: body.error.code, argument: body.error.details?.argument }
+  return {
+    code: body.error.code,
+    argument: body.error.details?.argument,
+    ...(body.error.details?.feature === undefined ? {} : { feature: body.error.details.feature })
+  }
 }
 
 /** A store whose every port method counts its calls. */
@@ -193,6 +197,7 @@ const GRANT_REFUSALS: readonly Row[] = [
   ['priority', 'a string', '1'],
   ['priority', 'NaN', Number.NaN],
   ['priority', 'a value over 32 bits', 2_147_483_648],
+  ['priority', 'a value under 32 bits', -2_147_483_649],
   ['effectiveAt', 'an invalid date', new Date(Number.NaN)],
   ['effectiveAt', 'a string', '2030-01-01'],
   ['expiresAt', 'a date in the past', new Date(0)],
@@ -232,6 +237,52 @@ describe('grantCredits', () => {
     expect(view).toMatchObject({ kind: 'grant', amountNanoUsd: '5000000' })
     expect(audits).toHaveLength(1)
     expect(audits[0]?.data).toMatchObject({ actor: 'op-1' })
+  })
+
+  /** The priority and the expiry the caller gave are what the wallet holds, and the dates come back as given. */
+  it('keeps the priority, the effective date and the expiry', async () => {
+    const { actions, store } = await boot()
+    const expiresAt = new Date(Date.now() + 365 * 86_400_000)
+    const view = await actions.grantCredits(grant({ priority: 3, expiresAt }))
+    expect(view.expiresAt).toBe(expiresAt.toISOString())
+    const ref = { tenantId: 't1', ownerType: 'tenant', ownerId: 't1' } as const
+    const open = await store.openGrants?.(ref, 'priority', new Date())
+    expect(open).toMatchObject([{ priority: 3, expiresAt }])
+    const later = new Date(Date.now() + 2 * 365 * 86_400_000)
+    const dated = await actions.grantCredits(
+      grant({
+        idempotencyKey: 'g-2',
+        effectiveAt: later,
+        expiresAt: new Date(later.getTime() + 1000)
+      })
+    )
+    expect(dated.effectiveAt).toBe(later.toISOString())
+  })
+
+  /** A priority is any 32-bit whole number, both ends included. */
+  it.each([2_147_483_647, -2_147_483_648])('accepts the priority %d', async (priority) => {
+    const { actions } = await boot()
+    await expect(actions.grantCredits(grant({ priority }))).resolves.toMatchObject({
+      kind: 'grant'
+    })
+  })
+
+  /** A reason of 500 characters is held; 501 is refused above. */
+  it('accepts a reason of exactly 500 characters', async () => {
+    const { actions } = await boot()
+    const view = await actions.grantCredits(grant({ reason: 'x'.repeat(500) }))
+    expect(view.description).toBe('x'.repeat(500))
+  })
+
+  /** Credits of more than one digit, with and without a fraction, are read whole. */
+  it.each([
+    ['12', '12000000'],
+    ['12.5', '12500000'],
+    ['1.123456', '1123456']
+  ])('reads %s credits as %s nano-USD', async (credits, nano) => {
+    const { actions } = await boot()
+    const view = await actions.grantCredits(grant({ amount: { credits } }))
+    expect(view.amountNanoUsd).toBe(nano)
   })
 
   /** Credits are converted at the module's rate. */
@@ -290,7 +341,11 @@ describe('grantCredits', () => {
   it('refuses as a disabled feature when wallets are off', async () => {
     const { actions, calls } = await boot({ wallets: false })
     const error = await actions.grantCredits(grant()).catch((e: unknown): unknown => e)
-    expect(refusal(error).code).toBe('AI_TOKENS_FEATURE_DISABLED')
+    expect(refusal(error)).toEqual({
+      code: 'AI_TOKENS_FEATURE_DISABLED',
+      argument: undefined,
+      feature: 'wallets'
+    })
     expect(calls()).toBe(0)
   })
 
@@ -440,7 +495,11 @@ describe('adjustBalance', () => {
   it('refuses as a disabled feature when wallets are off', async () => {
     const { actions, calls } = await boot({ wallets: false })
     const error = await actions.adjustBalance(adjust()).catch((e: unknown): unknown => e)
-    expect(refusal(error).code).toBe('AI_TOKENS_FEATURE_DISABLED')
+    expect(refusal(error)).toEqual({
+      code: 'AI_TOKENS_FEATURE_DISABLED',
+      argument: undefined,
+      feature: 'wallets'
+    })
     expect(calls()).toBe(0)
   })
 

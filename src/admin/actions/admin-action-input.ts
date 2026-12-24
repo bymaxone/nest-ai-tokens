@@ -21,9 +21,6 @@ const MAX_PRIORITY = 2_147_483_647
 /** An amount written as nano-USD: an optional leading `-` and 1 to 30 digits. */
 const NANO_USD = /^-?[0-9]{1,30}$/
 
-/** An amount written as credits: an optional leading `-`, 1 to 21 digits and up to 9 fractional digits. */
-const CREDITS = /^-?[0-9]{1,21}(?:\.[0-9]{1,9})?$/
-
 /** A surrogate with no partner, which UTF-8 would write as U+FFFD. */
 const LONE_SURROGATE = /\p{Cs}/u
 
@@ -73,7 +70,6 @@ export function reason(value: unknown): string {
 /** The amount a text states, in nano-USD; a text outside its grammar, or one that is not a whole nano-USD, is not an amount. */
 function amountOf(member: string, written: string, creditRateNanoUsd: bigint): bigint | null {
   if (member === 'nanoUsd') return NANO_USD.test(written) ? BigInt(written) : null
-  if (!CREDITS.test(written)) return null
   try {
     return creditsToNanoUsd(written, creditRateNanoUsd)
   } catch {
