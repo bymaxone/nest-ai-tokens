@@ -48,7 +48,7 @@ interface Harness {
 }
 
 /** Both modules over a store that records the calls that write a price. */
-async function boot(): Promise<Harness> {
+async function boot(options: { throwing?: boolean } = {}): Promise<Harness> {
   const writes: string[] = []
   const base = makeFullStore()
   const store = new Proxy(base, {
@@ -65,7 +65,7 @@ async function boot(): Promise<Harness> {
   const sink = {
     deliver: (event: AiTokensEvent): Promise<void> => {
       if (event.type === 'ai_tokens.audit') audits.push(event)
-      return Promise.resolve()
+      return options.throwing === true ? Promise.reject(new Error('sink down')) : Promise.resolve()
     }
   }
   const moduleRef = await Test.createTestingModule({
@@ -173,6 +173,23 @@ describe('price actions: a save', () => {
       tierInputNanoUsdPerMillion: null,
       tierOutputNanoUsdPerMillion: null
     })
+  })
+
+  it.each([0, 2_147_483_647])(
+    'takes a threshold of %d, the two ends of what the column holds',
+    async (threshold) => {
+      const { actions } = await boot()
+      const view = await actions.upsertPrice(save({ tierThresholdTokens: threshold }))
+      expect(view.tierThresholdTokens).toBe(threshold)
+    }
+  )
+
+  it('keeps the saved price and answers normally when the audit sink throws', async () => {
+    const { actions, audits, writes } = await boot({ throwing: true })
+    const view = await actions.upsertPrice(save())
+    expect(view).toMatchObject({ provider: 'openai' })
+    expect(writes).toEqual(['upsertPriceVersion'])
+    expect(audits).toHaveLength(1)
   })
 
   it('answers a saved price when the application clock throws afterwards, and names the version in one line', async () => {
