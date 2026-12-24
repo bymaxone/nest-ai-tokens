@@ -1371,18 +1371,23 @@ A value out of bound stops boot with `AI_TOKENS_INVALID_CONFIG`.
 `expiresAt` must be after now, so a retry of a grant that has since expired is refused with `AI_TOKENS_INVALID_QUERY` naming `expiresAt`: it writes nothing, records no second event, and the first grant stands. The `reason` is stored with the entry, so the wallet's owner sees it wherever your screen shows the wallet's history: write it for that reader. `actor` is recorded as given: take it from the verified session, and mount the service behind a guard of your own, since it has no controller and checks no role. The parameter types `GrantCreditsParams`, `AdjustBalanceParams` and `MoneyInput` come from `@bymax-one/nest-ai-tokens/admin`:
 
 ```ts
-import type { GrantCreditsParams } from '@bymax-one/nest-ai-tokens/admin'
+import type {
+  AiTokensAdminActionsService,
+  GrantCreditsParams
+} from '@bymax-one/nest-ai-tokens/admin'
 
-const params: GrantCreditsParams = {
-  tenantId: 'acme',
-  owner: { type: 'user', id: 'u_42' },
-  amount: { credits: '25' },
-  reason: 'Welcome credit',
-  idempotencyKey: 'grant:u_42:welcome',
-  actor: session.userId,
-  expiresAt: new Date(Date.now() + 30 * 24 * 3_600_000)
+async function welcome(actions: AiTokensAdminActionsService, session: { userId: string }) {
+  const params: GrantCreditsParams = {
+    tenantId: 'acme',
+    owner: { type: 'user', id: 'u_42' },
+    amount: { credits: '25' },
+    reason: 'Welcome credit',
+    idempotencyKey: 'grant:u_42:welcome',
+    actor: session.userId,
+    expiresAt: new Date(Date.now() + 30 * 24 * 3_600_000)
+  }
+  return actions.grantCredits(params)
 }
-const entry = await actions.grantCredits(params)
 ```
 
 ---
