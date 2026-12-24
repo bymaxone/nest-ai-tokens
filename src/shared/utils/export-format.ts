@@ -118,6 +118,7 @@ export function* serializeHeld<T>(
         )
         yield `${count === 0 ? '' : ','}${object}`
       }
+      // Stryker disable next-line AssignmentOperator: equivalent: only a count of zero omits the comma, and a count that has left zero never returns to it
       count += 1
     }
   }

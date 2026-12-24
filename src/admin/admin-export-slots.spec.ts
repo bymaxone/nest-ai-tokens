@@ -429,3 +429,32 @@ describe('a stream that stops being read', () => {
     }
   })
 })
+
+describe('the timers of a held stream', () => {
+  /** The timers never keep the process alive, hold one timer for the whole life of the stream, and are cleared when the stream closes. */
+  it("uses unref'd timers, re-arms one timer on each read and stops it on close", async () => {
+    const created = jest.spyOn(globalThis, 'setTimeout')
+    const cleared = jest.spyOn(globalThis, 'clearTimeout')
+    try {
+      const stream = Readable.from(['a\n', 'b\n', 'c\n'], { highWaterMark: 1 })
+      const destroy = jest.spyOn(stream, 'destroy')
+      holdSlot(stream, () => undefined, 5_000, 40)
+      const iterator = stream[Symbol.asyncIterator]()
+      await iterator.next()
+      await iterator.next()
+      await iterator.next()
+      await iterator.next()
+      await new Promise((resolve) => setImmediate(resolve))
+      const timers = created.mock.results.map((result) => result.value as NodeJS.Timeout)
+      expect(timers).toHaveLength(2)
+      expect(timers.some((timer) => timer.hasRef())).toBe(false)
+      expect(cleared).toHaveBeenCalledWith(timers[1])
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      // The one call is the stream's own, at its end: a timer left running would make a second.
+      expect(destroy).toHaveBeenCalledTimes(1)
+    } finally {
+      created.mockRestore()
+      cleared.mockRestore()
+    }
+  })
+})

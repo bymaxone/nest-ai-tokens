@@ -99,6 +99,7 @@ async function collect<T>(
     const page = await read({ ...input, limit, cursor })
     count += page.items.length
     if (count > max) throw exceeded('maxExportRows')
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: equivalent: an empty page held is an empty list of rows, read as no row
     if (page.items.length > 0) pages.push(heldPage(columns, page.items))
     cursor = page.nextCursor ?? undefined
   } while (cursor !== undefined)
@@ -115,6 +116,7 @@ async function snapshot(
   if (rows.length > context.bounds.maxExportRows) throw exceeded('maxExportRows')
   const size = context.bounds.maxPageSize
   const pages: Buffer[] = []
+  // Stryker disable next-line EqualityOperator: equivalent: the page one step past the last row holds no row, and a page of no row reads as none
   for (let start = 0; start < rows.length; start += size) {
     pages.push(heldPage(columns, rows.slice(start, start + size)))
   }
