@@ -54,39 +54,73 @@ function csvHeader<T>(columns: readonly Column<T>[]): string {
   return `${columns.map((column) => csvCell('text', column.name)).join(',')}\r\n`
 }
 
-/** One row line of a CSV export. */
-function csvLine<T>(columns: readonly Column<T>[], row: T): string {
-  return `${columns.map((column) => csvCell(column.kind, column.read(row))).join(',')}\r\n`
+/** A number the page text cannot carry: `NaN` and the two infinities, held as `{ n }` and read back as the same number. */
+interface HeldNumber {
+  readonly n: string
 }
 
-/** One row as a JSON object, its members in the order of the columns. */
-function jsonObject<T>(columns: readonly Column<T>[], row: T): string {
-  return JSON.stringify(
-    Object.fromEntries(columns.map((column) => [column.name, column.read(row) ?? null]))
-  )
+/** A cell as the held page text carries it. */
+type HeldCell = Cell | HeldNumber
+
+/** One cell of a row, as held. A number that JSON writes as `null` is held as a `{ n }` object, so the output of a held page is the output of the row. */
+function hold(value: Cell): HeldCell {
+  if (typeof value === 'number' && !Number.isFinite(value)) return { n: String(value) }
+  return value ?? null
+}
+
+/** A held cell back as the cell it was. */
+function release(value: HeldCell): Cell {
+  return typeof value === 'object' && value !== null ? Number(value.n) : value
 }
 
 /**
- * The text of an export, in chunks of one row each. CSV starts with its header, also when there is no row; JSON is one array, `[]` when
- * there is no row.
+ * A page of rows as text, each row only the values of its cells in the order of the columns, no column name and no row object. This is
+ * what an export keeps between reading a page and writing it, so a million rows hold their values once and not one object each.
  *
  * @param columns The columns, in order.
- * @param rows The rows.
+ * @param rows The rows of one page.
+ * @returns The page as JSON text, to give {@link serializeHeld}.
+ */
+export function holdPage<T>(columns: readonly Column<T>[], rows: readonly T[]): string {
+  return JSON.stringify(rows.map((row) => columns.map((column) => hold(column.read(row)))))
+}
+
+/** The rows of one held page, each as the cells of the row. */
+function cellsOf(page: string): Cell[][] {
+  return (JSON.parse(page) as HeldCell[][]).map((cells) => cells.map(release))
+}
+
+/**
+ * The text of an export from held pages, in chunks of one row each. CSV starts with its header, also when there is no row; JSON is one
+ * array, `[]` when there is no row.
+ * One page is parsed at a time and its text is dropped once its rows are written, but the held buffers of every page stay referenced by
+ * the caller until the stream closes.
+ *
+ * @param columns The columns the pages were held with.
+ * @param pages The held pages, in order, as {@link holdPage} wrote them.
  * @param format The format.
  * @returns The chunks.
  */
-export function* serialize<T>(
+export function* serializeHeld<T>(
   columns: readonly Column<T>[],
-  rows: readonly T[],
+  pages: Iterable<string>,
   format: ExportFormat
 ): Generator<string, void, undefined> {
-  if (format === 'csv') {
-    yield csvHeader(columns)
-    for (const row of rows) yield csvLine(columns, row)
-    return
+  if (format === 'csv') yield csvHeader(columns)
+  else yield '['
+  let separator = ''
+  for (const page of pages) {
+    for (const cells of cellsOf(page)) {
+      if (format === 'csv') {
+        yield `${columns.map((column, index) => csvCell(column.kind, cells[index])).join(',')}\r\n`
+      } else {
+        const object = JSON.stringify(
+          Object.fromEntries(columns.map((column, index) => [column.name, cells[index] ?? null]))
+        )
+        yield `${separator}${object}`
+        separator = ','
+      }
+    }
   }
-  yield '['
-  for (const [index, row] of rows.entries())
-    yield `${index === 0 ? '' : ','}${jsonObject(columns, row)}`
-  yield ']'
+  if (format === 'json') yield ']'
 }

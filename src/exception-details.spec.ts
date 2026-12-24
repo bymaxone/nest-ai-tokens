@@ -169,7 +169,8 @@ const EXEMPT: Readonly<Record<string, string>> = {
   AI_TOKENS_NOT_SUPPORTED:
     'no producer yet; its response is the fixed message of the code, pinned below',
   AI_TOKENS_FEATURE_DISABLED:
-    'no producer yet; its response is the fixed message of the code, pinned below'
+    'no producer yet; its response is the fixed message of the code, pinned below',
+  AI_TOKENS_EXPORT_BUSY: 'carries the fixed name of the option, maxConcurrentExports'
 }
 
 /** The serialised response of an exception, as the HTTP body carries it. */

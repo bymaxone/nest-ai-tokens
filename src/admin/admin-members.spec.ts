@@ -18,6 +18,9 @@ import { getUsageRecord, summarizeUsage, summarizeUsageSnapshot } from './admin-
 import { listWalletEntries, listWallets, listWalletsAcrossTenants } from './admin-wallet-reads'
 import { getWalletSummary } from './admin-wallet-summary'
 import { readParams } from './admin-validation'
+import { destroyExportStreamsAfterEach } from '../../test/fakes/export-streams'
+
+destroyExportStreamsAfterEach()
 
 const FROM = '2026-01-01T00:00:00.000Z'
 const TO = '2026-02-01T00:00:00.000Z'

@@ -32,7 +32,9 @@ export const AI_TOKENS_ERROR_CODES = {
   /** The configured store cannot serve an admin read. */
   AI_TOKENS_NOT_SUPPORTED: 'AI_TOKENS_NOT_SUPPORTED',
   /** An admin read needs a feature the module has switched off. */
-  AI_TOKENS_FEATURE_DISABLED: 'AI_TOKENS_FEATURE_DISABLED'
+  AI_TOKENS_FEATURE_DISABLED: 'AI_TOKENS_FEATURE_DISABLED',
+  /** An admin instance already holds as many exports as `maxConcurrentExports` allows; the call can be retried. */
+  AI_TOKENS_EXPORT_BUSY: 'AI_TOKENS_EXPORT_BUSY'
 } as const
 
 /** A library error code. */

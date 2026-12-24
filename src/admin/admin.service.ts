@@ -248,14 +248,15 @@ export class AiTokensAdminService {
 
   /**
    * The movements of one wallet owner as CSV or JSON, one row to a chunk. The rows are read first, up to `maxExportRows`; more than that
-   * is refused before the first byte. One `ai_tokens.audit` event records the export once that check passes.
+   * is refused before the first byte. One `ai_tokens.audit` event records the export once that check passes. Each export holds one of
+   * `maxConcurrentExports` slots, shared by every tenant of the instance, until its stream closes; read the stream with `pipeline`: one not read within `timeoutMs`, or not read for 60 seconds after a read, is destroyed.
    *
    * @param params As {@link AiTokensAdminService.listWalletEntries}; `limit` and `cursor` are not used.
    * @param format `'csv'` or `'json'`. A text cell that starts as a formula in a spreadsheet starts with an apostrophe in CSV.
    * @param options `{ actor }`, the operator behind the call, from the host's verified auth context.
    * @returns The stream.
    * @throws {AiTokensException} As {@link AiTokensAdminService.listWalletEntries}, `AI_TOKENS_LIMIT_EXCEEDED` above `maxExportRows`,
-   * `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
+   * `AI_TOKENS_EXPORT_BUSY` when `maxConcurrentExports` exports are in flight, `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
    */
   exportWalletEntries(
     params: unknown,
@@ -273,7 +274,7 @@ export class AiTokensAdminService {
    * @param options `{ actor }`, the operator behind the call, from the host's verified auth context.
    * @returns The stream.
    * @throws {AiTokensException} As {@link AiTokensAdminService.summarizeUsage}, `AI_TOKENS_LIMIT_EXCEEDED` above `maxExportRows`,
-   * `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
+   * `AI_TOKENS_EXPORT_BUSY` when `maxConcurrentExports` exports are in flight, `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
    */
   exportUsageSummary(
     params: unknown,

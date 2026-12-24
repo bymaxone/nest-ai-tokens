@@ -4,7 +4,8 @@
  * @layer test
  */
 
-import { csvCell, serialize } from './export-format'
+import { serialize } from '../../../test/fakes/export-oracle'
+import { csvCell } from './export-format'
 import type { Column } from './export-format'
 
 /** One row of the spec's columns. */

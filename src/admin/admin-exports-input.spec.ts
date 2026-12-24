@@ -19,6 +19,9 @@ import { resolveAdminOptions } from './admin-options'
 import type { AdminReadContext } from './admin-reads-common'
 import { adminAuditThrough } from '../server/utils/actor'
 import { exportUsageSummary, exportWalletEntries } from './admin-exports'
+import { destroyExportStreamsAfterEach } from '../../test/fakes/export-streams'
+
+destroyExportStreamsAfterEach()
 
 const FROM = '2026-01-01T00:00:00.000Z'
 const TO = '2026-02-01T00:00:00.000Z'
