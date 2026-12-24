@@ -98,10 +98,10 @@ export class AiTokensAdminActionsService {
   }
 
   /**
-   * Force a fresh window now or at `newWindowStart` (not later than now) and re-anchor the budget. A past start resets the window containing
-   * that date; the window containing now is reset only when it is the same one, and the answer's `status` is always the window containing now.
-   * Two writes make it up (the budget with its new anchor, then the start of the window). A call that failed between them has moved the anchor
-   * and recorded no audit event: repeat it with the same `newWindowStart`, or read `anchorAt` back when none was given, which also zeroes what was
+   * Force a fresh window now or at `newWindowStart` (not later than now) and re-anchor the budget. The new cycle starts at that date and the
+   * answer's `status` is the window containing now, whose spend normally starts again from zero (a past date too); it is kept only when that
+   * window starts at the same instant as one already on record. Two writes make it up (the budget with its new anchor, then the zeroing of the
+   * window that starts at `newWindowStart`). A call that failed between them has put the new cycle in force and recorded no audit event: repeat it with the same `newWindowStart`, or read `anchorAt` back when none was given, which also zeroes what was
    * spent in that window since. The write is of the row the call read, so one that overlaps a removal or a save can bring back the removed
    * budget or the old limits; this is a known limit.
    *

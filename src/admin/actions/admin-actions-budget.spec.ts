@@ -10,6 +10,8 @@ import { BymaxAiTokensModule } from '@bymax-one/nest-ai-tokens'
 import type { AiTokensEvent, AiTokensException, IAiTokensStore } from '@bymax-one/nest-ai-tokens'
 import { makeFullStore } from '../../../test/fakes/full-store'
 import { BymaxAiTokensAdminModule } from '../admin.module'
+import type { MeteringContext } from '../../server/interfaces/metering-context.interface'
+import type { BudgetService } from '../../server/services/budget.service'
 import { AiTokensAdminActionsService } from './admin-actions.service'
 
 type Compiled = Awaited<ReturnType<ReturnType<typeof Test.createTestingModule>['compile']>>
@@ -325,6 +327,44 @@ describe('budget actions: upsertBudget', () => {
   })
 })
 
+describe('budget actions: a cap of 0', () => {
+  const CONTEXT: MeteringContext = {
+    tenantId: 't1',
+    scope: { type: 'user', id: 'u1' },
+    feature: 'chat'
+  }
+
+  /** Whether a call of `delta` is admitted by a budget saved with `over`. */
+  async function admitted(
+    over: Record<string, unknown>,
+    delta: { nanoUsd: bigint; tokens: number; count: number }
+  ): Promise<boolean> {
+    const { actions } = await boot()
+    await actions.upsertBudget(save(over))
+    const budgets = (Reflect.get(actions, 'budget') as { budgets: BudgetService }).budgets
+    try {
+      await budgets.consume(CONTEXT, delta)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  it.each([
+    ['a count cap of 0 under policy block', { limit: { count: 0 }, policy: 'block' }, false],
+    ['a cost cap of 0 under policy block', { limit: { nanoUsd: '0' }, policy: 'block' }, false],
+    ['a count cap of 0 under policy allow', { limit: { count: 0 }, policy: 'allow' }, true],
+    ['a count cap of 0 under policy throttle', { limit: { count: 0 }, policy: 'throttle' }, true]
+  ])('%s: a call that spends is admitted: %s', async (_name, over, expected) => {
+    expect(await admitted(over, { nanoUsd: 5n, tokens: 1, count: 1 })).toBe(expected)
+  })
+
+  it('does not refuse a call that spends nothing in the dimension capped at 0', async () => {
+    const over = { limit: { nanoUsd: '0' }, policy: 'block' }
+    expect(await admitted(over, { nanoUsd: 0n, tokens: 1, count: 1 })).toBe(true)
+  })
+})
+
 describe('budget actions: a window that cannot be read', () => {
   const figures = { limit: { nanoUsd: '10000000000' }, window: 'day', policy: 'block' }
 
@@ -504,6 +544,70 @@ describe('budget actions: rotateBudgetWindow', () => {
         argument: 'newWindowStart'
       })
       expect([writes, audits]).toEqual([[], []])
+    })
+  })
+
+  describe('what a rotation does to the spend of the current window', () => {
+    const SPEND = { nanoUsd: 100n, tokens: 0, count: 0 }
+
+    /** One budget saved, the admin clock held at `now` and `spend` written on the window that starts at `spentAt`. */
+    async function spent(window: 'day' | 'month', now: Date, spentAt: Date): Promise<Harness> {
+      const harness = await boot()
+      await harness.actions.upsertBudget(
+        save({ id: 'b-1', window, limit: { nanoUsd: '100' }, policy: 'block' })
+      )
+      const context = Reflect.get(harness.actions, 'budget') as { read: object }
+      Reflect.set(context.read, 'now', () => new Date(now))
+      await harness.store.adjustWindow?.('b-1', spentAt, SPEND)
+      return harness
+    }
+
+    /** Whether the guard admits a call that spends the whole cap, at `at`. */
+    async function admits(harness: Harness, at: Date): Promise<boolean> {
+      const budgets = (Reflect.get(harness.actions, 'budget') as { budgets: BudgetService }).budgets
+      try {
+        await budgets.consume(
+          { tenantId: 't1', scope: { type: 'user', id: 'u1' }, feature: 'chat' },
+          SPEND,
+          at
+        )
+        return true
+      } catch {
+        return false
+      }
+    }
+
+    it('starts the spend again from zero when a month budget is rotated to a past mid-month date', async () => {
+      const now = new Date('2026-12-15T00:00:00.000Z')
+      const harness = await spent('month', now, new Date('2026-12-01T00:00:00.000Z'))
+      expect(await admits(harness, now)).toBe(false)
+      const view = await harness.actions.rotateBudgetWindow({
+        tenantId: 't1',
+        budgetId: 'b-1',
+        newWindowStart: new Date('2026-11-10T00:00:00.000Z'),
+        actor: 'op-1'
+      })
+      expect(view.status).toMatchObject({
+        windowStart: '2026-12-10T00:00:00.000Z',
+        spent: { nanoUsd: '0' }
+      })
+      expect(await admits(harness, now)).toBe(true)
+    })
+
+    it('keeps the spend when a day budget is rotated to an earlier midnight', async () => {
+      const now = new Date('2026-12-15T12:00:00.000Z')
+      const harness = await spent('day', now, new Date('2026-12-15T00:00:00.000Z'))
+      const view = await harness.actions.rotateBudgetWindow({
+        tenantId: 't1',
+        budgetId: 'b-1',
+        newWindowStart: new Date('2026-12-14T00:00:00.000Z'),
+        actor: 'op-1'
+      })
+      expect(view.status).toMatchObject({
+        windowStart: '2026-12-15T00:00:00.000Z',
+        spent: { nanoUsd: '100' }
+      })
+      expect(await admits(harness, now)).toBe(false)
     })
   })
 

@@ -188,7 +188,7 @@ export interface UsageRecordView {
   readonly enforced: boolean
 }
 
-/** The cap of a budget in each dimension; a dimension with no cap is `null`, and `0` is a cap that blocks everything. */
+/** The cap of a budget in each dimension; a dimension with no cap is `null`, and under policy `block` a `0` refuses every call that spends in that dimension (the other policies only signal). */
 export interface BudgetLimitView {
   readonly nanoUsd: string | null
   /** `null` while wallets are off, since no credit rate defines a credit then. */

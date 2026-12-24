@@ -125,6 +125,27 @@ describe('admin budget actions on PostgreSQL', () => {
     expect(recorded()).toHaveLength(1)
   })
 
+  it('starts the spend of a month budget again from zero when it is rotated to a past mid-month date', async () => {
+    const saved = await actions.upsertBudget({
+      ...SAVE,
+      scope: { type: 'user', id: 'u-month' },
+      window: 'month',
+      limit: { nanoUsd: '100' }
+    })
+    const now = new Date()
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+    await pg.store.adjustWindow(saved.id, monthStart, { nanoUsd: 100n, tokens: 0, count: 0 })
+    const anchor = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 11))
+    const view = await actions.rotateBudgetWindow({
+      tenantId: 'e2e',
+      budgetId: saved.id,
+      newWindowStart: anchor,
+      actor: 'op-1'
+    })
+    expect(view.status?.windowStart).not.toBe(monthStart.toISOString())
+    expect(view.status?.spent.nanoUsd).toBe('0')
+  })
+
   it('removes its own budget and treats another tenant as an unknown id', async () => {
     const saved = await actions.upsertBudget({ ...SAVE, scope: { type: 'user', id: 'u4' } })
     audits.length = 0

@@ -47,7 +47,7 @@ export interface AdjustBalanceParams extends WalletActionParams {
   readonly amount: MoneyInput
 }
 
-/** The caps of a budget: at least one. Under policy `block`, `0` blocks every call; the other policies signal and let it through. */
+/** The caps of a budget: at least one. Under policy `block`, `0` refuses every call that spends in that dimension; the other policies only signal. */
 export interface BudgetLimitParams {
   /** Whole nano-USD as a decimal string, from 0. */
   readonly nanoUsd?: string
@@ -92,8 +92,8 @@ export interface RemoveBudgetParams {
 /** The parameters of `rotateBudgetWindow`. */
 export interface RotateBudgetWindowParams extends RemoveBudgetParams {
   /**
-   * The new window start; absent means now. A date later than now is refused. A past date sets the anchor in the past: the window that is reset
-   * is the one containing that date, and the window containing now is reset only when it is the same one.
+   * The new window start; absent means now. A date later than now is refused. A rotation starts a new cycle from that date, so the spend of the current window
+   * normally starts again from zero, a past date too; it is kept only when that window starts at the same instant as one already on record.
    */
   readonly newWindowStart?: Date
 }
