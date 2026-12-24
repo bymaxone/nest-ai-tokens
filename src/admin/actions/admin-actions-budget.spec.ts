@@ -46,6 +46,8 @@ interface Harness {
   readonly writes: string[]
   readonly reads: string[]
   readonly audits: AiTokensEvent[]
+  /** The types of the events the sink rejected. */
+  readonly rejected: string[]
   readonly logged: Record<string, unknown>[]
   /** Members of the store replaced once the module has booted. */
   readonly later: Record<string, unknown>
@@ -88,10 +90,13 @@ async function boot(
   const reads: string[] = []
   const store = recordingStore(tweak, later, writes, reads)
   const audits: AiTokensEvent[] = []
+  const rejected: string[] = []
   const sink = {
     deliver: (event: AiTokensEvent): Promise<void> => {
       if (event.type === 'ai_tokens.audit') audits.push(event)
-      return options.throwing === true ? Promise.reject(new Error('sink down')) : Promise.resolve()
+      if (options.throwing !== true) return Promise.resolve()
+      rejected.push(event.type)
+      return Promise.reject(new Error('sink down'))
     }
   }
   const moduleRef = await Test.createTestingModule({
@@ -120,7 +125,7 @@ async function boot(
     }
   })
   writes.length = 0
-  return { actions, store, writes, reads, audits, logged, later }
+  return { actions, store, writes, reads, audits, rejected, logged, later }
 }
 
 /** A save's parameters, with `over` replacing members and `undefined` removing one. */
@@ -682,7 +687,7 @@ describe('budget actions: rotateBudgetWindow', () => {
 describe('budget actions: a throwing audit sink and another tenant', () => {
   /** The write stands and the call answers as it would with a working sink; the event was still offered once. */
   it('keeps the write and answers normally when the audit sink throws, on save, rotation and removal', async () => {
-    const { actions, audits, store } = await boot({ throwing: true })
+    const { actions, audits, rejected, store } = await boot({}, { throwing: true })
     const saved = await actions.upsertBudget(save({ id: 'b-1', window: 'day' }))
     expect(saved).toMatchObject({ id: 'b-1' })
     const rotated = await actions.rotateBudgetWindow({
@@ -702,6 +707,7 @@ describe('budget actions: a throwing audit sink and another tenant', () => {
       'ai_tokens.budget.rotated',
       'ai_tokens.budget.removed'
     ])
+    expect(rejected).toEqual(['ai_tokens.audit', 'ai_tokens.audit', 'ai_tokens.audit'])
   })
 
   /** Another tenant's budget id is refused like an unknown one; its budget, its window and the audit log are untouched. */
