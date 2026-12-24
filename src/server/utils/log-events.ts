@@ -123,10 +123,6 @@ export const LOG_EVENTS = {
     event: 'AI_TOKENS_ADMIN_BUDGET_STATUS_UNAVAILABLE',
     level: 'warn'
   },
-  adminPriceStateUnavailable: {
-    event: 'AI_TOKENS_ADMIN_PRICE_STATE_UNAVAILABLE',
-    level: 'warn'
-  },
   budgetStoreUnavailable: { event: 'AI_TOKENS_BUDGET_STORE_UNAVAILABLE', level: 'warn' },
   throttleNoCallback: { event: 'AI_TOKENS_THROTTLE_NO_CALLBACK', level: 'warn' },
   budgetCounterAdjustFailed: { event: 'AI_TOKENS_BUDGET_COUNTER_ADJUST_FAILED', level: 'warn' },

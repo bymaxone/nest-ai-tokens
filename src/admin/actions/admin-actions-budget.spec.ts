@@ -709,7 +709,9 @@ describe('budget actions: a throwing audit sink and another tenant', () => {
     const { actions, audits, store, writes } = await boot()
     await actions.upsertBudget(save({ id: 'b-1', tenantId: 't2', window: 'day' }))
     const before = await store.findBudgetById?.({ tenantId: 't2', id: 'b-1' })
-    const windowBefore = await store.getWindow?.(before as never, new Date())
+    if (before === undefined || before === null) throw new Error('the budget of t2 was not saved')
+    const windowStart = before.anchorAt ?? new Date()
+    const windowBefore = await store.getWindow?.(before.id, windowStart)
     audits.length = 0
     writes.length = 0
     const error = await refused(
@@ -723,6 +725,6 @@ describe('budget actions: a throwing audit sink and another tenant', () => {
     expect(refusal(error).code).toBe('AI_TOKENS_INVALID_CONFIG')
     expect([writes, audits]).toEqual([[], []])
     expect(await store.findBudgetById?.({ tenantId: 't2', id: 'b-1' })).toEqual(before)
-    expect(await store.getWindow?.(before as never, new Date())).toEqual(windowBefore)
+    expect(await store.getWindow?.(before.id, windowStart)).toEqual(windowBefore)
   })
 })

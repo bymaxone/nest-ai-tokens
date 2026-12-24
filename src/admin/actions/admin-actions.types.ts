@@ -114,13 +114,15 @@ export interface UpsertPriceParams {
   /** With `model`, `operation` and `serviceTier`, the tariff key; no parameter edits a stored row. */
   readonly provider: ProviderId
   readonly model: string
-  readonly operation: AiOperation
+  /** Every operation but `responses`, which `chat` prices: a price saved under `responses` would never bill, so it is refused. */
+  readonly operation: Exclude<AiOperation, 'responses'>
   /** Default `standard`. */
   readonly serviceTier?: ServiceTier
   /**
-   * At least one rate, each `^[0-9]{1,30}$`. A base rate left out is 0, not kept from the version in force, so send every rate to keep. The two
-   * tier rates are different: left out they are stored as `null` and the view answers `null`, and a call above the threshold then bills the base
-   * rate; a tier rate has no effect without `tierThresholdTokens`.
+   * At least one base (non-tier) rate, each `^[0-9]{1,30}$`; an explicit `'0'` is a rate. A base rate left out is 0, not kept from the version
+   * in force, so send every rate to keep; `unitRates` and `tierThresholdTokens` left out are not kept either. The two tier rates are different: left
+   * out they are stored as `null` and the view answers `null`, and a call above the threshold then bills the base rate. A tier rate sent without
+   * `tierThresholdTokens` is refused, since it could never apply.
    */
   readonly rates: Readonly<Partial<Record<PriceRateField, string>>>
   /** Non-token line items in nano-USD per unit, by the exact key the normalizer emits; each value `^[0-9]{1,30}$`. */

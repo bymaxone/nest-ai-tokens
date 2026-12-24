@@ -39,7 +39,7 @@ import { isValidDate } from '../utils/numeric-guards'
 import { auditOf } from '../utils/actor'
 import type { PricingEventHooks } from './pricing-hooks'
 import { NOOP_PRICING_HOOKS } from './pricing-hooks'
-import { planUpsert, priceAuditDetails, readUpsertOptions } from './pricing-upsert'
+import { assertStorable, planUpsert, priceAuditDetails, readUpsertOptions } from './pricing-upsert'
 import type { UpsertPlan, UpsertPriceOptions } from './pricing-upsert'
 
 /** Inputs to {@link PricingService.resolveRate}. */
@@ -241,7 +241,8 @@ export class PricingService implements OnModuleInit {
    * @param given The new price version (rates default to `0n`, tier to `'standard'`).
    * @param options `actor` (recorded on the audit event only), `reason` (1 to 500 characters) and `replaceScheduled`.
    * @returns The newly-inserted open price row.
-   * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` for a refused date, a scheduled price that is not replaced, or a refused option.
+   * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` for a refused date, a scheduled price that is not replaced, a refused option,
+   * the operation `responses` (which `chat` prices) or a rate, a unit rate included, outside 0 to 2^63 - 1.
    */
   async upsertPrice(given: NewPriceVersion, options?: UpsertPriceOptions): Promise<PriceVersion> {
     assertObject('input', given)
@@ -251,6 +252,7 @@ export class PricingService implements OnModuleInit {
     assertOptionalText('serviceTier', input.serviceTier)
     for (const field of RATE_FIELDS) assertOptionalAmount(field, input[field])
     assertOptionalCount('tierThresholdTokens', input.tierThresholdTokens)
+    assertStorable(input)
     const { actor, reason, replaceScheduled } = readUpsertOptions(options)
     // The store calls this inside its per-tuple lock with the history it read there, so two concurrent upserts never plan from the same history.
     const decided: { plan?: UpsertPlan } = {}

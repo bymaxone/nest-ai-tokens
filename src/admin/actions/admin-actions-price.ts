@@ -6,15 +6,12 @@
  */
 
 import { AI_OPERATIONS, SERVICE_TIERS } from '@bymax-one/nest-ai-tokens'
-import type { Logger } from '@nestjs/common'
-import type { NewPriceVersion, PricingService } from '@bymax-one/nest-ai-tokens'
+import type { AiOperation, NewPriceVersion, PricingService } from '@bymax-one/nest-ai-tokens'
 import { priceView } from '../admin-price-views'
 import { readNow, type AdminReadContext } from '../admin-reads-common'
 import { oneOf } from '../admin-usage-query'
 import { hasOtherName, invalid, readParams, text } from '../admin-validation'
 import type { PriceView } from '../admin-views.types'
-import { logEvent } from '../../server/utils/log-event'
-import { LOG_EVENTS } from '../../server/utils/log-events'
 import { actor, optionalInstant, reason } from './admin-action-input'
 
 /** What the price action needs of the module. */
@@ -23,8 +20,6 @@ export interface PriceActionContext {
   readonly pricing: PricingService
   /** The context the view is judged in: its clock says whether the stored row is `current` or `scheduled`. */
   readonly read: AdminReadContext
-  /** Where a failure after the write is named. */
-  readonly logger: Logger
 }
 
 /** The rates of a price version a caller may name: the ones the row holds as nano-USD per million tokens. */
@@ -58,22 +53,12 @@ export type RateFieldsMatchTheRow = Assert<
 >
 
 /**
- * The instant the saved version is judged at. The version is stored by now, so a clock that throws here must not turn a saved price into an
- * error: the system clock answers, and one line names the version.
+ * The operations a price is saved under: every one but `responses`, which resolution prices as `chat`, so a row stored under it would never
+ * bill.
  */
-function instantAfterWrite(context: PriceActionContext, priceVersionId: string): Date {
-  try {
-    return readNow(context.read)
-  } catch {
-    logEvent(
-      context.logger,
-      LOG_EVENTS.adminPriceStateUnavailable,
-      'the clock failed after a price was saved',
-      { priceVersionId }
-    )
-    return new Date()
-  }
-}
+const PRICE_OPERATIONS: readonly Exclude<AiOperation, 'responses'>[] = AI_OPERATIONS.filter(
+  (operation): operation is Exclude<AiOperation, 'responses'> => operation !== 'responses'
+)
 
 /** A rate written as whole nano-USD: 1 to 30 digits and no sign, exponent or white space. */
 const RATE = /^[0-9]{1,30}$/
@@ -98,11 +83,23 @@ function shaped(
   return value as Readonly<Record<string, unknown>>
 }
 
-/** The rates a caller named, as bigints; at least one, since a price with every rate left out would be written as free. */
-function ratesOf(value: unknown): Partial<Record<(typeof PRICE_RATE_FIELDS)[number], bigint>> {
+/** Whether a rate name is one of the two tier rates, which bill only above `tierThresholdTokens`. */
+function isTierRate(name: string): boolean {
+  return name.startsWith('tier')
+}
+
+/**
+ * The rates a caller named, as bigints. At least one must be a base rate, since a price of tier rates alone would store every base rate as
+ * free, and a tier rate needs `tierThresholdTokens`, since without it the rate can never apply. An explicit `'0'` is a rate.
+ */
+function ratesOf(
+  value: unknown,
+  hasThreshold: boolean
+): Partial<Record<(typeof PRICE_RATE_FIELDS)[number], bigint>> {
   const given = shaped('rates', value, PRICE_RATE_FIELDS)
   const names = Object.keys(given)
-  if (names.length === 0) throw invalid('rates')
+  if (!names.some((name) => !isTierRate(name))) throw invalid('rates')
+  if (!hasThreshold && names.some(isTierRate)) throw invalid('rates')
   return Object.fromEntries(names.map((name) => [name, rateOf(`rates.${name}`, given[name])]))
 }
 
@@ -142,8 +139,9 @@ function flag(argument: string, value: unknown): boolean | undefined {
  * @param context What the action runs in.
  * @param value An `UpsertPriceParams`.
  * @returns The stored version, `scheduled` when it starts after now.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` for a parameter of the wrong form and the service's `AI_TOKENS_INVALID_CONFIG` for a
- * date in the past, a scheduled price that is not replaced, or a rate out of range.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` for a parameter of the wrong form, the operation `responses` (which `chat` prices),
+ * rates with no base rate, or a tier rate without `tierThresholdTokens`; the service's `AI_TOKENS_INVALID_CONFIG` for a date in the past, a
+ * scheduled price that is not replaced, or a rate out of range.
  */
 export async function upsertPrice(context: PriceActionContext, value: unknown): Promise<PriceView> {
   const given = readParams(value, [
@@ -166,8 +164,8 @@ export async function upsertPrice(context: PriceActionContext, value: unknown): 
   const input: NewPriceVersion = {
     provider: text('provider', given.provider),
     model: text('model', given.model),
-    operation: oneOf('operation', given.operation, AI_OPERATIONS),
-    ...ratesOf(given.rates),
+    operation: oneOf('operation', given.operation, PRICE_OPERATIONS),
+    ...ratesOf(given.rates, tierThresholdTokens !== undefined),
     source: 'manual',
     ...(given.serviceTier === undefined
       ? {}
@@ -182,5 +180,5 @@ export async function upsertPrice(context: PriceActionContext, value: unknown): 
     ...(replaceScheduled === undefined ? {} : { replaceScheduled })
   }
   const row = await context.pricing.upsertPrice(input, options)
-  return priceView(row, instantAfterWrite(context, row.id))
+  return priceView(row, readNow(context.read))
 }

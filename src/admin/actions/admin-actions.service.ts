@@ -52,7 +52,7 @@ export class AiTokensAdminActionsService {
       },
       logger: new Logger(AiTokensAdminActionsService.name)
     }
-    this.price = { pricing, read: this.budget.read, logger: this.budget.logger }
+    this.price = { pricing, read: this.budget.read }
   }
 
   /**
@@ -127,7 +127,7 @@ export class AiTokensAdminActionsService {
    * Save a price version. The provider, model, operation and service tier are the tariff key; no parameter edits a stored row, so every call
    * is a new version that takes effect at `effectiveFrom` (now when absent; a past date is refused) and ends the version in force there. A
    * version dated on or before one that is still scheduled is refused unless `replaceScheduled` is `true`, which ends the scheduled ones where they
-   * began. A base rate you leave out is 0, not kept from the version in force, so send every rate to keep; the two tier rates left out are stored as `null` and bill the base rate, and a tier rate has no effect without `tierThresholdTokens`. The change reaches every tenant, and
+   * began. A base rate you leave out is 0, not kept from the version in force, so send every rate to keep; `unitRates` and `tierThresholdTokens` left out are not kept either; the two tier rates left out are stored as `null` and bill the base rate, and a tier rate without `tierThresholdTokens` is refused. The change reaches every tenant, and
    * markup is global: no action sets it.
    *
    * @param params An `UpsertPriceParams`, checked in form; the service judges the ranges and the date.

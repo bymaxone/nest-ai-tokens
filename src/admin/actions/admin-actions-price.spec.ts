@@ -192,31 +192,24 @@ describe('price actions: a save', () => {
     expect(audits).toHaveLength(1)
   })
 
-  it('answers a saved price when the application clock throws afterwards, and names the version in one line', async () => {
-    const { actions, audits } = await boot()
-    const context = Reflect.get(actions, 'price') as { read: object; logger: object }
-    const logged: Record<string, unknown>[] = []
-    Reflect.set(context, 'logger', {
-      warn: (line: Record<string, unknown>): void => {
-        logged.push(line)
-      }
+  it('takes an explicit 0 as a base rate, and tier rates beside a base rate and a threshold', async () => {
+    const { actions } = await boot()
+    const view = await actions.upsertPrice(
+      save({
+        rates: {
+          inputNanoUsdPerMillion: '0',
+          tierInputNanoUsdPerMillion: '7',
+          tierOutputNanoUsdPerMillion: '9'
+        },
+        tierThresholdTokens: 200_000
+      })
+    )
+    expect(view).toMatchObject({
+      inputNanoUsdPerMillion: '0',
+      tierInputNanoUsdPerMillion: '7',
+      tierOutputNanoUsdPerMillion: '9',
+      tierThresholdTokens: 200_000
     })
-    let calls = 0
-    Reflect.set(context.read, 'now', (): Date => {
-      calls += 1
-      throw new Error('clock down')
-    })
-    const view = await actions.upsertPrice(save())
-    expect(calls).toBe(1)
-    expect(view).toMatchObject({ inputNanoUsdPerMillion: '1000', source: 'manual' })
-    expect(audits).toHaveLength(1)
-    expect(logged).toEqual([
-      {
-        priceVersionId: view.id,
-        event: 'AI_TOKENS_ADMIN_PRICE_STATE_UNAVAILABLE',
-        message: 'the clock failed after a price was saved'
-      }
-    ])
   })
 
   it('keeps a unit named __proto__ as a unit of its own', async () => {
@@ -269,6 +262,17 @@ describe('price actions: what is refused before the store is written', () => {
     ['a missing provider', save({ provider: undefined }), 'provider'],
     ['an empty model', save({ model: '' }), 'model'],
     ['an unknown operation', save({ operation: 'nap' }), 'operation'],
+    ['the operation responses, which chat prices', save({ operation: 'responses' }), 'operation'],
+    [
+      'rates with only tier rates',
+      save({ rates: { tierInputNanoUsdPerMillion: '5' }, tierThresholdTokens: 10 }),
+      'rates'
+    ],
+    [
+      'a tier rate without a threshold',
+      save({ rates: { inputNanoUsdPerMillion: '1', tierOutputNanoUsdPerMillion: '5' } }),
+      'rates'
+    ],
     ['an unknown tier', save({ serviceTier: 'gold' }), 'serviceTier'],
     ['no rates', save({ rates: undefined }), 'rates'],
     ['an array of rates', save({ rates: [] }), 'rates'],

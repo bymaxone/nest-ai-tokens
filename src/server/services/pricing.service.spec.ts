@@ -563,6 +563,56 @@ describe('PricingService.upsertPrice / getPriceHistory', () => {
   })
 })
 
+describe('PricingService.upsertPrice: what a price cannot hold', () => {
+  const INT64_MAX = 9_223_372_036_854_775_807n
+  const base = {
+    provider: 'openai',
+    model: 'gpt-5',
+    operation: 'chat',
+    inputNanoUsdPerMillion: 1n
+  } as const
+
+  /** Resolution prices 'responses' as 'chat', so a row stored under 'responses' would never bill: the save is refused instead. */
+  it('refuses the operation responses, which is priced by chat, before the store is written', async () => {
+    const store = new InMemoryPricingStore()
+    const service = new PricingService(options(), store, () => AT.getTime())
+    await expect(service.upsertPrice({ ...base, operation: 'responses' })).rejects.toMatchObject({
+      response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } }
+    })
+    await expect(service.getPriceHistory('openai', 'gpt-5', 'responses')).resolves.toEqual([])
+  })
+
+  /** A unit rate is a rate: it holds a bigint from 0 to 2^63 - 1, the same as the others. */
+  it('takes a unit rate of 2^63 - 1 and refuses one past it, with nothing written', async () => {
+    const store = new InMemoryPricingStore()
+    const service = new PricingService(options(), store, () => AT.getTime())
+    const past = await service.upsertPrice({ ...base, unitRates: { web: INT64_MAX + 1n } }).then(
+      () => null,
+      (error: unknown) => error
+    )
+    expect(past).toMatchObject({ response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } } })
+    await expect(service.getPriceHistory('openai', 'gpt-5', 'chat')).resolves.toEqual([])
+    const kept = await service.upsertPrice({ ...base, unitRates: { web: INT64_MAX } })
+    expect(kept.unitRates).toEqual({ web: INT64_MAX })
+  })
+
+  /** Unit rates that are not an object, or hold a value that is not a bigint, are refused before the store. */
+  it.each([
+    ['a string', 'web'],
+    ['null', null],
+    ['a number among them', { web: 5 }]
+  ])('refuses unit rates that are %s', async (_name, unitRates) => {
+    const store = new InMemoryPricingStore()
+    const service = new PricingService(options(), store, () => AT.getTime())
+    const refused = await service.upsertPrice({ ...base, unitRates: unitRates as never }).then(
+      () => null,
+      (error: unknown) => error
+    )
+    expect(refused).toMatchObject({ response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } } })
+    await expect(service.getPriceHistory('openai', 'gpt-5', 'chat')).resolves.toEqual([])
+  })
+})
+
 describe('PricingService.seedFromSnapshot', () => {
   /** Seeding adds one open row for a tuple that has none. */
   it('seeds the snapshot into an empty registry', async () => {
