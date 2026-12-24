@@ -37,6 +37,7 @@ The following operations mutate billing state and MUST be guarded by a host-side
 | `AiTokensAdminActionsService.upsertBudget()`       | Creates or raises spending limits |
 | `AiTokensAdminActionsService.removeBudget()`       | Removes enforcement               |
 | `AiTokensAdminActionsService.rotateBudgetWindow()` | Resets usage counters             |
+| `AiTokensAdminActionsService.upsertPrice()`        | Changes what future calls cost    |
 | `PricingService.upsertPrice()`                     | Changes what future calls cost    |
 | `BudgetService.upsertBudget()`                     | Creates or raises spending limits |
 | `BudgetService.removeBudget()`                     | Removes enforcement               |

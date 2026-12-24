@@ -66,7 +66,9 @@ export function groupBy(value: unknown): UsageDimension[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_DIMENSIONS) {
     throw invalid('groupBy')
   }
-  const dimensions = value.map((dimension) => oneOf('groupBy', dimension, USAGE_DIMENSIONS))
+  const dimensions = Array.from(value as unknown[], (dimension) =>
+    oneOf('groupBy', dimension, USAGE_DIMENSIONS)
+  )
   if (new Set(dimensions).size !== dimensions.length) throw invalid('groupBy')
   return dimensions
 }

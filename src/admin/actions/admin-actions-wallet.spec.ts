@@ -68,6 +68,8 @@ interface Harness {
   readonly store: IAiTokensStore
   readonly calls: () => number
   readonly audits: AiTokensEvent[]
+  /** The types of the events the sink rejected. */
+  readonly rejected: string[]
   readonly wallets: () => WalletService
 }
 
@@ -75,11 +77,14 @@ interface Harness {
 async function boot(options: { wallets?: boolean; throwing?: boolean } = {}): Promise<Harness> {
   const { store, calls } = counted()
   const audits: AiTokensEvent[] = []
+  const rejected: string[] = []
   const sink = {
     deliver: (event: AiTokensEvent): Promise<void> => {
       if (event.type !== 'ai_tokens.audit') return Promise.resolve()
       audits.push(event)
-      return options.throwing === true ? Promise.reject(new Error('sink down')) : Promise.resolve()
+      if (options.throwing !== true) return Promise.resolve()
+      rejected.push(event.type)
+      return Promise.reject(new Error('sink down'))
     }
   }
   const moduleRef = await Test.createTestingModule({
@@ -103,6 +108,7 @@ async function boot(options: { wallets?: boolean; throwing?: boolean } = {}): Pr
     store,
     calls: () => calls() - booted0,
     audits,
+    rejected,
     wallets: () => moduleRef.get(WalletService)
   }
 }
@@ -496,9 +502,10 @@ describe('grantCredits', () => {
 
   /** An audit sink that fails does not fail the action. */
   it('survives a throwing audit sink', async () => {
-    const { actions, audits } = await boot({ throwing: true })
+    const { actions, audits, rejected } = await boot({ throwing: true })
     await expect(actions.grantCredits(grant())).resolves.toMatchObject({ kind: 'grant' })
     expect(audits).toHaveLength(1)
+    expect(rejected).toEqual(['ai_tokens.audit'])
   })
 
   /** Without wallets nothing is called. */
@@ -651,8 +658,9 @@ describe('adjustBalance', () => {
 
   /** A failing audit sink does not fail the action. */
   it('survives a throwing audit sink', async () => {
-    const { actions } = await boot({ throwing: true })
+    const { actions, rejected } = await boot({ throwing: true })
     await expect(actions.adjustBalance(adjust())).resolves.toMatchObject({ kind: 'adjustment' })
+    expect(rejected).toEqual(['ai_tokens.audit'])
   })
 
   /** Without wallets nothing is called. */

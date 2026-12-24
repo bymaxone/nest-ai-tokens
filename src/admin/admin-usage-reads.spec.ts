@@ -435,6 +435,7 @@ describe('summarizeUsage', () => {
     ['three dimensions', { groupBy: ['feature', 'model', 'day'] }, 'groupBy'],
     ['a repeated dimension', { groupBy: ['model', 'model'] }, 'groupBy'],
     ['an unknown dimension', { groupBy: ['tag'] }, 'groupBy'],
+    ['a list with a hole', { groupBy: new Array<string>(1) }, 'groupBy'],
     ['a dimension that is no list', { groupBy: 'feature' }, 'groupBy'],
     ['an unknown measure', { orderBy: 'rawCost' }, 'orderBy'],
     ['a scope of an unknown kind', { scope: { type: 'org', id: 'o1' } }, 'scope'],

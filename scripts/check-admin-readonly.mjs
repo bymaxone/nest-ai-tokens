@@ -29,14 +29,15 @@ const SPEC = /\.(?:spec|test)\.ts$/
 
 /**
  * The writing methods the actions may call: the wallet service's `grant` and `adjust`, and the budget service's `upsertBudget`,
- * `removeBudget` and `rotateWindow`. A later action adds its own here, in its own PR.
+ * `removeBudget` and `rotateWindow`, and the pricing service's `upsertPrice`. A later action adds its own here, in its own PR.
  */
 export const ACTION_WRITES = new Set([
   'grant',
   'adjust',
   'upsertBudget',
   'removeBudget',
-  'rotateWindow'
+  'rotateWindow',
+  'upsertPrice'
 ])
 
 /** The methods of the store ports and the services that write, plus the raw Prisma writers. */
@@ -82,6 +83,17 @@ export const WRITES = new Set([
   'upsertBudget',
   'removeBudget',
   'rotateWindow',
+  'upsertPrice',
+  'seedFromSnapshot',
+  'onModuleInit',
+  'consume',
+  'commit',
+  'reconcileWindow',
+  'restoreReleasedHold',
+  'settleOwedEffects',
+  'settleAdjustment',
+  'reportSettleFailure',
+  'meter',
   '$executeRaw',
   '$executeRawUnsafe',
   '$transaction'

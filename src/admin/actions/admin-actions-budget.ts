@@ -108,16 +108,19 @@ function scopeOf(value: unknown): UpsertBudgetInput['scope'] {
 function featuresOf(value: unknown): string[] | undefined {
   if (value === undefined) return undefined
   if (!Array.isArray(value)) throw invalid('features')
-  return (value as unknown[]).map((feature) => text('features', feature))
+  return Array.from(value as unknown[], (feature) => text('features', feature))
 }
 
 /** The soft thresholds, each a number whose range the service judges. */
 function thresholdsOf(value: unknown): number[] | undefined {
   if (value === undefined) return undefined
-  if (!Array.isArray(value) || (value as unknown[]).some((item) => typeof item !== 'number')) {
+  if (
+    !Array.isArray(value) ||
+    Array.from(value as unknown[]).some((item) => typeof item !== 'number')
+  ) {
     throw invalid('softThresholds')
   }
-  return [...(value as number[])]
+  return Array.from(value as number[])
 }
 
 /**

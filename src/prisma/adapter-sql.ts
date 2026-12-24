@@ -194,18 +194,19 @@ export function mapUsageRow(row: UsageRow): UsageRecord {
   })
 }
 
-/** Serialize a bigint unit-rate map to JSON of decimal strings for storage. */
+/**
+ * Serialize a bigint unit-rate map to JSON of decimal strings for storage. The map is built from entries, which define own members, so a
+ * unit named `__proto__` is kept instead of being dropped by an assignment.
+ */
 export function serializeUnitRates(units: Record<string, bigint>): string {
-  const out: Record<string, string> = {}
-  for (const [unit, rate] of Object.entries(units)) out[unit] = rate.toString()
-  return jsonText(out)
+  return jsonText(
+    Object.fromEntries(Object.entries(units).map(([unit, rate]) => [unit, rate.toString()]))
+  )
 }
 
-/** Parse a stored decimal-string unit-rate map back to bigint. */
+/** Parse a stored decimal-string unit-rate map back to bigint, keeping a unit named `__proto__` as an own member. */
 export function parseUnitRates(units: Record<string, string>): Record<string, bigint> {
-  const out: Record<string, bigint> = {}
-  for (const [unit, rate] of Object.entries(units)) out[unit] = BigInt(rate)
-  return out
+  return Object.fromEntries(Object.entries(units).map(([unit, rate]) => [unit, BigInt(rate)]))
 }
 
 /** Convert a `PriceRow` to the canonical {@link PriceVersion}. */

@@ -182,6 +182,17 @@ describe('unit rates', () => {
     })
     expect(serializeUnitRates({})).toBe('{}')
   })
+
+  /** A unit named `__proto__` is an own member in the map, so it survives the trip to JSON and back instead of being dropped. */
+  it('round-trips a unit named __proto__', () => {
+    const units = Object.fromEntries([['__proto__', 5n]]) as Record<string, bigint>
+    const json = serializeUnitRates(units)
+    expect(json).toBe('{"__proto__":"5"}')
+    const back = parseUnitRates(JSON.parse(json) as Record<string, string>)
+    expect(Object.keys(back)).toEqual(['__proto__'])
+    expect(Object.getOwnPropertyDescriptor(back, '__proto__')?.value).toBe(5n)
+    expect(Object.getPrototypeOf(back)).toBe(Object.prototype)
+  })
 })
 
 describe('mapPriceRow', () => {

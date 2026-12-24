@@ -4,8 +4,16 @@
  * @layer admin
  */
 
-import type { BudgetPolicy, BudgetWindowKind, MeteringScope } from '@bymax-one/nest-ai-tokens'
+import type {
+  AiOperation,
+  BudgetPolicy,
+  BudgetWindowKind,
+  MeteringScope,
+  ProviderId,
+  ServiceTier
+} from '@bymax-one/nest-ai-tokens'
 import type { AdminOwner } from '../admin-views.types'
+import type { PRICE_RATE_FIELDS } from './admin-actions-price'
 
 /**
  * An amount of money, given as exactly one of two decimal strings: `nanoUsd` (whole nano-USD) or `credits` (converted with the wallet's
@@ -96,4 +104,37 @@ export interface RotateBudgetWindowParams extends RemoveBudgetParams {
    * normally starts again from zero, a past date too; it is kept only when that window starts at the same instant as one already on record.
    */
   readonly newWindowStart?: Date
+}
+
+/** The rates of a price version, each a whole number of nano-USD per million tokens. Derived from the list the action accepts. */
+export type PriceRateField = (typeof PRICE_RATE_FIELDS)[number]
+
+/** The parameters of `upsertPrice`. */
+export interface UpsertPriceParams {
+  /** With `model`, `operation` and `serviceTier`, the tariff key; no parameter edits a stored row. */
+  readonly provider: ProviderId
+  readonly model: string
+  /** Every operation but `responses`, which `chat` prices: a price saved under `responses` would never bill, so it is refused. */
+  readonly operation: Exclude<AiOperation, 'responses'>
+  /** Default `standard`. */
+  readonly serviceTier?: ServiceTier
+  /**
+   * At least one base (non-tier) rate, each `^[0-9]{1,30}$`; an explicit `'0'` is a rate. A base rate left out is 0, not kept from the version
+   * in force, so send every rate to keep; `unitRates` and `tierThresholdTokens` left out are not kept either. The two tier rates are different: left
+   * out they are stored as `null` and the view answers `null`, and a call above the threshold then bills the base rate. A tier rate sent without
+   * `tierThresholdTokens` is refused, since it could never apply.
+   */
+  readonly rates: Readonly<Partial<Record<PriceRateField, string>>>
+  /** Non-token line items in nano-USD per unit, by the exact key the normalizer emits; each value `^[0-9]{1,30}$`. */
+  readonly unitRates?: Readonly<Record<string, string>>
+  /** When total input passes this, the tier rates replace the base input and output rates for the whole call. A whole number, 0 to 2147483647. */
+  readonly tierThresholdTokens?: number
+  /** When the version takes effect. Default now; a date in the past is refused. */
+  readonly effectiveFrom?: Date
+  /** Why the price changed, 1 to 500 characters once trimmed. It reaches the audit event only. */
+  readonly reason: string
+  /** Who did it: read it from the verified session of the caller, never from a request body. */
+  readonly actor: string
+  /** Let a version dated on or before a scheduled one end it. A boolean; default `false`, which refuses such a call. */
+  readonly replaceScheduled?: boolean
 }

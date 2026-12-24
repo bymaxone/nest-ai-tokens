@@ -5,6 +5,7 @@
  */
 
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
+import { runInNewContext } from 'node:vm'
 import { resolveAdminOptions } from './admin-options'
 import {
   abortSignal,
@@ -183,6 +184,13 @@ describe('window', () => {
       argument,
       status: 400
     })
+  })
+
+  /** A Date made in another realm (a vm context, a test runner) is an instant like any other. */
+  it('takes the ends of a window made in another realm', () => {
+    const start = runInNewContext(`new Date(${String(from.getTime())})`) as Date
+    const end = runInNewContext(`new Date(${String(from.getTime() + 5)})`) as Date
+    expect(window(start, end, bounds()).to.getTime()).toBe(from.getTime() + 5)
   })
 
   /** A span one millisecond over the ceiling is refused with the limit code. */
