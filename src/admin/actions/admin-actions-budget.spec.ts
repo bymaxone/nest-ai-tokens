@@ -176,7 +176,7 @@ describe('budget actions: upsertBudget', () => {
     ['a text', 'x']
   ])('refuses %s as the parameters', async (_name, given) => {
     const { actions, writes } = await boot()
-    const error = await refused(actions.upsertBudget(given as never))
+    const error = await refused(actions.upsertBudget(given))
     expect(refusal(error).code).toBe('AI_TOKENS_INVALID_QUERY')
     expect(writes).toEqual([])
   })
@@ -229,7 +229,12 @@ describe('budget actions: upsertBudget', () => {
     ['a features list that is not a list', { features: 'chat' }, 'features'],
     ['a threshold that is not a number', { softThresholds: ['0.5'] }, 'softThresholds'],
     ['a policy of an unknown kind', { policy: 'deny' }, 'policy'],
-    ['an invalid anchor', { anchorAt: new Date(Number.NaN) }, 'anchorAt']
+    ['an invalid anchor', { anchorAt: new Date(Number.NaN) }, 'anchorAt'],
+    ['an invalid expiry', { expiresAt: new Date(Number.NaN) }, 'expiresAt'],
+    ['an id that is not text', { id: 5 }, 'id'],
+    ['a scope id that is not text', { scope: { type: 'user', id: 5 } }, 'scope.id'],
+    ['a feature that is not text', { features: [1] }, 'features'],
+    ['thresholds with one that is not a number', { softThresholds: [0.5, '1'] }, 'softThresholds']
   ])('refuses %s', async (_name, over, argument) => {
     const { actions, writes, audits, reads } = await boot()
     const error = await refused(actions.upsertBudget(save(over)))
@@ -252,6 +257,19 @@ describe('budget actions: upsertBudget', () => {
   /** A module without budgets refuses before reading the parameters. */
   it('is disabled while budgets are off', async () => {
     const { actions, writes } = await boot({}, { budgets: false })
+    const error = await refused(actions.upsertBudget(save()))
+    expect(refusal(error).code).toBe('AI_TOKENS_FEATURE_DISABLED')
+    const body = (error as AiTokensException).getResponse() as {
+      error: { details?: { feature?: unknown } }
+    }
+    expect(body.error.details).toEqual({ feature: 'budgets' })
+    expect(writes).toEqual([])
+  })
+
+  /** A module whose budget service is not there refuses as one with budgets off does. */
+  it('is disabled while the budget service is missing', async () => {
+    const { actions, writes } = await boot()
+    Reflect.set(Reflect.get(actions, 'budget') as object, 'budgets', null)
     const error = await refused(actions.upsertBudget(save()))
     expect(refusal(error).code).toBe('AI_TOKENS_FEATURE_DISABLED')
     expect(writes).toEqual([])
@@ -325,6 +343,7 @@ describe('budget actions: removeBudget', () => {
     expect(answer).toEqual({ budgetId: 'b-1', removed: true })
     expect(await store.findBudgetById?.({ tenantId: 't1', id: 'b-1' })).toBeNull()
     expect(named(audits)).toEqual(['ai_tokens.budget.removed'])
+    expect((audits[0]?.data as { actor?: string }).actor).toBe('op-1')
   })
 
   /** An unknown id and another tenant's id answer alike: nothing is removed, written or audited. */
@@ -354,6 +373,7 @@ describe('budget actions: removeBudget', () => {
 
   it.each([
     ['an unknown member', { extra: 1 }, 'extra'],
+    ['a missing tenant', { tenantId: undefined }, 'tenantId'],
     ['a missing budget id', { budgetId: undefined }, 'budgetId'],
     ['a missing actor', { actor: undefined }, 'actor']
   ])('refuses %s', async (_name, over, argument) => {
@@ -435,6 +455,8 @@ describe('budget actions: rotateBudgetWindow', () => {
 
   it.each([
     ['an unknown member', { extra: 1 }, 'extra'],
+    ['a missing tenant', { tenantId: undefined }, 'tenantId'],
+    ['a missing budget id', { budgetId: undefined }, 'budgetId'],
     ['a missing actor', { actor: undefined }, 'actor'],
     ['a start that is not a date', { newWindowStart: 'now' }, 'newWindowStart']
   ])('refuses %s', async (_name, over, argument) => {
