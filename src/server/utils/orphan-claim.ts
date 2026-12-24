@@ -9,6 +9,12 @@
 import type { Logger } from '@nestjs/common'
 import type { UsageRecord } from '../../shared'
 import { AiTokensException } from '../errors'
+import {
+  WALLET_HOLD_KEY_PREFIX,
+  WALLET_HOLD_ROLLBACK_KEY_PREFIX,
+  WALLET_RECORD_KEY_PREFIX,
+  WALLET_RECORD_ROLLBACK_KEY_PREFIX
+} from './wallet-keys'
 import { suppliedDetails } from './detail-text'
 import { logEvent } from './log-event'
 import { LOG_EVENTS } from './log-events'
@@ -20,8 +26,16 @@ export const ORPHAN_CLAIM = 'orphan-claim'
 
 /** The wallet debit key prefixes of a hold and of an enforced record, with the refund the inline rollback of each sends. */
 const DEBITS = [
-  { prefix: 'hold:', refundPrefix: 'hold-rollback:', reason: 'hold rollback' },
-  { prefix: 'record:', refundPrefix: 'record-rollback:', reason: 'enforcement rollback' }
+  {
+    prefix: WALLET_HOLD_KEY_PREFIX,
+    refundPrefix: WALLET_HOLD_ROLLBACK_KEY_PREFIX,
+    reason: 'hold rollback'
+  },
+  {
+    prefix: WALLET_RECORD_KEY_PREFIX,
+    refundPrefix: WALLET_RECORD_ROLLBACK_KEY_PREFIX,
+    reason: 'enforcement rollback'
+  }
 ] as const
 
 /** The prefixes of the debit keys the sweep lists. */

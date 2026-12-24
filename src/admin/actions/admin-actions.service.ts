@@ -33,8 +33,9 @@ export class AiTokensAdminActionsService {
 
   /**
    * Grant credits to a wallet, creating it on the first grant. A replay (the same key for the same wallet, with the same amount, priority,
-   * expiry and reason; the actor and the effective date are not compared) returns the stored entry and records no second audit event. A key
-   * that starts with `activate:` or `expiry:` is refused. A retry of a grant whose `expiresAt` has since passed is refused with
+   * expiry and reason; the actor and the effective date are not compared) returns the stored entry and records no second audit event. The same key under a grant and an adjustment is
+   * `AI_TOKENS_IDEMPOTENCY_CONFLICT`. A key that starts with `activate:`, `expiry:`, `hold:`, `hold-rollback:`, `record:`, `record-rollback:`,
+   * `capture:`, `release:` or `reverse:` is refused. A retry of a grant whose `expiresAt` has since passed is refused with
    * `AI_TOKENS_INVALID_QUERY` naming `expiresAt`: it writes nothing, and the first grant stands.
    *
    * @param params A `GrantCreditsParams`, checked in full.

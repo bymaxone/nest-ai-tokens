@@ -8,7 +8,7 @@
 import { creditsToNanoUsd } from '@bymax-one/nest-ai-tokens'
 import { invalid, text } from '../admin-validation'
 import { isDate } from '../../shared/utils/is-date'
-import { isReservedWalletKey } from '../../server/utils/wallet-keys'
+import { isMeteringWalletKey, isReservedWalletKey } from '../../server/utils/wallet-keys'
 
 /** The longest reason, in UTF-16 code units, counted after the text is trimmed. */
 export const MAX_REASON_LENGTH = 500
@@ -45,16 +45,18 @@ export function actor(value: unknown): string {
 }
 
 /**
- * The key that makes a retried request a replay. A key that starts with `activate:` or `expiry:` is the store's own namespace and is
- * refused, as the SQL store refuses it; a key that holds either word later in the text is a caller's key.
+ * The key that makes a retried request a replay. Two groups of keys are refused: the store's own (`activate:` and `expiry:`, which the SQL
+ * store refuses too) and the ones metering writes in the wallet (`hold:`, `hold-rollback:`, `record:`, `record-rollback:`, `capture:`,
+ * `release:` and `reverse:`), where an operator entry would make a later write of metering conflict. A key that holds one of these words
+ * later in the text is a caller's key.
  *
  * @param value What the caller gave.
  * @returns The key.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `idempotencyKey` unless it is an identifier, as {@link text} reads one, that does not start with a reserved prefix.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `idempotencyKey` unless it is an identifier, as {@link text} reads one, that starts with none of those prefixes.
  */
 export function idempotencyKey(value: unknown): string {
   const key = text('idempotencyKey', value)
-  if (isReservedWalletKey(key)) throw invalid('idempotencyKey')
+  if (isReservedWalletKey(key) || isMeteringWalletKey(key)) throw invalid('idempotencyKey')
   return key
 }
 

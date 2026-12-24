@@ -12,6 +12,15 @@
  */
 
 import { claimShares, isOrphanClaim, rollbackOfDebit } from '../utils/orphan-claim'
+import {
+  WALLET_CAPTURE_KEY_PREFIX,
+  WALLET_HOLD_KEY_PREFIX,
+  WALLET_HOLD_ROLLBACK_KEY_PREFIX,
+  WALLET_RECORD_KEY_PREFIX,
+  WALLET_RECORD_ROLLBACK_KEY_PREFIX,
+  WALLET_RELEASE_KEY_PREFIX,
+  WALLET_REVERSE_KEY_PREFIX
+} from '../utils/wallet-keys'
 import { logEvent } from '../utils/log-event'
 import { LOG_EVENTS } from '../utils/log-events'
 import { randomUUID } from 'node:crypto'
@@ -136,7 +145,7 @@ export class MeteringEffects {
     try {
       await leg.wallets.debit(leg.ref, {
         amountNanoUsd: delta.billedNanoUsd,
-        idempotencyKey: `hold:${ledgerKey}`,
+        idempotencyKey: `${WALLET_HOLD_KEY_PREFIX}${ledgerKey}`,
         reason: 'auth-hold reservation'
       })
     } catch (error) {
@@ -181,7 +190,7 @@ export class MeteringEffects {
       try {
         await leg.wallets.refund(leg.ref, {
           amountNanoUsd: delta.billedNanoUsd,
-          idempotencyKey: `hold-rollback:${ledgerKey}`,
+          idempotencyKey: `${WALLET_HOLD_ROLLBACK_KEY_PREFIX}${ledgerKey}`,
           reason: 'hold rollback'
         })
       } catch {
@@ -226,7 +235,7 @@ export class MeteringEffects {
       !row.isSystemCost &&
       sameScope(row.scope, scope) &&
       this.legFor(row.tenantId, row.scope, row.billedCostNanoUsd, false) !== null
-    return shared && (!isOrphanClaim(row) || claimShares(row, 'hold:'))
+    return shared && (!isOrphanClaim(row) || claimShares(row, WALLET_HOLD_KEY_PREFIX))
   }
 
   /**
@@ -346,7 +355,7 @@ export class MeteringEffects {
     await leg.wallets.settleAdjustment(leg.ref, {
       amountNanoUsd: walletDelta,
       usageRecordId: record.id,
-      idempotencyKey: `capture:${record.id}`,
+      idempotencyKey: `${WALLET_CAPTURE_KEY_PREFIX}${record.id}`,
       reason: 'hold capture settlement'
     })
   }
@@ -372,7 +381,7 @@ export class MeteringEffects {
     await leg.wallets.refund(leg.ref, {
       amountNanoUsd: record.billedCostNanoUsd,
       usageRecordId: record.id,
-      idempotencyKey: `release:${record.id}`,
+      idempotencyKey: `${WALLET_RELEASE_KEY_PREFIX}${record.id}`,
       reason: 'hold released'
     })
   }
@@ -411,7 +420,7 @@ export class MeteringEffects {
         await leg.wallets.refund(leg.ref, {
           amountNanoUsd: record.billedCostNanoUsd,
           usageRecordId: record.id,
-          idempotencyKey: `reverse:${record.id}`,
+          idempotencyKey: `${WALLET_REVERSE_KEY_PREFIX}${record.id}`,
           reason
         })
       } catch (error) {
@@ -481,7 +490,9 @@ export class MeteringEffects {
    */
   sharesDebit(row: UsageRecord, scope: MeteringScope): boolean {
     const record =
-      row.status === 'posted' || row.status === 'reversed' || claimShares(row, 'record:')
+      row.status === 'posted' ||
+      row.status === 'reversed' ||
+      claimShares(row, WALLET_RECORD_KEY_PREFIX)
     return (
       record &&
       row.enforced &&
@@ -521,7 +532,7 @@ export class MeteringEffects {
     try {
       await leg.wallets.debit(leg.ref, {
         amountNanoUsd: enforcement.billedNanoUsd,
-        idempotencyKey: `record:${enforcement.key}`,
+        idempotencyKey: `${WALLET_RECORD_KEY_PREFIX}${enforcement.key}`,
         reason: 'post-hoc enforcement'
       })
     } catch (error) {
@@ -559,7 +570,7 @@ export class MeteringEffects {
       try {
         await leg.wallets.refund(leg.ref, {
           amountNanoUsd: enforcement.billedNanoUsd,
-          idempotencyKey: `record-rollback:${enforcement.key}`,
+          idempotencyKey: `${WALLET_RECORD_ROLLBACK_KEY_PREFIX}${enforcement.key}`,
           reason: 'enforcement rollback'
         })
       } catch {

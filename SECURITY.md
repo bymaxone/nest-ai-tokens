@@ -41,7 +41,7 @@ The following operations mutate billing state and MUST be guarded by a host-side
 | `MeteringService.reverse()`                   | Compensation + credit refund      |
 | `UsageReportService.export()`                 | Bulk read of billing data         |
 
-Every admin-plane mutation emits an `ai_tokens.audit` event with actor propagation via `requestedBy`.
+Every admin-plane mutation emits an `ai_tokens.audit` event whose `data` carries `action`, `details` and the `actor` the caller passed (the member is absent when none was given). `requestedBy` is a field of a usage record and is not part of the audit event.
 
 ### Data plane (safe for request-scoped use)
 
