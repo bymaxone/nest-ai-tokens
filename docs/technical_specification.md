@@ -1956,6 +1956,7 @@ export class AiTokensException extends HttpException {
 | `AI_TOKENS_LIMIT_EXCEEDED`        | 400  | An `./admin` read asks for more than the configured limit allows (not a quota) |
 | `AI_TOKENS_NOT_SUPPORTED`         | 501  | The store does not support the read an `./admin` call needs |
 | `AI_TOKENS_FEATURE_DISABLED`      | 409  | An `./admin` read needs a feature that is switched off in the module options |
+| `AI_TOKENS_EXPORT_BUSY`           | 503  | An `./admin` instance already holds `maxConcurrentExports` exports; retry the export |
 
 ---
 

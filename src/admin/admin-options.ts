@@ -29,6 +29,8 @@ export interface AiTokensAdminOptions {
   timeoutMs?: number | undefined
   /** Fractional digits of every `…Credits` string, 0 to 9. Default 6. */
   creditDecimals?: number | undefined
+  /** Exports one admin instance holds at once, a wallet and a usage export alike, 1 to 64. The next one is refused with `AI_TOKENS_EXPORT_BUSY`. Default 4. */
+  maxConcurrentExports?: number | undefined
 }
 
 /** The options after defaults and validation: every member present. */
@@ -41,7 +43,8 @@ export const DEFAULT_ADMIN_OPTIONS = Object.freeze({
   maxWindowMs: 366 * DAY_MS,
   maxGroups: 1000,
   timeoutMs: 10_000,
-  creditDecimals: 6
+  creditDecimals: 6,
+  maxConcurrentExports: 4
 })
 
 /** The inclusive `[min, max]` range of each option. */
@@ -52,7 +55,8 @@ const RANGES: Readonly<Record<keyof AiTokensAdminOptions, readonly [number, numb
   maxGroups: [1, 100_000],
   maxExportRows: [1, 10_000_000],
   timeoutMs: [1, MAX_TIMER_DELAY_MS],
-  creditDecimals: [0, 9]
+  creditDecimals: [0, 9],
+  maxConcurrentExports: [1, 64]
 }
 
 /** The option names, in the order they are checked. */

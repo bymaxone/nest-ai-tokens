@@ -1,7 +1,9 @@
 /**
  * @fileoverview The two exports of the admin plane: the movements of one wallet and one usage summary, as CSV or JSON. An export reads
  * its rows through the same reads as a screen, with the same checks of the tenant, the window and the time limit, collects them up to
- * `maxExportRows` and refuses before the first byte when there are more. It records one audit event, after that check passes.
+ * `maxExportRows` and refuses before the first byte when there are more. It keeps each page it reads as the values of its cells, in one
+ * buffer, and parses one page at a time when the stream is read. It takes one of `maxConcurrentExports` slots before the first store
+ * read, and records one audit event, after the row check passes.
  * @layer admin
  */
 
@@ -10,9 +12,10 @@ import type { AiTokensAdminAudit } from '@bymax-one/nest-ai-tokens'
 import { ADMIN_MEMBERS } from './admin-members'
 import { groupBy, oneOf, usageFilters, usageScope } from './admin-usage-query'
 import { exceeded, kinds, owner, range, readParams, text, window } from './admin-validation'
+import { holdSlot, slotsOf } from './admin-export-slots'
 import { requireWallets } from './admin-reads-common'
 import type { AdminReadContext } from './admin-reads-common'
-import { EXPORT_FORMATS, serialize } from '../shared/utils/export-format'
+import { EXPORT_FORMATS, holdPage, serializeHeld } from '../shared/utils/export-format'
 import type { Cell, Column, ExportFormat } from '../shared/utils/export-format'
 import { summarizeUsageSnapshot } from './admin-usage-reads'
 import { listWalletEntries } from './admin-wallet-reads'
@@ -60,41 +63,62 @@ function usageColumns(dimensions: readonly string[]): readonly Column<UsageGroup
   return [...named, ...TOTAL_COLUMNS]
 }
 
+/** The rows of an export as it keeps them: each page as the bytes of {@link holdPage}, and how many rows there are. */
+interface Held {
+  readonly pages: readonly Buffer[]
+  readonly count: number
+}
+
+/** One page of rows, held as bytes. */
+function heldPage<T>(columns: readonly Column<T>[], rows: readonly T[]): Buffer {
+  return Buffer.from(holdPage(columns, rows), 'utf8')
+}
+
 /**
- * Every row of a read, page after page, up to the ceiling of an export.
+ * Every row of a read, page after page, up to the ceiling of an export, each page held as bytes as soon as it is read.
  *
  * @param context The context of the read.
  * @param input The parameters of the export; its `limit` and `cursor` are not used.
+ * @param columns The columns the rows are written with.
  * @param read The read of one page.
- * @returns The rows, at most `maxExportRows`.
+ * @returns The pages and the number of rows, at most `maxExportRows`.
  * @throws {AiTokensException} `AI_TOKENS_LIMIT_EXCEEDED` naming `maxExportRows` as soon as one more row than that exists.
  */
 async function collect<T>(
   context: AdminReadContext,
   input: Readonly<Record<string, unknown>>,
+  columns: readonly Column<T>[],
   read: (page: Readonly<Record<string, unknown>>) => Promise<AdminPage<T>>
-): Promise<T[]> {
+): Promise<Held> {
   const max = context.bounds.maxExportRows
   const limit = Math.min(context.bounds.maxPageSize, max + 1)
-  const rows: T[] = []
+  const pages: Buffer[] = []
+  let count = 0
   let cursor: string | undefined
   do {
     const page = await read({ ...input, limit, cursor })
-    rows.push(...page.items)
-    if (rows.length > max) throw exceeded('maxExportRows')
+    count += page.items.length
+    if (count > max) throw exceeded('maxExportRows')
+    if (page.items.length > 0) pages.push(heldPage(columns, page.items))
     cursor = page.nextCursor ?? undefined
   } while (cursor !== undefined)
-  return rows
+  return { pages, count }
 }
 
-/** Every group of a usage summary, from one read of the store, up to the ceiling of an export. */
+/** Every group of a usage summary, from one read of the store, up to the ceiling of an export, held as pages of at most `maxPageSize` groups. */
 async function snapshot(
   context: AdminReadContext,
-  input: Readonly<Record<string, unknown>>
-): Promise<UsageGroupView[]> {
+  input: Readonly<Record<string, unknown>>,
+  columns: readonly Column<UsageGroupView>[]
+): Promise<Held> {
   const rows = await summarizeUsageSnapshot(context, input)
   if (rows.length > context.bounds.maxExportRows) throw exceeded('maxExportRows')
-  return rows
+  const size = context.bounds.maxPageSize
+  const pages: Buffer[] = []
+  for (let start = 0; start < rows.length; start += size) {
+    pages.push(heldPage(columns, rows.slice(start, start + size)))
+  }
+  return { pages, count: rows.length }
 }
 
 /** An end of a window as the audit event writes it: the instant in ISO form, or absent when the read left that end open. */
@@ -202,7 +226,12 @@ interface Release<T> {
   readonly format: ExportFormat
   readonly slice: Slice
   readonly columns: readonly Column<T>[]
-  readonly rows: readonly T[]
+  readonly held: Held
+}
+
+/** The pages as text, one at a time, so no more than one page is text at once. */
+function* textOf(pages: readonly Buffer[]): Generator<string, void, undefined> {
+  for (const page of pages) yield page.toString('utf8')
 }
 
 /**
@@ -216,14 +245,38 @@ interface Release<T> {
 async function openStream<T>(
   audit: AiTokensAdminAudit,
   options: unknown,
-  { name, tenantId, format, slice, columns, rows }: Release<T>
+  { name, tenantId, format, slice, columns, held }: Release<T>
 ): Promise<Readable> {
   await audit(
     'ai_tokens.admin.export',
-    { export: name, tenantId, format, rows: rows.length, ...slice },
+    { export: name, tenantId, format, rows: held.count, ...slice },
     options
   )
-  return Readable.from(serialize(columns, rows, format))
+  return Readable.from(serializeHeld(columns, textOf(held.pages), format))
+}
+
+/**
+ * Runs an export holding one of its instance's slots: the slot is taken before `build` reads the store, and is given back when `build`
+ * fails or throws, and when the stream it returns closes.
+ *
+ * @param context The context of the read.
+ * @param build Reads the rows and opens the stream.
+ * @returns The stream.
+ * @throws {AiTokensException} `AI_TOKENS_EXPORT_BUSY` before `build` runs when every slot is taken.
+ */
+async function withSlot(
+  context: AdminReadContext,
+  build: () => Promise<Readable>
+): Promise<Readable> {
+  const release = slotsOf(context.bounds).take()
+  try {
+    const stream = await build()
+    holdSlot(stream, release, context.bounds.timeoutMs)
+    return stream
+  } catch (error) {
+    release()
+    throw error
+  }
 }
 
 /**
@@ -236,7 +289,7 @@ async function openStream<T>(
  * @param options `AdminCallOptions`: the `actor` of the audit event.
  * @returns The stream, one row to a chunk.
  * @throws {AiTokensException} As {@link listWalletEntries}, `AI_TOKENS_INVALID_QUERY` naming `format`, `AI_TOKENS_LIMIT_EXCEEDED` naming
- * `maxExportRows` for more rows than that, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
+ * `maxExportRows` for more rows than that, `AI_TOKENS_EXPORT_BUSY` when every slot is taken, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
  */
 export async function exportWalletEntries(
   context: AdminReadContext,
@@ -251,15 +304,16 @@ export async function exportWalletEntries(
   const audited = optionsOf(options)
   requireWallets(context)
   const { read, slice } = walletPlan(input, context, tenantId)
-  const rows = await collect(context, read, (page) => listWalletEntries(context, page))
-  return openStream(audit, audited, {
-    name: 'walletEntries',
-    tenantId,
-    format: chosen,
-    slice,
-    columns: ENTRY_COLUMNS,
-    rows
-  })
+  return withSlot(context, async () =>
+    openStream(audit, audited, {
+      name: 'walletEntries',
+      tenantId,
+      format: chosen,
+      slice,
+      columns: ENTRY_COLUMNS,
+      held: await collect(context, read, ENTRY_COLUMNS, (page) => listWalletEntries(context, page))
+    })
+  )
 }
 
 /**
@@ -272,7 +326,7 @@ export async function exportWalletEntries(
  * @param options `AdminCallOptions`: the `actor` of the audit event.
  * @returns The stream, one row to a chunk.
  * @throws {AiTokensException} As {@link summarizeUsageSnapshot}, `AI_TOKENS_INVALID_QUERY` naming `format`, `AI_TOKENS_LIMIT_EXCEEDED` naming
- * `maxExportRows` for more groups than that, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
+ * `maxExportRows` for more groups than that, `AI_TOKENS_EXPORT_BUSY` when every slot is taken, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
  */
 export async function exportUsageSummary(
   context: AdminReadContext,
@@ -287,13 +341,15 @@ export async function exportUsageSummary(
   const tenantId = text('tenantId', input.tenantId)
   const audited = optionsOf(options)
   const { read, slice } = usagePlan(input, context, tenantId, dimensions)
-  const rows = await snapshot(context, read)
-  return openStream(audit, audited, {
-    name: 'usageSummary',
-    tenantId,
-    format: chosen,
-    slice,
-    columns: usageColumns(dimensions),
-    rows
-  })
+  const columns = usageColumns(dimensions)
+  return withSlot(context, async () =>
+    openStream(audit, audited, {
+      name: 'usageSummary',
+      tenantId,
+      format: chosen,
+      slice,
+      columns,
+      held: await snapshot(context, read, columns)
+    })
+  )
 }

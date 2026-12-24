@@ -32,7 +32,8 @@ describe('resolveAdminOptions', () => {
       maxGroups: 1000,
       maxExportRows: 10_000,
       timeoutMs: 10_000,
-      creditDecimals: 6
+      creditDecimals: 6,
+      maxConcurrentExports: 4
     })
     expect(DEFAULT_ADMIN_OPTIONS.maxPageSize).toBe(200)
   })
@@ -66,7 +67,10 @@ describe('resolveAdminOptions', () => {
     ['timeoutMs', 2 ** 31],
     ['creditDecimals', -1],
     ['creditDecimals', 10],
-    ['creditDecimals', 1.5]
+    ['creditDecimals', 1.5],
+    ['maxConcurrentExports', 0],
+    ['maxConcurrentExports', 65],
+    ['maxConcurrentExports', 2.5]
   ])('refuses %s = %p', (name, value) => {
     expect(reasonOf(() => resolveAdminOptions({ [name]: value }, 10_000))).toBe(
       `admin.${name} is out of range`
@@ -84,11 +88,13 @@ describe('resolveAdminOptions', () => {
           maxGroups: 100_000,
           maxExportRows: 10_000_000,
           timeoutMs: 2 ** 31 - 1,
-          creditDecimals: 0
+          creditDecimals: 0,
+          maxConcurrentExports: 1
         },
         1
       ).creditDecimals
     ).toBe(0)
+    expect(resolveAdminOptions({ maxConcurrentExports: 64 }, 1).maxConcurrentExports).toBe(64)
     expect(resolveAdminOptions({ creditDecimals: 9 }, 1).creditDecimals).toBe(9)
   })
 

@@ -77,7 +77,8 @@ describe('BymaxAiTokensAdminModule', () => {
         maxGroups: 1000,
         maxExportRows: 1_000_000,
         timeoutMs: 10_000,
-        creditDecimals: 6
+        creditDecimals: 6,
+        maxConcurrentExports: 4
       },
       capabilities: {
         walletListing: false,

@@ -16,6 +16,9 @@ import { makeFullStore } from '../../test/fakes/full-store'
 import { resolveAdminOptions } from './admin-options'
 import type { AdminReadContext } from './admin-reads-common'
 import { exportUsageSummary, exportWalletEntries } from './admin-exports'
+import { destroyExportStreamsAfterEach } from '../../test/fakes/export-streams'
+
+destroyExportStreamsAfterEach()
 
 /** The window the usage exports ask for. */
 const WINDOW = {

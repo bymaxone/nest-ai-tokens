@@ -39,5 +39,7 @@ export const AI_TOKENS_ERROR_MESSAGES: Record<AiTokensErrorCode, string> = {
   AI_TOKENS_LIMIT_EXCEEDED: 'The requested page size or range is above the allowed limit.',
   AI_TOKENS_NOT_SUPPORTED: 'The configured persistence adapter does not support this read.',
   AI_TOKENS_FEATURE_DISABLED:
-    'This read needs a feature that is switched off in the module options.'
+    'This read needs a feature that is switched off in the module options.',
+  AI_TOKENS_EXPORT_BUSY:
+    'The admin exports already running are at the limit (maxConcurrentExports); the call can be retried.'
 }
