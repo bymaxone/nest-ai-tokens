@@ -2,8 +2,10 @@
  * @fileoverview The two exports of the admin plane: the movements of one wallet and one usage summary, as CSV or JSON. An export reads
  * its rows through the same reads as a screen, with the same checks of the tenant, the window and the time limit, collects them up to
  * `maxExportRows` and refuses before the first byte when there are more. It keeps each page it reads as the values of its cells, in one
- * buffer, and parses one page at a time when the stream is read. It takes one of `maxConcurrentExports` slots before the first store
- * read, and records one audit event, after the row check passes.
+ * buffer, and parses one page at a time when the stream is read. It takes one of `maxConcurrentExports` slots, shared by every tenant of
+ * the instance, before the first store read; the parameter names, the format, the tenant and the owner, window, kinds, dimensions, scope
+ * and filters are checked before the slot, and `order`, `orderBy`, `signal` and `actor` after it. One audit event is recorded after the row
+ * check passes.
  * @layer admin
  */
 

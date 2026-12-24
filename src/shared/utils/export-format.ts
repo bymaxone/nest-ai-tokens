@@ -93,7 +93,8 @@ function cellsOf(page: string): Cell[][] {
 /**
  * The text of an export from held pages, in chunks of one row each. CSV starts with its header, also when there is no row; JSON is one
  * array, `[]` when there is no row.
- * One page is parsed at a time, and a page is no longer referenced once its rows are written.
+ * One page is parsed at a time and its text is dropped once its rows are written, but the held buffers of every page stay referenced by
+ * the caller until the stream closes.
  *
  * @param columns The columns the pages were held with.
  * @param pages The held pages, in order, as {@link holdPage} wrote them.

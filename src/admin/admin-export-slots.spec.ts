@@ -373,7 +373,7 @@ describe('a stream that stops being read', () => {
     expect(hasFree(slots)).toBe(true)
   })
 
-  /** A consumer that pauses longer than the limit between reads gets a premature close, never a file that looks complete. */
+  /** A consumer that pauses longer than the limit between reads gets a premature close, not a clean end of stream. */
   it('rejects a consumer that pauses longer than the limit', async () => {
     const slots = new ExportSlots(1)
     const stream = slow(5, 1)

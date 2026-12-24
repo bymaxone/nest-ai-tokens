@@ -62,8 +62,9 @@ export const EXPORT_STALL_MS = 60_000
  * Ties a slot to a stream. The slot comes back once, when the stream closes, which it does after its end, a failure and a destroy alike.
  * A stream is destroyed without an error when it goes too long without a read: `unreadMs` from its return to the first read, then
  * `stallMs` between one read and the next. A reader that comes late, or a host that drops the stream with a bare `.pipe()` when its client
- * leaves, thus gives the slot back and holds no bytes, and a consumer that pauses longer than `stallMs` gets `ERR_STREAM_PREMATURE_CLOSE`,
- * never a file that looks complete. One unref'd timer is re-armed on each read.
+ * leaves, thus gives the slot back, and a consumer that pauses longer than `stallMs` gets `ERR_STREAM_PREMATURE_CLOSE`. Over chunked
+ * HTTP/1.1 and over HTTP/2 the cut file is detectably incomplete; an HTTP/1.0 response with no `Content-Length` ends like a complete one.
+ * A consumer that keeps reading, however slowly, keeps its slot. One unref'd timer is re-armed on each read.
  *
  * @param stream The stream of the export.
  * @param release Gives the slot back.
