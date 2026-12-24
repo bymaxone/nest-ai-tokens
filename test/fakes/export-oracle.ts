@@ -1,6 +1,6 @@
 /**
- * @fileoverview The writer an export had before it kept cell values: one pass over row objects, written independently of the held form so
- * a spec can compare the two byte for byte. It is a reference for specs and ships nowhere.
+ * @fileoverview A direct writer of an export: one pass over row objects, independent of the held form, so a spec can compare the two byte for
+ * byte. It is a reference for specs and ships nowhere.
  * @layer test
  */
 

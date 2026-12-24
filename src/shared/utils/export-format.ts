@@ -107,7 +107,7 @@ export function* serializeHeld<T>(
 ): Generator<string, void, undefined> {
   if (format === 'csv') yield csvHeader(columns)
   else yield '['
-  let count = 0
+  let separator = ''
   for (const page of pages) {
     for (const cells of cellsOf(page)) {
       if (format === 'csv') {
@@ -116,10 +116,9 @@ export function* serializeHeld<T>(
         const object = JSON.stringify(
           Object.fromEntries(columns.map((column, index) => [column.name, cells[index] ?? null]))
         )
-        yield `${count === 0 ? '' : ','}${object}`
+        yield `${separator}${object}`
+        separator = ','
       }
-      // Stryker disable next-line AssignmentOperator: equivalent: only a count of zero omits the comma, and a count that has left zero never returns to it
-      count += 1
     }
   }
   if (format === 'json') yield ']'

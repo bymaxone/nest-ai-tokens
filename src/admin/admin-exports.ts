@@ -99,14 +99,13 @@ async function collect<T>(
     const page = await read({ ...input, limit, cursor })
     count += page.items.length
     if (count > max) throw exceeded('maxExportRows')
-    // Stryker disable next-line ConditionalExpression,EqualityOperator: equivalent: an empty page held is an empty list of rows, read as no row
-    if (page.items.length > 0) pages.push(heldPage(columns, page.items))
+    pages.push(heldPage(columns, page.items))
     cursor = page.nextCursor ?? undefined
   } while (cursor !== undefined)
   return { pages, count }
 }
 
-/** Every group of a usage summary, from one read of the store, up to the ceiling of an export, held as pages of at most `maxPageSize` groups. */
+/** Every group of a usage summary, from one read of the store, up to the ceiling of an export, held as one page: the groups are whole in memory by then, and `maxGroups` bounds them. */
 async function snapshot(
   context: AdminReadContext,
   input: Readonly<Record<string, unknown>>,
@@ -114,13 +113,7 @@ async function snapshot(
 ): Promise<Held> {
   const rows = await summarizeUsageSnapshot(context, input)
   if (rows.length > context.bounds.maxExportRows) throw exceeded('maxExportRows')
-  const size = context.bounds.maxPageSize
-  const pages: Buffer[] = []
-  // Stryker disable next-line EqualityOperator: equivalent: the page one step past the last row holds no row, and a page of no row reads as none
-  for (let start = 0; start < rows.length; start += size) {
-    pages.push(heldPage(columns, rows.slice(start, start + size)))
-  }
-  return { pages, count: rows.length }
+  return { pages: [heldPage(columns, rows)], count: rows.length }
 }
 
 /** An end of a window as the audit event writes it: the instant in ISO form, or absent when the read left that end open. */

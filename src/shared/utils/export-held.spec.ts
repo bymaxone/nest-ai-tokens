@@ -38,7 +38,7 @@ function held(all: readonly Row[], size: number): string[] {
   return pages
 }
 
-/** What the old way writes, and what the held way writes, as chunk lists. */
+/** What the direct writer writes, and what the held form writes, as chunk lists. */
 function both(all: readonly Row[], size: number, format: ExportFormat): [string[], string[]] {
   return [
     [...serialize(COLUMNS, all, format)],
@@ -55,7 +55,7 @@ describe('serializeHeld', () => {
     }
   })
 
-  /** A cell JSON cannot carry as a number comes back as the number: `NaN` and the infinities print as the old way printed them. */
+  /** A cell JSON cannot carry as a number comes back as the number: `NaN` and the infinities print as the direct writer prints them. */
   it('writes a non-finite number as serialize does', () => {
     const odd: Row[] = [
       { text: 'a', amount: Number.NaN, count: Number.POSITIVE_INFINITY },
