@@ -276,6 +276,8 @@ describe('budget actions: upsertBudget', () => {
     ['an id that is not text', { id: 5 }, 'id'],
     ['a scope id that is not text', { scope: { type: 'user', id: 5 } }, 'scope.id'],
     ['a feature that is not text', { features: [1] }, 'features'],
+    ['a features list with a hole', { features: new Array<string>(1) }, 'features'],
+    ['a thresholds list with a hole', { softThresholds: new Array<number>(1) }, 'softThresholds'],
     ['thresholds with one that is not a number', { softThresholds: [0.5, '1'] }, 'softThresholds']
   ])('refuses %s', async (_name, over, argument) => {
     const { actions, writes, audits, reads } = await boot()

@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, it } from 'node:test'
@@ -95,7 +95,16 @@ const READS = new Set([
   'balanceBreakdown',
   'listEntriesAfter',
   'listWallets',
-  'heldFor'
+  'heldFor',
+  'list',
+  'status',
+  'estimateCost',
+  'getStatus',
+  'export',
+  'getBalance',
+  'getBalanceBreakdown',
+  'getEntries',
+  'verifyChain'
 ])
 
 /** The method names a port interface declares. */
@@ -128,6 +137,46 @@ describe('every method of a store port is classified', () => {
       })
     }
   }
+})
+
+/** The public methods of every class of the service files: the writes an action reaches are these, not only the ports'. */
+function serviceMethods() {
+  const dir = fileURLToPath(new URL('../src/server/services/', import.meta.url))
+  const found = []
+  for (const file of readdirSync(dir).filter((name) => /\.service\.ts$/.test(name))) {
+    const source = ts.createSourceFile(
+      file,
+      readFileSync(join(dir, file), 'utf8'),
+      ts.ScriptTarget.Latest,
+      true
+    )
+    source.forEachChild((node) => {
+      if (!ts.isClassDeclaration(node) || node.name === undefined) return
+      for (const member of node.members) {
+        if (!ts.isMethodDeclaration(member)) continue
+        const hidden = ts
+          .getModifiers(member)
+          ?.some(
+            (m) =>
+              m.kind === ts.SyntaxKind.PrivateKeyword || m.kind === ts.SyntaxKind.ProtectedKeyword
+          )
+        if (!hidden) found.push(`${node.name.text}.${member.name.getText(source)}`)
+      }
+    })
+  }
+  return found
+}
+
+describe('every public method of a service is classified', () => {
+  /** A service method in neither list would let an action-less read file write unseen, as `upsertPrice` once did. */
+  it('is a writer or a read, never neither and never both', () => {
+    const methods = serviceMethods()
+    assert.ok(methods.length > 30, `only ${methods.length} service methods were found`)
+    for (const full of methods) {
+      const method = full.split('.')[1]
+      assert.ok(WRITES.has(method) !== READS.has(method), `${full} is in neither or both lists`)
+    }
+  })
 })
 
 describe('a call the gate reads as a write', () => {
@@ -207,20 +256,21 @@ describe('the command', () => {
       assert.equal(result.status, 1, call)
       assert.match(
         result.stderr,
-        /src\/admin\/actions\/bad\.ts:2 calls \w+\(\).*an action may call only grant, adjust, upsertBudget, removeBudget, rotateWindow/,
+        /src\/admin\/actions\/bad\.ts:2 calls \w+\(\).*an action may call only grant, adjust, upsertBudget, removeBudget, rotateWindow, upsertPrice/,
         call
       )
     }
   })
 
-  /** The allowed list is the two wallet writes and the three budget writes, and nothing else. */
-  it('allows only the wallet and budget writes in an action', () => {
+  /** The allowed list is the two wallet writes, the three budget writes and the price write, and nothing else. */
+  it('allows only the wallet, budget and price writes in an action', () => {
     assert.deepEqual([...ACTION_WRITES].sort(), [
       'adjust',
       'grant',
       'removeBudget',
       'rotateWindow',
-      'upsertBudget'
+      'upsertBudget',
+      'upsertPrice'
     ])
     assert.deepEqual(
       checkText(
@@ -236,6 +286,21 @@ describe('the command', () => {
     assert.deepEqual(checkText('a.ts', 'w.grant(1)\nw.adjust(1)\nw.hold(1)', ACTION_WRITES), [
       { line: 3, method: 'hold' }
     ])
+  })
+
+  /** The price write is refused in a read file and accepted under the actions directory. */
+  it('refuses upsertPrice in a read file and accepts it in an action', () => {
+    const read = repository({
+      'src/admin/read.ts': 'export const f = () => {\n  return pricing.upsertPrice(1)\n}\n'
+    })
+    const refused = gate('--root', read)
+    assert.equal(refused.status, 1)
+    assert.match(refused.stderr, /src\/admin\/read\.ts:2 calls upsertPrice\(\)/)
+    const action = repository({
+      'src/admin/ok.ts': 'export const f = 1\n',
+      'src/admin/actions/do.ts': 'pricing.upsertPrice(1)\n'
+    })
+    assert.equal(gate('--root', action).status, 0)
   })
 
   /** No admin source at all is the wrong directory, never a clean result. */

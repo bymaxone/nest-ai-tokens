@@ -6,27 +6,36 @@
  */
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
-import { BYMAX_AI_TOKENS_OPTIONS, BudgetService, WalletService } from '@bymax-one/nest-ai-tokens'
+import {
+  BYMAX_AI_TOKENS_OPTIONS,
+  BudgetService,
+  PricingService,
+  WalletService
+} from '@bymax-one/nest-ai-tokens'
 import type { ResolvedAiTokensOptions } from '@bymax-one/nest-ai-tokens'
 import type { ResolvedAdminOptions } from '../admin-options'
 import { BYMAX_AI_TOKENS_ADMIN_OPTIONS } from '../admin.constants'
-import type { BudgetActionView, WalletEntryView } from '../admin-views.types'
+import type { BudgetActionView, PriceView, WalletEntryView } from '../admin-views.types'
 import { adjustBalance, grantCredits } from './admin-actions-wallet'
 import type { WalletActionContext } from './admin-actions-wallet'
 import { removeBudget, rotateBudgetWindow, upsertBudget } from './admin-actions-budget'
 import type { BudgetActionContext } from './admin-actions-budget'
+import { upsertPrice } from './admin-actions-price'
+import type { PriceActionContext } from './admin-actions-price'
 
 /** Validated writes of the admin plane. The `actor` of every action is trusted input: read it from the verified session, never from a request body. */
 @Injectable()
 export class AiTokensAdminActionsService {
   private readonly wallet: WalletActionContext
   private readonly budget: BudgetActionContext
+  private readonly price: PriceActionContext
 
   constructor(
     @Inject(BYMAX_AI_TOKENS_OPTIONS) options: ResolvedAiTokensOptions,
     @Inject(BYMAX_AI_TOKENS_ADMIN_OPTIONS) admin: ResolvedAdminOptions,
     @Optional() @Inject(WalletService) wallets: WalletService | null,
-    @Optional() @Inject(BudgetService) budgets: BudgetService | null
+    @Optional() @Inject(BudgetService) budgets: BudgetService | null,
+    @Inject(PricingService) pricing: PricingService
   ) {
     this.wallet = {
       wallets: wallets ?? null,
@@ -43,6 +52,7 @@ export class AiTokensAdminActionsService {
       },
       logger: new Logger(AiTokensAdminActionsService.name)
     }
+    this.price = { pricing, read: this.budget.read, logger: this.budget.logger }
   }
 
   /**
@@ -111,5 +121,20 @@ export class AiTokensAdminActionsService {
    */
   rotateBudgetWindow(params: unknown): Promise<BudgetActionView> {
     return rotateBudgetWindow(this.budget, params)
+  }
+
+  /**
+   * Save a price version. The provider, model, operation and service tier are the tariff key; no parameter edits a stored row, so every call
+   * is a new version that takes effect at `effectiveFrom` (now when absent; a past date is refused) and ends the version in force there. A
+   * version dated on or before one that is still scheduled is refused unless `replaceScheduled` is `true`, which ends the scheduled ones where they
+   * began. A base rate you leave out is 0, not kept from the version in force, so send every rate to keep; the two tier rates left out are stored as `null` and bill the base rate, and a tier rate has no effect without `tierThresholdTokens`. The change reaches every tenant, and
+   * markup is global: no action sets it.
+   *
+   * @param params An `UpsertPriceParams`, checked in form; the service judges the ranges and the date.
+   * @returns The stored version, `scheduled` when it starts after now.
+   * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` or the service's `AI_TOKENS_INVALID_CONFIG`.
+   */
+  upsertPrice(params: unknown): Promise<PriceView> {
+    return upsertPrice(this.price, params)
   }
 }

@@ -6,6 +6,7 @@
 
 import { AiTokensException, WALLET_ENTRY_TYPES } from '@bymax-one/nest-ai-tokens'
 import type { WalletEntryType } from '@bymax-one/nest-ai-tokens'
+import { isDate } from '../shared/utils/is-date'
 import type { AdminOwner } from './admin-views.types'
 import type { ResolvedAdminOptions } from './admin-options'
 
@@ -98,7 +99,7 @@ export function pageLimit(limit: unknown, bounds: ResolvedAdminOptions): number 
 
 /** `value` as a valid instant, or a refusal naming `argument`. */
 function instant(argument: string, value: unknown): number {
-  const time = value instanceof Date ? value.getTime() : Number.NaN
+  const time = isDate(value) ? Date.prototype.getTime.call(value) : Number.NaN
   if (Number.isNaN(time)) throw invalid(argument)
   return time
 }
