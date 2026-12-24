@@ -20,7 +20,10 @@ import {
 } from './admin-reads-common'
 import type { AdminReadContext } from './admin-reads-common'
 import { abortSignal, invalid, pageLimit, readParams, text } from './admin-validation'
-import type { AdminPage, BudgetView } from './admin-views.types'
+import type { AdminPage, BudgetActionView, BudgetView } from './admin-views.types'
+import type { Logger } from '@nestjs/common'
+import { logEvent } from '../server/utils/log-event'
+import { LOG_EVENTS } from '../server/utils/log-events'
 import { settled } from '@bymax-one/nest-ai-tokens'
 import type { Budget } from '@bymax-one/nest-ai-tokens'
 
@@ -152,4 +155,38 @@ export async function getBudget(
     stop.throwIfAborted()
     return withStatus(context, getWindow, budget, now)
   })
+}
+
+/**
+ * The view an admin budget action answers with: the budget a write stored, and the status of the window it is in now. The write has
+ * already happened, so a window that cannot be read never fails the action: the status is `null`, one log line names the budget id (no
+ * figures), and nothing is retried. A window with no row yet is not a failure and shows zero spend.
+ *
+ * @param context The context of the read; its store, clock and bound are used.
+ * @param logger The logger the one line is written to.
+ * @param budget The budget the service stored.
+ * @returns The view, with `status: null` when the window read threw, ran past the bound, or the store has no `getWindow`.
+ */
+export async function budgetActionView(
+  context: AdminReadContext,
+  logger: Logger,
+  budget: Budget
+): Promise<BudgetActionView> {
+  try {
+    const getWindow = requireMethod(context.store, 'getWindow')
+    return await bounded(context, undefined, () =>
+      withStatus(context, getWindow, budget, readNow(context))
+    )
+  } catch {
+    logEvent(
+      logger,
+      LOG_EVENTS.adminBudgetStatusUnavailable,
+      'the window of a budget could not be read',
+      {
+        budgetId: budget.id
+      }
+    )
+    const windowStart = currentWindowStart(budget, readNow(context))
+    return { ...budgetView(budget, windowStart, null, creditFormatOf(context)), status: null }
+  }
 }

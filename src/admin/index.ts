@@ -10,8 +10,12 @@ export { AiTokensAdminService } from './admin.service'
 export { AiTokensAdminActionsService } from './actions/admin-actions.service'
 export type {
   AdjustBalanceParams,
+  BudgetLimitParams,
   GrantCreditsParams,
-  MoneyInput
+  MoneyInput,
+  RemoveBudgetParams,
+  RotateBudgetWindowParams,
+  UpsertBudgetParams
 } from './actions/admin-actions.types'
 export { BYMAX_AI_TOKENS_ADMIN_OPTIONS } from './admin.constants'
 export type { AiTokensAdminOptions, ResolvedAdminOptions } from './admin-options'

@@ -95,8 +95,8 @@ describe('the dates of a budget', () => {
     const budget = await service.upsertBudget(budgetInput({}))
     await expect(
       service.rotateWindow(budget.id, TENANT, new Date('2026-02-01T00:00:00Z'))
-    ).resolves.toBeUndefined()
-    await expect(service.rotateWindow(budget.id, TENANT)).resolves.toBeUndefined()
+    ).resolves.toMatchObject({ id: budget.id })
+    await expect(service.rotateWindow(budget.id, TENANT)).resolves.toMatchObject({ id: budget.id })
   })
 })
 

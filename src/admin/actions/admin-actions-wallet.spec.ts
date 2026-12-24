@@ -6,7 +6,7 @@
 
 import { runInNewContext } from 'node:vm'
 import { Test } from '@nestjs/testing'
-import { BymaxAiTokensModule } from '@bymax-one/nest-ai-tokens'
+import { BymaxAiTokensModule, WalletService } from '@bymax-one/nest-ai-tokens'
 import type { AiTokensEvent, AiTokensException, IAiTokensStore } from '@bymax-one/nest-ai-tokens'
 import { makeFullStore } from '../../../test/fakes/full-store'
 import { BymaxAiTokensAdminModule } from '../admin.module'
@@ -68,6 +68,7 @@ interface Harness {
   readonly store: IAiTokensStore
   readonly calls: () => number
   readonly audits: AiTokensEvent[]
+  readonly wallets: () => WalletService
 }
 
 /** Both modules over a counting store, with an event sink that keeps every audit event, or throws on it. */
@@ -101,7 +102,8 @@ async function boot(options: { wallets?: boolean; throwing?: boolean } = {}): Pr
     actions: moduleRef.get(AiTokensAdminActionsService),
     store,
     calls: () => calls() - booted0,
-    audits
+    audits,
+    wallets: () => moduleRef.get(WalletService)
   }
 }
 
@@ -110,6 +112,17 @@ const FIRST_SUPPORTED_MS = -62_135_596_800_000
 const LAST_SUPPORTED_MS = 253_402_300_799_999
 
 const OWNER = { type: 'tenant', id: 't1' }
+
+/** The prefixes the metering path writes in the wallet, written out so that a renamed constant cannot hide a change. */
+const METERING_KEYS = [
+  'hold:',
+  'hold-rollback:',
+  'record:',
+  'record-rollback:',
+  'capture:',
+  'release:',
+  'reverse:'
+]
 
 /** A grant's parameters, with `over` replacing members and `undefined` removing one. */
 function grant(over: Record<string, unknown> = {}): Record<string, unknown> {
@@ -165,6 +178,13 @@ const COMMON_REFUSALS: readonly Row[] = [
   ['idempotencyKey', 'a missing value', undefined],
   ['idempotencyKey', 'the activation prefix', 'activate:g-1'],
   ['idempotencyKey', 'the expiry prefix', 'expiry:g-1'],
+  ['idempotencyKey', 'the hold prefix', 'hold:g-1'],
+  ['idempotencyKey', 'the hold rollback prefix', 'hold-rollback:g-1'],
+  ['idempotencyKey', 'the record prefix', 'record:g-1'],
+  ['idempotencyKey', 'the record rollback prefix', 'record-rollback:g-1'],
+  ['idempotencyKey', 'the capture prefix', 'capture:g-1'],
+  ['idempotencyKey', 'the release prefix', 'release:g-1'],
+  ['idempotencyKey', 'the reverse prefix', 'reverse:g-1'],
   ['reason', 'a NUL', 'why\u0000'],
   ['reason', 'an unpaired surrogate', 'why\uDC00'],
   ['reason', 'only white space', '   '],
@@ -363,9 +383,10 @@ describe('grantCredits', () => {
     expect(
       await actions.grantCredits(grant({ amount: { nanoUsd: INT64_MAX }, idempotencyKey: 'max' }))
     ).toMatchObject({ amountNanoUsd: INT64_MAX })
-    await expect(
-      actions.grantCredits(grant({ amount: { credits: '9223372036854.775808' } }))
-    ).rejects.toMatchObject({})
+    const error = await actions
+      .grantCredits(grant({ amount: { credits: '9223372036854.775808' } }))
+      .catch((e: unknown): unknown => e)
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'amount' })
   })
 
   /** A retried request answers with the stored entry and records no second audit event. */
@@ -386,6 +407,32 @@ describe('grantCredits', () => {
     expect(await actions.adjustBalance(adjust({ idempotencyKey: 'adj:expiry:x' }))).toMatchObject({
       kind: 'adjustment'
     })
+    for (const key of ['x-hold:1', 'a:record:1', 'my-capture:1', 'x:release:1', 'x:reverse:1']) {
+      expect(await actions.grantCredits(grant({ idempotencyKey: key }))).toMatchObject({
+        kind: 'grant'
+      })
+    }
+  })
+
+  /** The wallet service keeps taking the keys the admin layer refuses; only the admin entry is narrowed. */
+  it('leaves the wallet service accepting a key of the metering namespace', async () => {
+    const harness = await boot()
+    const wallets = harness.wallets()
+    const ref = { tenantId: 't1', ownerType: 'tenant' as const, ownerId: 't1' }
+    for (const key of METERING_KEYS) {
+      const entry = await wallets.grant(ref, {
+        amountNanoUsd: 1_000_000n,
+        idempotencyKey: `${key}svc`,
+        reason: 'service'
+      })
+      expect(entry.idempotencyKey).toBe(`${key}svc`)
+    }
+    const adjusted = await wallets.adjust(ref, {
+      amountNanoUsd: 1_000_000n,
+      idempotencyKey: 'hold:adj',
+      reason: 'service'
+    })
+    expect(adjusted.idempotencyKey).toBe('hold:adj')
   })
 
   /** What counts as the same payload: the amount, priority, expiry and reason. The actor and the effective date do not. */
@@ -417,6 +464,34 @@ describe('grantCredits', () => {
       .grantCredits(grant({ amount: { nanoUsd: '6000000' } }))
       .catch((e: unknown): unknown => e)
     expect(refusal(error).code).toBe('AI_TOKENS_IDEMPOTENCY_CONFLICT')
+  })
+
+  /** Each member the replay compares is a conflict when it differs, with the code the service gives. */
+  it.each([
+    ['priority', { priority: 1 }, { priority: 2 }],
+    [
+      'expiresAt',
+      { expiresAt: new Date(Date.now() + 3_600_000) },
+      { expiresAt: new Date(Date.now() + 7_200_000) }
+    ],
+    ['reason', { reason: 'goodwill' }, { reason: 'another reason' }]
+  ])('refuses a key reused with another %s', async (_member, first, second) => {
+    const { actions, audits } = await boot()
+    await actions.grantCredits(grant(first))
+    const error = await actions.grantCredits(grant(second)).catch((e: unknown): unknown => e)
+    expect(refusal(error).code).toBe('AI_TOKENS_IDEMPOTENCY_CONFLICT')
+    expect(audits).toHaveLength(1)
+  })
+
+  /** A grant and an adjustment under one key are not the same entry: the wallet compares the type. */
+  it('refuses an adjustment under the key of a grant', async () => {
+    const { actions, audits } = await boot()
+    await actions.grantCredits(grant({ idempotencyKey: 'shared' }))
+    const error = await actions
+      .adjustBalance(adjust({ idempotencyKey: 'shared' }))
+      .catch((e: unknown): unknown => e)
+    expect(refusal(error).code).toBe('AI_TOKENS_IDEMPOTENCY_CONFLICT')
+    expect(audits).toHaveLength(1)
   })
 
   /** An audit sink that fails does not fail the action. */

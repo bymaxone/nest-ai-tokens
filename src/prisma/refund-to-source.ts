@@ -8,6 +8,7 @@
 import type { NewWalletEntry, WalletEntry, WalletRef } from '../shared'
 import { LedgerIdempotencyConflict } from '../server/services/ledger-idempotency-conflict'
 import type { SqlExecutor } from './raw-client'
+import { WALLET_HOLD_KEY_PREFIX, WALLET_RECORD_KEY_PREFIX } from '../server/utils/wallet-keys'
 import { sql } from './sql'
 import {
   mapWalletEntryRow,
@@ -54,7 +55,10 @@ export async function refundWithin(
     throw new LedgerIdempotencyConflict(ref.tenantId, entry.idempotencyKey)
   }
   const debit = await sourceDebit(tx, wallet.id, entry, debitEntryId)
-  if (debit.idempotencyKey.startsWith('hold:') || debit.idempotencyKey.startsWith('record:'))
+  if (
+    debit.idempotencyKey.startsWith(WALLET_HOLD_KEY_PREFIX) ||
+    debit.idempotencyKey.startsWith(WALLET_RECORD_KEY_PREFIX)
+  )
     throw sourceRefusal(
       'a debit the library wrote itself (hold: / record:) cannot be refunded to its source'
     )

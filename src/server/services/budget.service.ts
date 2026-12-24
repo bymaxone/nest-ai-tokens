@@ -184,19 +184,21 @@ export class BudgetService {
    * @param budgetId The budget id.
    * @param tenantId The owning tenant (audit context).
    * @param options The actor behind the call, for the audit event.
+   * @returns `true` once the budget was removed and audited, `false` for an id the tenant does not have; two callers that both read it before either removes may both get `true`.
    */
   async removeBudget(
     budgetId: string,
     tenantId: string,
     options?: AdminCallOptions
-  ): Promise<void> {
+  ): Promise<boolean> {
     assertTexts({ budgetId })
     assertTenant(tenantId)
     const actor = readActorOption(options)
     // A budget of another tenant answers as an unknown id does: nothing is removed and nothing is audited.
-    if ((await this.findOwned({ tenantId, id: budgetId })) === null) return
+    if ((await this.findOwned({ tenantId, id: budgetId })) === null) return false
     await this.store.remove({ tenantId, id: budgetId })
     await auditOf(this.events, 'ai_tokens.budget.removed', { tenantId, budgetId }, actor)
+    return true
   }
 
   /**
@@ -220,6 +222,7 @@ export class BudgetService {
    * @param tenantId The owning tenant; a budget of another tenant answers as an unknown id.
    * @param newWindowStart The new window start; defaults to now.
    * @param options The actor behind the call, for the audit event.
+   * @returns The budget as the store holds it once re-anchored.
    * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when the budget does not exist.
    */
   async rotateWindow(
@@ -227,7 +230,7 @@ export class BudgetService {
     tenantId: string,
     newWindowStart?: Date,
     options?: AdminCallOptions
-  ): Promise<void> {
+  ): Promise<Budget> {
     assertTexts({ budgetId })
     assertTenant(tenantId)
     const actor = readActorOption(options)
@@ -235,7 +238,7 @@ export class BudgetService {
     const budget = await this.requireBudget({ tenantId, id: budgetId })
     const start = requested ?? this.now()
     const windowStart = windowStartFor({ ...budget, anchorAt: start }, start)
-    await this.store.upsert(budgetInput({ ...budget, anchorAt: start }))
+    const stored = await this.store.upsert(budgetInput({ ...budget, anchorAt: start }))
     await this.store.setWindowStart({ tenantId, id: budgetId }, windowStart)
     const counter = this.options.counter
     if (counter !== undefined) {
@@ -261,6 +264,7 @@ export class BudgetService {
       { tenantId: budget.tenantId, budgetId, windowStart: start.toISOString() },
       actor
     )
+    return stored
   }
 
   /**

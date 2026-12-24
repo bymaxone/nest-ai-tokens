@@ -5,36 +5,51 @@
  * @layer admin
  */
 
-import { Inject, Injectable, Optional } from '@nestjs/common'
-import { BYMAX_AI_TOKENS_OPTIONS, WalletService } from '@bymax-one/nest-ai-tokens'
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
+import { BYMAX_AI_TOKENS_OPTIONS, BudgetService, WalletService } from '@bymax-one/nest-ai-tokens'
 import type { ResolvedAiTokensOptions } from '@bymax-one/nest-ai-tokens'
 import type { ResolvedAdminOptions } from '../admin-options'
 import { BYMAX_AI_TOKENS_ADMIN_OPTIONS } from '../admin.constants'
-import type { WalletEntryView } from '../admin-views.types'
+import type { BudgetActionView, WalletEntryView } from '../admin-views.types'
 import { adjustBalance, grantCredits } from './admin-actions-wallet'
 import type { WalletActionContext } from './admin-actions-wallet'
+import { removeBudget, rotateBudgetWindow, upsertBudget } from './admin-actions-budget'
+import type { BudgetActionContext } from './admin-actions-budget'
 
 /** Validated writes of the admin plane. The `actor` of every action is trusted input: read it from the verified session, never from a request body. */
 @Injectable()
 export class AiTokensAdminActionsService {
   private readonly wallet: WalletActionContext
+  private readonly budget: BudgetActionContext
 
   constructor(
     @Inject(BYMAX_AI_TOKENS_OPTIONS) options: ResolvedAiTokensOptions,
     @Inject(BYMAX_AI_TOKENS_ADMIN_OPTIONS) admin: ResolvedAdminOptions,
-    @Optional() @Inject(WalletService) wallets: WalletService | null
+    @Optional() @Inject(WalletService) wallets: WalletService | null,
+    @Optional() @Inject(BudgetService) budgets: BudgetService | null
   ) {
     this.wallet = {
       wallets: wallets ?? null,
       options: options.wallets,
       creditDecimals: admin.creditDecimals
     }
+    this.budget = {
+      budgets: budgets ?? null,
+      read: {
+        store: options.store,
+        wallets: options.wallets,
+        budgets: options.budgets,
+        bounds: admin
+      },
+      logger: new Logger(AiTokensAdminActionsService.name)
+    }
   }
 
   /**
    * Grant credits to a wallet, creating it on the first grant. A replay (the same key for the same wallet, with the same amount, priority,
-   * expiry and reason; the actor and the effective date are not compared) returns the stored entry and records no second audit event. A key
-   * that starts with `activate:` or `expiry:` is refused. A retry of a grant whose `expiresAt` has since passed is refused with
+   * expiry and reason; the actor and the effective date are not compared) returns the stored entry and records no second audit event. The same key under a grant and an adjustment is
+   * `AI_TOKENS_IDEMPOTENCY_CONFLICT`. A key that starts with `activate:`, `expiry:`, `hold:`, `hold-rollback:`, `record:`, `record-rollback:`,
+   * `capture:`, `release:` or `reverse:` is refused. A retry of a grant whose `expiresAt` has since passed is refused with
    * `AI_TOKENS_INVALID_QUERY` naming `expiresAt`: it writes nothing, and the first grant stands.
    *
    * @param params A `GrantCreditsParams`, checked in full.
@@ -54,5 +69,47 @@ export class AiTokensAdminActionsService {
    */
   adjustBalance(params: unknown): Promise<WalletEntryView> {
     return adjustBalance(this.wallet, params)
+  }
+
+  /**
+   * Create a budget, or REPLACE the one with the given `id`: what the call leaves out is cleared, not kept (a cap becomes no cap, `features`
+   * every feature, `expiresAt` and `anchorAt` are cleared, `policy` and `softThresholds` return to the module's defaults), so read the budget
+   * first and send every member to keep. Budget ids are one namespace across tenants: an id another tenant holds is refused, which tells the
+   * caller it exists, so leave `id` out on create. The answer is the stored budget with the status of its current window; the status is `null`
+   * when the window could not be read in time, which does not undo the write.
+   *
+   * @param params An `UpsertBudgetParams`, checked in form; the service judges the ranges.
+   * @returns The stored budget.
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` or the service's `AI_TOKENS_INVALID_CONFIG`.
+   */
+  upsertBudget(params: unknown): Promise<BudgetActionView> {
+    return upsertBudget(this.budget, params)
+  }
+
+  /**
+   * Remove a budget. An id the tenant does not have, another tenant's included, removes nothing and records no audit event.
+   *
+   * @param params A `RemoveBudgetParams`.
+   * @returns The id and whether a budget was removed.
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` or `AI_TOKENS_INVALID_QUERY`.
+   */
+  removeBudget(params: unknown): Promise<{ readonly budgetId: string; readonly removed: boolean }> {
+    return removeBudget(this.budget, params)
+  }
+
+  /**
+   * Force a fresh window now or at `newWindowStart` (not later than now) and re-anchor the budget. The new cycle starts at that date and the
+   * answer's `status` is the window containing now, whose spend normally starts again from zero (a past date too); it is kept only when that
+   * window starts at the same instant as one already on record. Two writes make it up (the budget with its new anchor, then the zeroing of the
+   * window that starts at `newWindowStart`). A call that failed between them has put the new cycle in force and recorded no audit event: repeat it with the same `newWindowStart`, or read `anchorAt` back when none was given, which also zeroes what was
+   * spent in that window since. The write is of the row the call read, so one that overlaps a removal or a save can bring back the removed
+   * budget or the old limits; this is a known limit.
+   *
+   * @param params A `RotateBudgetWindowParams`.
+   * @returns The re-anchored budget with the status of its new window.
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` (including a `newWindowStart` later than now) or `AI_TOKENS_INVALID_CONFIG` for an unknown budget.
+   */
+  rotateBudgetWindow(params: unknown): Promise<BudgetActionView> {
+    return rotateBudgetWindow(this.budget, params)
   }
 }

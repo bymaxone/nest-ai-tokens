@@ -188,7 +188,7 @@ export interface UsageRecordView {
   readonly enforced: boolean
 }
 
-/** The cap of a budget in each dimension; a dimension with no cap is `null`, and `0` is a cap that blocks everything. */
+/** The cap of a budget in each dimension; a dimension with no cap is `null`, and under policy `block` a `0` refuses every call that spends in that dimension (the other policies only signal). */
 export interface BudgetLimitView {
   readonly nanoUsd: string | null
   /** `null` while wallets are off, since no credit rate defines a credit then. */
@@ -232,6 +232,14 @@ export interface BudgetView {
   readonly policy: BudgetPolicy
   readonly createdAt: string
   readonly status: BudgetWindowStatusView
+}
+
+/**
+ * What `upsertBudget` and `rotateBudgetWindow` answer: the stored budget, and the status of its window. The status is `null` when the
+ * budget was written but the window could not be read in time; the write stands and a later read shows the status.
+ */
+export type BudgetActionView = Omit<BudgetView, 'status'> & {
+  readonly status: BudgetWindowStatusView | null
 }
 
 /** One price row. Price rows belong to no tenant: every tenant is rated at the same rows. */

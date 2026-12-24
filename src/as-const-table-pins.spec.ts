@@ -208,6 +208,10 @@ const EXPECTED_LOG_EVENTS = {
     event: 'AI_TOKENS_BUDGET_COUNTER_RESET_FAILED',
     level: 'warn'
   },
+  adminBudgetStatusUnavailable: {
+    event: 'AI_TOKENS_ADMIN_BUDGET_STATUS_UNAVAILABLE',
+    level: 'warn'
+  },
   budgetStoreUnavailable: {
     event: 'AI_TOKENS_BUDGET_STORE_UNAVAILABLE',
     level: 'warn'

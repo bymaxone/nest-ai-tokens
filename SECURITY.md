@@ -28,20 +28,23 @@ We aim to acknowledge receipt within 2 business days and provide a resolution ti
 
 The following operations mutate billing state and MUST be guarded by a host-side admin check:
 
-| Method                                        | Risk                              |
-| --------------------------------------------- | --------------------------------- |
-| `WalletService.grant()`                       | Creates credits from nothing      |
-| `WalletService.adjust()`                      | Corrects a wallet balance         |
-| `AiTokensAdminActionsService.grantCredits()`  | Creates credits from nothing      |
-| `AiTokensAdminActionsService.adjustBalance()` | Corrects a wallet balance         |
-| `PricingService.upsertPrice()`                | Changes what future calls cost    |
-| `BudgetService.upsertBudget()`                | Creates or raises spending limits |
-| `BudgetService.removeBudget()`                | Removes enforcement               |
-| `BudgetService.rotateWindow()`                | Resets usage counters             |
-| `MeteringService.reverse()`                   | Compensation + credit refund      |
-| `UsageReportService.export()`                 | Bulk read of billing data         |
+| Method                                             | Risk                              |
+| -------------------------------------------------- | --------------------------------- |
+| `WalletService.grant()`                            | Creates credits from nothing      |
+| `WalletService.adjust()`                           | Corrects a wallet balance         |
+| `AiTokensAdminActionsService.grantCredits()`       | Creates credits from nothing      |
+| `AiTokensAdminActionsService.adjustBalance()`      | Corrects a wallet balance         |
+| `AiTokensAdminActionsService.upsertBudget()`       | Creates or raises spending limits |
+| `AiTokensAdminActionsService.removeBudget()`       | Removes enforcement               |
+| `AiTokensAdminActionsService.rotateBudgetWindow()` | Resets usage counters             |
+| `PricingService.upsertPrice()`                     | Changes what future calls cost    |
+| `BudgetService.upsertBudget()`                     | Creates or raises spending limits |
+| `BudgetService.removeBudget()`                     | Removes enforcement               |
+| `BudgetService.rotateWindow()`                     | Resets usage counters             |
+| `MeteringService.reverse()`                        | Compensation + credit refund      |
+| `UsageReportService.export()`                      | Bulk read of billing data         |
 
-Every admin-plane mutation emits an `ai_tokens.audit` event with actor propagation via `requestedBy`.
+Every admin-plane mutation emits an `ai_tokens.audit` event whose `data` carries `action`, `details` and the `actor` the caller passed (the member is absent when none was given). `requestedBy` is a field of a usage record and is not part of the audit event. One case is recorded late: `rotateBudgetWindow` is two writes, and when the second fails the anchor has moved and no event is emitted until the call is repeated (with the same `newWindowStart`, or with `anchorAt` read back when none was given).
 
 ### Data plane (safe for request-scoped use)
 

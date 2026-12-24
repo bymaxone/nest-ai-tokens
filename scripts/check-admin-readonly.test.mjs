@@ -207,15 +207,32 @@ describe('the command', () => {
       assert.equal(result.status, 1, call)
       assert.match(
         result.stderr,
-        /src\/admin\/actions\/bad\.ts:2 calls \w+\(\).*an action may call only grant, adjust/,
+        /src\/admin\/actions\/bad\.ts:2 calls \w+\(\).*an action may call only grant, adjust, upsertBudget, removeBudget, rotateWindow/,
         call
       )
     }
   })
 
-  /** The allowed list is the two wallet writes of this stage, and nothing else. */
-  it('allows only grant and adjust in an action', () => {
-    assert.deepEqual([...ACTION_WRITES].sort(), ['adjust', 'grant'])
+  /** The allowed list is the two wallet writes and the three budget writes, and nothing else. */
+  it('allows only the wallet and budget writes in an action', () => {
+    assert.deepEqual([...ACTION_WRITES].sort(), [
+      'adjust',
+      'grant',
+      'removeBudget',
+      'rotateWindow',
+      'upsertBudget'
+    ])
+    assert.deepEqual(
+      checkText(
+        'a.ts',
+        'b.upsertBudget(1)\nb.removeBudget(1)\nb.rotateWindow(1)\nw.hold(1)\ns.upsert(1)',
+        ACTION_WRITES
+      ),
+      [
+        { line: 4, method: 'hold' },
+        { line: 5, method: 'upsert' }
+      ]
+    )
     assert.deepEqual(checkText('a.ts', 'w.grant(1)\nw.adjust(1)\nw.hold(1)', ACTION_WRITES), [
       { line: 3, method: 'hold' }
     ])

@@ -119,6 +119,10 @@ export const LOG_EVENTS = {
   owedClearFailed: { event: 'AI_TOKENS_OWED_CLEAR_FAILED', level: 'warn' },
   reversalLegFailed: { event: 'AI_TOKENS_REVERSAL_LEG_FAILED', level: 'warn' },
   budgetCounterResetFailed: { event: 'AI_TOKENS_BUDGET_COUNTER_RESET_FAILED', level: 'warn' },
+  adminBudgetStatusUnavailable: {
+    event: 'AI_TOKENS_ADMIN_BUDGET_STATUS_UNAVAILABLE',
+    level: 'warn'
+  },
   budgetStoreUnavailable: { event: 'AI_TOKENS_BUDGET_STORE_UNAVAILABLE', level: 'warn' },
   throttleNoCallback: { event: 'AI_TOKENS_THROTTLE_NO_CALLBACK', level: 'warn' },
   budgetCounterAdjustFailed: { event: 'AI_TOKENS_BUDGET_COUNTER_ADJUST_FAILED', level: 'warn' },

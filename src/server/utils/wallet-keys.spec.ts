@@ -12,8 +12,78 @@ import {
   RESERVED_KEY_REASON,
   activationKey,
   expiryKey,
+  METERING_WALLET_KEY_PREFIXES,
+  WALLET_CAPTURE_KEY_PREFIX,
+  WALLET_HOLD_KEY_PREFIX,
+  WALLET_HOLD_ROLLBACK_KEY_PREFIX,
+  WALLET_RECORD_KEY_PREFIX,
+  WALLET_RECORD_ROLLBACK_KEY_PREFIX,
+  WALLET_RELEASE_KEY_PREFIX,
+  WALLET_REVERSE_KEY_PREFIX,
+  isMeteringWalletKey,
   isReservedWalletKey
 } from './wallet-keys'
+
+describe('metering wallet keys', () => {
+  /** The strings are written out: a renamed or reworded constant is a change to the keys stored entries hold. */
+  it('names the seven prefixes the metering path writes', () => {
+    expect([
+      WALLET_HOLD_KEY_PREFIX,
+      WALLET_HOLD_ROLLBACK_KEY_PREFIX,
+      WALLET_RECORD_KEY_PREFIX,
+      WALLET_RECORD_ROLLBACK_KEY_PREFIX,
+      WALLET_CAPTURE_KEY_PREFIX,
+      WALLET_RELEASE_KEY_PREFIX,
+      WALLET_REVERSE_KEY_PREFIX
+    ]).toEqual([
+      'hold:',
+      'hold-rollback:',
+      'record:',
+      'record-rollback:',
+      'capture:',
+      'release:',
+      'reverse:'
+    ])
+    expect([...METERING_WALLET_KEY_PREFIXES]).toEqual([
+      'hold:',
+      'hold-rollback:',
+      'record:',
+      'record-rollback:',
+      'capture:',
+      'release:',
+      'reverse:'
+    ])
+  })
+
+  /** A key that starts with one is metering's; one that holds the word later is not. */
+  it.each([
+    'hold:x',
+    'hold-rollback:x',
+    'record:x',
+    'record-rollback:x',
+    'capture:x',
+    'release:x',
+    'reverse:x',
+    'hold:'
+  ])('marks %s as a metering key', (key) => {
+    expect(isMeteringWalletKey(key)).toBe(true)
+  })
+
+  it.each(['x-hold:1', 'holdx', 'my:record:1', 'Hold:1', 'release', 'activate:x', ''])(
+    'does not mark %s as a metering key',
+    (key) => {
+      expect(isMeteringWalletKey(key)).toBe(false)
+    }
+  )
+
+  /** The store's own predicate is a separate list: the SQL store must keep accepting the keys metering writes. */
+  it.each(['hold:x', 'record:x', 'capture:x', 'release:x', 'reverse:x'])(
+    'leaves %s outside the store reservation',
+    (key) => {
+      expect(isReservedWalletKey(key)).toBe(false)
+    }
+  )
+})
 
 describe('wallet keys', () => {
   /** The activation key is the prefix and the grant id, so the store can look it up from the grant alone. */

@@ -4,6 +4,7 @@
  * @layer admin
  */
 
+import type { BudgetPolicy, BudgetWindowKind, MeteringScope } from '@bymax-one/nest-ai-tokens'
 import type { AdminOwner } from '../admin-views.types'
 
 /**
@@ -44,4 +45,55 @@ export interface GrantCreditsParams extends WalletActionParams {
 export interface AdjustBalanceParams extends WalletActionParams {
   /** A signed amount other than zero: a negative one debits. */
   readonly amount: MoneyInput
+}
+
+/** The caps of a budget: at least one. Under policy `block`, `0` refuses every call that spends in that dimension; the other policies only signal. */
+export interface BudgetLimitParams {
+  /** Whole nano-USD as a decimal string, from 0. */
+  readonly nanoUsd?: string
+  /** A whole number of tokens, from 0. */
+  readonly tokens?: number
+  /** A whole number of operations, from 0 to 2147483647 (the column is a 32-bit integer). */
+  readonly count?: number
+}
+
+/** The parameters of `upsertBudget`. */
+export interface UpsertBudgetParams {
+  readonly tenantId: string
+  /**
+   * The budget to REPLACE; absent creates one. A save with an `id` is a replacement, not a merge: a cap you leave out becomes no cap, `features`
+   * becomes every feature, `expiresAt` and `anchorAt` are cleared (including the anchor a rotation set, so the current window can change), and
+   * `policy` and `softThresholds` go back to the module's defaults. Read the budget first and send every member you want to keep. Budget ids
+   * are one namespace across tenants, so an id another tenant holds is refused, which tells the caller it exists: leave `id` out on create.
+   */
+  readonly id?: string
+  readonly scope: MeteringScope
+  /** Empty or absent means every feature. */
+  readonly features?: readonly string[]
+  readonly limit: BudgetLimitParams
+  readonly window: BudgetWindowKind
+  readonly anchorAt?: Date
+  readonly expiresAt?: Date
+  /** Fractions in (0, 1]; absent takes the module's. */
+  readonly softThresholds?: readonly number[]
+  /** Absent takes the module's default. */
+  readonly policy?: BudgetPolicy
+  /** Who did it: read it from the verified session of the caller, never from a request body. */
+  readonly actor: string
+}
+
+/** The parameters of `removeBudget`. */
+export interface RemoveBudgetParams {
+  readonly tenantId: string
+  readonly budgetId: string
+  readonly actor: string
+}
+
+/** The parameters of `rotateBudgetWindow`. */
+export interface RotateBudgetWindowParams extends RemoveBudgetParams {
+  /**
+   * The new window start; absent means now. A date later than now is refused. A rotation starts a new cycle from that date, so the spend of the current window
+   * normally starts again from zero, a past date too; it is kept only when that window starts at the same instant as one already on record.
+   */
+  readonly newWindowStart?: Date
 }
