@@ -163,6 +163,8 @@ const COMMON_REFUSALS: readonly Row[] = [
   ['idempotencyKey', 'a NUL', 'k\u0000'],
   ['idempotencyKey', 'an empty text', ''],
   ['idempotencyKey', 'a missing value', undefined],
+  ['idempotencyKey', 'the activation prefix', 'activate:g-1'],
+  ['idempotencyKey', 'the expiry prefix', 'expiry:g-1'],
   ['reason', 'a NUL', 'why\u0000'],
   ['reason', 'an unpaired surrogate', 'why\uDC00'],
   ['reason', 'only white space', '   '],
@@ -373,6 +375,38 @@ describe('grantCredits', () => {
     const second = await actions.grantCredits(grant())
     expect(second).toEqual(first)
     expect(audits).toHaveLength(1)
+  })
+
+  /** A key that holds a reserved word after its first character is a caller's key, for both actions. */
+  it('accepts a key that holds a reserved prefix later in the text', async () => {
+    const { actions } = await boot()
+    expect(await actions.grantCredits(grant({ idempotencyKey: 'grant:activate:x' }))).toMatchObject(
+      { kind: 'grant' }
+    )
+    expect(await actions.adjustBalance(adjust({ idempotencyKey: 'adj:expiry:x' }))).toMatchObject({
+      kind: 'adjustment'
+    })
+  })
+
+  /** What counts as the same payload: the amount, priority, expiry and reason. The actor and the effective date do not. */
+  it('answers a retry that changes only the actor or the effective date with the stored entry', async () => {
+    const { actions, audits } = await boot()
+    const first = await actions.grantCredits(grant())
+    const actorOnly = await actions.grantCredits(grant({ actor: 'op-2' }))
+    const dateOnly = await actions.grantCredits(
+      grant({ effectiveAt: new Date(Date.now() + 86_400_000) })
+    )
+    expect(actorOnly).toEqual(first)
+    expect(dateOnly).toEqual(first)
+    expect(audits).toHaveLength(1)
+  })
+
+  /** The key is scoped to one wallet: the same key for another owner is a second grant. */
+  it('writes a second grant when the same key is used for another owner', async () => {
+    const { actions } = await boot()
+    const first = await actions.grantCredits(grant())
+    const other = await actions.grantCredits(grant({ owner: { type: 'user', id: 'u-2' } }))
+    expect(other.id).not.toBe(first.id)
   })
 
   /** The same key with another payload is the service's own refusal. */

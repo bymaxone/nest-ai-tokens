@@ -103,8 +103,8 @@ const BUDGETS = [
     brotli: 3_612
   },
   // 12_842 is the measured size of the admin subpath (12_812) plus 30. It holds the wallet, usage, budget and price reads with their views, cursor and money text, the exports with their audit slice, and the list of members each read takes, which refuses any other name.
-  // 14_989 (admin) is the measured size (14_959) plus 30: the bundle holds the reads and the exports, and the actions service with its parsers of money, text and dates, the shared `isDate` brand test and the two wallet actions (`grantCredits`, `adjustBalance`).
-  { name: 'admin (views and actions)', path: 'dist/admin/index.mjs', brotli: 14_989 },
+  // 15_125 (admin) is the measured size (15_095) plus 30: the bundle holds the reads and the exports, and the actions service with its parsers of money, text, dates and idempotency keys, the shared `isDate` brand test, the reserved key test and the two wallet actions (`grantCredits`, `adjustBalance`).
+  { name: 'admin (views and actions)', path: 'dist/admin/index.mjs', brotli: 15_125 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 }
 ]
