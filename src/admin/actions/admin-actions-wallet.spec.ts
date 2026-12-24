@@ -57,7 +57,7 @@ function counted(): { store: IAiTokensStore; calls: () => number } {
         return (method as (...given: unknown[]) => unknown)(...args)
       }
     ])
-  ) as unknown as IAiTokensStore
+  ) as IAiTokensStore
   return { store, calls: () => total }
 }
 
