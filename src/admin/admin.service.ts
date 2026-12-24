@@ -249,7 +249,7 @@ export class AiTokensAdminService {
   /**
    * The movements of one wallet owner as CSV or JSON, one row to a chunk. The rows are read first, up to `maxExportRows`; more than that
    * is refused before the first byte. One `ai_tokens.audit` event records the export once that check passes. Each export holds one of
-   * `maxConcurrentExports` slots until its stream closes; read the stream with `pipeline`, because one not read within `timeoutMs` is destroyed.
+   * `maxConcurrentExports` slots until its stream closes; read the stream with `pipeline`: one not read within `timeoutMs`, or not read for 60 seconds after a read, is destroyed.
    *
    * @param params As {@link AiTokensAdminService.listWalletEntries}; `limit` and `cursor` are not used.
    * @param format `'csv'` or `'json'`. A text cell that starts as a formula in a spreadsheet starts with an apostrophe in CSV.

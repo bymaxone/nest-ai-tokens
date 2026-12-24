@@ -1,8 +1,8 @@
 /**
  * @fileoverview The bound on the exports one admin instance holds at once. An export keeps every row it read, as bytes, until its stream
  * ends, so what a process holds is the number of exports in flight times their size: a slot is taken before the first store read and
- * given back when the export fails, or when its stream ends, fails or is destroyed. A stream the host never reads is destroyed after the
- * time limit of a read, and gives its slot back.
+ * given back when the export fails, or when its stream ends, fails or is destroyed. A stream the host never reads, or stops reading, is
+ * destroyed after a time limit, and gives its slot back.
  * @layer admin
  */
 
@@ -55,21 +55,43 @@ export function slotsOf(bounds: ResolvedAdminOptions): ExportSlots {
   return made
 }
 
+/** How long a stream that was being read may go without a further read before it is destroyed. */
+export const EXPORT_STALL_MS = 60_000
+
 /**
- * Ties a slot to a stream. The slot comes back once, when the stream closes, which it does after its end, a failure and a destroy alike. A
- * stream that has not been read when `unreadMs` pass is destroyed without an error, so a reader that comes late gets
- * `ERR_STREAM_PREMATURE_CLOSE` and never a file that looks complete, and a process whose host dropped the stream does not hold its bytes.
+ * Ties a slot to a stream. The slot comes back once, when the stream closes, which it does after its end, a failure and a destroy alike.
+ * A stream is destroyed without an error when it goes too long without a read: `unreadMs` from its return to the first read, then
+ * `stallMs` between one read and the next. A reader that comes late, or a host that drops the stream with a bare `.pipe()` when its client
+ * leaves, thus gives the slot back and holds no bytes, and a consumer that pauses longer than `stallMs` gets `ERR_STREAM_PREMATURE_CLOSE`,
+ * never a file that looks complete. One unref'd timer is re-armed on each read.
  *
  * @param stream The stream of the export.
  * @param release Gives the slot back.
  * @param unreadMs How long the stream may go unread.
+ * @param stallMs How long a stream that has been read may go without a further read.
  */
-export function holdSlot(stream: Readable, release: () => void, unreadMs: number): void {
-  const timer = setTimeout(() => stream.destroy(), unreadMs)
+export function holdSlot(
+  stream: Readable,
+  release: () => void,
+  unreadMs: number,
+  stallMs: number = EXPORT_STALL_MS
+): void {
+  const give = (): void => {
+    stream.destroy()
+  }
+  let timer = setTimeout(give, unreadMs)
   timer.unref()
+  let isRead = false
   const read = stream._read.bind(stream)
   stream._read = (size: number): void => {
-    clearTimeout(timer)
+    if (isRead) {
+      timer.refresh()
+    } else {
+      isRead = true
+      clearTimeout(timer)
+      timer = setTimeout(give, stallMs)
+      timer.unref()
+    }
     read(size)
   }
   stream.once('close', () => {

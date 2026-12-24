@@ -4,6 +4,8 @@
  * @layer test
  */
 
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
@@ -15,7 +17,7 @@ import type {
 } from '@bymax-one/nest-ai-tokens'
 import { makeFullStore } from '../../test/fakes/full-store'
 import { destroyExportStreamsAfterEach } from '../../test/fakes/export-streams'
-import { ExportSlots } from './admin-export-slots'
+import { ExportSlots, holdSlot } from './admin-export-slots'
 import { resolveAdminOptions } from './admin-options'
 import type { AdminReadContext } from './admin-reads-common'
 import { exportUsageSummary, exportWalletEntries } from './admin-exports'
@@ -295,8 +297,8 @@ describe('the slots of an export', () => {
       expect(uncaught).not.toHaveBeenCalled()
     })
 
-    /** A stream that is read in time is not destroyed, however long it then takes. */
-    it('is not destroyed once it is read', async () => {
+    /** The limit of an unread stream ends at the first read; the limit between reads is the next describe's. */
+    it('is not destroyed by the unread limit once it is read', async () => {
       const context = contextOf(store(3).store, { timeoutMs: 40 })
       const stream = await exportWalletEntries(context, audit(), WALLET, 'csv', undefined)
       const iterator = stream[Symbol.asyncIterator]()
@@ -306,5 +308,124 @@ describe('the slots of an export', () => {
       expect((await iterator.next()).done).toBe(false)
       stream.destroy()
     })
+  })
+})
+
+/** A stream of `count` chunks, one every `everyMs`, never finished early. */
+function slow(count: number, everyMs: number): Readable {
+  return Readable.from(
+    (async function* () {
+      for (let index = 0; index < count; index += 1) {
+        await new Promise((resolve) => setTimeout(resolve, everyMs))
+        yield `row ${String(index)}\n`
+      }
+    })(),
+    { highWaterMark: 1 }
+  )
+}
+
+/** Whether `slots` has a free slot, taking and giving it back. */
+function hasFree(slots: ExportSlots): boolean {
+  try {
+    slots.take()()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Waits until `isDone` is true, for at most `limitMs`. */
+async function until(isDone: () => boolean, limitMs: number): Promise<void> {
+  const end = Date.now() + limitMs
+  while (!isDone() && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 10))
+}
+
+describe('a stream that stops being read', () => {
+  /** A stream read once and then abandoned is destroyed without an error after the stall limit, and gives its slot back. */
+  it('is destroyed without an error after the stall limit and gives its slot back', async () => {
+    const slots = new ExportSlots(1)
+    const stream = slow(50, 5)
+    const uncaught = jest.fn()
+    process.once('uncaughtException', uncaught)
+    holdSlot(stream, slots.take(), 5_000, 60)
+    const iterator = stream[Symbol.asyncIterator]()
+    await iterator.next()
+    expect(hasFree(slots)).toBe(false)
+    await until(() => stream.destroyed, 1_000)
+    await new Promise((resolve) => setImmediate(resolve))
+    process.off('uncaughtException', uncaught)
+    expect(stream.destroyed).toBe(true)
+    expect(stream.errored).toBeNull()
+    expect(hasFree(slots)).toBe(true)
+    expect(uncaught).not.toHaveBeenCalled()
+  })
+
+  /** A stream that keeps being read is never cut, however long its total run is. */
+  it('is not destroyed while it keeps being read past the limit in total', async () => {
+    const slots = new ExportSlots(1)
+    const stream = slow(14, 20)
+    holdSlot(stream, slots.take(), 5_000, 100)
+    const started = Date.now()
+    let text = ''
+    for await (const chunk of stream) text += String(chunk)
+    expect(Date.now() - started).toBeGreaterThan(100)
+    expect(text.split('\n')).toHaveLength(15)
+    expect(hasFree(slots)).toBe(true)
+  })
+
+  /** A consumer that pauses longer than the limit between reads gets a premature close, never a file that looks complete. */
+  it('rejects a consumer that pauses longer than the limit', async () => {
+    const slots = new ExportSlots(1)
+    const stream = slow(5, 1)
+    holdSlot(stream, slots.take(), 5_000, 50)
+    const iterator = stream[Symbol.asyncIterator]()
+    await iterator.next()
+    await until(() => stream.destroyed, 1_000)
+    let code: unknown
+    try {
+      for (;;) if ((await iterator.next()).done === true) break
+    } catch (error) {
+      code = (error as { code?: string }).code
+    }
+    expect(code).toBe('ERR_STREAM_PREMATURE_CLOSE')
+  })
+
+  /** A host that writes with a bare `.pipe()` and loses its client leaves the source open; the stall limit gives the slot back. */
+  it('gives the slot back when a client leaves a bare pipe', async () => {
+    const slots = new ExportSlots(1)
+    let source: Readable | undefined
+    const server = createServer((_request, response) => {
+      source = slow(10_000, 5)
+      holdSlot(source, slots.take(), 5_000, 80)
+      source.pipe(response)
+    })
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve)
+    })
+    try {
+      const { port } = server.address() as AddressInfo
+      await new Promise<void>((resolve) => {
+        const request = fetch(`http://127.0.0.1:${String(port)}/`).then(async (answer) => {
+          const reader = answer.body?.getReader()
+          await reader?.read()
+          await reader?.cancel()
+        })
+        void request.then(() => {
+          resolve()
+        })
+      })
+      expect(hasFree(slots)).toBe(false)
+      await until(() => hasFree(slots), 2_000)
+      expect(hasFree(slots)).toBe(true)
+      expect(source?.destroyed).toBe(true)
+    } finally {
+      source?.destroy()
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve()
+        })
+      })
+    }
   })
 })

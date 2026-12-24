@@ -54,43 +54,6 @@ function csvHeader<T>(columns: readonly Column<T>[]): string {
   return `${columns.map((column) => csvCell('text', column.name)).join(',')}\r\n`
 }
 
-/** One row line of a CSV export. */
-function csvLine<T>(columns: readonly Column<T>[], row: T): string {
-  return `${columns.map((column) => csvCell(column.kind, column.read(row))).join(',')}\r\n`
-}
-
-/** One row as a JSON object, its members in the order of the columns. */
-function jsonObject<T>(columns: readonly Column<T>[], row: T): string {
-  return JSON.stringify(
-    Object.fromEntries(columns.map((column) => [column.name, column.read(row) ?? null]))
-  )
-}
-
-/**
- * The text of an export, in chunks of one row each. CSV starts with its header, also when there is no row; JSON is one array, `[]` when
- * there is no row.
- *
- * @param columns The columns, in order.
- * @param rows The rows.
- * @param format The format.
- * @returns The chunks.
- */
-export function* serialize<T>(
-  columns: readonly Column<T>[],
-  rows: readonly T[],
-  format: ExportFormat
-): Generator<string, void, undefined> {
-  if (format === 'csv') {
-    yield csvHeader(columns)
-    for (const row of rows) yield csvLine(columns, row)
-    return
-  }
-  yield '['
-  for (const [index, row] of rows.entries())
-    yield `${index === 0 ? '' : ','}${jsonObject(columns, row)}`
-  yield ']'
-}
-
 /** A number the page text cannot carry: `NaN` and the two infinities, held as `{ n }` and read back as the same number. */
 interface HeldNumber {
   readonly n: string
@@ -128,7 +91,8 @@ function cellsOf(page: string): Cell[][] {
 }
 
 /**
- * The text of an export from held pages: the same chunks, one row each, as {@link serialize} gives for the rows the pages were held from.
+ * The text of an export from held pages, in chunks of one row each. CSV starts with its header, also when there is no row; JSON is one
+ * array, `[]` when there is no row.
  * One page is parsed at a time, and a page is no longer referenced once its rows are written.
  *
  * @param columns The columns the pages were held with.

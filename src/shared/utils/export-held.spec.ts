@@ -4,7 +4,8 @@
  * @layer test
  */
 
-import { holdPage, serialize, serializeHeld } from './export-format'
+import { serialize } from '../../../test/fakes/export-oracle'
+import { holdPage, serializeHeld } from './export-format'
 import type { Cell, Column, ExportFormat } from './export-format'
 
 /** A row of three cells of every kind a view holds. */
