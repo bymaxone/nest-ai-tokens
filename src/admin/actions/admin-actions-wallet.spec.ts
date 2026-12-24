@@ -49,15 +49,16 @@ function refusal(error: unknown): { code: string; argument: unknown; feature?: u
 function counted(): { store: IAiTokensStore; calls: () => number } {
   const inner = makeFullStore()
   let total = 0
-  const store = Object.fromEntries(
-    Object.entries(inner).map(([name, method]) => [
-      name,
-      (...args: unknown[]): unknown => {
+  const store = new Proxy(inner, {
+    get(target, name, receiver): unknown {
+      const member: unknown = Reflect.get(target, name, receiver)
+      if (typeof member !== 'function') return member
+      return (...args: unknown[]): unknown => {
         total += 1
-        return (method as (...given: unknown[]) => unknown)(...args)
+        return Reflect.apply(member, target, args)
       }
-    ])
-  ) as IAiTokensStore
+    }
+  })
   return { store, calls: () => total }
 }
 
