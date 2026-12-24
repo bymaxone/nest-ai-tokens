@@ -54,7 +54,7 @@ function requireRate(context: WalletActionContext): { rate: bigint; wallets: Wal
   return { rate: options.creditRateNanoUsd, wallets }
 }
 
-/** The wallet a call is about, and what it is paid for, read from the parameters. */
+/** The wallet a call is about, read from the parameters. */
 function target(given: Readonly<Record<string, unknown>>): WalletRef {
   const holder = owner(given.owner)
   return { tenantId: text('tenantId', given.tenantId), ownerType: holder.type, ownerId: holder.id }

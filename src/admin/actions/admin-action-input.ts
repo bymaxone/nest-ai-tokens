@@ -11,11 +11,11 @@ import { invalid, text } from '../admin-validation'
 /** The longest reason, in UTF-16 code units, counted after the text is trimmed. */
 export const MAX_REASON_LENGTH = 500
 
-/** The largest and smallest amount a `BIGINT` column holds, which no stored amount may pass. */
+/** The largest and smallest signed 64-bit amount, which no stored amount may pass. */
 const MAX_AMOUNT = 9_223_372_036_854_775_807n
 const MIN_AMOUNT = -MAX_AMOUNT - 1n
 
-/** The largest priority a grant holds: the store keeps it in a 32-bit column. */
+/** The largest priority a grant holds, a signed 32-bit integer. */
 const MAX_PRIORITY = 2_147_483_647
 
 /** An amount written as nano-USD: an optional leading `-` and 1 to 30 digits. */
@@ -32,8 +32,7 @@ const MONEY_MEMBERS: readonly string[] = ['nanoUsd', 'credits']
  *
  * @param value What the caller gave.
  * @returns The actor.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `actor` unless it is 1 to 256 characters with no control, format, line or
- * paragraph separator or unpaired surrogate.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `actor` unless it is an identifier, as {@link text} reads one.
  */
 export function actor(value: unknown): string {
   return text('actor', value)
@@ -44,7 +43,7 @@ export function actor(value: unknown): string {
  *
  * @param value What the caller gave.
  * @returns The key.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `idempotencyKey` unless it is an identifier of 1 to 256 characters.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `idempotencyKey` unless it is an identifier, as {@link text} reads one.
  */
 export function idempotencyKey(value: unknown): string {
   return text('idempotencyKey', value)
@@ -121,7 +120,7 @@ export function optionalInstant(argument: string, value: unknown): Date | undefi
  *
  * @param value What the caller gave, or `undefined`.
  * @returns The priority, or `undefined`.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `priority` unless it is a whole number a 32-bit column holds.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `priority` unless it is a whole number of 32 bits.
  */
 export function optionalPriority(value: unknown): number | undefined {
   if (value === undefined) return undefined

@@ -8,7 +8,7 @@ import type { AdminOwner } from '../admin-views.types'
 
 /**
  * An amount of money, given as exactly one of two decimal strings: `nanoUsd` (whole nano-USD) or `credits` (converted with the wallet's
- * credit rate, up to 9 fractional digits). A number is refused, since a float cannot hold a money value.
+ * credit rate). A number is refused, since a float cannot hold a money value.
  */
 export type MoneyInput =
   | { readonly nanoUsd: string; readonly credits?: never }
