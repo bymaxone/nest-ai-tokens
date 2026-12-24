@@ -25,7 +25,7 @@ function clientAnswering(rows: unknown): {
     },
     $executeRawUnsafe: (): Promise<number> => Promise.resolve(0),
     $transaction: (): Promise<never> => Promise.reject(new Error('no transaction expected'))
-  } as unknown as PrismaRawClient
+  } as PrismaRawClient
   return { client, sent }
 }
 

@@ -2,7 +2,7 @@
  * @fileoverview E2E: the three reads the admin screens use, against a real PostgreSQL. The held amount of an owner equals what its holds
  * debited and stops at the owner and the tenant; a usage record is found only inside its tenant; a page of entries resumes from a position
  * in both directions across rows written before migration 0004 (no sequence), and the pending-hold index of migration 0006 serves the held
- * amount and the order index of the entries serves each resumed position. (The budget index of 0006 belongs to the budget listing.)
+ * amount, the (walletId, seq) unique index serves the resumed positions that have a seq and the order index those that have none. (The budget index of 0006 belongs to the budget listing.)
  * @layer test
  */
 

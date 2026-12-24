@@ -102,6 +102,36 @@ describe('walletEntriesAfterSql', () => {
     expect(down.text).toContain('(e."createdAt", e."id") < (')
     expect(down.text).not.toContain('UNION ALL')
   })
+
+  /** Invariant: with no position the page is the wallet's own predicate alone, with nothing joined to it by AND. */
+  it('has no further predicate without a position', () => {
+    expect(page().text).toMatch(/AND "ownerId" = \$3\) ORDER BY "seq" ASC NULLS FIRST/)
+  })
+
+  /** Invariant: each branch of a resumed page is ordered as its rows are: the sequenced ones by seq, the unsequenced by (createdAt, id). */
+  it.each([
+    ['asc', 10n, ['ORDER BY "seq" ASC, "createdAt" ASC, "id" ASC LIMIT']],
+    [
+      'desc',
+      10n,
+      [
+        'ORDER BY "seq" DESC, "createdAt" DESC, "id" DESC LIMIT',
+        'ORDER BY "createdAt" DESC, "id" DESC LIMIT'
+      ]
+    ],
+    [
+      'asc',
+      null,
+      [
+        'ORDER BY "createdAt" ASC, "id" ASC LIMIT',
+        'ORDER BY "seq" ASC, "createdAt" ASC, "id" ASC LIMIT'
+      ]
+    ],
+    ['desc', null, ['ORDER BY "createdAt" DESC, "id" DESC LIMIT']]
+  ] as const)('orders each branch of a %s page after seq %s', (order, seq, orders) => {
+    const { text } = page({ order, after: { seq, createdAt: T1, id: 'e1' } })
+    for (const expected of orders) expect(text).toContain(expected)
+  })
 })
 
 describe('mapWalletEntryWithUsageRow', () => {
