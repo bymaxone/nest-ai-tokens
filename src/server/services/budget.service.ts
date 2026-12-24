@@ -220,6 +220,7 @@ export class BudgetService {
    * @param tenantId The owning tenant; a budget of another tenant answers as an unknown id.
    * @param newWindowStart The new window start; defaults to now.
    * @param options The actor behind the call, for the audit event.
+   * @returns The budget as the store holds it once re-anchored.
    * @throws {AiTokensException} `AI_TOKENS_INVALID_CONFIG` when the budget does not exist.
    */
   async rotateWindow(
@@ -227,7 +228,7 @@ export class BudgetService {
     tenantId: string,
     newWindowStart?: Date,
     options?: AdminCallOptions
-  ): Promise<void> {
+  ): Promise<Budget> {
     assertTexts({ budgetId })
     assertTenant(tenantId)
     const actor = readActorOption(options)
@@ -235,7 +236,7 @@ export class BudgetService {
     const budget = await this.requireBudget({ tenantId, id: budgetId })
     const start = requested ?? this.now()
     const windowStart = windowStartFor({ ...budget, anchorAt: start }, start)
-    await this.store.upsert(budgetInput({ ...budget, anchorAt: start }))
+    const stored = await this.store.upsert(budgetInput({ ...budget, anchorAt: start }))
     await this.store.setWindowStart({ tenantId, id: budgetId }, windowStart)
     const counter = this.options.counter
     if (counter !== undefined) {
@@ -261,6 +262,7 @@ export class BudgetService {
       { tenantId: budget.tenantId, budgetId, windowStart: start.toISOString() },
       actor
     )
+    return stored
   }
 
   /**

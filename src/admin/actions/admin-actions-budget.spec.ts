@@ -1,0 +1,404 @@
+/**
+ * @fileoverview The budget actions of the admin plane: what a save, a removal and a rotation accept, what they refuse before the store is
+ * written, that the service's own audit event is the only one recorded, and that a window that cannot be read after the write leaves the
+ * write standing with `status: null` and one log line.
+ * @layer test
+ */
+
+import { Test } from '@nestjs/testing'
+import { BymaxAiTokensModule } from '@bymax-one/nest-ai-tokens'
+import type { AiTokensEvent, AiTokensException, IAiTokensStore } from '@bymax-one/nest-ai-tokens'
+import { makeFullStore } from '../../../test/fakes/full-store'
+import { BymaxAiTokensAdminModule } from '../admin.module'
+import { AiTokensAdminActionsService } from './admin-actions.service'
+
+type Compiled = Awaited<ReturnType<ReturnType<typeof Test.createTestingModule>['compile']>>
+
+const booted: Compiled[] = []
+
+afterEach(async () => {
+  await Promise.all(booted.splice(0).map((moduleRef) => moduleRef.close()))
+})
+
+/** The code a typed refusal carries, and the argument it names. */
+function refusal(error: unknown): { code: string; argument: unknown } {
+  const body = (error as AiTokensException).getResponse() as {
+    error: { code: string; details?: { argument?: unknown } }
+  }
+  return { code: body.error.code, argument: body.error.details?.argument }
+}
+
+/** What a rejected promise threw. */
+async function refused(work: Promise<unknown>): Promise<unknown> {
+  try {
+    await work
+  } catch (error) {
+    return error
+  }
+  throw new Error('expected a refusal')
+}
+
+interface Harness {
+  readonly actions: AiTokensAdminActionsService
+  readonly store: IAiTokensStore
+  readonly writes: string[]
+  readonly reads: string[]
+  readonly audits: AiTokensEvent[]
+  readonly logged: Record<string, unknown>[]
+  /** Members of the store replaced once the module has booted. */
+  readonly later: Record<string, unknown>
+}
+
+/** The store methods that write a budget. */
+const WRITERS = new Set(['upsert', 'remove', 'setWindowStart'])
+
+/** Both modules over a store that records its writes and window reads, with `tweak` replacing members of it. */
+async function boot(
+  tweak: Record<string, unknown> = {},
+  options: { budgets?: boolean; timeoutMs?: number } = {}
+): Promise<Harness> {
+  const inner = makeFullStore()
+  const later: Record<string, unknown> = {}
+  const writes: string[] = []
+  const reads: string[] = []
+  const store = new Proxy(inner, {
+    get(target, name, receiver): unknown {
+      if (typeof name === 'string' && name in later) return later[name]
+      if (typeof name === 'string' && name in tweak) return tweak[name]
+      const member: unknown = Reflect.get(target, name, receiver)
+      if (typeof member !== 'function') return member
+      return (...args: unknown[]): unknown => {
+        if (typeof name === 'string' && WRITERS.has(name)) writes.push(name)
+        if (name === 'getWindow') reads.push('getWindow')
+        return Reflect.apply(member, target, args)
+      }
+    },
+    has: (target, name) =>
+      typeof name === 'string' && name in tweak ? tweak[name] !== undefined : name in target
+  })
+  const audits: AiTokensEvent[] = []
+  const sink = {
+    deliver: (event: AiTokensEvent): Promise<void> => {
+      if (event.type === 'ai_tokens.audit') audits.push(event)
+      return Promise.resolve()
+    }
+  }
+  const moduleRef = await Test.createTestingModule({
+    imports: [
+      BymaxAiTokensModule.forRoot({
+        store,
+        scopeResolver: (): never => {
+          throw new Error('unused')
+        },
+        ...(options.budgets === false ? {} : { budgets: {} }),
+        events: { sink }
+      }),
+      BymaxAiTokensAdminModule.forRoot(
+        options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }
+      )
+    ]
+  }).compile()
+  booted.push(moduleRef)
+  await moduleRef.init()
+  const actions = moduleRef.get(AiTokensAdminActionsService)
+  const logged: Record<string, unknown>[] = []
+  const context = Reflect.get(actions, 'budget') as { logger: object }
+  Reflect.set(context, 'logger', {
+    warn: (line: Record<string, unknown>): void => {
+      logged.push(line)
+    }
+  })
+  writes.length = 0
+  return { actions, store, writes, reads, audits, logged, later }
+}
+
+/** A save's parameters, with `over` replacing members and `undefined` removing one. */
+function save(over: Record<string, unknown> = {}): Record<string, unknown> {
+  const base: Record<string, unknown> = {
+    tenantId: 't1',
+    scope: { type: 'user', id: 'u1' },
+    limit: { nanoUsd: '10000000000' },
+    window: 'day',
+    actor: 'op-1',
+    ...over
+  }
+  return Object.fromEntries(Object.entries(base).filter(([, value]) => value !== undefined))
+}
+
+/** The actions an audit event names. */
+function named(audits: AiTokensEvent[]): string[] {
+  return audits.map((event) => (event.data as { action: string }).action)
+}
+
+describe('budget actions: upsertBudget', () => {
+  /** A save creates the budget and answers with its figures and the status of the window it is in. */
+  it('stores a budget and answers with its status', async () => {
+    const { actions, audits, store } = await boot()
+    const view = await actions.upsertBudget(save({ features: ['chat'], policy: 'throttle' }))
+    expect(view).toMatchObject({
+      scope: { type: 'user', id: 'u1' },
+      features: ['chat'],
+      limit: { nanoUsd: '10000000000', tokens: null, count: null },
+      window: 'day',
+      policy: 'throttle',
+      status: { spent: { nanoUsd: '0', tokens: 0, count: 0 }, usedFraction: 0 }
+    })
+    expect(await store.findBudgetById?.({ tenantId: 't1', id: view.id })).not.toBeNull()
+    expect(named(audits)).toEqual(['ai_tokens.budget.upserted'])
+  })
+
+  /** A zero cap is a hard block, never an absent one. */
+  it('keeps a limit of zero', async () => {
+    const { actions } = await boot()
+    const view = await actions.upsertBudget(save({ limit: { nanoUsd: '0', tokens: 0 } }))
+    expect(view.limit).toMatchObject({ nanoUsd: '0', tokens: 0, count: null })
+  })
+
+  /** The same id changes the budget it names and keeps the id. */
+  it('changes the budget with the given id', async () => {
+    const { actions } = await boot()
+    const first = await actions.upsertBudget(save({ id: 'b-1' }))
+    const second = await actions.upsertBudget(save({ id: 'b-1', limit: { count: 5 } }))
+    expect([first.id, second.id]).toEqual(['b-1', 'b-1'])
+    expect(second.limit).toMatchObject({ nanoUsd: null, count: 5 })
+  })
+
+  /** A budget of another tenant is not one a save can take over: it is refused, nothing is audited and the other tenant's budget is unchanged. */
+  it('refuses the id of another tenant and leaves that budget as it was', async () => {
+    const { actions, audits, store } = await boot()
+    await actions.upsertBudget(save({ id: 'b-1', tenantId: 't2', limit: { count: 7 } }))
+    audits.length = 0
+    const error = await refused(actions.upsertBudget(save({ id: 'b-1' })))
+    expect(refusal(error).code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(audits).toEqual([])
+    const kept = await store.findBudgetById?.({ tenantId: 't2', id: 'b-1' })
+    expect([kept?.limitCount, kept?.limitNanoUsd]).toEqual([7, undefined])
+  })
+
+  /** A parameter of the wrong form is refused naming it, with no store write, no window read and no event. */
+  it.each([
+    ['an unknown member', { extra: 1 }, 'extra'],
+    ['a missing tenant', { tenantId: undefined }, 'tenantId'],
+    ['a missing actor', { actor: undefined }, 'actor'],
+    ['a scope of an unknown kind', { scope: { type: 'org', id: 'x' } }, 'scope.type'],
+    ['a scope with another member', { scope: { type: 'user', id: 'x', y: 1 } }, 'scope'],
+    ['a limit with another member', { limit: { nanoUsd: '1', credits: '1' } }, 'limit'],
+    ['a negative nano-USD cap', { limit: { nanoUsd: '-1' } }, 'limit.nanoUsd'],
+    ['a cap written as a number', { limit: { nanoUsd: 5 } }, 'limit.nanoUsd'],
+    ['a fractional token cap', { limit: { tokens: 1.5 } }, 'limit.tokens'],
+    ['a negative count cap', { limit: { count: -1 } }, 'limit.count'],
+    ['a window of an unknown kind', { window: 'year' }, 'window'],
+    ['a custom window of text', { window: { customSeconds: '60' } }, 'window'],
+    ['a features list that is not a list', { features: 'chat' }, 'features'],
+    ['a threshold that is not a number', { softThresholds: ['0.5'] }, 'softThresholds'],
+    ['a policy of an unknown kind', { policy: 'deny' }, 'policy'],
+    ['an invalid anchor', { anchorAt: new Date(Number.NaN) }, 'anchorAt']
+  ])('refuses %s', async (_name, over, argument) => {
+    const { actions, writes, audits, reads } = await boot()
+    const error = await refused(actions.upsertBudget(save(over)))
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument })
+    expect([writes, audits, reads]).toEqual([[], [], []])
+  })
+
+  /** A value the service judges is refused by the service, with no write, no event and no window read. */
+  it.each([
+    ['a save with no cap', { limit: {} }],
+    ['a threshold out of range', { softThresholds: [2] }],
+    ['a custom window of zero seconds', { window: { customSeconds: 0 } }]
+  ])('leaves %s to the service', async (_name, over) => {
+    const { actions, writes, audits, reads } = await boot()
+    const error = await refused(actions.upsertBudget(save(over)))
+    expect(refusal(error).code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect([writes, audits, reads]).toEqual([[], [], []])
+  })
+
+  /** A module without budgets refuses before reading the parameters. */
+  it('is disabled while budgets are off', async () => {
+    const { actions, writes } = await boot({}, { budgets: false })
+    const error = await refused(actions.upsertBudget(save()))
+    expect(refusal(error).code).toBe('AI_TOKENS_FEATURE_DISABLED')
+    expect(writes).toEqual([])
+  })
+})
+
+describe('budget actions: a window that cannot be read', () => {
+  const figures = { limit: { nanoUsd: '10000000000' }, window: 'day', policy: 'block' }
+
+  /** The write stands and is audited once, the answer carries the figures without a status, and one line names only the budget id. */
+  async function expectWritten(
+    harness: Harness,
+    run: () => Promise<{ id: string; status: unknown } & Record<string, unknown>>
+  ): Promise<void> {
+    const view = await run()
+    expect(view).toMatchObject({ ...figures, status: null })
+    expect(harness.audits).toHaveLength(1)
+    expect(harness.logged).toHaveLength(1)
+    expect(harness.logged[0]).toEqual({
+      budgetId: view.id,
+      event: 'AI_TOKENS_ADMIN_BUDGET_STATUS_UNAVAILABLE',
+      message: 'the window of a budget could not be read'
+    })
+  }
+
+  it('answers with status null when the read throws', async () => {
+    const harness = await boot({ getWindow: () => Promise.reject(new Error('down')) })
+    await expectWritten(harness, () => harness.actions.upsertBudget(save()))
+  })
+
+  it('answers with status null when the read runs past the bound', async () => {
+    const harness = await boot(
+      { getWindow: () => new Promise<never>(() => undefined) },
+      { timeoutMs: 20 }
+    )
+    await expectWritten(harness, () => harness.actions.upsertBudget(save()))
+  })
+
+  it('answers with status null when the store has no getWindow', async () => {
+    const harness = await boot()
+    harness.later.getWindow = undefined
+    await expectWritten(harness, () => harness.actions.upsertBudget(save()))
+  })
+
+  it('answers a rotation with status null as well', async () => {
+    const harness = await boot({ getWindow: () => Promise.reject(new Error('down')) })
+    const { id } = await harness.actions.upsertBudget(save({ id: 'b-1' }))
+    harness.audits.length = 0
+    harness.logged.length = 0
+    expect(id).toBe('b-1')
+    await expectWritten(harness, () =>
+      harness.actions.rotateBudgetWindow({ tenantId: 't1', budgetId: 'b-1', actor: 'op-1' })
+    )
+  })
+
+  /** A window with no row is not a failure: it shows zero spend and logs nothing. */
+  it('shows zero spend for a window with no row', async () => {
+    const harness = await boot()
+    const view = await harness.actions.upsertBudget(save())
+    expect(view.status).not.toBeNull()
+    expect(harness.logged).toEqual([])
+  })
+})
+
+describe('budget actions: removeBudget', () => {
+  it('removes a budget of the tenant and records one event', async () => {
+    const { actions, audits, store } = await boot()
+    await actions.upsertBudget(save({ id: 'b-1' }))
+    audits.length = 0
+    const answer = await actions.removeBudget({ tenantId: 't1', budgetId: 'b-1', actor: 'op-1' })
+    expect(answer).toEqual({ budgetId: 'b-1', removed: true })
+    expect(await store.findBudgetById?.({ tenantId: 't1', id: 'b-1' })).toBeNull()
+    expect(named(audits)).toEqual(['ai_tokens.budget.removed'])
+  })
+
+  /** An unknown id and another tenant's id answer alike: nothing is removed, written or audited. */
+  it.each([
+    ['an unknown id', 'nope', 't1'],
+    ['the id of another tenant', 'b-2', 't1']
+  ])('answers %s as not removed', async (_name, budgetId, tenantId) => {
+    const { actions, audits, writes, store } = await boot()
+    await actions.upsertBudget(save({ id: 'b-2', tenantId: 't2' }))
+    writes.length = 0
+    audits.length = 0
+    const answer = await actions.removeBudget({ tenantId, budgetId, actor: 'op-1' })
+    expect(answer).toEqual({ budgetId, removed: false })
+    expect([writes, audits]).toEqual([[], []])
+    expect(await store.findBudgetById?.({ tenantId: 't2', id: 'b-2' })).not.toBeNull()
+  })
+
+  it.each([
+    ['an unknown member', { extra: 1 }, 'extra'],
+    ['a missing budget id', { budgetId: undefined }, 'budgetId'],
+    ['a missing actor', { actor: undefined }, 'actor']
+  ])('refuses %s', async (_name, over, argument) => {
+    const { actions, writes, audits } = await boot()
+    const given = { tenantId: 't1', budgetId: 'b-1', actor: 'op-1', ...over }
+    const error = await refused(actions.removeBudget(given))
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument })
+    expect([writes, audits]).toEqual([[], []])
+  })
+
+  it('is disabled while budgets are off', async () => {
+    const { actions } = await boot({}, { budgets: false })
+    const error = await refused(actions.removeBudget({ tenantId: 't1', budgetId: 'b', actor: 'a' }))
+    expect(refusal(error).code).toBe('AI_TOKENS_FEATURE_DISABLED')
+  })
+})
+
+describe('budget actions: rotateBudgetWindow', () => {
+  const START = new Date(Math.floor((Date.now() - 3_600_000) / 1000) * 1000)
+
+  /** A rotation re-anchors the budget at the given start and answers with the stored budget and its new window. */
+  it('re-anchors the budget and answers with its new window', async () => {
+    const { actions, audits } = await boot()
+    await actions.upsertBudget(save({ id: 'b-1', window: 'day' }))
+    audits.length = 0
+    const view = await actions.rotateBudgetWindow({
+      tenantId: 't1',
+      budgetId: 'b-1',
+      newWindowStart: START,
+      actor: 'op-1'
+    })
+    expect(view).toMatchObject({ id: 'b-1', anchorAt: START.toISOString() })
+    expect(view.status?.windowStart).toBe(START.toISOString())
+    expect(named(audits)).toEqual(['ai_tokens.budget.rotated'])
+  })
+
+  /** An unknown id and another tenant's id are refused alike, with no write and no event. */
+  it.each([
+    ['an unknown id', 'nope'],
+    ['the id of another tenant', 'b-2']
+  ])('refuses %s', async (_name, budgetId) => {
+    const { actions, audits, writes } = await boot()
+    await actions.upsertBudget(save({ id: 'b-2', tenantId: 't2' }))
+    writes.length = 0
+    audits.length = 0
+    const error = await refused(
+      actions.rotateBudgetWindow({ tenantId: 't1', budgetId, actor: 'op-1' })
+    )
+    expect(refusal(error).code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect([writes, audits]).toEqual([[], []])
+  })
+
+  /** The two writes of a rotation: a repeat with the same start completes one whose second write failed. */
+  it('is completed by a repeat with the same start after the second write failed once', async () => {
+    let failed = false
+    const inner = makeFullStore()
+    const harness = await boot({
+      setWindowStart: (...args: Parameters<NonNullable<IAiTokensStore['setWindowStart']>>) => {
+        if (!failed) {
+          failed = true
+          return Promise.reject(new Error('down'))
+        }
+        return inner.setWindowStart?.(...args)
+      }
+    })
+    await harness.actions.upsertBudget(save({ id: 'b-1', window: 'day' }))
+    harness.audits.length = 0
+    const given = { tenantId: 't1', budgetId: 'b-1', newWindowStart: START, actor: 'op-1' }
+    await expect(harness.actions.rotateBudgetWindow(given)).rejects.toThrow()
+    expect(harness.audits).toEqual([])
+    const view = await harness.actions.rotateBudgetWindow(given)
+    expect(view.anchorAt).toBe(START.toISOString())
+    expect(named(harness.audits)).toEqual(['ai_tokens.budget.rotated'])
+  })
+
+  it.each([
+    ['an unknown member', { extra: 1 }, 'extra'],
+    ['a missing actor', { actor: undefined }, 'actor'],
+    ['a start that is not a date', { newWindowStart: 'now' }, 'newWindowStart']
+  ])('refuses %s', async (_name, over, argument) => {
+    const { actions, writes, audits } = await boot()
+    const given = { tenantId: 't1', budgetId: 'b-1', actor: 'op-1', ...over }
+    const error = await refused(actions.rotateBudgetWindow(given))
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument })
+    expect([writes, audits]).toEqual([[], []])
+  })
+
+  it('is disabled while budgets are off', async () => {
+    const { actions } = await boot({}, { budgets: false })
+    const error = await refused(
+      actions.rotateBudgetWindow({ tenantId: 't1', budgetId: 'b', actor: 'a' })
+    )
+    expect(refusal(error).code).toBe('AI_TOKENS_FEATURE_DISABLED')
+  })
+})

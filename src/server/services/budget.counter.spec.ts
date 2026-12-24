@@ -435,7 +435,7 @@ describe('BudgetService — live counter fast path (§10.8)', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     await expect(
       service.rotateWindow(budget.id, TENANT, new Date('2026-06-21T00:00:00.000Z'))
-    ).resolves.toBeUndefined()
+    ).resolves.toMatchObject({ id: budget.id, anchorAt: new Date('2026-06-21T00:00:00.000Z') })
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({
         event: LOG_EVENTS.budgetCounterResetFailed.event,

@@ -27,8 +27,17 @@ const SOURCE = /^src\/admin\/.*\.ts$/
 const ACTIONS = /^src\/admin\/actions\//
 const SPEC = /\.(?:spec|test)\.ts$/
 
-/** The writing methods the actions may call: the wallet service's `grant` and `adjust`. A later action adds its own here, in its own PR. */
-export const ACTION_WRITES = new Set(['grant', 'adjust'])
+/**
+ * The writing methods the actions may call: the wallet service's `grant` and `adjust`, and the budget service's `upsertBudget`,
+ * `removeBudget` and `rotateWindow`. A later action adds its own here, in its own PR.
+ */
+export const ACTION_WRITES = new Set([
+  'grant',
+  'adjust',
+  'upsertBudget',
+  'removeBudget',
+  'rotateWindow'
+])
 
 /** The methods of the store ports and the services that write, plus the raw Prisma writers. */
 export const WRITES = new Set([
@@ -70,6 +79,9 @@ export const WRITES = new Set([
   'capture',
   'release',
   'record',
+  'upsertBudget',
+  'removeBudget',
+  'rotateWindow',
   '$executeRaw',
   '$executeRawUnsafe',
   '$transaction'

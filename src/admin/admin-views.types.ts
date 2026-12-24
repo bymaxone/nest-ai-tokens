@@ -234,6 +234,14 @@ export interface BudgetView {
   readonly status: BudgetWindowStatusView
 }
 
+/**
+ * What `upsertBudget` and `rotateBudgetWindow` answer: the stored budget, and the status of its window. The status is `null` when the
+ * budget was written but the window could not be read in time; the write stands and a later read shows the status.
+ */
+export type BudgetActionView = Omit<BudgetView, 'status'> & {
+  readonly status: BudgetWindowStatusView | null
+}
+
 /** One price row. Price rows belong to no tenant: every tenant is rated at the same rows. */
 export interface PriceView {
   readonly id: string

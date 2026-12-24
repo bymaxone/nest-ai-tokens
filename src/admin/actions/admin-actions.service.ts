@@ -5,29 +5,43 @@
  * @layer admin
  */
 
-import { Inject, Injectable, Optional } from '@nestjs/common'
-import { BYMAX_AI_TOKENS_OPTIONS, WalletService } from '@bymax-one/nest-ai-tokens'
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
+import { BYMAX_AI_TOKENS_OPTIONS, BudgetService, WalletService } from '@bymax-one/nest-ai-tokens'
 import type { ResolvedAiTokensOptions } from '@bymax-one/nest-ai-tokens'
 import type { ResolvedAdminOptions } from '../admin-options'
 import { BYMAX_AI_TOKENS_ADMIN_OPTIONS } from '../admin.constants'
-import type { WalletEntryView } from '../admin-views.types'
+import type { BudgetActionView, WalletEntryView } from '../admin-views.types'
 import { adjustBalance, grantCredits } from './admin-actions-wallet'
 import type { WalletActionContext } from './admin-actions-wallet'
+import { removeBudget, rotateBudgetWindow, upsertBudget } from './admin-actions-budget'
+import type { BudgetActionContext } from './admin-actions-budget'
 
 /** Validated writes of the admin plane. The `actor` of every action is trusted input: read it from the verified session, never from a request body. */
 @Injectable()
 export class AiTokensAdminActionsService {
   private readonly wallet: WalletActionContext
+  private readonly budget: BudgetActionContext
 
   constructor(
     @Inject(BYMAX_AI_TOKENS_OPTIONS) options: ResolvedAiTokensOptions,
     @Inject(BYMAX_AI_TOKENS_ADMIN_OPTIONS) admin: ResolvedAdminOptions,
-    @Optional() @Inject(WalletService) wallets: WalletService | null
+    @Optional() @Inject(WalletService) wallets: WalletService | null,
+    @Optional() @Inject(BudgetService) budgets: BudgetService | null
   ) {
     this.wallet = {
       wallets: wallets ?? null,
       options: options.wallets,
       creditDecimals: admin.creditDecimals
+    }
+    this.budget = {
+      budgets: budgets ?? null,
+      read: {
+        store: options.store,
+        wallets: options.wallets,
+        budgets: options.budgets,
+        bounds: admin
+      },
+      logger: new Logger(AiTokensAdminActionsService.name)
     }
   }
 
@@ -55,5 +69,40 @@ export class AiTokensAdminActionsService {
    */
   adjustBalance(params: unknown): Promise<WalletEntryView> {
     return adjustBalance(this.wallet, params)
+  }
+
+  /**
+   * Create a budget, or change the one with the given `id`. The answer is the stored budget with the status of its current window; the status is
+   * `null` when the window could not be read in time, which does not undo the write.
+   *
+   * @param params An `UpsertBudgetParams`, checked in form; the service judges the ranges.
+   * @returns The stored budget.
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` or the service's `AI_TOKENS_INVALID_CONFIG`.
+   */
+  upsertBudget(params: unknown): Promise<BudgetActionView> {
+    return upsertBudget(this.budget, params)
+  }
+
+  /**
+   * Remove a budget. An id the tenant does not have, another tenant's included, removes nothing and records no audit event.
+   *
+   * @param params A `RemoveBudgetParams`.
+   * @returns The id and whether a budget was removed.
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` or `AI_TOKENS_INVALID_QUERY`.
+   */
+  removeBudget(params: unknown): Promise<{ readonly budgetId: string; readonly removed: boolean }> {
+    return removeBudget(this.budget, params)
+  }
+
+  /**
+   * Force a fresh window now or at `newWindowStart` and re-anchor the budget. Two writes make it up (the budget with its new anchor, then the
+   * start of the window), so a call that failed between them is completed by repeating it with the same `newWindowStart`.
+   *
+   * @param params A `RotateBudgetWindowParams`.
+   * @returns The re-anchored budget with the status of its new window.
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` or `AI_TOKENS_INVALID_CONFIG` for an unknown budget.
+   */
+  rotateBudgetWindow(params: unknown): Promise<BudgetActionView> {
+    return rotateBudgetWindow(this.budget, params)
   }
 }
