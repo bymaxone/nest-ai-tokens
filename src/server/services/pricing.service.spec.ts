@@ -563,6 +563,13 @@ describe('PricingService.upsertPrice / getPriceHistory', () => {
   })
 })
 
+/** The text of a refusal as the host would read it, bigints written out. */
+function textOf(error: unknown): string {
+  return JSON.stringify(Reflect.get(error as object, 'response'), (_key, value: unknown) =>
+    typeof value === 'bigint' ? value.toString() : value
+  )
+}
+
 describe('PricingService.upsertPrice: what a price cannot hold', () => {
   const INT64_MAX = 9_223_372_036_854_775_807n
   const base = {
@@ -576,9 +583,12 @@ describe('PricingService.upsertPrice: what a price cannot hold', () => {
   it('refuses the operation responses, which is priced by chat, before the store is written', async () => {
     const store = new InMemoryPricingStore()
     const service = new PricingService(options(), store, () => AT.getTime())
-    await expect(service.upsertPrice({ ...base, operation: 'responses' })).rejects.toMatchObject({
-      response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } }
-    })
+    const error = await service.upsertPrice({ ...base, operation: 'responses' }).then(
+      () => null,
+      (thrown: unknown) => thrown
+    )
+    expect(error).toMatchObject({ response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } } })
+    expect(textOf(error)).toContain("priced by 'chat'")
     await expect(service.getPriceHistory('openai', 'gpt-5', 'responses')).resolves.toEqual([])
   })
 
@@ -591,17 +601,44 @@ describe('PricingService.upsertPrice: what a price cannot hold', () => {
       (error: unknown) => error
     )
     expect(past).toMatchObject({ response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } } })
+    expect(textOf(past)).toContain('unitRates.web must be a bigint from 0 to 9223372036854775807')
     await expect(service.getPriceHistory('openai', 'gpt-5', 'chat')).resolves.toEqual([])
     const kept = await service.upsertPrice({ ...base, unitRates: { web: INT64_MAX } })
     expect(kept.unitRates).toEqual({ web: INT64_MAX })
   })
 
+  /** A unit key is the host's, so a refusal never echoes one with a line break or a long one. */
+  it.each([
+    ['a line break', 'web\nsearch'],
+    ['a long key', 'u'.repeat(300)]
+  ])('does not echo a unit key with %s', async (_name, unit) => {
+    const service = new PricingService(options(), new InMemoryPricingStore(), () => AT.getTime())
+    const error = await service.upsertPrice({ ...base, unitRates: { [unit]: -1n } }).then(
+      () => null,
+      (thrown: unknown) => thrown
+    )
+    expect(error).toMatchObject({ response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } } })
+    const text = textOf(error)
+    expect(text).toContain('<key>')
+    expect(text).not.toContain(unit)
+  })
+
   /** Unit rates that are not an object, or hold a value that is not a bigint, are refused before the store. */
   it.each([
-    ['a string', 'web'],
-    ['null', null],
-    ['a number among them', { web: 5 }]
-  ])('refuses unit rates that are %s', async (_name, unitRates) => {
+    ['a string', 'web', 'unitRates must be an object of bigint rates'],
+    ['null', null, 'unitRates must be an object of bigint rates'],
+    ['a list', [5n], 'unitRates must be an object of bigint rates'],
+    [
+      'a number among them',
+      { web: 5 },
+      'unitRates.web must be a bigint from 0 to 9223372036854775807'
+    ],
+    [
+      'a negative rate',
+      { web: -1n },
+      'unitRates.web must be a bigint from 0 to 9223372036854775807'
+    ]
+  ])('refuses unit rates that are %s', async (_name, unitRates, reason) => {
     const store = new InMemoryPricingStore()
     const service = new PricingService(options(), store, () => AT.getTime())
     const refused = await service.upsertPrice({ ...base, unitRates: unitRates as never }).then(
@@ -609,6 +646,7 @@ describe('PricingService.upsertPrice: what a price cannot hold', () => {
       (error: unknown) => error
     )
     expect(refused).toMatchObject({ response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } } })
+    expect(textOf(refused)).toContain(reason)
     await expect(service.getPriceHistory('openai', 'gpt-5', 'chat')).resolves.toEqual([])
   })
 })

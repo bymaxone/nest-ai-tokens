@@ -8,7 +8,7 @@ import type { NewPriceVersion, PriceVersion } from '../../shared'
 import { AiTokensException } from '../errors'
 import type { AdminCallOptions } from '../interfaces/admin-options.interface'
 import { readActorOption } from '../utils/actor'
-import { assertObject, assertText, readField } from '../utils/argument-guards'
+import { assertObject, assertText, labelOf, readField } from '../utils/argument-guards'
 import { isNonNegativeBigint } from '../utils/numeric-guards'
 
 /** What a host may pass besides the price: who made the change, why, and whether it may replace a scheduled price. */
@@ -50,11 +50,11 @@ export function assertStorable(input: NewPriceVersion): void {
     throw refused("operation 'responses' is priced by 'chat': save the price under 'chat'")
   const units: unknown = input.unitRates
   if (units === undefined) return
-  if (typeof units !== 'object' || units === null)
+  if (typeof units !== 'object' || units === null || Array.isArray(units))
     throw refused('unitRates must be an object of bigint rates')
   for (const [unit, rate] of Object.entries(units)) {
     if (!isNonNegativeBigint(rate))
-      throw refused(`unitRates.${unit} must be a bigint from 0 to 9223372036854775807`)
+      throw refused(`unitRates.${labelOf(unit)} must be a bigint from 0 to 9223372036854775807`)
   }
 }
 

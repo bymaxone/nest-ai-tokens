@@ -73,8 +73,8 @@ const BUDGETS = [
   // 68_107 (server) is the measured size plus 30: the bundle measures 68_077.
   // 69_869 (server) is the measured size plus 30: the bundle measures 69_839.
   // 70_206 (server) is the measured size plus 30: the bundle measures 70_176, which includes the store the guard hands its state to the interceptor in.
-  // 75_089 (server) is a ceiling set at the measured size plus 30 when the bundle measured 75_059 (now 75_025): the bundle also holds the reserved wallet key prefixes, the removal answer of a budget and the stored budget a rotation returns.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 75_089 },
+  // 75_173 (server) is the measured size (75_143) plus 30: the bundle also holds the reserved wallet key prefixes, the removal answer of a budget and the stored budget a rotation returns.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 75_173 },
   // 5_933 (shared) is the measured size plus 30: the bundle measures 5_903.
   // The server, prisma and redis budgets also hold the refusal of an id that carries a lone surrogate, at each place an id reaches a hash, a lock or a key.
   // 3_830 (redis) is the measured size plus 30: the bundle measures 3_800, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
@@ -85,8 +85,8 @@ const BUDGETS = [
     path: 'dist/shared/index.mjs',
     brotli: 6_592
   },
-  // 21_916 (prisma) is the measured size plus 30: the bundle measures 21_886, which includes the reserved key test of the refund to its source, and includes the note that the plain upsertPrice is for seeding and fixtures, and includes the next-price read,  the replay signal a wallet write gives the service and the history read the price rule runs on inside the lock and the plain upsertPrice write beside the port method.
-  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 21_916 },
+  // 21_894 (prisma) is the measured size (21_864) plus 30: the bundle includes the reserved key test of the refund to its source, and includes the note that the plain upsertPrice is for seeding and fixtures, and includes the next-price read,  the replay signal a wallet write gives the service and the history read the price rule runs on inside the lock and the plain upsertPrice write beside the port method.
+  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 21_894 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_830 },
   // 3_612 is the measured size of the observability subpath (3_582) plus 30.
   {
@@ -94,8 +94,8 @@ const BUDGETS = [
     path: 'dist/observability/index.mjs',
     brotli: 3_612
   },
-  // 17_969 (admin) is the measured size (17_939) plus 30: the bundle holds the reads and the exports, and the actions service with its parsers of money, text, dates and idempotency keys, the shared `isDate` brand test, the reserved key test, the two wallet actions (`grantCredits`, `adjustBalance`), the three budget actions (`upsertBudget`, `removeBudget`, `rotateBudgetWindow`) with the check of a count cap against the 32-bit column and of a window start against the clock, the price action (`upsertPrice`) with its rate parsers, and the exported parameter types, which compile to no code but are checked against the member lists at build time.
-  { name: 'admin (views and actions)', path: 'dist/admin/index.mjs', brotli: 17_969 },
+  // 17_982 (admin) is the measured size (17_952) plus 30: the bundle holds the reads and the exports, and the actions service with its parsers of money, text, dates and idempotency keys, the shared `isDate` brand test, the reserved key test, the two wallet actions (`grantCredits`, `adjustBalance`), the three budget actions (`upsertBudget`, `removeBudget`, `rotateBudgetWindow`) with the check of a count cap against the 32-bit column and of a window start against the clock, the price action (`upsertPrice`) with its rate parsers, and the exported parameter types, which compile to no code but are checked against the member lists at build time.
+  { name: 'admin (views and actions)', path: 'dist/admin/index.mjs', brotli: 17_982 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 }
 ]

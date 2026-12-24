@@ -711,7 +711,9 @@ describe('budget actions: a throwing audit sink and another tenant', () => {
     const before = await store.findBudgetById?.({ tenantId: 't2', id: 'b-1' })
     if (before === undefined || before === null) throw new Error('the budget of t2 was not saved')
     const windowStart = before.anchorAt ?? new Date()
+    await store.adjustWindow?.(before.id, windowStart, { nanoUsd: 100n, tokens: 3, count: 1 })
     const windowBefore = await store.getWindow?.(before.id, windowStart)
+    expect(windowBefore).toEqual({ spentNanoUsd: 100n, spentTokens: 3, spentCount: 1 })
     audits.length = 0
     writes.length = 0
     const error = await refused(
