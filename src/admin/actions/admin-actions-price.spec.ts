@@ -45,6 +45,8 @@ interface Harness {
   readonly actions: AiTokensAdminActionsService
   readonly writes: string[]
   readonly audits: AiTokensEvent[]
+  /** The types of the events the sink rejected. */
+  readonly rejected: string[]
 }
 
 /** Both modules over a store that records the calls that write a price. */
@@ -62,10 +64,13 @@ async function boot(options: { throwing?: boolean } = {}): Promise<Harness> {
     }
   })
   const audits: AiTokensEvent[] = []
+  const rejected: string[] = []
   const sink = {
     deliver: (event: AiTokensEvent): Promise<void> => {
       if (event.type === 'ai_tokens.audit') audits.push(event)
-      return options.throwing === true ? Promise.reject(new Error('sink down')) : Promise.resolve()
+      if (options.throwing !== true) return Promise.resolve()
+      rejected.push(event.type)
+      return Promise.reject(new Error('sink down'))
     }
   }
   const moduleRef = await Test.createTestingModule({
@@ -87,7 +92,7 @@ async function boot(options: { throwing?: boolean } = {}): Promise<Harness> {
   Reflect.set(context.read, 'now', () => new Date(NOW))
   Reflect.set(context.pricing, 'now', () => NOW)
   writes.length = 0
-  return { actions, writes, audits }
+  return { actions, writes, audits, rejected }
 }
 
 /** A save's parameters, with `over` replacing members and `undefined` removing one. */
@@ -185,11 +190,12 @@ describe('price actions: a save', () => {
   )
 
   it('keeps the saved price and answers normally when the audit sink throws', async () => {
-    const { actions, audits, writes } = await boot({ throwing: true })
+    const { actions, audits, writes, rejected } = await boot({ throwing: true })
     const view = await actions.upsertPrice(save())
     expect(view).toMatchObject({ provider: 'openai' })
     expect(writes).toEqual(['upsertPriceVersion'])
     expect(audits).toHaveLength(1)
+    expect(rejected).toEqual(['ai_tokens.audit'])
   })
 
   it('takes an explicit 0 as a base rate, and tier rates beside a base rate and a threshold', async () => {
