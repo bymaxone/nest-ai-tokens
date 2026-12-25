@@ -50,7 +50,9 @@ describe('usageSummarySql', () => {
   /** Invariant: a limit is a bound value after the ordered groups, so the store returns the first groups in key order and no more. */
   it('ends a grouped statement with a bound LIMIT when a limit is given', () => {
     const { text, values } = usageSummarySql(FILTER, ['feature'], 11)
-    expect(text.trimEnd().endsWith(`ORDER BY "gfeature" LIMIT $${String(values.length)}`)).toBe(true)
+    expect(text.trimEnd().endsWith(`ORDER BY "gfeature" LIMIT $${String(values.length)}`)).toBe(
+      true
+    )
     expect(values[values.length - 1]).toBe(11)
     expect(text).not.toContain('LIMIT 11')
     expect(
@@ -61,6 +63,12 @@ describe('usageSummarySql', () => {
     expect(usageSummarySql(FILTER, ['feature'], undefined).values).toEqual(
       usageSummarySql(FILTER, ['feature']).values
     )
+  })
+
+  /** Invariant: the smallest limit, 1, and the largest safe one are taken, not refused. */
+  it.each([1, Number.MAX_SAFE_INTEGER])('takes the limit %p', (limit) => {
+    const { values } = usageSummarySql(FILTER, ['feature'], limit)
+    expect(values[values.length - 1]).toBe(limit)
   })
 
   /** Invariant: a grand total is one row at most, so a limit adds nothing to it. */
