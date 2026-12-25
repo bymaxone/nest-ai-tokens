@@ -72,7 +72,7 @@ describe('listWallets against PostgreSQL', () => {
       GRANTED,
       grantEntry({ idempotencyKey: 'near', amountNanoUsd: 7n, expiresAt: NEAR })
     )
-    // Not in effect yet when appended, so not credited and never the next expiry.
+    // Not in effect when appended, so the balance does not hold it yet; it is the next expiry once it is in effect, as the breakdown reads it.
     await pg.store.appendEntry(
       GRANTED,
       grantEntry({
@@ -111,7 +111,7 @@ describe('listWallets against PostgreSQL', () => {
     await expect(pg.store.listWallets({ tenantId: 'ov-none', limit: 5 })).resolves.toEqual([])
   })
 
-  /** Invariant: the next expiry is the earliest end among the credited grants still running at `now`, and none when there is none. */
+  /** Invariant: the next expiry is the earliest end among the grants in effect and not run out at `now`, credited to the balance or not, and none when there is none. */
   it('gives the next expiry at the instant asked', async () => {
     const at = async (now?: Date): Promise<Date | null> => {
       const rows = await pg.store.listWallets({
@@ -125,9 +125,29 @@ describe('listWallets against PostgreSQL', () => {
     expect(await at(new Date('2026-12-24T00:00:00.000Z'))).toEqual(NEAR)
     expect(await at(new Date('2098-06-01T00:00:00.000Z'))).toEqual(FAR)
     expect(await at(new Date('2099-06-01T00:00:00.000Z'))).toBeNull()
+    // A grant in effect that no entry has credited to the balance yet is still the next expiry.
+    expect(await at(new Date('2097-03-01T00:00:00.000Z'))).toEqual(
+      new Date('2097-06-01T00:00:00.000Z')
+    )
     const other = await pg.store.listWallets({ tenantId: 'ov-a', ownerType: 'team', limit: 5 })
     expect(other[0]?.nextExpiresAt).toBeNull()
   })
+
+  /** Invariant: at any instant the listing names the same earliest expiry as the balance breakdown of the wallet. */
+  it.each(['2026-12-24', '2097-03-01', '2097-07-01', '2098-06-01', '2099-06-01'])(
+    'names the earliest expiry the balance breakdown names at %s',
+    async (day) => {
+      const now = new Date(`${day}T00:00:00.000Z`)
+      const wallet = (
+        await pg.store.listWallets({ tenantId: 'ov-a', ownerType: 'user', limit: 50, now })
+      ).find((r) => r.ownerId === 'u2')
+      const breakdown = await pg.store.balanceBreakdown(GRANTED, now)
+      const ends = breakdown.buckets
+        .flatMap((bucket) => (bucket.expiresAt === undefined ? [] : [bucket.expiresAt.getTime()]))
+        .sort((a, b) => a - b)
+      expect(wallet?.nextExpiresAt?.getTime() ?? null).toBe(ends[0] ?? null)
+    }
+  )
 
   /** Invariant: the last movement is the newest entry of the wallet, and held equals what the owner's open holds reserve. */
   it('gives the last movement and what the holds reserve', async () => {
