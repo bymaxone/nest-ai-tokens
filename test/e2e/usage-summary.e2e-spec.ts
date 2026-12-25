@@ -289,9 +289,13 @@ describe.each(ZONES)('summarize on a database whose session zone is %s', (zone) 
   /** Invariant: a limit that is not a positive safe integer is refused as a store error and never reaches the database. */
   it('refuses a limit that is not a positive integer', async () => {
     const store = await seededStore(zone)
-    await expect(
-      store.summarize({ tenantId: TENANT, ...WINDOW }, ['week'], 0)
-    ).rejects.toMatchObject({ code: 'AI_TOKENS_STORE_ERROR' })
+    const refused = await store.summarize({ tenantId: TENANT, ...WINDOW }, ['week'], 0).then(
+      () => undefined,
+      (error: unknown) => error
+    )
+    expect((refused as { getResponse: () => unknown }).getResponse()).toMatchObject({
+      error: { code: 'AI_TOKENS_STORE_ERROR' }
+    })
   })
 
   /** Invariant: tag fans out per tag, the week starts on Monday, and sums past 2^53 stay exact. */
