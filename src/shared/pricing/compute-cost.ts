@@ -33,8 +33,15 @@ export interface CostBreakdown {
  * computeCostNanoUsd(usage, rate).totalNanoUsd
  */
 export function computeCostNanoUsd(usage: NormalizedUsage, rate: PriceVersion): CostBreakdown {
+  // The prompt length: every input-side category, including the audio and image input a normalizer
+  // may have carved out of `inputTokens`. The tier rates reprice only the base input and output.
   const totalInput =
-    usage.inputTokens + usage.cacheReadTokens + usage.cacheWrite5mTokens + usage.cacheWrite1hTokens
+    usage.inputTokens +
+    usage.cacheReadTokens +
+    usage.cacheWrite5mTokens +
+    usage.cacheWrite1hTokens +
+    usage.audioInTokens +
+    usage.imageInTokens
   const overTier = rate.tierThresholdTokens != null && totalInput > rate.tierThresholdTokens
   const inputRate = overTier
     ? (rate.tierInputNanoUsdPerMillion ?? rate.inputNanoUsdPerMillion)

@@ -61,12 +61,17 @@ describe('walletOverviewSql', () => {
     )
   })
 
-  /** Invariant: the grants that count are the credited ones with something left, earliest end first. */
-  it('takes the earliest end among the credited grants that still have something left', () => {
+  /** Invariant: the grants that count are the ones in effect with something left, earliest end first, whether or not the balance has taken them in yet. */
+  it('takes the earliest end among the grants in effect that still have something left', () => {
     const { text } = walletOverviewSql({ limit: 1 })
     expect(text).toContain(`g."type" = 'grant'`)
     expect(text).toContain('r."remaining" > 0 ORDER BY g."expiresAt" LIMIT 1')
     expect(text).toContain('g."expiresAt" > ')
+    const lateral = /\(SELECT g\."expiresAt" FROM [\s\S]*?\) nx ON TRUE/.exec(text)?.[0] ?? ''
+    expect(lateral).toContain('ORDER BY g."expiresAt" LIMIT 1')
+    // No activation predicate: neither the append-time check nor the `activate:` entry look-up.
+    expect(lateral).not.toContain('"idempotencyKey"')
+    expect(lateral).not.toContain('g."createdAt"')
   })
 
   /** Invariant: the last movement is the last entry in the order of the entries, nulls last when descending. */

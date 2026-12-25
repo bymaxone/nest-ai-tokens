@@ -35,7 +35,8 @@ export interface PriceVersion {
   /**
    * Long-context tier threshold: when total input (all input-side categories)
    * exceeds this, the tier rates replace the base input/output rates for the
-   * WHOLE call (all-or-nothing, matching Gemini's billing).
+   * WHOLE call (all-or-nothing, matching Gemini's billing). Audio and image
+   * rates have no tier: they keep their own rate on either side of it.
    */
   tierThresholdTokens?: number
   tierInputNanoUsdPerMillion?: bigint

@@ -9,6 +9,7 @@ import { AiTokensException } from '../errors'
 import type { AdminCallOptions } from '../interfaces/admin-options.interface'
 import { readActorOption } from '../utils/actor'
 import { assertObject, assertText, labelOf, readField } from '../utils/argument-guards'
+import { normalizeModelId } from '../utils/model-id'
 import { isNonNegativeBigint } from '../utils/numeric-guards'
 
 /** What a host may pass besides the price: who made the change, why, and whether it may replace a scheduled price. */
@@ -39,7 +40,8 @@ function refused(reason: string): AiTokensException {
 
 /**
  * Refuse a price that could never bill as saved or that its column cannot hold, before the store is read or written: the operation
- * `responses` (resolution prices it as `chat`, so a row under `responses` is never found) and a unit rate that is not a bigint from 0
+ * `responses` (resolution prices it as `chat`, so a row under `responses` is never found), a model id that normalizes to nothing
+ * (`models/`, `us.`: the prefix match would let it answer every model) and a unit rate that is not a bigint from 0
  * to 2^63 - 1, the range of every other rate.
  *
  * @param input The price the caller passed.
@@ -48,6 +50,10 @@ function refused(reason: string): AiTokensException {
 export function assertStorable(input: NewPriceVersion): void {
   if (input.operation === 'responses')
     throw refused("operation 'responses' is priced by 'chat': save the price under 'chat'")
+  if (normalizeModelId(input.model) === '')
+    throw refused(
+      'model must name a model: an id that is only a prefix or blank matches every model'
+    )
   const units: unknown = input.unitRates
   if (units === undefined) return
   if (typeof units !== 'object' || units === null || Array.isArray(units))
@@ -145,6 +151,13 @@ function ratesOf(row: PriceVersion): Record<string, string> {
   return rates
 }
 
+/** The unit rates of a price, as decimal strings by own key: a unit named `__proto__` stays a key and never sets a prototype. */
+function unitRatesOf(row: PriceVersion): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(row.unitRates ?? {}).map(([unit, rate]) => [unit, rate.toString()])
+  )
+}
+
 /**
  * The audit details of an upsert: the new row, every row it ended or replaced, and the reason. Prices are platform-wide, so the tenant is
  * the empty string.
@@ -171,6 +184,8 @@ export function priceAuditDetails(
     closedPriceVersionIds: plan.closed.map((each) => each.id),
     replacedScheduledPriceVersionIds: plan.replaced.map((each) => each.id),
     rates: ratesOf(row),
+    tierThresholdTokens: row.tierThresholdTokens ?? null,
+    unitRates: unitRatesOf(row),
     ...(reason === undefined ? {} : { reason })
   }
 }

@@ -23,6 +23,12 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ### Fixed
 
+- The long-context tier of a price is judged on the whole prompt. `computeCostNanoUsd` now counts `audioInTokens` and `imageInTokens` toward `tierThresholdTokens`, as `PriceVersion` already documented ("all input-side categories"); it left them out, so a call whose audio or image input a normalizer keeps apart from `inputTokens` stayed on the base rate past the threshold. The bill changes only for a price with a threshold and usage with audio or image input counted apart. The tier rates still replace only the input and output rates: audio and image keep their own rate. Rows already recorded are not rewritten.
+  **Apply to a derived backend:** a price with `tierThresholdTokens` billed on usage whose audio or image input a normalizer keeps apart from `inputTokens` now bills the tier rates once the whole prompt is over the threshold. Review such a price, and the usage it bills, before you upgrade.
+- `PricingService.upsertPrice` refuses a model id that normalizes to nothing (`models/`, `us.`, blank) with `AI_TOKENS_INVALID_CONFIG`, before the store is written, and the prefix match skips such a row that a store or an older version already holds: its empty prefix matched every unpriced model. The row still answers its own exact id.
+  **Apply:** with a stored row whose id normalizes to nothing, the models that row was pricing by accident become unpriced (refused under `strict`): save a price for each real model first.
+- The `ai_tokens.price.upserted` event now carries `tierThresholdTokens` (`null` when the price has none) and `unitRates` (decimal strings), the two parts of a tariff its `rates` left out.
+  **Apply:** none.
 - An admin read refuses a date outside the years 1 to 9999 (`from`, `to`, `at` and the instants inside a cursor) with `AI_TOKENS_INVALID_QUERY` instead of reaching the database, which cannot store one. Write actions already did. **Apply:** none.
 - `PricingService.upsertPrice` refuses the operation `responses` and a unit rate outside 0 to 2^63 - 1 with `AI_TOKENS_INVALID_CONFIG`, before the store is written. A price saved under `responses` never billed, because resolution prices that operation as `chat`; unit rates had no range check, as the other rates have. **Apply:** a row already saved under `responses` never billed; save the price under `chat`.
 - A unit named `__proto__` is kept when `PrismaAiTokensStore` writes and reads the unit rates of a price; an assignment dropped it.
