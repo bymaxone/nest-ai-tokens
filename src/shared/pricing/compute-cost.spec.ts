@@ -214,14 +214,31 @@ describe('computeCostNanoUsd', () => {
       expect(result.tokenNanoUsd).toBe(180n + 60n * 7n)
     })
 
-    /** A Gemini prompt keeps every modality inside `inputTokens`, so the bundled tiered prices bill as before. */
-    it('bills a normalized Gemini call on its prompt length, unchanged', () => {
+    /** A Gemini prompt keeps its audio inside `inputTokens`, so the bundled tiered price bills it as before the fix. */
+    it('bills a normalized Gemini call with audio on its prompt length, unchanged', () => {
       const normalized = normalizeGeminiUsage({
         modelVersion: 'gemini-2.5-pro',
-        usageMetadata: { promptTokenCount: 101, candidatesTokenCount: 0 }
+        usageMetadata: {
+          promptTokenCount: 200_001,
+          candidatesTokenCount: 1000,
+          promptTokensDetails: [
+            { modality: 'TEXT', tokenCount: 100_001 },
+            { modality: 'AUDIO', tokenCount: 100_000 }
+          ]
+        }
       })
-      expect(normalized.audioInTokens).toBe(0)
-      expect(computeCostNanoUsd(normalized, withModalities).tokenNanoUsd).toBe(101n * 3n)
+      expect(normalized).toMatchObject({ inputTokens: 200_001, audioInTokens: 0 })
+      // The rates of the bundled gemini-2.5-pro row: over 200,000 prompt tokens the whole call is at the tier rates.
+      const gemini = price({
+        inputNanoUsdPerMillion: 1_250_000_000n,
+        outputNanoUsdPerMillion: 10_000_000_000n,
+        tierThresholdTokens: 200_000,
+        tierInputNanoUsdPerMillion: 2_500_000_000n,
+        tierOutputNanoUsdPerMillion: 15_000_000_000n
+      })
+      expect(computeCostNanoUsd(normalized, gemini).tokenNanoUsd).toBe(
+        200_001n * 2_500n + 1000n * 15_000n
+      )
     })
 
     /** Above the threshold with no tier rates falls back to the base rates. */

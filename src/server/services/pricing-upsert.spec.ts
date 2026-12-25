@@ -170,10 +170,7 @@ describe('priceAuditDetails — the exact details of a change', () => {
 
   /** A unit named `__proto__` is an own key of the rates and stays one in the event: it never becomes a prototype. */
   it('keeps a unit named __proto__ as an own key of the unit rates', () => {
-    const unitRates = JSON.parse('{"__proto__": 7, "search": 5}') as unknown as Record<
-      string,
-      bigint
-    >
+    const unitRates: Record<string, bigint> = { search: 5n }
     Object.defineProperty(unitRates, '__proto__', { value: 7n, enumerable: true })
     const given = { ...row('x', NOW, null), unitRates }
     const recorded = priceAuditDetails(given, plan, undefined).unitRates as Record<string, string>

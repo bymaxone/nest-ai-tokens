@@ -42,6 +42,9 @@ describe('a model id that normalizes to nothing', () => {
       })
       .catch((error: unknown) => error as AiTokensException)
     expect(refused).toMatchObject({ response: { error: { code: 'AI_TOKENS_INVALID_CONFIG' } } })
+    expect(JSON.stringify((refused as AiTokensException).getResponse())).toContain(
+      'must name a model'
+    )
     expect(write).not.toHaveBeenCalled()
   })
 
