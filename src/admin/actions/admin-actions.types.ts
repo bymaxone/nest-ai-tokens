@@ -57,8 +57,11 @@ export interface AdjustBalanceParams extends WalletActionParams {
 
 /** The caps of a budget: at least one. Under policy `block`, `0` refuses every call that spends in that dimension; the other policies only signal. */
 export interface BudgetLimitParams {
-  /** Whole nano-USD as a decimal string, from 0. */
-  readonly nanoUsd?: string
+  /**
+   * An amount from 0, written in nano-USD or in credits as {@link MoneyInput} says. Credits convert at the rate of the wallets, so a cap in
+   * credits is refused while wallets are off.
+   */
+  readonly amount?: MoneyInput
   /** A whole number of tokens, from 0. */
   readonly tokens?: number
   /** A whole number of operations, from 0 to 2147483647 (the column is a 32-bit integer). */

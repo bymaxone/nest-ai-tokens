@@ -73,15 +73,25 @@ function counted(value: unknown): number {
   return count
 }
 
+/**
+ * What one credit is worth for a cap written in credits: the rate of the wallets, or `0n` while they are off, which no credits amount
+ * converts at, so such a cap is refused and one in nano-USD is still read.
+ */
+function rateOf(context: BudgetActionContext): bigint {
+  const { wallets } = context.read
+  return wallets.enabled ? wallets.creditRateNanoUsd : 0n
+}
+
 /** The caps of a budget, as the service takes them; the service decides whether at least one is given. */
 function limitsOf(
+  context: BudgetActionContext,
   value: unknown
 ): Pick<UpsertBudgetInput, 'limitNanoUsd' | 'limitTokens' | 'limitCount'> {
-  const given = shaped('limit', value, ['nanoUsd', 'tokens', 'count'])
+  const given = shaped('limit', value, ['amount', 'tokens', 'count'])
   let limitNanoUsd: bigint | undefined
-  if (given.nanoUsd !== undefined) {
-    limitNanoUsd = money('limit.nanoUsd', { nanoUsd: given.nanoUsd }, 0n)
-    if (limitNanoUsd < 0n) throw invalid('limit.nanoUsd')
+  if (given.amount !== undefined) {
+    limitNanoUsd = money('limit.amount', given.amount, rateOf(context))
+    if (limitNanoUsd < 0n) throw invalid('limit.amount')
   }
   return {
     ...(limitNanoUsd === undefined ? {} : { limitNanoUsd }),
@@ -126,10 +136,11 @@ function thresholdsOf(value: unknown): number[] | undefined {
 /**
  * The parameters of a save, all checked in form; a value the service judges (a limit's range, a window's seconds, a threshold) is judged there.
  *
+ * @param context What the action runs in; its wallets give the rate of a cap written in credits.
  * @param value What the caller gave.
  * @returns The input the service takes.
  */
-function readUpsert(value: unknown): UpsertBudgetInput {
+function readUpsert(context: BudgetActionContext, value: unknown): UpsertBudgetInput {
   const given = readParams(value, [
     'tenantId',
     'id',
@@ -151,7 +162,7 @@ function readUpsert(value: unknown): UpsertBudgetInput {
     tenantId: text('tenantId', given.tenantId),
     scope: scopeOf(given.scope),
     window: windowOf(given.window),
-    ...limitsOf(given.limit),
+    ...limitsOf(context, given.limit),
     actor: actor(given.actor),
     ...(given.id === undefined ? {} : { id: text('id', given.id) }),
     ...(features === undefined ? {} : { features }),
@@ -176,7 +187,7 @@ export async function upsertBudget(
   value: unknown
 ): Promise<BudgetActionView> {
   const service = requireService(context)
-  const budget = await service.upsertBudget(readUpsert(value))
+  const budget = await service.upsertBudget(readUpsert(context, value))
   return budgetActionView(context.read, context.logger, budget)
 }
 

@@ -82,7 +82,7 @@ function recorded(): string[] {
 const SAVE = {
   tenantId: 'e2e',
   scope: { type: 'user' as const, id: 'u1' },
-  limit: { nanoUsd: '10000000000' },
+  limit: { amount: { nanoUsd: '10000000000' } },
   window: 'day' as const,
   actor: 'op-1'
 }
@@ -130,7 +130,7 @@ describe('admin budget actions on PostgreSQL', () => {
       ...SAVE,
       scope: { type: 'user', id: 'u-month' },
       window: 'month',
-      limit: { nanoUsd: '100' }
+      limit: { amount: { nanoUsd: '100' } }
     })
     const now = new Date()
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))

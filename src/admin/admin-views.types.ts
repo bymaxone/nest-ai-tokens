@@ -124,10 +124,14 @@ export interface WalletOverviewView {
 /** What a group of usage records cost and consumed. Money is a decimal string of nano-USD. */
 export interface UsageTotalsView {
   readonly calls: number
+  readonly inputTokens: number
+  readonly outputTokens: number
   readonly totalTokens: number
   readonly rawCostNanoUsd: string
   readonly surchargeNanoUsd: string
   readonly billedCostNanoUsd: string
+  /** The billed cost in credits, cut to the digits of the module; `null` while wallets are off. */
+  readonly billedCostCredits: string | null
   readonly cacheSavingsNanoUsd: string
 }
 
@@ -156,7 +160,7 @@ export interface UsageRecordTokensView {
   readonly total: number
 }
 
-/** One usage record. The idempotency key, the request id and the hash chain are not part of it. */
+/** One usage record. The idempotency key, the request id, the correlation id and the hash chain are not part of it. */
 export interface UsageRecordView {
   readonly id: string
   readonly tenantId: string
@@ -182,7 +186,6 @@ export interface UsageRecordView {
   readonly status: UsageStatus
   readonly reversedByRecordId: string | null
   readonly reversesRecordId: string | null
-  readonly correlationId: string | null
   readonly isSystemCost: boolean
   readonly systemCostCategory: string | null
   readonly enforced: boolean

@@ -10,7 +10,7 @@ import { settled } from '@bymax-one/nest-ai-tokens'
 import { ADMIN_MEMBERS } from './admin-members'
 import type { IAiTokensStore, LedgerFilter, UsageSummary } from '@bymax-one/nest-ai-tokens'
 import { decodeCursor, encodeCursor, invalidCursor, queryId } from './admin-cursor'
-import { bounded, foreignRow, requireMethod } from './admin-reads-common'
+import { bounded, creditFormatOf, foreignRow, requireMethod } from './admin-reads-common'
 import type { AdminReadContext } from './admin-reads-common'
 import { groupBy, orderBy, usageFilters, usageScope } from './admin-usage-query'
 import type { UsageDimension, UsageFilters, UsageMeasure } from './admin-usage-query'
@@ -194,7 +194,7 @@ export async function summarizeUsage(
   const query = summaryQuery(context, given)
   const summarize = requireMethod(context.store, 'summarize')
   return bounded(context, query.signal, async (stop) =>
-    pageOf(context.bounds.maxGroups, query, await answer(summarize, query, stop))
+    pageOf(context, query, await answer(summarize, query, stop))
   )
 }
 
@@ -220,22 +220,25 @@ export async function summarizeUsageSnapshot(
   return bounded(context, query.signal, async () => {
     const ranked = await groupsOf(summarize, query)
     if (ranked.length > context.bounds.maxGroups) throw exceeded('groupBy')
-    return ranked.map((entry) => groupView(entry.row, entry.key, query.dimensions))
+    return ranked.map((entry) =>
+      groupView(entry.row, entry.key, query.dimensions, creditFormatOf(context))
+    )
   })
 }
 
 /** The page of an answer: what the views cannot map is a store failure, because this runs inside the bound of the read. */
 function pageOf(
-  maxGroups: number,
+  context: AdminReadContext,
   query: SummaryQuery,
   { ranked, total }: Answer
 ): UsageSummaryPage {
-  if (ranked.length > maxGroups) throw exceeded('groupBy')
+  if (ranked.length > context.bounds.maxGroups) throw exceeded('groupBy')
+  const format = creditFormatOf(context)
   const rest = after(ranked, query)
   const page = rest.slice(0, query.limit)
   const last = page[page.length - 1]
   const items: UsageGroupView[] = page.map((entry) =>
-    groupView(entry.row, entry.key, query.dimensions)
+    groupView(entry.row, entry.key, query.dimensions, format)
   )
   return {
     items,
@@ -243,7 +246,7 @@ function pageOf(
       rest.length > query.limit && last !== undefined
         ? encodeCursor(query.id, positionOf(last))
         : null,
-    totals: totalsView(total)
+    totals: totalsView(total, format)
   }
 }
 
