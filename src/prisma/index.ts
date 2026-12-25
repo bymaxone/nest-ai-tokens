@@ -55,6 +55,7 @@ import type {
   OwedEffects,
   OwedEffectsMarker,
   PricedModel,
+  PriceListQuery,
   PriceUpsertDecision,
   WalletDebit,
   WalletDebitQuery,
@@ -125,6 +126,7 @@ import {
   walletEntryWhere
 } from './adapter-sql'
 import { budgetsByTenantSql } from './budget-list-sql'
+import { priceListSql } from './price-list-sql'
 import { mapBudgetRow, mapBudgetWindowRow, upsertBudgetSql } from './budget-rows'
 import {
   balanceAtSql,
@@ -374,6 +376,10 @@ export class PrismaAiTokensStore implements IAiTokensStore {
    */
   async seedPrice(input: NewPriceVersion): Promise<boolean> {
     return seedPriceWithin(this.prisma, input)
+  }
+
+  async listPricesAt(query: PriceListQuery): Promise<PriceVersion[]> {
+    return (await this.prisma.query<PriceRow[]>(priceListSql(query))).map(mapPriceRow)
   }
 
   async getPriceHistory(
