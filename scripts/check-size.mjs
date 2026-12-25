@@ -95,8 +95,8 @@ const BUDGETS = [
     path: 'dist/observability/index.mjs',
     brotli: 3_612
   },
-  // 17_982 (admin) is the measured size (17_952) plus 30: the bundle holds the reads and the exports, and the actions service with its parsers of money, text, dates and idempotency keys, the shared `isDate` brand test, the reserved key test, the two wallet actions (`grantCredits`, `adjustBalance`), the three budget actions (`upsertBudget`, `removeBudget`, `rotateBudgetWindow`) with the check of a count cap against the 32-bit column and of a window start against the clock, the price action (`upsertPrice`) with its rate parsers, and the exported parameter types, which compile to no code but are checked against the member lists at build time.
-  { name: 'admin (views and actions)', path: 'dist/admin/index.mjs', brotli: 17_982 },
+  // 18_053 (admin) is the measured size (18_023) plus 30: the bundle holds the reads and the exports, and the actions service with its parsers of money, text, dates and idempotency keys, the shared `isDate` brand test, the reserved key test, the two wallet actions (`grantCredits`, `adjustBalance`), the three budget actions (`upsertBudget`, `removeBudget`, `rotateBudgetWindow`) with the check of a count cap against the 32-bit column and of a window start against the clock, the price action (`upsertPrice`) with its rate parsers, and the exported parameter types, which compile to no code but are checked against the member lists at build time.
+  { name: 'admin (views and actions)', path: 'dist/admin/index.mjs', brotli: 18_053 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 }
 ]

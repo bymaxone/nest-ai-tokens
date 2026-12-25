@@ -295,7 +295,7 @@ describe('budget actions: upsertBudget', () => {
     ['a scope that is null', { scope: null }, 'scope'],
     ['a custom window that is a list', { window: [] }, 'window'],
     ['a limit with another member', { limit: { amount: { nanoUsd: '1' }, cap: 1 } }, 'limit'],
-    ['the old nanoUsd member of a limit', { limit: { nanoUsd: '1' } }, 'limit'],
+    ['a nanoUsd member directly in a limit', { limit: { nanoUsd: '1' } }, 'limit'],
     ['a negative cap', { limit: { amount: { nanoUsd: '-1' } } }, 'limit.amount'],
     ['a negative cap written in credits', { limit: { amount: { credits: '-1' } } }, 'limit.amount'],
     ['a cap written as a number', { limit: { amount: 5 } }, 'limit.amount'],
