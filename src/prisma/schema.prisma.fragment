@@ -78,6 +78,7 @@ model AiUsageRecord {
   @@index([tenantId, beneficiaryType, beneficiaryId])
   @@index([priceVersionId])
   @@index([status, createdAt]) // reaper scan; Postgres partial index (WHERE status = 'pending') in the shipped SQL
+  // The partial index of 0006 on (tenantId, scopeType, scopeId) WHERE status = 'pending' (a wallet owner's held amount) is Postgres-only: add it by hand.
   @@map("ai_usage_records")
 }
 
@@ -185,6 +186,7 @@ model AiBudget {
   applications   AiBudgetApplication[]
 
   @@index([tenantId, scopeType, scopeId])
+  @@index([tenantId, createdAt, id]) // a tenant's budgets in their listing order (0006)
   @@map("ai_budgets")
 }
 

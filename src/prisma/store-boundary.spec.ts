@@ -54,6 +54,7 @@ const CALLS: Record<string, (store: PrismaAiTokensStore) => Promise<unknown>> = 
   clearEffectsOwed: (s) => s.clearEffectsOwed('id1'),
   findByIdempotencyKey: (s) => s.findByIdempotencyKey(TENANT, 'k'),
   findById: (s) => s.findById('id1'),
+  findByIdForTenant: (s) => s.findByIdForTenant(TENANT, 'id1'),
   findExpiredHolds: (s) => s.findExpiredHolds(NOW, 10),
   countActiveHolds: (s) => s.countActiveHolds(),
   ping: (s) => s.ping(),
@@ -104,6 +105,8 @@ const CALLS: Record<string, (store: PrismaAiTokensStore) => Promise<unknown>> = 
     ),
   openGrants: (s) => s.openGrants(WALLET, 'expiry', NOW),
   listEntries: (s) => s.listEntries(WALLET, {}),
+  listEntriesAfter: (s) => s.listEntriesAfter(WALLET, { order: 'asc', limit: 10 }),
+  heldFor: (s) => s.heldFor(WALLET),
   findDebitsBefore: (s) =>
     s.findDebitsBefore({ keyPrefixes: ['hold:'], olderThan: NOW, limit: 10 }),
   reconcile: (s) => s.reconcile(WALLET, NOW),
