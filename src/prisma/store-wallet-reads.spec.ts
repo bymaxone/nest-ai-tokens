@@ -92,6 +92,73 @@ describe('listEntriesAfter', () => {
   })
 })
 
+/** Two budget rows: every column set to its own value, then every nullable column null. */
+function budgetRows(): Record<string, unknown>[] {
+  const full = {
+    id: 'b1',
+    tenantId: 't1',
+    scopeType: 'user',
+    scopeId: 'u1',
+    features: ['chat', 'search'],
+    limitNanoUsd: 700n,
+    limitTokens: 800n,
+    limitCount: 9,
+    window: 'monthly',
+    anchorAt: new Date('2026-12-24T00:00:00.000Z'),
+    expiresAt: new Date('2026-12-25T00:00:00.000Z'),
+    softThresholds: [0.5, 0.9],
+    policy: 'block',
+    createdAt: new Date('2026-01-02T00:00:00.000Z'),
+    updatedAt: new Date('2026-01-03T00:00:00.000Z')
+  }
+  const bare = {
+    ...full,
+    id: 'b2',
+    scopeType: 'team',
+    scopeId: 'g1',
+    features: [],
+    limitNanoUsd: null,
+    limitTokens: null,
+    limitCount: null,
+    anchorAt: null,
+    expiresAt: null,
+    softThresholds: [],
+    policy: 'warn',
+    createdAt: new Date('2026-01-04T00:00:00.000Z')
+  }
+  return [full, bare]
+}
+
+/** The budgets {@link budgetRows} maps to: a null column is an absent field. */
+function mappedBudgets(): Record<string, unknown>[] {
+  return [
+    {
+      id: 'b1',
+      tenantId: 't1',
+      scope: { type: 'user', id: 'u1' },
+      features: ['chat', 'search'],
+      limitNanoUsd: 700n,
+      limitTokens: 800,
+      limitCount: 9,
+      window: 'monthly',
+      anchorAt: new Date('2026-12-24T00:00:00.000Z'),
+      expiresAt: new Date('2026-12-25T00:00:00.000Z'),
+      softThresholds: [0.5, 0.9],
+      policy: 'block',
+      createdAt: new Date('2026-01-02T00:00:00.000Z')
+    },
+    {
+      id: 'b2',
+      tenantId: 't1',
+      scope: { type: 'team', id: 'g1' },
+      window: 'monthly',
+      softThresholds: [],
+      policy: 'warn',
+      createdAt: new Date('2026-01-04T00:00:00.000Z')
+    }
+  ]
+}
+
 describe('listWallets and listByTenant', () => {
   const NOW = new Date('2026-12-24T00:00:00.000Z')
 
@@ -127,67 +194,11 @@ describe('listWallets and listByTenant', () => {
 
   /** Invariant: the store sends the statement of the query and maps each budget row, every column to its own field and a null column to an absent one. */
   it('listByTenant sends the budget statement and maps the rows', async () => {
-    const LATER = new Date('2026-12-25T00:00:00.000Z')
-    const full = {
-      id: 'b1',
-      tenantId: 't1',
-      scopeType: 'user',
-      scopeId: 'u1',
-      features: ['chat', 'search'],
-      limitNanoUsd: 700n,
-      limitTokens: 800n,
-      limitCount: 9,
-      window: 'monthly',
-      anchorAt: NOW,
-      expiresAt: LATER,
-      softThresholds: [0.5, 0.9],
-      policy: 'block',
-      createdAt: new Date('2026-01-02T00:00:00.000Z'),
-      updatedAt: new Date('2026-01-03T00:00:00.000Z')
-    }
-    const bare = {
-      ...full,
-      id: 'b2',
-      scopeType: 'team',
-      scopeId: 'g1',
-      features: [],
-      limitNanoUsd: null,
-      limitTokens: null,
-      limitCount: null,
-      anchorAt: null,
-      expiresAt: null,
-      softThresholds: [],
-      policy: 'warn',
-      createdAt: new Date('2026-01-04T00:00:00.000Z')
-    }
-    const { client, sent } = clientAnswering([full, bare])
+    const { client, sent } = clientAnswering(budgetRows())
     const query = { tenantId: 't1', includeExpired: false, now: NOW, limit: 3 }
-    await expect(new PrismaAiTokensStore(client).listByTenant(query)).resolves.toEqual([
-      {
-        id: 'b1',
-        tenantId: 't1',
-        scope: { type: 'user', id: 'u1' },
-        features: ['chat', 'search'],
-        limitNanoUsd: 700n,
-        limitTokens: 800,
-        limitCount: 9,
-        window: 'monthly',
-        anchorAt: NOW,
-        expiresAt: LATER,
-        softThresholds: [0.5, 0.9],
-        policy: 'block',
-        createdAt: full.createdAt
-      },
-      {
-        id: 'b2',
-        tenantId: 't1',
-        scope: { type: 'team', id: 'g1' },
-        window: 'monthly',
-        softThresholds: [],
-        policy: 'warn',
-        createdAt: bare.createdAt
-      }
-    ])
+    await expect(new PrismaAiTokensStore(client).listByTenant(query)).resolves.toEqual(
+      mappedBudgets()
+    )
     expect(sent[0]?.text).toBe(budgetsByTenantSql(query).text)
   })
 })
