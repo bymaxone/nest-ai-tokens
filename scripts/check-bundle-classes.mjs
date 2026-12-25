@@ -79,8 +79,42 @@ export function classesDefined(source) {
   return [...names].sort()
 }
 
+/**
+ * What in the root bundle's code or declarations reaches the admin entry point: a name the admin bundle owns, or a module
+ * specifier (static, dynamic or a declaration's `import('…')`) that names the admin folder or subpath. The root entry neither
+ * exports the admin services nor loads them; a host that wants them imports `./admin`.
+ *
+ * @param {string} source The text of a root bundle file.
+ * @returns {string[]} What was found, one entry per reference.
+ */
+export function adminReferences(source) {
+  const names = OWNED.admin
+    .filter((name) => new RegExp(`(?<![\\w$])${name}(?![\\w$])`).test(source))
+    .map((name) => `the name ${name}`)
+  const specifiers = [
+    ...source.matchAll(/(?:\bfrom|\bimport\s*\(?|\brequire\s*\()\s*['"]([^'"]*)['"]/g)
+  ]
+    .map((match) => match[1])
+    .filter((specifier) => /(?:^|[^a-z0-9])admin(?:[^a-z0-9]|$)/i.test(specifier))
+    .map((specifier) => `an import of ${specifier}`)
+  return [...names, ...specifiers]
+}
+
 let failed = false
 console.log('Bundle class gate')
+for (const file of ['index.mjs', 'index.d.ts']) {
+  const path = join(distDir, 'server', file)
+  if (!existsSync(path)) {
+    console.error(`  ✗ server/${file} is missing — run \`pnpm build\` first`)
+    failed = true
+    continue
+  }
+  const found = adminReferences(readFileSync(path, 'utf8'))
+  if (found.length > 0) {
+    console.error(`  ✗ server/${file} reaches the admin entry point: ${found.join(', ')}`)
+    failed = true
+  } else console.log(`  ✓ server/${file}: neither exports nor imports the admin services`)
+}
 for (const [entry, owned] of Object.entries(OWNED)) {
   const file = join(distDir, entry, `index.mjs`)
   if (!existsSync(file)) {
