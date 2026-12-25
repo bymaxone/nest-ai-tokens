@@ -49,8 +49,6 @@ async function refused(
   return null
 }
 
-const bounds = resolveAdminOptions({}, 500)
-
 function context(store: IAiTokensStore): AdminReadContext {
   return {
     store,
@@ -60,7 +58,7 @@ function context(store: IAiTokensStore): AdminReadContext {
       overdraftNanoUsd: 0n,
       burnOrder: 'expiry'
     },
-    bounds
+    bounds: resolveAdminOptions({}, 500)
   }
 }
 
