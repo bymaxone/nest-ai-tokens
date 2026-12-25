@@ -54,6 +54,18 @@ function pageOf(limit?: string, cursor?: string): { limit?: number; cursor?: str
   }
 }
 
+interface BilledTotals {
+  calls: number
+  totalTokens: number
+  billedCostNanoUsd: string
+}
+
+interface BilledUsage {
+  items: (BilledTotals & { group: Readonly<Record<string, string>> })[]
+  nextCursor: string | null
+  totals: BilledTotals
+}
+
 /** What a customer is shown of a usage total: the calls, the tokens and what was billed, never the cost or the margin. */
 function billedOf(totals: {
   readonly calls: number
@@ -118,7 +130,7 @@ export class TenantAiAdminController {
   }
 
   @Get('usage/:day')
-  async usage(@Req() req: AuthedRequest, @Param('day') day: string) {
+  async usage(@Req() req: AuthedRequest, @Param('day') day: string): Promise<BilledUsage> {
     const from = new Date(`${day}T00:00:00.000Z`)
     const page: UsageSummaryPage = await this.admin.summarizeUsage({
       tenantId: req.auth.tenantId,
