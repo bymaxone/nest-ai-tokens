@@ -153,6 +153,11 @@ export interface WalletOverviewAfter {
 export interface WalletOverviewQuery {
   tenantId?: string
   ownerType?: WalletRef['ownerType']
+  /**
+   * The instant `nextExpiresAt` is judged at: only a grant in effect and not yet expired at this instant counts. The admin passes its own
+   * clock; a store given none reads its own.
+   */
+  now?: Date
   limit: number
   after?: WalletOverviewAfter
 }

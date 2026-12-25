@@ -124,6 +124,8 @@ function argOf(f: Fake, name: string, call: number, position: number): unknown {
 }
 
 /** The context of a read over `store`, with wallets on or off. */
+const CLOCK = '2026-06-15T00:00:00.000Z'
+
 function context(store: IAiTokensStore, isEnabled = true): AdminReadContext {
   const wallets: ResolvedAiTokensOptions['wallets'] = isEnabled
     ? {
@@ -136,6 +138,7 @@ function context(store: IAiTokensStore, isEnabled = true): AdminReadContext {
   return {
     store,
     wallets,
+    now: () => new Date(CLOCK),
     bounds: resolveAdminOptions({ defaultPageSize: 2, maxPageSize: 5 }, 500)
   }
 }
@@ -423,7 +426,8 @@ describe('listWallets and listWalletsAcrossTenants', () => {
     expect(f.methods.listWallets).toHaveBeenCalledWith({
       tenantId: 't1',
       ownerType: 'user',
-      limit: 3
+      limit: 3,
+      now: new Date(CLOCK)
     })
   })
 
@@ -431,7 +435,7 @@ describe('listWallets and listWalletsAcrossTenants', () => {
   it('lists across tenants without a tenant', async () => {
     const f = fake()
     await listWalletsAcrossTenants(context(f.store), {})
-    expect(f.methods.listWallets).toHaveBeenCalledWith({ limit: 3 })
+    expect(f.methods.listWallets).toHaveBeenCalledWith({ limit: 3, now: new Date(CLOCK) })
   })
 
   /** A cursor of the across-tenants read resumes it, whatever tenant its position names. */
@@ -495,6 +499,7 @@ describe('listWallets and listWalletsAcrossTenants', () => {
     expect(argOf(f, 'listWallets', 1, 0)).toEqual({
       tenantId: 't1',
       limit: 3,
+      now: new Date(CLOCK),
       after: { tenantId: 't1', ownerType: 'user', ownerId: 'u2' }
     })
   })

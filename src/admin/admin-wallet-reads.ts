@@ -20,7 +20,7 @@ import {
   range,
   text
 } from './admin-validation'
-import { bounded, foreignRow, requireMethod, requireWallets } from './admin-reads-common'
+import { bounded, foreignRow, readNow, requireMethod, requireWallets } from './admin-reads-common'
 import type { AdminReadContext, WalletReadContext } from './admin-reads-common'
 import type { AdminPage, WalletEntryView, WalletOverviewView } from './admin-views.types'
 import {
@@ -153,6 +153,7 @@ async function listOverviews(
   const query = {
     ...(tenantId === undefined ? {} : { tenantId }),
     ...(kind === undefined ? {} : { ownerType: kind }),
+    now: readNow(context),
     limit: limit + 1,
     ...(after === undefined ? {} : { after })
   }

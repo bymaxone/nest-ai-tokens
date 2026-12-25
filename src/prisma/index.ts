@@ -66,7 +66,10 @@ import type {
   WalletEntryFilter,
   WalletEntryPage,
   WalletEntryWithUsage,
-  WalletHeld
+  WalletHeld,
+  WalletOverviewQuery,
+  WalletOverviewRow,
+  BudgetListQuery
 } from '../server'
 // By package specifier, not by relative path: entry points are separate
 // bundles, so a relative import would copy the class into this one and the
@@ -121,6 +124,7 @@ import {
   walletEntryMatches,
   walletEntryWhere
 } from './adapter-sql'
+import { budgetsByTenantSql } from './budget-list-sql'
 import { mapBudgetRow, mapBudgetWindowRow, upsertBudgetSql } from './budget-rows'
 import {
   balanceAtSql,
@@ -130,6 +134,11 @@ import {
 } from './balance-statements'
 import { refundWithin } from './refund-to-source'
 import { seedPriceWithin, upsertPriceWithin } from './price-writes'
+import {
+  mapWalletOverviewRow,
+  walletOverviewSql,
+  type WalletOverviewSqlRow
+} from './wallet-overview-sql'
 import {
   mapWalletEntryWithUsageRow,
   mapWalletHeldRow,
@@ -606,6 +615,11 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     return rows.map(mapWalletEntryWithUsageRow)
   }
 
+  async listWallets(query: WalletOverviewQuery): Promise<WalletOverviewRow[]> {
+    const rows = await this.prisma.query<WalletOverviewSqlRow[]>(walletOverviewSql(query))
+    return rows.map(mapWalletOverviewRow)
+  }
+
   async refundToSource(ref: WalletRef, input: RefundToSourceInput): Promise<WalletEntry> {
     const { entry, debitEntryId, now } = input
     assertCallerKey(entry.idempotencyKey)
@@ -673,6 +687,10 @@ export class PrismaAiTokensStore implements IAiTokensStore {
   async findBudgetById(key: BudgetKey): Promise<Budget | null> {
     const rows = await this.prisma.query<BudgetRow[]>(findBudgetSql(key.id, key.tenantId))
     return rows[0] === undefined ? null : mapBudgetRow(rows[0])
+  }
+
+  async listByTenant(query: BudgetListQuery): Promise<Budget[]> {
+    return (await this.prisma.query<BudgetRow[]>(budgetsByTenantSql(query))).map(mapBudgetRow)
   }
 
   async findMatching(tenantId: string, scope: MeteringScope): Promise<Budget[]> {

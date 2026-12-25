@@ -8,7 +8,9 @@
 import { bareUsageRow, entryRow } from '../../test/fakes/prisma-rows'
 import { PrismaAiTokensStore } from './index'
 import type { PrismaRawClient } from './raw-client'
+import { budgetsByTenantSql } from './budget-list-sql'
 import { walletEntriesAfterSql, walletHeldSql } from './wallet-reads-sql'
+import { walletOverviewSql } from './wallet-overview-sql'
 
 const REF = { tenantId: 't1', ownerType: 'user', ownerId: 'u1' } as const
 
@@ -87,5 +89,37 @@ describe('listEntriesAfter', () => {
     expect(page).toHaveLength(1)
     expect(page[0]?.usage).toBeNull()
     expect(page[0]?.entry.id).toBe(row.id)
+  })
+})
+
+describe('listWallets and listByTenant', () => {
+  const NOW = new Date('2026-12-24T00:00:00.000Z')
+
+  /** Invariant: the store sends the statement of the query and maps each row it gets. */
+  it('listWallets sends the overview statement and maps the rows', async () => {
+    const row = {
+      tenantId: 't1',
+      ownerType: 'user',
+      ownerId: 'u1',
+      balanceNanoUsd: 5n,
+      createdAt: NOW,
+      heldNanoUsd: 1n,
+      nextExpiresAt: null,
+      lastMovementAt: NOW
+    }
+    const { client, sent } = clientAnswering([row])
+    const query = { tenantId: 't1', limit: 3, now: NOW }
+    await expect(new PrismaAiTokensStore(client).listWallets(query)).resolves.toEqual([row])
+    expect(sent[0]?.text).toBe(walletOverviewSql(query).text)
+    expect(sent[0]?.values.slice(0, 2)).toEqual(['t1', 3])
+    expect(sent[0]?.values.filter((v) => v === NOW.toISOString())).toHaveLength(2)
+  })
+
+  /** Invariant: the store sends the statement of the query and maps each budget row. */
+  it('listByTenant sends the budget statement and maps the rows', async () => {
+    const { client, sent } = clientAnswering([])
+    const query = { tenantId: 't1', includeExpired: false, now: NOW, limit: 3 }
+    await expect(new PrismaAiTokensStore(client).listByTenant(query)).resolves.toEqual([])
+    expect(sent[0]?.text).toBe(budgetsByTenantSql(query).text)
   })
 })
