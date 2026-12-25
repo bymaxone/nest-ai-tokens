@@ -97,10 +97,25 @@ export function pageLimit(limit: unknown, bounds: ResolvedAdminOptions): number 
   return limit
 }
 
+/** The first instant, 0001-01-01T00:00:00.000Z, and the last, 9999-12-31T23:59:59.999Z, that a date may name, in milliseconds. */
+const FIRST_INSTANT = -62_135_596_800_000
+const LAST_INSTANT = 253_402_300_799_999
+
+/**
+ * Whether `time` is a valid instant the database can store: from the year 1 to the year 9999. JS dates reach further, and the ISO text of
+ * one that does is not accepted by PostgreSQL, so every date a read takes, and every date in a cursor, passes this first.
+ *
+ * @param time A time in milliseconds, possibly `NaN`.
+ * @returns `true` for a finite instant within the stored years.
+ */
+export function isStorableInstant(time: number): boolean {
+  return time >= FIRST_INSTANT && time <= LAST_INSTANT
+}
+
 /** `value` as a valid instant, or a refusal naming `argument`. */
-function instant(argument: string, value: unknown): number {
+export function instant(argument: string, value: unknown): number {
   const time = isDate(value) ? Date.prototype.getTime.call(value) : Number.NaN
-  if (Number.isNaN(time)) throw invalid(argument)
+  if (!isStorableInstant(time)) throw invalid(argument)
   return time
 }
 

@@ -6,7 +6,7 @@
  */
 
 import { creditsToNanoUsd } from '@bymax-one/nest-ai-tokens'
-import { invalid, text } from '../admin-validation'
+import { invalid, isStorableInstant, text } from '../admin-validation'
 import { isDate } from '../../shared/utils/is-date'
 import { isMeteringWalletKey, isReservedWalletKey } from '../../server/utils/wallet-keys'
 
@@ -16,10 +16,6 @@ export const MAX_REASON_LENGTH = 500
 /** The largest and smallest signed 64-bit amount, which no stored amount may pass. */
 const MAX_AMOUNT = 9_223_372_036_854_775_807n
 const MIN_AMOUNT = -MAX_AMOUNT - 1n
-
-/** The first instant, 0001-01-01T00:00:00.000Z, and the last, 9999-12-31T23:59:59.999Z, that a date may name, in milliseconds. */
-const FIRST_INSTANT = -62_135_596_800_000
-const LAST_INSTANT = 253_402_300_799_999
 
 /** The largest priority a grant holds, a signed 32-bit integer. */
 const MAX_PRIORITY = 2_147_483_647
@@ -122,7 +118,7 @@ export function money(argument: string, value: unknown, creditRateNanoUsd: bigin
 export function optionalInstant(argument: string, value: unknown): Date | undefined {
   if (value === undefined) return undefined
   const time = isDate(value) ? Date.prototype.getTime.call(value) : Number.NaN
-  if (Number.isNaN(time) || time < FIRST_INSTANT || time > LAST_INSTANT) throw invalid(argument)
+  if (!isStorableInstant(time)) throw invalid(argument)
   return new Date(time)
 }
 

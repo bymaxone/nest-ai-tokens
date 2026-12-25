@@ -12,6 +12,7 @@ import type {
   WalletOverviewRow
 } from '@bymax-one/nest-ai-tokens'
 import { invalidCursor } from './admin-cursor'
+import { isStorableInstant } from './admin-validation'
 import { creditsText, nanoUsdText } from './admin-money'
 import type { CreditFormat } from './admin-reads-common'
 import type { WalletEntryView, WalletOverviewView } from './admin-views.types'
@@ -135,7 +136,8 @@ export function entryAfter(position: readonly string[]): WalletEntryAfter {
   const [seq, createdAt, id] = position as [string, string, string]
   const isSeq = seq === NULL_SEQ || (/^(0|[1-9]\d{0,18})$/.test(seq) && BigInt(seq) <= MAX_SEQ)
   const at = new Date(createdAt)
-  if (!isSeq || Number.isNaN(at.getTime()) || at.toISOString() !== createdAt) throw invalidCursor()
+  if (!isSeq || !isStorableInstant(at.getTime()) || at.toISOString() !== createdAt)
+    throw invalidCursor()
   return { seq: seq === NULL_SEQ ? null : BigInt(seq), createdAt: at, id }
 }
 

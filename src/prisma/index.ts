@@ -66,7 +66,10 @@ import type {
   WalletEntryFilter,
   WalletEntryPage,
   WalletEntryWithUsage,
-  WalletHeld
+  WalletHeld,
+  WalletOverviewQuery,
+  WalletOverviewRow,
+  BudgetListQuery
 } from '../server'
 // By package specifier, not by relative path: entry points are separate
 // bundles, so a relative import would copy the class into this one and the
@@ -121,6 +124,7 @@ import {
   walletEntryMatches,
   walletEntryWhere
 } from './adapter-sql'
+import { budgetsByTenantSql } from './budget-list-sql'
 import { mapBudgetRow, mapBudgetWindowRow, upsertBudgetSql } from './budget-rows'
 import {
   balanceAtSql,
@@ -130,12 +134,11 @@ import {
 } from './balance-statements'
 import { refundWithin } from './refund-to-source'
 import { seedPriceWithin, upsertPriceWithin } from './price-writes'
+import { listWalletOverviews } from './wallet-overview-sql'
 import {
-  mapWalletEntryWithUsageRow,
+  listWalletEntriesAfter,
   mapWalletHeldRow,
-  walletEntriesAfterSql,
   walletHeldSql,
-  type WalletEntryWithUsageRow,
   type WalletHeldRow
 } from './wallet-reads-sql'
 import { appendEntryWithin, debitWithin, reconcileWithin } from './wallet-transactions'
@@ -600,10 +603,11 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     ref: WalletRef,
     query: WalletEntriesAfterQuery
   ): Promise<WalletEntryWithUsage[]> {
-    const rows = await this.prisma.query<WalletEntryWithUsageRow[]>(
-      walletEntriesAfterSql(ref, query)
-    )
-    return rows.map(mapWalletEntryWithUsageRow)
+    return listWalletEntriesAfter(this.prisma, ref, query)
+  }
+
+  async listWallets(query: WalletOverviewQuery): Promise<WalletOverviewRow[]> {
+    return listWalletOverviews(this.prisma, query)
   }
 
   async refundToSource(ref: WalletRef, input: RefundToSourceInput): Promise<WalletEntry> {
@@ -673,6 +677,10 @@ export class PrismaAiTokensStore implements IAiTokensStore {
   async findBudgetById(key: BudgetKey): Promise<Budget | null> {
     const rows = await this.prisma.query<BudgetRow[]>(findBudgetSql(key.id, key.tenantId))
     return rows[0] === undefined ? null : mapBudgetRow(rows[0])
+  }
+
+  async listByTenant(query: BudgetListQuery): Promise<Budget[]> {
+    return (await this.prisma.query<BudgetRow[]>(budgetsByTenantSql(query))).map(mapBudgetRow)
   }
 
   async findMatching(tenantId: string, scope: MeteringScope): Promise<Budget[]> {

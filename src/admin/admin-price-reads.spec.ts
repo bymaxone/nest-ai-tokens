@@ -308,12 +308,12 @@ describe('listPrices', () => {
     expect(queryOf(f, 1).at).toEqual(at)
   })
 
-  /** The instant a cursor carries is read back the way `at` is: any valid date in its canonical form, and only that. */
-  it('accepts the extreme valid instants in a cursor, as `at` does', async () => {
+  /** The instant a cursor carries is read back the way `at` is: a date the database can store (year 1 to 9999) in its canonical form, and only that. */
+  it('accepts the first and last storable instants in a cursor, as `at` does', async () => {
     const f = fake(false, [price('p1')])
     const id = queryId({ read: 'prices', includeScheduled: false })
     const base = ['anthropic', 'claude-x', 'chat', 'standard', '2026-01-01T00:00:00.000Z', 'p']
-    const edges = [new Date(-8.64e15), new Date(8.64e15)]
+    const edges = [new Date('0001-01-01T00:00:00.000Z'), new Date('9999-12-31T23:59:59.999Z')]
     for (const [index, edge] of edges.entries()) {
       await listPrices(context(f.store), { at: edge })
       const cursor = encodeCursor(id, [...base, edge.toISOString()])

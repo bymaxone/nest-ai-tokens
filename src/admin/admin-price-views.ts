@@ -7,6 +7,7 @@
 import { AI_OPERATIONS, SERVICE_TIERS } from '@bymax-one/nest-ai-tokens'
 import type { PriceListCursor, PriceVersion } from '@bymax-one/nest-ai-tokens'
 import { invalidCursor } from './admin-cursor'
+import { isStorableInstant } from './admin-validation'
 import { nanoUsdText } from './admin-money'
 import { oneOf } from './admin-usage-query'
 import type { PriceView } from './admin-views.types'
@@ -109,6 +110,6 @@ export function priceAfter(position: readonly string[]): { after: PriceListCurso
 /** A canonical ISO instant read back from a cursor. */
 function instantText(text: string): Date {
   const date = new Date(text)
-  if (Number.isNaN(date.getTime()) || date.toISOString() !== text) throw invalidCursor()
+  if (!isStorableInstant(date.getTime()) || date.toISOString() !== text) throw invalidCursor()
   return date
 }

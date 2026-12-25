@@ -11,6 +11,7 @@ import type {
   WalletHeld
 } from '../server/interfaces/wallet-store.interface'
 import { mapWalletEntryRow, walletEntryOrderSql, type WalletEntryRow } from './adapter-sql'
+import type { SqlClient } from './raw-client'
 import { join, sql, type Sql } from './sql'
 
 /** The usage columns of a row whose entry points at no usage record, or at one the join did not find: all of them `NULL` together. */
@@ -146,4 +147,14 @@ export function mapWalletEntryWithUsageRow(row: WalletEntryWithUsageRow): Wallet
           totalTokens: row.usageTotalTokens
         }
   return { entry: mapWalletEntryRow(row), usage }
+}
+
+/** One page of a wallet's entries with their usage: the statement of `query` sent through `prisma`, each row mapped. */
+export async function listWalletEntriesAfter(
+  prisma: SqlClient,
+  ref: WalletRef,
+  query: WalletEntriesAfterQuery
+): Promise<WalletEntryWithUsage[]> {
+  const rows = await prisma.query<WalletEntryWithUsageRow[]>(walletEntriesAfterSql(ref, query))
+  return rows.map(mapWalletEntryWithUsageRow)
 }
