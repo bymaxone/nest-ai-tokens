@@ -11,16 +11,12 @@ import { decodeCursor, encodeCursor, queryId } from './admin-cursor'
 import { priceAfter, pricePosition, priceView } from './admin-price-views'
 import { bounded, readNow, requireMethod } from './admin-reads-common'
 import type { AdminReadContext } from './admin-reads-common'
-import { isDate } from '../shared/utils/is-date'
 import { oneOf } from './admin-usage-query'
-import { abortSignal, invalid, pageLimit, readParams, text } from './admin-validation'
+import { abortSignal, instant, invalid, pageLimit, readParams, text } from './admin-validation'
 import type { AdminPage, PriceView } from './admin-views.types'
 
 function instantOf(value: unknown): Date | undefined {
-  if (value === undefined) return undefined
-  const time = isDate(value) ? Date.prototype.getTime.call(value) : Number.NaN
-  if (Number.isNaN(time)) throw invalid('at')
-  return new Date(time)
+  return value === undefined ? undefined : new Date(instant('at', value))
 }
 
 /** The filters of a price read, each checked. */

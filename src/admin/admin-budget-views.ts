@@ -13,6 +13,7 @@ import type {
   BudgetWindowSpend
 } from '@bymax-one/nest-ai-tokens'
 import { invalidCursor } from './admin-cursor'
+import { isStorableInstant } from './admin-validation'
 import { creditsText, nanoUsdText } from './admin-money'
 import type { CreditFormat } from './admin-reads-common'
 import type { BudgetView } from './admin-views.types'
@@ -130,6 +131,6 @@ export function budgetAfter(position: readonly string[]): BudgetListCursor {
   if (position.length !== 2) throw invalidCursor()
   const [createdAt, id] = position as [string, string]
   const at = new Date(createdAt)
-  if (Number.isNaN(at.getTime()) || at.toISOString() !== createdAt) throw invalidCursor()
+  if (!isStorableInstant(at.getTime()) || at.toISOString() !== createdAt) throw invalidCursor()
   return { createdAt: at, id }
 }
