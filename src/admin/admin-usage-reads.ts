@@ -2,7 +2,7 @@
  * @fileoverview The usage reads of the admin layer: a summary of one tenant's usage grouped by one or two dimensions, and one usage record.
  * A read never writes and never falls back to another store method when one is missing. A summary needs both ends of its window, so that
  * no read aggregates the whole ledger; it refuses, and does not cut, a result that holds more groups than `maxGroups`.
- * The read asks the store for at most `maxGroups + 1` groups and refuses when it gets more than `maxGroups`, so it never holds more than that.
+ * The read asks the store for at most `maxGroups + 1` groups and refuses when it gets more than `maxGroups`; it holds no more than that only when the store honours the limit, since a store that ignores it answers every group before the refusal.
  * Known limit: the limit bounds the groups the store returns; the database may still read every matching record, so the filter, the window
  * and the time limit are what bound the scan.
  * @layer admin
@@ -192,7 +192,7 @@ async function answer(
 
 /**
  * One page of the usage of one tenant in a window, grouped by one or two dimensions and ordered by a measure, largest first. The totals
- * are those of the whole filter and not of the page. The store is asked for at most `maxGroups + 1` groups, so the read never holds more.
+ * are those of the whole filter and not of the page. The store is asked for at most `maxGroups + 1` groups; the read holds no more only when the store honours that limit.
  * Known limit: that bounds the groups returned, not what the database reads, which may be every matching record.
  *
  * @param context The context of the read.
