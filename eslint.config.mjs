@@ -60,10 +60,5 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
     rules: { '@typescript-eslint/explicit-function-return-type': 'off' },
   },
-  {
-    // A fixture asserts on what a route's body returns, so a route there has no declared return type, as in the README.
-    files: ['test/docs-fixtures/**/*.ts'],
-    rules: { '@typescript-eslint/explicit-function-return-type': 'off' },
-  },
   prettier,
 )

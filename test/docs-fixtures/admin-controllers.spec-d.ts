@@ -54,6 +54,25 @@ function pageOf(limit?: string, cursor?: string): { limit?: number; cursor?: str
   }
 }
 
+/**
+ * What a customer is shown of a usage total. The operator's members are declared `never`, so a body that returns them (the whole
+ * summary, its totals or an unprojected group) fails to compile instead of leaking the provider cost and the margin.
+ */
+interface BilledTotals {
+  readonly calls: number
+  readonly totalTokens: number
+  readonly billedCostNanoUsd: string
+  readonly rawCostNanoUsd?: never
+  readonly surchargeNanoUsd?: never
+  readonly cacheSavingsNanoUsd?: never
+}
+
+interface BilledUsage {
+  readonly items: readonly (BilledTotals & { readonly group: Readonly<Record<string, string>> })[]
+  readonly nextCursor: string | null
+  readonly totals: BilledTotals
+}
+
 /** What a customer is shown of a usage total: the calls, the tokens and what was billed, never the cost or the margin. */
 function billedOf(totals: {
   readonly calls: number
@@ -118,8 +137,7 @@ export class TenantAiAdminController {
   }
 
   @Get('usage/:day')
-  // No return annotation: the assertion below reads what the body returns, as the README example does.
-  async usage(@Req() req: AuthedRequest, @Param('day') day: string) {
+  async usage(@Req() req: AuthedRequest, @Param('day') day: string): Promise<BilledUsage> {
     const from = new Date(`${day}T00:00:00.000Z`)
     const page: UsageSummaryPage = await this.admin.summarizeUsage({
       tenantId: req.auth.tenantId,
@@ -154,14 +172,3 @@ export class OperatorAiController {
     })
   }
 }
-
-type TenantUsage = Awaited<ReturnType<TenantAiAdminController['usage']>>
-type OperatorMember = 'rawCostNanoUsd' | 'surchargeNanoUsd' | 'cacheSavingsNanoUsd'
-
-/** The tenant route never returns what is the operator's: neither the totals nor a group holds such a member. */
-export const tenantUsageHoldsNoOperatorMember: [
-  Extract<keyof TenantUsage['totals'], OperatorMember>,
-  Extract<keyof TenantUsage['items'][number], OperatorMember>
-] extends [never, never]
-  ? true
-  : never = true
