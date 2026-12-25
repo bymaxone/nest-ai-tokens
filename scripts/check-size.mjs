@@ -86,8 +86,9 @@ const BUDGETS = [
     path: 'dist/shared/index.mjs',
     brotli: 6_592
   },
-  // 23_250 (prisma) is the measured size (23_220) plus 30: the bundle holds the reserved key test of the refund to its source, the note that the plain upsertPrice is for seeding and fixtures, the next-price read, the replay signal a wallet write gives the service, the history read the price rule runs on inside the lock, the plain upsertPrice write beside the port method, the reads the admin screens use (the held amount, the page of entries with their usage, the usage record read inside a tenant), and the wallet listing and the budget listing with their statements and row mappers.
-  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 23_250 },
+  // 23_581 (prisma) is the measured size (23_551) plus 30: it also holds the listing of the prices in force at an instant (the statement of the in-force and scheduled rows, the escaped prefix and the six-column cursor) and its method.
+  // 23_250 (prisma) was the measured size (23_220) plus 30: the bundle holds the reserved key test of the refund to its source, the note that the plain upsertPrice is for seeding and fixtures, the next-price read, the replay signal a wallet write gives the service, the history read the price rule runs on inside the lock, the plain upsertPrice write beside the port method, the reads the admin screens use (the held amount, the page of entries with their usage, the usage record read inside a tenant), and the wallet listing and the budget listing with their statements and row mappers.
+  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 23_581 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_830 },
   // 3_612 is the measured size of the observability subpath (3_582) plus 30.
   {

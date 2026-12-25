@@ -42,8 +42,9 @@ function andFilters(query: PriceListQuery): Sql {
 
 /**
  * One page of price rows ordered by `(provider, model, operation, serviceTier, effectiveFrom, id)`. A tuple's row in force is the one
- * with the latest `effectiveFrom` among those that began at or before `query.at` and end after it, as `resolveRateSql` reads it, so a
- * row that ends where it began never answers. With `includeScheduled`, the rows that begin after `query.at` follow, except those that end
+ * with the latest `effectiveFrom` among those that began at or before `query.at` and end after it, so a row that ends where it began never
+ * answers. The library's own writes close every row of the tuple that starts at or after a new start to an empty interval, so two rows
+ * of one tuple with the same `effectiveFrom` are never both in force; the `id DESC` tie-break only orders rows the library did not write. With `includeScheduled`, the rows that begin after `query.at` follow, except those that end
  * where they begin. The filter on the model is a prefix compared literally. Prices belong to no tenant, so no tenant predicate applies.
  * The page is cut by the exact six-column position of `query.after`, and the tuple bound inside the two parts keeps the existing index
  * on `(provider, model, operation, serviceTier, effectiveFrom)` in use for the walk.
