@@ -214,8 +214,8 @@ describe('computeCostNanoUsd', () => {
       expect(result.tokenNanoUsd).toBe(180n + 60n * 7n)
     })
 
-    /** A Gemini prompt keeps its audio inside `inputTokens`, so the bundled tiered price bills it as before the fix. */
-    it('bills a normalized Gemini call with audio on its prompt length, unchanged', () => {
+    /** A Gemini prompt keeps its audio inside `inputTokens`, so the tier is judged on that count alone. */
+    it('bills a normalized Gemini call with audio at the tier rates once its prompt length passes the threshold', () => {
       const normalized = normalizeGeminiUsage({
         modelVersion: 'gemini-2.5-pro',
         usageMetadata: {
