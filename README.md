@@ -1379,7 +1379,7 @@ A value out of bound stops boot with `AI_TOKENS_INVALID_CONFIG`.
 
 **Parameters.** Every admin read and export takes only the names its documentation lists, at the top level of its parameters: any other name is refused with `AI_TOKENS_INVALID_QUERY`, `details.argument` naming it (cut to 64 characters, never its value; `params` when the name holds a control or format character, a line or paragraph separator, or a cut surrogate), so a misspelled `kinds` or `filters` cannot read as absent and widen the answer. Only the object's own names are checked. The `owner` and the `scope` hold `type` and `id` and nothing else: another name is refused with `details.argument` `owner` or `scope`, as one in `filters` is with `filters`. Pass only the named members; do not spread a request body into a read. The exports still accept `limit` and `cursor` and do not use them.
 
-**Budget and price reads.** `listBudgets` pages one tenant's budgets (filter by scope type, scope id and feature; expired ones only with `includeExpired`) and shows, for each, the cap, the window it is in at the read's clock and what that window has spent; `getBudget` answers one budget of one tenant, or `null` for an id the tenant does not own. Expired budgets are dropped after the store's page, so a page can hold fewer than `limit` budgets, even none, and still carry a `nextCursor`: keep following it. A read never writes and never rotates a window: a window that rolled over shows zero spend. `listBudgets` needs `IBudgetStore.listByTenant` and `getWindow`, `getBudget` needs `findBudgetById` and `getWindow`; a store without one is answered `AI_TOKENS_NOT_SUPPORTED`. `listPrices` pages the price rows in effect at an instant (`at`, default now; `includeScheduled` adds rows not yet in effect) and needs `IPricingStore.listPricesAt`. Price versions are platform-wide, not scoped to a tenant, so `listPrices` takes no tenant and refuses a `tenantId` with `AI_TOKENS_INVALID_QUERY`. Without `at`, a walk stays at the instant its first page was read at, which every cursor carries; that instant is the caller's to choose, so a host that must pin it passes `at`. **Replicas.** `resolveRate` keeps its answers in the memory of the process for up to `pricing.cacheTtlMs` (300000 ms by default), and `upsertPrice` clears only the cache of the process that ran it, so another replica can bill a call with the row it had cached for up to that long after a price changes; a price that starts later takes over at its date on every replica, since a cached answer never outlives the row it holds. `listPrices` reads the store and has no such delay. `windowStartFor`, `resetsAtFor` and `buildStatus` are exported from the main entry for these reads; they are not part of the supported API.
+**Budget and price reads.** `listBudgets` pages one tenant's budgets (filter by scope type, scope id and feature; expired ones only with `includeExpired`) and shows, for each, the cap, the window it is in at the read's clock and what that window has spent; `getBudget` answers one budget of one tenant, or `null` for an id the tenant does not own. Expired budgets are dropped after the store's page, so a page can hold fewer than `limit` budgets, even none, and still carry a `nextCursor`: keep following it. A read never writes and never rotates a window: a window that rolled over shows zero spend. `listBudgets` needs `IBudgetStore.listByTenant` and `getWindow`, `getBudget` needs `findBudgetById` and `getWindow`; a store without one is answered `AI_TOKENS_NOT_SUPPORTED`. `listPrices` pages the price rows in effect at an instant (`at`, default now; `includeScheduled` adds rows not yet in effect) and needs `IPricingStore.listPricesAt`. Price versions are platform-wide, not scoped to a tenant, so `listPrices` takes no tenant and refuses a `tenantId` with `AI_TOKENS_INVALID_QUERY`. Without `at`, a walk stays at the instant its first page was read at, which every cursor carries; that instant is the caller's to choose, so a host that must pin it passes `at`. **Replicas.** `resolveRate` keeps its answers in the memory of the process for up to `pricing.cacheTtlMs` (300000 ms by default), and `upsertPrice` clears only the cache of the process that ran it, so another replica can bill a call with the row it had cached for up to that long after a price changes; a price that starts later takes over at its date on every replica only when it was saved at least `pricing.cacheTtlMs` before that date: a replica that cached the row in force before the price was saved does not know the new row, so it can bill the old one for up to `pricing.cacheTtlMs` after the save, past the date. `listPrices` reads the store and has no such delay. `windowStartFor`, `resetsAtFor` and `buildStatus` are exported from the main entry for these reads; they are not part of the supported API.
 
 **Exports.** `exportWalletEntries(params, format, options?)` and `exportUsageSummary(params, format, options?)` answer a Node `Readable` of one wallet's entries or of one usage summary, as `'csv'` (RFC 4180, CRLF line ends, a header row) or `'json'` (one array of objects; `[]` when empty). `params` is the read's own (`listWalletEntries` or `summarizeUsage`), and its `limit` and `cursor` are not used: the export starts at the first row and reads all of them. Each member of `params`, and the `actor` of `options`, is read once, by name, before the store is read, so a getter or an inherited member counts and an edit the host makes to its objects while the export runs does not change what is exported or what the event says; a bad `actor`, or a name the options do not take, is refused after the read, before any event or stream. The rows are read in full before the stream is returned, at most `maxExportRows`, and each page is kept as the values of its cells in one buffer and parsed one page at a time as the stream is read; a result with more is refused with `AI_TOKENS_LIMIT_EXCEEDED` (`details.argument` is `maxExportRows`) and no stream is returned, so a refused export has no partial file. Money columns are decimal strings of nano-USD, as in the reads, and a count is a number. In CSV, a text cell that starts with `=`, `+`, `-`, `@`, a tab, a carriage return or a line feed is written with a leading apostrophe so a spreadsheet does not run it as a formula; a number or amount column is never changed, so `-500` stays `-500`. JSON is written as it is. Each export that passes the row cap records one `ai_tokens.audit` event with the action `ai_tokens.admin.export`, the export (`walletEntries` or `usageSummary`), `tenantId`, `format`, `rows` and the slice that was read (a wallet export: the `owner`, and `from`, `to` and `kinds` when given; a usage export: `from`, `to`, `groupBy`, the `scope` when given, and the `filters`), and the `actor` of `options` (the operator, from your verified auth context); a refused or failed export records nothing, and an audit hook that fails never fails the export. The groups of a usage summary come from one read of the store, so they are one snapshot, bounded by `maxGroups` as well as `maxExportRows`; a wallet export reads its entries page by page, so an entry posted while it runs may or may not be in it. An admin instance holds at most `maxConcurrentExports` exports at once, a wallet and a usage export alike: the slot is taken before the first store read, after the parameter names, the `format`, the `tenantId` and the owner, window, kinds, dimensions, scope and filters are checked and before `order`, `orderBy`, `signal` and the `actor` are, so a full instance answers `AI_TOKENS_EXPORT_BUSY` (503, retryable) to a call with a bad `order` or `actor`, before any read and without an audit event. The slots are shared by all tenants of the instance, and a consumer that keeps reading, however slowly, keeps its slot: a host that lets tenant users export limits exports per tenant and bounds the total time of a download itself. The memory an export holds is about the size of its encoded rows until its stream closes, and rows are held by every export in flight: 1,000,000 minimal rows hold about 160 MiB, so four at once hold about 640 MiB in one process; size `maxExportRows` and `maxConcurrentExports` to the memory of the process. The slot returns when the export fails, and when its stream ends, fails or is destroyed. Two limits destroy a stream without an error, so its slot returns and a reader that comes late gets `ERR_STREAM_PREMATURE_CLOSE`; over chunked HTTP/1.1 and over HTTP/2 the file is detectably incomplete, but an HTTP/1.0 response with no `Content-Length` ends like a complete one: a stream not read within `timeoutMs` of being returned, and a stream that has been read and then goes 60 seconds without a further read (a fixed limit, not an option), which is what frees the slot of a client that left a response written with a bare `.pipe()`. A consumer that pauses longer than 60 seconds between reads therefore gets `ERR_STREAM_PREMATURE_CLOSE`; a stream that keeps being read is never cut, however long the export runs. Prefer `pipeline` to a bare `.pipe()`, which leaves a response unfinished when the stream is destroyed. A Nest `StreamableFile` is written by the platform adapter, not by your pipeline: with `@nestjs/platform-express` 12.7.3 a stream destroyed without an error after its first rows leaves the response unfinished until the client or the server's own timeout closes the connection, so a host that returns the export in a `StreamableFile` bounds the response itself, or takes the response with `@Res()` and writes it with `pipeline`, which ends the response as aborted: `import { pipeline } from 'node:stream/promises'`, then `res.setHeader('content-type', 'text/csv'); await pipeline(await admin.exportWalletEntries(params, 'csv', { actor }), res)`. Known limit: the time bound of a wallet export is the one of each page, not of the whole export.
 
@@ -1390,31 +1390,33 @@ A value out of bound stops boot with `AI_TOKENS_INVALID_CONFIG`.
 The actions (`grantCredits`, `adjustBalance`, `upsertBudget`, `removeBudget`, `rotateBudgetWindow`, `upsertPrice`) go through the services and do not depend on these methods. A custom store that implements the methods serves the reads above.
 
 **Controllers.** The library has no controller: you mount the reads behind your own guards. The tenant and the owner come from
-the verified request (`req.auth` below, which your guard fills from the session), never from a body, a query or a path; only
-`limit` and `cursor` are taken from the query, by name. The views hold no `bigint`, so a controller returns them as they are.
+the verified request (`req.auth` below, which your guard fills from the session), never from a body, a query or a path. What
+the request does give is a page (`limit`, `cursor`), a day and an operator's `modelPrefix`, each taken by name. The views hold no
+`bigint`, so a controller returns them as they are, except a usage summary: its `rawCostNanoUsd`, `surchargeNanoUsd` and
+`cacheSavingsNanoUsd` are the operator's provider cost and margin, so the tenant route below names the billed members it returns.
 
 ```ts
 import type { CanActivate } from '@nestjs/common'
 import { Controller, Get, Inject, Injectable, Param, Query, Req, UseGuards } from '@nestjs/common'
 import { AiTokensAdminService } from '@bymax-one/nest-ai-tokens/admin'
 
-// Stand-ins for your own guards: each one verifies the session and fills `req.auth`.
+// Stand-ins that refuse everyone: replace each with your own guard, which verifies the session and fills `req.auth`.
 @Injectable()
 class UserGuard implements CanActivate {
   canActivate(): boolean {
-    return true
+    return false
   }
 }
 @Injectable()
 class TenantAdminGuard implements CanActivate {
   canActivate(): boolean {
-    return true
+    return false
   }
 }
 @Injectable()
 class OperatorGuard implements CanActivate {
   canActivate(): boolean {
-    return true
+    return false
   }
 }
 
@@ -1427,6 +1429,19 @@ function pageOf(limit?: string, cursor?: string): { limit?: number; cursor?: str
   return {
     ...(limit === undefined ? {} : { limit: Number(limit) }),
     ...(cursor === undefined ? {} : { cursor })
+  }
+}
+
+/** What a customer is shown of a usage total: the calls, the tokens and what was billed, never the cost or the margin. */
+function billedOf(totals: {
+  readonly calls: number
+  readonly totalTokens: number
+  readonly billedCostNanoUsd: string
+}): { calls: number; totalTokens: number; billedCostNanoUsd: string } {
+  return {
+    calls: totals.calls,
+    totalTokens: totals.totalTokens,
+    billedCostNanoUsd: totals.billedCostNanoUsd
   }
 }
 
@@ -1483,14 +1498,19 @@ export class TenantAiAdminController {
   }
 
   @Get('usage/:day')
-  usage(@Req() req: AuthedRequest, @Param('day') day: string) {
+  async usage(@Req() req: AuthedRequest, @Param('day') day: string) {
     const from = new Date(`${day}T00:00:00.000Z`)
-    return this.admin.summarizeUsage({
+    const page = await this.admin.summarizeUsage({
       tenantId: req.auth.tenantId,
       from,
       to: new Date(from.getTime() + 24 * 3_600_000),
       groupBy: ['model']
     })
+    return {
+      items: page.items.map((group) => ({ group: group.group, ...billedOf(group) })),
+      nextCursor: page.nextCursor,
+      totals: billedOf(page.totals)
+    }
   }
 }
 
@@ -1515,8 +1535,8 @@ export class OperatorAiController {
 }
 ```
 
-`listWalletsAcrossTenants` is the only read with no tenant: mount it on a route of platform operators only, never next to the
-tenant routes above. The example is type-checked with the rest of the README (`pnpm docs:check`).
+`listWalletsAcrossTenants` is the only read that returns the rows of every tenant without naming one; it, `listPrices` and
+`describeConfig` take no tenant, so mount all three on routes of platform operators only, never next to the tenant routes above. The example is type-checked with the rest of the README (`pnpm docs:check`).
 
 `scopeToWalletRef(tenantId, scope)` and the type `ResolvedAiTokensOptions` are exported from the main entry so a read layer resolves a wallet and the running options the way the metering path does. Neither checks anything: `tenantId` and the scope must come from your verified auth context, never from a request body or query.
 

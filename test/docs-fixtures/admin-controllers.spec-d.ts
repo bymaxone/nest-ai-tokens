@@ -22,23 +22,23 @@ import type {
   WalletSummaryView
 } from '@bymax-one/nest-ai-tokens/admin'
 
-/** The guards below stand for the host's own; each one fills `request.auth` from the verified session. */
+/** Stand-ins that refuse everyone: replace each with your own guard, which verifies the session and fills `req.auth`. */
 @Injectable()
 class UserGuard implements CanActivate {
   canActivate(): boolean {
-    return true
+    return false
   }
 }
 @Injectable()
 class TenantAdminGuard implements CanActivate {
   canActivate(): boolean {
-    return true
+    return false
   }
 }
 @Injectable()
 class OperatorGuard implements CanActivate {
   canActivate(): boolean {
-    return true
+    return false
   }
 }
 
@@ -51,6 +51,19 @@ function pageOf(limit?: string, cursor?: string): { limit?: number; cursor?: str
   return {
     ...(limit === undefined ? {} : { limit: Number(limit) }),
     ...(cursor === undefined ? {} : { cursor })
+  }
+}
+
+/** What a customer is shown of a usage total: the calls, the tokens and what was billed, never the cost or the margin. */
+function billedOf(totals: {
+  readonly calls: number
+  readonly totalTokens: number
+  readonly billedCostNanoUsd: string
+}): { calls: number; totalTokens: number; billedCostNanoUsd: string } {
+  return {
+    calls: totals.calls,
+    totalTokens: totals.totalTokens,
+    billedCostNanoUsd: totals.billedCostNanoUsd
   }
 }
 
@@ -105,14 +118,19 @@ export class TenantAiAdminController {
   }
 
   @Get('usage/:day')
-  usage(@Req() req: AuthedRequest, @Param('day') day: string): Promise<UsageSummaryPage> {
+  async usage(@Req() req: AuthedRequest, @Param('day') day: string) {
     const from = new Date(`${day}T00:00:00.000Z`)
-    return this.admin.summarizeUsage({
+    const page: UsageSummaryPage = await this.admin.summarizeUsage({
       tenantId: req.auth.tenantId,
       from,
       to: new Date(from.getTime() + 24 * 3_600_000),
       groupBy: ['model']
     })
+    return {
+      items: page.items.map((group) => ({ group: group.group, ...billedOf(group) })),
+      nextCursor: page.nextCursor,
+      totals: billedOf(page.totals)
+    }
   }
 }
 
