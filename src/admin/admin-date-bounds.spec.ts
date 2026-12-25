@@ -49,6 +49,11 @@ async function refused(
   return null
 }
 
+/** The admin bounds the reads run under, built when a test asks, not while the file loads. */
+function bounds(): ReturnType<typeof resolveAdminOptions> {
+  return resolveAdminOptions({}, 500)
+}
+
 function context(store: IAiTokensStore): AdminReadContext {
   return {
     store,
@@ -58,7 +63,7 @@ function context(store: IAiTokensStore): AdminReadContext {
       overdraftNanoUsd: 0n,
       burnOrder: 'expiry'
     },
-    bounds: resolveAdminOptions({}, 500)
+    bounds: bounds()
   }
 }
 
@@ -67,21 +72,21 @@ describe('a date outside the years 1 to 9999', () => {
     ['below year 1', BELOW],
     ['above year 9999', ABOVE]
   ])('is refused in from and to when %s', (_name, bad) => {
-    expect(refusal(() => range(bad, undefined, bounds))?.code).toBe('AI_TOKENS_INVALID_QUERY')
-    expect(refusal(() => range(undefined, bad, bounds))?.code).toBe('AI_TOKENS_INVALID_QUERY')
-    expect(refusal(() => window(bad, new Date(bad.getTime() + MS), bounds))?.code).toBe(
+    expect(refusal(() => range(bad, undefined, bounds()))?.code).toBe('AI_TOKENS_INVALID_QUERY')
+    expect(refusal(() => range(undefined, bad, bounds()))?.code).toBe('AI_TOKENS_INVALID_QUERY')
+    expect(refusal(() => window(bad, new Date(bad.getTime() + MS), bounds()))?.code).toBe(
       'AI_TOKENS_INVALID_QUERY'
     )
-    expect(refusal(() => window(new Date(bad.getTime() - MS), bad, bounds))?.code).toBe(
+    expect(refusal(() => window(new Date(bad.getTime() - MS), bad, bounds()))?.code).toBe(
       'AI_TOKENS_INVALID_QUERY'
     )
   })
 
   it('is accepted at the first and the last storable instant, next to a neighbour inside the window', () => {
-    expect(range(FIRST, undefined, bounds).from).toEqual(FIRST)
-    expect(range(undefined, LAST, bounds).to).toEqual(LAST)
-    expect(window(FIRST, new Date(FIRST.getTime() + MS), bounds).from).toEqual(FIRST)
-    expect(window(new Date(LAST.getTime() - MS), LAST, bounds).to).toEqual(LAST)
+    expect(range(FIRST, undefined, bounds()).from).toEqual(FIRST)
+    expect(range(undefined, LAST, bounds()).to).toEqual(LAST)
+    expect(window(FIRST, new Date(FIRST.getTime() + MS), bounds()).from).toEqual(FIRST)
+    expect(window(new Date(LAST.getTime() - MS), LAST, bounds()).to).toEqual(LAST)
   })
 
   it.each([
