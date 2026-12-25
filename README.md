@@ -1392,8 +1392,9 @@ The actions (`grantCredits`, `adjustBalance`, `upsertBudget`, `removeBudget`, `r
 **Controllers.** The library has no controller: you mount the reads behind your own guards. The tenant and the owner come from
 the verified request (`req.auth` below, which your guard fills from the session), never from a body, a query or a path. What
 the request does give is a page (`limit`, `cursor`), a day and an operator's `modelPrefix`, each taken by name. The views hold no
-`bigint`, so a controller returns them as they are, except a usage summary: its `rawCostNanoUsd`, `surchargeNanoUsd` and
-`cacheSavingsNanoUsd` are the operator's provider cost and margin, so the tenant route below names the billed members it returns.
+`bigint`, so a controller returns them as they are, except a usage summary or a usage record: their `rawCostNanoUsd`,
+`surchargeNanoUsd` and (in a summary) `cacheSavingsNanoUsd` are the operator's provider cost and margin, so the tenant route
+below names the billed members it returns.
 
 ```ts
 import type { CanActivate } from '@nestjs/common'
