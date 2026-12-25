@@ -49,6 +49,9 @@ beforeAll(async () => {
   }).compile()
   await moduleRef.init()
   admin = moduleRef.get(AiTokensAdminService)
+  // The first query of a client loads the engine and connects; do it here, and show the read works on this pool.
+  const warm = await admin.listWallets({ tenantId: 'stmt' })
+  expect(warm.items).toHaveLength(1)
   close = async () => {
     await moduleRef.close()
     await bounded.$disconnect()
@@ -90,9 +93,9 @@ function holdWalletsLock(): { taken: Promise<void>; release: () => void; done: P
   return { taken, release, done }
 }
 
-/** Whether a backend is seen waiting on a lock for a statement that reads the wallets table. */
-async function sawReadWaiting(): Promise<boolean> {
-  for (let attempt = 0; attempt < 20; attempt += 1) {
+/** Whether a backend is seen waiting on a lock for a statement that reads the wallets table, before the read settles. */
+async function sawReadWaiting(settled: () => boolean): Promise<boolean> {
+  while (!settled()) {
     if ((await runningReads()).waitingOnLock > 0) return true
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
@@ -110,8 +113,12 @@ describe('a statement held up by a lock, on a pool with a statement_timeout', ()
         () => undefined,
         (error: unknown) => error as AiTokensException
       )
+      let settled = false
+      void read.then(() => {
+        settled = true
+      })
       // The read is waiting on the lock, inside the database, before the statement_timeout has ended it.
-      expect(await sawReadWaiting()).toBe(true)
+      expect(await sawReadWaiting(() => settled)).toBe(true)
 
       const failure = await read
       const elapsed = Date.now() - startedAt
