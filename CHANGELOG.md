@@ -35,6 +35,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
   **Apply:** none.
 - An admin read refuses a date outside the years 1 to 9999 (`from`, `to`, `at` and the instants inside a cursor) with `AI_TOKENS_INVALID_QUERY` instead of reaching the database, which cannot store one. Write actions already did. **Apply:** none.
 - `PricingService.upsertPrice` refuses the operation `responses` and a unit rate outside 0 to 2^63 - 1 with `AI_TOKENS_INVALID_CONFIG`, before the store is written. A price saved under `responses` never billed, because resolution prices that operation as `chat`; unit rates had no range check, as the other rates have. **Apply:** a row already saved under `responses` never billed; save the price under `chat`.
+- The admin price listing walks to its last page over rows a host stored with a service tier or an operation outside the enums. The cursor read the two back through the enum check, so the page after such a row answered `AI_TOKENS_INVALID_QUERY` and every row behind it was out of reach. The cursor now reads them as text, as it reads the provider and the model, and the row is listed with the value it was stored with. The `operation` and `serviceTier` filters still refuse a value outside the enums.
+  **Apply:** none.
 - A unit named `__proto__` is kept when `PrismaAiTokensStore` writes and reads the unit rates of a price; an assignment dropped it.
 - A list with a hole (`new Array(1)`) in the `groupBy` of a usage read is refused with `AI_TOKENS_INVALID_QUERY`; `map` skipped the hole, so it passed as an empty entry.
 - The admin reads take a `Date` made in another realm (a vm context, a test runner) for `at`, `from` and `to`, as the actions already did; `instanceof Date` refused it.
