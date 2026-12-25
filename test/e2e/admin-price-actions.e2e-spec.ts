@@ -78,6 +78,29 @@ function save(model: string, over: Record<string, unknown> = {}): Record<string,
 }
 
 describe('admin price action on PostgreSQL', () => {
+  /** Invariant: a price is saved by the real module with `wallets` and `budgets` off, and the actions that need them are refused. */
+  it('edge 24: saves a price through the module while wallets and budgets are not configured', async () => {
+    const view = await actions.upsertPrice(save('e2e-edge-24'))
+    expect(view).toMatchObject({
+      state: 'current',
+      source: 'manual',
+      inputNanoUsdPerMillion: '1000'
+    })
+    const owner = { type: 'user', id: 'u24' }
+    const grant = { tenantId: 't24', owner, amount: { nanoUsd: '1' }, reason: 'r', actor: 'op-1' }
+    expect(await codeOf(actions.grantCredits({ ...grant, idempotencyKey: 'g-24' }))).toBe(
+      'AI_TOKENS_FEATURE_DISABLED'
+    )
+    const budget = {
+      tenantId: 't24',
+      scope: owner,
+      limit: { count: 1 },
+      window: 'day',
+      actor: 'op-1'
+    }
+    expect(await codeOf(actions.upsertBudget(budget))).toBe('AI_TOKENS_FEATURE_DISABLED')
+  })
+
   it('saves a version, ends the one in force and audits each save once', async () => {
     const first = await actions.upsertPrice(save('e2e-first'))
     expect(first).toMatchObject({
