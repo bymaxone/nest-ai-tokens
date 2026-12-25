@@ -153,3 +153,14 @@ export class OperatorAiController {
     })
   }
 }
+
+type TenantUsage = Awaited<ReturnType<TenantAiAdminController['usage']>>
+type OperatorMember = 'rawCostNanoUsd' | 'surchargeNanoUsd' | 'cacheSavingsNanoUsd'
+
+/** The tenant route never returns what is the operator's: neither the totals nor a group holds such a member. */
+export const tenantUsageHoldsNoOperatorMember: [
+  Extract<keyof TenantUsage['totals'], OperatorMember>,
+  Extract<keyof TenantUsage['items'][number], OperatorMember>
+] extends [never, never]
+  ? true
+  : never = true
