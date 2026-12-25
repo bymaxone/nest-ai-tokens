@@ -5,7 +5,7 @@
  * @layer prisma
  */
 
-import type { PriceListQuery } from '../server'
+import type { AiOperation, PriceListQuery, PricedModel, ServiceTier } from '../server'
 import { join, sql, type Sql } from './sql'
 
 /**
@@ -62,4 +62,27 @@ export function priceListSql(query: PriceListQuery): Sql {
       ? sql``
       : sql` WHERE ("provider", "model", "operation", "serviceTier", "effectiveFrom", "id") > (${after.provider}, ${after.model}, ${after.operation}, ${after.serviceTier}, ${after.effectiveFrom}, ${after.id})`
   return sql`SELECT * FROM (${inForce}${scheduled}) p${position} ORDER BY "provider", "model", "operation", "serviceTier", "effectiveFrom", "id" LIMIT ${query.limit}::int`
+}
+
+/** A row of the models a provider has a price for. */
+export interface PricedModelRow {
+  model: string
+  operation: string
+  serviceTier: string
+}
+
+/** The statement that lists each (model, operation, serviceTier) a provider has a price for, whatever its dates. */
+export function pricedModelsSql(provider: string): Sql {
+  return sql`
+    SELECT DISTINCT "model", "operation", "serviceTier" FROM "ai_model_prices" WHERE "provider" = ${provider}
+  `
+}
+
+/** The model a row names. */
+export function mapPricedModelRow(row: PricedModelRow): PricedModel {
+  return {
+    model: row.model,
+    operation: row.operation as AiOperation,
+    serviceTier: row.serviceTier as ServiceTier
+  }
 }
