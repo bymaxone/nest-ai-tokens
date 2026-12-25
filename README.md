@@ -1394,9 +1394,29 @@ the verified request (`req.auth` below, which your guard fills from the session)
 `limit` and `cursor` are taken from the query, by name. The views hold no `bigint`, so a controller returns them as they are.
 
 ```ts
-import { Controller, Get, Inject, Param, Query, Req, UseGuards } from '@nestjs/common'
+import type { CanActivate } from '@nestjs/common'
+import { Controller, Get, Inject, Injectable, Param, Query, Req, UseGuards } from '@nestjs/common'
 import { AiTokensAdminService } from '@bymax-one/nest-ai-tokens/admin'
-import { OperatorGuard, TenantAdminGuard, UserGuard } from './guards' // yours: they fill `req.auth`
+
+// Stand-ins for your own guards: each one verifies the session and fills `req.auth`.
+@Injectable()
+class UserGuard implements CanActivate {
+  canActivate(): boolean {
+    return true
+  }
+}
+@Injectable()
+class TenantAdminGuard implements CanActivate {
+  canActivate(): boolean {
+    return true
+  }
+}
+@Injectable()
+class OperatorGuard implements CanActivate {
+  canActivate(): boolean {
+    return true
+  }
+}
 
 interface AuthedRequest {
   readonly auth: { readonly tenantId: string; readonly userId: string }
