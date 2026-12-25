@@ -1,7 +1,7 @@
 /**
  * @fileoverview Type-check-only fixture: every view the admin reads return is already safe to send as JSON. No `bigint` and no `Date`
  * appears anywhere in a view, in an array of one or in a page of them, and `JsonSafe` leaves each view as it is. A type that does carry
- * a `bigint` or a `Date` fails the same check, which the `@ts-expect-error` lines below keep honest.
+ * a `bigint` or a `Date` fails the same check, which the negative controls below keep honest.
  *
  * Run:  pnpm docs:check   (tsc -p tsconfig.e2e.json includes test/**\/*)
  *
@@ -43,6 +43,9 @@ type IsJsonSafe<T> = true extends HasForbidden<T> ? false : [JsonSafe<T>] extend
 /** Compiles only when `T` is `true`. */
 type Assert<T extends true> = T
 
+/** `true` when the check refuses `T`. */
+type IsRefused<T> = IsJsonSafe<T> extends false ? true : false
+
 export type _Check1 = Assert<IsJsonSafe<WalletSummaryView>>
 export type _Check2 = Assert<IsJsonSafe<WalletEntryView>>
 export type _Check3 = Assert<IsJsonSafe<WalletOverviewView>>
@@ -58,16 +61,11 @@ export type _Check12 = Assert<IsJsonSafe<AdminPage<PriceView>>>
 export type _Check13 = Assert<IsJsonSafe<readonly BudgetView[]>>
 
 // Negative controls: the check refuses a bigint or a Date at the top, inside an object, inside an array and inside a page.
-// @ts-expect-error a bigint is not JSON-safe
-export type _Check14 = Assert<IsJsonSafe<{ readonly nanoUsd: bigint }>>
-// @ts-expect-error a Date is not JSON-safe
-export type _Check15 = Assert<IsJsonSafe<{ readonly at: Date }>>
+export type _Check14 = Assert<IsRefused<{ readonly nanoUsd: bigint }>>
+export type _Check15 = Assert<IsRefused<{ readonly at: Date }>>
 interface Rows {
   readonly rows: readonly { readonly nanoUsd: bigint }[]
 }
-// @ts-expect-error a bigint inside an array is not JSON-safe
-export type _Check16 = Assert<IsJsonSafe<Rows>>
-// @ts-expect-error a Date inside a page is not JSON-safe
-export type _Check17 = Assert<IsJsonSafe<AdminPage<{ readonly at: Date }>>>
-// @ts-expect-error a view that gains a bigint field stops passing
-export type _Check18 = Assert<IsJsonSafe<PriceView & { readonly extra: bigint }>>
+export type _Check16 = Assert<IsRefused<Rows>>
+export type _Check17 = Assert<IsRefused<AdminPage<{ readonly at: Date }>>>
+export type _Check18 = Assert<IsRefused<PriceView & { readonly extra: bigint }>>
