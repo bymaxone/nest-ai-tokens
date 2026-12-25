@@ -57,6 +57,7 @@
     "src/prisma/wallet-reads-sql.ts",
     "src/prisma/wallet-overview-sql.ts",
     "src/prisma/budget-list-sql.ts",
+    "src/prisma/price-list-sql.ts",
     "!src/**/*.spec.ts"
   ],
   "thresholds": {

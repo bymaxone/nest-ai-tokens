@@ -20,7 +20,10 @@ export interface NormalizedUsage {
   operation: AiOperation
   /** Tier reported by the response; absent → `'standard'`. */
   serviceTier?: ServiceTier
-  /** Uncached, non-reasoning input tokens (after the last cache breakpoint). */
+  /**
+   * Uncached, non-reasoning input tokens (after the last cache breakpoint). Audio and image input that a normalizer counts in
+   * `audioInTokens` or `imageInTokens` must not also be here: the long-context threshold adds those fields to this one.
+   */
   inputTokens: number
   /**
    * Output/completion tokens EXCLUDING reasoning tokens (§5.5 invariant).

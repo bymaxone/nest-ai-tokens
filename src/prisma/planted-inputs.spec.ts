@@ -41,6 +41,10 @@ const OPTIONAL_NAMES = [
   'tierInputNanoUsdPerMillion',
   'tierOutputNanoUsdPerMillion',
   'serviceTier',
+  'provider',
+  'modelPrefix',
+  'operation',
+  'includeScheduled',
   'effectiveFrom',
   'extraUnits',
   'requestedModel',
@@ -168,6 +172,7 @@ const CALLS: Record<string, (s: PrismaAiTokensStore) => Promise<unknown>> = {
   balanceBreakdown: (s) => s.balanceBreakdown(WALLET, NOW),
   listEntries: (s) => s.listEntries(WALLET, {}),
   listEntriesWithoutFilter: (s) => s.listEntries(WALLET),
+  listPricesAt: (s) => s.listPricesAt({ at: NOW, includeScheduled: false, limit: 10 }),
   findDebitsBefore: (s) =>
     s.findDebitsBefore({ keyPrefixes: ['hold:'], olderThan: NOW, limit: 10 }),
   upsertBudget: (s) =>
@@ -245,6 +250,23 @@ const PLANTED: [name: string, key: string, value: unknown, shows: string][] = [
   ['query', 'isSystemCost', true, 'true'],
   ['sumCost', 'features', ['planted.feature'], 'planted.feature'],
   ['summarize', 'features', ['planted.feature'], 'planted.feature'],
+  ['listPricesAt', 'provider', 'planted-provider', 'planted-provider'],
+  ['listPricesAt', 'modelPrefix', 'planted-prefix', 'planted-prefix'],
+  ['listPricesAt', 'operation', 'planted-operation', 'planted-operation'],
+  ['listPricesAt', 'serviceTier', 'planted-tier', 'planted-tier'],
+  [
+    'listPricesAt',
+    'after',
+    {
+      provider: 'planted-after',
+      model: 'm',
+      operation: 'chat',
+      serviceTier: 'standard',
+      effectiveFrom: NOW,
+      id: 'x'
+    },
+    'planted-after'
+  ],
   ['findDebitsBefore', 'newerThan', new Date('2031-01-01T00:00:00.000Z'), '2031-01-01']
 ]
 
