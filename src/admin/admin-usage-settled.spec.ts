@@ -94,6 +94,6 @@ describe('the usage reads wait for the promise of a store through settled', () =
     const store: IAiTokensStore = { ...makeFullStore(), summarize }
     expect(await summarizeUsageSnapshot(context(store), ASK)).toHaveLength(1)
     expect(summarize).toHaveBeenCalledTimes(1)
-    expect(summarize).toHaveBeenCalledWith(expect.anything(), ['feature'])
+    expect(summarize).toHaveBeenCalledWith(expect.anything(), ['feature'], 1001)
   })
 })

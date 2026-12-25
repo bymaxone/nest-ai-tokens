@@ -250,7 +250,9 @@ export interface PriceView {
   readonly id: string
   readonly provider: string
   readonly model: string
+  /** The operation of the row. A row the host stored with another value is listed with that value. */
   readonly operation: AiOperation
+  /** The service tier of the row. A row the host stored with another value is listed with that value. */
   readonly serviceTier: ServiceTier
   readonly inputNanoUsdPerMillion: string
   readonly outputNanoUsdPerMillion: string

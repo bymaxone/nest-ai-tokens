@@ -269,6 +269,35 @@ describe.each(ZONES)('summarize on a database whose session zone is %s', (zone) 
     expect(canonical(sql)).toEqual(canonical(memory))
   })
 
+  /** Invariant: a limit returns exactly that many groups, the first in key order, for a plain key and for `tag`, where one record is several groups. */
+  it('returns exactly the limit when there are more groups than that', async () => {
+    const store = await seededStore(zone)
+    const filter = { tenantId: TENANT, ...WINDOW }
+    const weeks = await store.summarize(filter, ['week'])
+    expect(weeks.length).toBeGreaterThan(2)
+    const firstTwo = await store.summarize(filter, ['week'], 2)
+    expect(firstTwo.map((row) => row.group.week)).toEqual(
+      weeks.slice(0, 2).map((r) => r.group.week)
+    )
+    const oneTag = await store.summarize(filter, ['tag'], 1)
+    expect(oneTag.map((row) => row.group.tag)).toEqual(['alpha'])
+    expect(await store.summarize(filter, ['tag'], 5)).toHaveLength(2)
+    const [total] = await store.summarize(filter, [], 1)
+    expect(total?.records).toBe((await store.summarize(filter, []))[0]?.records)
+  })
+
+  /** Invariant: a limit that is not a positive safe integer is refused as a store error and never reaches the database. */
+  it('refuses a limit that is not a positive integer', async () => {
+    const store = await seededStore(zone)
+    const refused = await store.summarize({ tenantId: TENANT, ...WINDOW }, ['week'], 0).then(
+      () => undefined,
+      (error: unknown) => error
+    )
+    expect((refused as { getResponse: () => unknown }).getResponse()).toMatchObject({
+      error: { code: 'AI_TOKENS_STORE_ERROR' }
+    })
+  })
+
   /** Invariant: tag fans out per tag, the week starts on Monday, and sums past 2^53 stay exact. */
   it('keeps the tag, week, savings and large-sum figures', async () => {
     const store = await seededStore(zone)

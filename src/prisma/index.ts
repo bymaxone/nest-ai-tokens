@@ -90,6 +90,7 @@ import {
 } from './budget-statements'
 import type { ReportGroupBy } from '../server/interfaces/ledger-store.interface'
 import { join, sql } from './sql'
+import { lastHashSql } from './usage-chain-sql'
 import { mapUsageSummaryRow, usageSummarySql, type UsageSummaryRow } from './usage-summary-sql'
 import {
   clearEffectsOwedSql,
@@ -123,7 +124,12 @@ import {
   walletEntryWhere
 } from './adapter-sql'
 import { budgetsByTenantSql } from './budget-list-sql'
-import { priceListSql } from './price-list-sql'
+import {
+  mapPricedModelRow,
+  priceListSql,
+  pricedModelsSql,
+  type PricedModelRow
+} from './price-list-sql'
 import { mapBudgetRow, mapBudgetWindowRow, upsertBudgetSql } from './budget-rows'
 import {
   balanceAtSql,
@@ -311,8 +317,12 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     }
   }
 
-  async summarize(filter: LedgerFilter, groupBy: ReportGroupBy[]): Promise<UsageSummary[]> {
-    const rows = await this.prisma.query<UsageSummaryRow[]>(usageSummarySql(filter, groupBy))
+  async summarize(
+    filter: LedgerFilter,
+    groupBy: ReportGroupBy[],
+    limit?: number
+  ): Promise<UsageSummary[]> {
+    const rows = await this.prisma.query<UsageSummaryRow[]>(usageSummarySql(filter, groupBy, limit))
     return rows.map((row) => mapUsageSummaryRow(row, groupBy))
   }
 
@@ -392,16 +402,9 @@ export class PrismaAiTokensStore implements IAiTokensStore {
   }
 
   async listModels(provider: ProviderId): Promise<PricedModel[]> {
-    const rows = await this.prisma.query<
-      { model: string; operation: string; serviceTier: string }[]
-    >(sql`
-      SELECT DISTINCT "model", "operation", "serviceTier" FROM "ai_model_prices" WHERE "provider" = ${provider}
-    `)
-    return rows.map((row) => ({
-      model: row.model,
-      operation: row.operation as AiOperation,
-      serviceTier: row.serviceTier as ServiceTier
-    }))
+    return (await this.prisma.query<PricedModelRow[]>(pricedModelsSql(provider))).map(
+      mapPricedModelRow
+    )
   }
 
   /**
@@ -505,19 +508,9 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     return rows[0] === undefined ? null : mapUsageRow(rows[0])
   }
 
-  /**
-   * The tenant's last chain hash: the hash that no other record of the tenant names as its predecessor. The tail is
-   * found by the chain's own links and not by creation time, because rows stamped by different clocks (a database
-   * that changed the zone it stamps in) do not sort in the order they were written. Should the chain already have
-   * forked, the newest of the tails is taken, ties broken by id.
-   */
+  /** The tenant's last chain hash, found by the chain's own links ({@link lastHashSql}). */
   private async lastHashWithin(executor: SqlExecutor, tenantId: string): Promise<string | null> {
-    const rows = await executor.query<{ hash: string }[]>(sql`
-      SELECT r."hash" FROM "ai_usage_records" r
-      WHERE r."tenantId" = ${tenantId} AND r."hash" IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM "ai_usage_records" n WHERE n."tenantId" = ${tenantId} AND n."prevHash" = r."hash")
-      ORDER BY r."createdAt" DESC, r."id" DESC LIMIT 1
-    `)
+    const rows = await executor.query<{ hash: string }[]>(lastHashSql(tenantId))
     return rows[0]?.hash ?? null
   }
 

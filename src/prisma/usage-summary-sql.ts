@@ -65,9 +65,13 @@ function tokenAlias(category: TokenCategory): string {
 }
 
 /** The `GROUP BY` and `ORDER BY` over the aliases of the given dimensions, which are not empty. */
-function groupingOf(dimensions: readonly ReportGroupBy[]): Sql {
+function groupingOf(dimensions: readonly ReportGroupBy[], limit: number | undefined): Sql {
   const aliases = identifiers(dimensions.map(groupAlias))
-  return sql`GROUP BY ${aliases} ORDER BY ${aliases}`
+  const grouped = sql`GROUP BY ${aliases} ORDER BY ${aliases}`
+  if (limit === undefined) return grouped
+  if (!Number.isSafeInteger(limit) || limit < 1)
+    throw new AiTokensException('AI_TOKENS_STORE_ERROR', undefined, {})
+  return sql`${grouped} LIMIT ${limit}`
 }
 
 /**
@@ -87,9 +91,16 @@ export function distinctGroups(groupBy: readonly ReportGroupBy[]): ReportGroupBy
  *
  * @param filter The ledger filter; its tenant is always part of the `WHERE`.
  * @param groupBy The dimensions to group by.
+ * @param limit At most this many groups, the first in key order, bound as a value; it has no effect on a grand total.
  * @returns The statement.
+ * @throws {AiTokensException} `AI_TOKENS_STORE_ERROR`, the code a statement the database refuses is answered with, for a limit that is not a
+ * positive safe integer.
  */
-export function usageSummarySql(filter: LedgerFilter, groupBy: readonly ReportGroupBy[]): Sql {
+export function usageSummarySql(
+  filter: LedgerFilter,
+  groupBy: readonly ReportGroupBy[],
+  limit?: number
+): Sql {
   const dimensions = distinctGroups(groupBy)
   const keys = dimensions.map(
     (dimension) => sql`${GROUP_EXPRESSIONS[dimension]} AS ${identifier(groupAlias(dimension))}`
@@ -110,7 +121,8 @@ export function usageSummarySql(filter: LedgerFilter, groupBy: readonly ReportGr
   const fanOut = dimensions.includes('tag')
     ? sql`CROSS JOIN LATERAL unnest("matched"."tags") AS "fan"("tag")`
     : empty
-  const grouping = dimensions.length === 0 ? sql`HAVING COUNT(*) > 0` : groupingOf(dimensions)
+  const grouping =
+    dimensions.length === 0 ? sql`HAVING COUNT(*) > 0` : groupingOf(dimensions, limit)
   return sql`
       SELECT ${join([...keys, ...totals], ', ')}
       FROM (

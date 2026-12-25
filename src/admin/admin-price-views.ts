@@ -4,12 +4,15 @@
  * @layer admin
  */
 
-import { AI_OPERATIONS, SERVICE_TIERS } from '@bymax-one/nest-ai-tokens'
-import type { PriceListCursor, PriceVersion } from '@bymax-one/nest-ai-tokens'
+import type {
+  AiOperation,
+  PriceListCursor,
+  PriceVersion,
+  ServiceTier
+} from '@bymax-one/nest-ai-tokens'
 import { invalidCursor } from './admin-cursor'
 import { isStorableInstant } from './admin-validation'
 import { nanoUsdText } from './admin-money'
-import { oneOf } from './admin-usage-query'
 import type { PriceView } from './admin-views.types'
 
 function optionalRate(rate: bigint | undefined): string | null {
@@ -79,7 +82,8 @@ export function pricePosition(row: PriceVersion, at: Date): string[] {
  *
  * @param position The values of a decoded cursor.
  * @returns The key to resume after, and the instant the earlier page was judged at.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `cursor` when it does not hold what {@link pricePosition} writes.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming `cursor` when it does not hold what {@link pricePosition} writes. The
+ * operation and the tier are read as text, like the provider and the model, because a row may hold a value outside the enums.
  */
 export function priceAfter(position: readonly string[]): { after: PriceListCursor; at: Date } {
   if (position.length !== 7) throw invalidCursor()
@@ -98,8 +102,10 @@ export function priceAfter(position: readonly string[]): { after: PriceListCurso
     after: {
       provider,
       model,
-      operation: oneOf('cursor', operation, AI_OPERATIONS),
-      serviceTier: oneOf('cursor', serviceTier, SERVICE_TIERS),
+      // The two casts assert the enum types for a cursor: a row the host stored with another tier or operation is listed with
+      // that value, so its cursor must read it back. The values are only ever bound as query parameters, never written into SQL text.
+      operation: operation as AiOperation,
+      serviceTier: serviceTier as ServiceTier,
       effectiveFrom: from,
       id
     },

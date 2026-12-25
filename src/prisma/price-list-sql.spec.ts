@@ -4,7 +4,12 @@
  * @layer prisma
  */
 
-import { modelPrefixPattern, priceListSql } from './price-list-sql'
+import {
+  mapPricedModelRow,
+  modelPrefixPattern,
+  priceListSql,
+  pricedModelsSql
+} from './price-list-sql'
 
 const AT = new Date('2026-12-01T00:00:00.000Z')
 const FROM = new Date('2026-06-01T00:00:00.000Z')
@@ -95,5 +100,28 @@ describe('priceListSql', () => {
       ') p WHERE ("provider", "model", "operation", "serviceTier", "effectiveFrom", "id") > ($'
     )
     expect(values.slice(-7)).toEqual(['openai', 'gpt-4o', 'chat', 'standard', FROM, 'p7', 2])
+  })
+})
+
+describe('pricedModelsSql', () => {
+  /** Invariant: the provider is bound as a value and the three columns that name a priced model are read once each. */
+  it('reads the distinct models of one provider with the provider bound', () => {
+    const { text, values } = pricedModelsSql('openai')
+    expect(values).toEqual(['openai'])
+    expect(text).toContain(
+      'SELECT DISTINCT "model", "operation", "serviceTier" FROM "ai_model_prices"'
+    )
+    expect(text).toContain('WHERE "provider" = $1')
+  })
+})
+
+describe('mapPricedModelRow', () => {
+  /** Invariant: a row's three columns become the three members of the model, unchanged. */
+  it('names the model, the operation and the service tier of the row', () => {
+    expect(mapPricedModelRow({ model: 'gpt-x', operation: 'chat', serviceTier: 'flex' })).toEqual({
+      model: 'gpt-x',
+      operation: 'chat',
+      serviceTier: 'flex'
+    })
   })
 })

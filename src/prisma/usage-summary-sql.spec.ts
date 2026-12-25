@@ -47,6 +47,40 @@ describe('usageSummarySql', () => {
     expect(text).not.toContain('AT TIME ZONE')
   })
 
+  /** Invariant: a limit is a bound value after the ordered groups, so the store returns the first groups in key order and no more. */
+  it('ends a grouped statement with a bound LIMIT when a limit is given', () => {
+    const { text, values } = usageSummarySql(FILTER, ['feature'], 11)
+    expect(text.trimEnd().endsWith(`ORDER BY "gfeature" LIMIT $${String(values.length)}`)).toBe(
+      true
+    )
+    expect(values[values.length - 1]).toBe(11)
+    expect(text).not.toContain('LIMIT 11')
+    expect(usageSummarySql(FILTER, ['feature']).text).not.toMatch(/LIMIT \$/)
+    expect(text.trimEnd()).toMatch(/LIMIT \$\d+$/)
+    expect(usageSummarySql(FILTER, ['feature'], undefined).values).toEqual(
+      usageSummarySql(FILTER, ['feature']).values
+    )
+  })
+
+  /** Invariant: the smallest limit, 1, and the largest safe one are taken, not refused. */
+  it.each([1, Number.MAX_SAFE_INTEGER])('takes the limit %p', (limit) => {
+    const { values } = usageSummarySql(FILTER, ['feature'], limit)
+    expect(values[values.length - 1]).toBe(limit)
+  })
+
+  /** Invariant: a grand total is one row at most, so a limit adds nothing to it. */
+  it('adds no LIMIT to the grand-total statement', () => {
+    expect(usageSummarySql(FILTER, [], 5).text).toBe(usageSummarySql(FILTER, []).text)
+  })
+
+  /** Invariant: a limit that is not a positive safe integer never reaches the database. */
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
+    'refuses the limit %p',
+    (limit) => {
+      expect(() => usageSummarySql(FILTER, ['feature'], limit)).toThrow(AiTokensException)
+    }
+  )
+
   /** Invariant: only a tag grouping fans a record out over its tags, and a record with none yields no row. */
   it('fans out over the tags only when grouping by tag', () => {
     expect(usageSummarySql(FILTER, ['feature']).text).not.toContain('unnest')

@@ -257,8 +257,6 @@ describe('listPrices', () => {
       encodeCursor(id, [...ok.slice(0, 6), '2026-01-01T00:00:00.000+02:00']),
       encodeCursor(id, [...ok.slice(0, 6), '']),
       encodeCursor(id, [...ok.slice(0, 6), '2026-13-01T00:00:00.000Z']),
-      encodeCursor(id, ['anthropic', 'claude-x', 'dance', 'standard', stamp, 'p', stamp]),
-      encodeCursor(id, ['anthropic', 'claude-x', 'chat', 'gold', stamp, 'p', stamp]),
       encodeCursor(queryId({ read: 'prices', includeScheduled: true }), ok),
       encodeCursor(
         queryId({ read: 'prices', includeScheduled: false, at: '2026-01-01T00:00:00.000Z' }),
@@ -406,5 +404,92 @@ describe('a row the views cannot map', () => {
       code: 'AI_TOKENS_STORE_UNAVAILABLE',
       details: { reason: 'failed' }
     })
+  })
+})
+
+/** A store whose `listPricesAt` pages by the key the way the Prisma store does: the rows after the cursor, in key order, at most `limit`. */
+function keyed(rows: PriceVersion[]): Fake {
+  const key = (row: PriceVersion): string[] => [
+    row.provider,
+    row.model,
+    row.operation,
+    row.serviceTier,
+    row.effectiveFrom.toISOString(),
+    row.id
+  ]
+  const order = (a: string[], b: string[]): number => {
+    for (let i = 0; i < a.length; i += 1) {
+      const x = a[i] ?? ''
+      const y = b[i] ?? ''
+      if (x !== y) return x < y ? -1 : 1
+    }
+    return 0
+  }
+  const sorted = [...rows].sort((a, b) => order(key(a), key(b)))
+  const methods: Record<string, jest.Mock> = {
+    listPricesAt: jest.fn((query: { limit: number; after?: PriceVersion }) => {
+      const after = query.after === undefined ? undefined : key(query.after)
+      const rest = after === undefined ? sorted : sorted.filter((r) => order(key(r), after) > 0)
+      return Promise.resolve(rest.slice(0, query.limit))
+    })
+  }
+  return { store: { ...makeFullStore(), ...methods }, methods, writes: () => 0 }
+}
+
+/** Every id a walk of `listPrices` lists, one row to a page. */
+async function walk(f: Fake): Promise<string[]> {
+  const ids: string[] = []
+  let cursor: string | null = null
+  for (let page = 0; page < 20; page += 1) {
+    const got = await listPrices(
+      context(f.store),
+      cursor === null ? { limit: 1 } : { limit: 1, cursor }
+    )
+    ids.push(...got.items.map((item) => item.id))
+    if (got.nextCursor === null) return ids
+    cursor = got.nextCursor
+  }
+  throw new Error('a walk that never ends')
+}
+
+describe('listPrices over rows a host stored with a value of its own', () => {
+  /** Invariant: a row the host stored with a tier or an operation outside the enums is listed once, and the rows after it are not lost. */
+  it.each([
+    ['tier', { serviceTier: 'priority-beta' }],
+    ['operation', { operation: 'dance' }]
+  ])('walks every row once with an off-enum %s', async (_name, over) => {
+    const f = keyed([
+      price('p1'),
+      price('p2', { model: 'm2', ...(over as Partial<PriceVersion>) }),
+      price('p3', { model: 'm3' }),
+      price('p4', { model: 'm4', ...(over as Partial<PriceVersion>) })
+    ])
+    expect(await walk(f)).toEqual(['p1', 'p2', 'p3', 'p4'])
+  })
+
+  /** Invariant: the view shows the value the host stored. */
+  it('lists the stored value of the tier and of the operation', async () => {
+    const f = keyed([price('p1', { serviceTier: 'priority-beta', operation: 'dance' } as never)])
+    const page = await listPrices(context(f.store), {})
+    expect(page.items[0]).toMatchObject({ serviceTier: 'priority-beta', operation: 'dance' })
+  })
+
+  /** Invariant: a hand-made cursor with a NUL or an oversized value in any of the four text fields is refused naming `cursor`. */
+  it.each([0, 1, 2, 3])('refuses a NUL and an oversized value in field %i', async (index) => {
+    const f = keyed([price('p1'), price('p2', { model: 'm2' })])
+    const first = await listPrices(context(f.store), { limit: 1 })
+    const id = queryId({ read: 'prices', includeScheduled: false })
+    const position = [...decodeCursor(first.nextCursor, id)]
+    const forged = (value: string): string => {
+      const made = [...position]
+      made[index] = value
+      return Buffer.from(JSON.stringify({ v: 1, q: id, k: made }), 'utf8').toString('base64url')
+    }
+    for (const cursor of [forged(`${position[index] ?? ''}\u0000`), forged('x'.repeat(5000))]) {
+      expect(await refusal(listPrices(context(f.store), { limit: 1, cursor }))).toMatchObject({
+        code: 'AI_TOKENS_INVALID_QUERY',
+        details: { argument: 'cursor' }
+      })
+    }
   })
 })

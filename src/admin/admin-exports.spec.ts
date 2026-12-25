@@ -591,7 +591,7 @@ describe('exportUsageSummary', () => {
     const store: IAiTokensStore = { ...makeFullStore(), summarize }
     await exportUsageSummary(context(store), hook(), ASK, 'csv', undefined)
     expect(summarize).toHaveBeenCalledTimes(1)
-    expect(summarize).toHaveBeenCalledWith(expect.anything(), ['feature'])
+    expect(summarize).toHaveBeenCalledWith(expect.anything(), ['feature'], 1001)
   })
 
   /** Two dimensions give two text columns in the order asked for. */
