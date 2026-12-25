@@ -83,7 +83,7 @@ function recordingStore(
 /** Both modules over a store that records its writes and window reads, with `tweak` replacing members of it. */
 async function boot(
   tweak: Record<string, unknown> = {},
-  options: { budgets?: boolean; timeoutMs?: number; throwing?: boolean } = {}
+  options: { budgets?: boolean; timeoutMs?: number; throwing?: boolean; wallets?: bigint } = {}
 ): Promise<Harness> {
   const later: Record<string, unknown> = {}
   const writes: string[] = []
@@ -107,6 +107,9 @@ async function boot(
           throw new Error('unused')
         },
         ...(options.budgets === false ? {} : { budgets: {} }),
+        ...(options.wallets === undefined
+          ? {}
+          : { wallets: { creditRateNanoUsd: options.wallets } }),
         events: { sink }
       }),
       BymaxAiTokensAdminModule.forRoot(
@@ -133,7 +136,7 @@ function save(over: Record<string, unknown> = {}): Record<string, unknown> {
   const base: Record<string, unknown> = {
     tenantId: 't1',
     scope: { type: 'user', id: 'u1' },
-    limit: { nanoUsd: '10000000000' },
+    limit: { amount: { nanoUsd: '10000000000' } },
     window: 'day',
     actor: 'op-1',
     ...over
@@ -178,7 +181,7 @@ describe('budget actions: upsertBudget', () => {
       save({
         id: 'b-1',
         features: ['chat'],
-        limit: { nanoUsd: '5', tokens: 9, count: 3 },
+        limit: { amount: { nanoUsd: '5' }, tokens: 9, count: 3 },
         anchorAt: anchor,
         expiresAt: new Date('2099-01-01T00:00:00.000Z'),
         softThresholds: [0.9],
@@ -227,10 +230,36 @@ describe('budget actions: upsertBudget', () => {
     expect(writes).toEqual([])
   })
 
+  /** A cap written in credits is converted at the module's rate, as a grant is, and the view shows both figures. */
+  it('reads a cap written in credits at the rate of the wallets', async () => {
+    const { actions } = await boot({}, { wallets: 1_000_000n })
+    const view = await actions.upsertBudget(save({ limit: { amount: { credits: '12.5' } } }))
+    expect(view.limit).toMatchObject({ nanoUsd: '12500000', credits: '12.500000' })
+  })
+
+  /** With wallets off a credit is worth nothing the module knows, so a cap in credits is refused and one in nano-USD is kept. */
+  it('refuses a cap in credits while wallets are off and keeps one in nano-USD', async () => {
+    const { actions, writes } = await boot()
+    const error = await refused(actions.upsertBudget(save({ limit: { amount: { credits: '1' } } })))
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'limit.amount' })
+    expect(writes).toEqual([])
+    const view = await actions.upsertBudget(save({ limit: { amount: { nanoUsd: '7' } } }))
+    expect(view.limit).toMatchObject({ nanoUsd: '7', credits: null })
+  })
+
+  /** A cap of zero credits is a hard block too. */
+  it('keeps a cap of zero written in credits', async () => {
+    const { actions } = await boot({}, { wallets: 1_000_000n })
+    const view = await actions.upsertBudget(save({ limit: { amount: { credits: '0' } } }))
+    expect(view.limit).toMatchObject({ nanoUsd: '0', credits: '0.000000' })
+  })
+
   /** A zero cap is a hard block, never an absent one. */
   it('keeps a limit of zero', async () => {
     const { actions } = await boot()
-    const view = await actions.upsertBudget(save({ limit: { nanoUsd: '0', tokens: 0 } }))
+    const view = await actions.upsertBudget(
+      save({ limit: { amount: { nanoUsd: '0' }, tokens: 0 } })
+    )
     expect(view.limit).toMatchObject({ nanoUsd: '0', tokens: 0, count: null })
   })
 
@@ -265,9 +294,22 @@ describe('budget actions: upsertBudget', () => {
     ['a limit that is text', { limit: 'x' }, 'limit'],
     ['a scope that is null', { scope: null }, 'scope'],
     ['a custom window that is a list', { window: [] }, 'window'],
-    ['a limit with another member', { limit: { nanoUsd: '1', credits: '1' } }, 'limit'],
-    ['a negative nano-USD cap', { limit: { nanoUsd: '-1' } }, 'limit.nanoUsd'],
-    ['a cap written as a number', { limit: { nanoUsd: 5 } }, 'limit.nanoUsd'],
+    ['a limit with another member', { limit: { amount: { nanoUsd: '1' }, cap: 1 } }, 'limit'],
+    ['the old nanoUsd member of a limit', { limit: { nanoUsd: '1' } }, 'limit'],
+    ['a negative cap', { limit: { amount: { nanoUsd: '-1' } } }, 'limit.amount'],
+    ['a negative cap written in credits', { limit: { amount: { credits: '-1' } } }, 'limit.amount'],
+    ['a cap written as a number', { limit: { amount: 5 } }, 'limit.amount'],
+    [
+      'an amount with both members',
+      { limit: { amount: { nanoUsd: '1', credits: '1' } } },
+      'limit.amount'
+    ],
+    ['an amount number inside nanoUsd', { limit: { amount: { nanoUsd: 5 } } }, 'limit.amount'],
+    [
+      'a cap in credits that is not a whole nano-USD',
+      { limit: { amount: { credits: '0.0000001' } } },
+      'limit.amount'
+    ],
     ['a fractional token cap', { limit: { tokens: 1.5 } }, 'limit.tokens'],
     ['a negative count cap', { limit: { count: -1 } }, 'limit.count'],
     ['a count cap above the Int column', { limit: { count: 2_147_483_648 } }, 'limit.count'],
@@ -359,7 +401,11 @@ describe('budget actions: a cap of 0', () => {
 
   it.each([
     ['a count cap of 0 under policy block', { limit: { count: 0 }, policy: 'block' }, false],
-    ['a cost cap of 0 under policy block', { limit: { nanoUsd: '0' }, policy: 'block' }, false],
+    [
+      'a cost cap of 0 under policy block',
+      { limit: { amount: { nanoUsd: '0' } }, policy: 'block' },
+      false
+    ],
     ['a count cap of 0 under policy allow', { limit: { count: 0 }, policy: 'allow' }, true],
     ['a count cap of 0 under policy throttle', { limit: { count: 0 }, policy: 'throttle' }, true]
   ])('%s: a call that spends is admitted: %s', async (_name, over, expected) => {
@@ -367,7 +413,7 @@ describe('budget actions: a cap of 0', () => {
   })
 
   it('does not refuse a call that spends nothing in the dimension capped at 0', async () => {
-    const over = { limit: { nanoUsd: '0' }, policy: 'block' }
+    const over = { limit: { amount: { nanoUsd: '0' } }, policy: 'block' }
     expect(await admitted(over, { nanoUsd: 0n, tokens: 1, count: 1 })).toBe(true)
   })
 })
@@ -561,7 +607,7 @@ describe('budget actions: rotateBudgetWindow', () => {
     async function spent(window: 'day' | 'month', now: Date, spentAt: Date): Promise<Harness> {
       const harness = await boot()
       await harness.actions.upsertBudget(
-        save({ id: 'b-1', window, limit: { nanoUsd: '100' }, policy: 'block' })
+        save({ id: 'b-1', window, limit: { amount: { nanoUsd: '100' } }, policy: 'block' })
       )
       const context = Reflect.get(harness.actions, 'budget') as { read: object }
       Reflect.set(context.read, 'now', () => new Date(now))

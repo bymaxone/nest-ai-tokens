@@ -1,37 +1,52 @@
 /**
  * @fileoverview The views of the usage reads. Money is written by {@link nanoUsdText} only and an instant is its ISO text. A record view
- * leaves out the idempotency key, the request id and the hash chain, which name no business fact and reach no screen.
+ * leaves out the idempotency key, the request id, the correlation id and the hash chain, which name no business fact and reach no screen.
  * @layer admin
  */
 
 import type { UsageRecord, UsageSummary } from '@bymax-one/nest-ai-tokens'
-import { nanoUsdText } from './admin-money'
+import { creditsText, nanoUsdText } from './admin-money'
+import type { CreditFormat } from './admin-reads-common'
 import type { UsageGroupView, UsageRecordView, UsageTotalsView } from './admin-views.types'
 
-/** What `summarize` answers for a filter that matches nothing: no row. */
-const EMPTY_TOTALS: UsageTotalsView = {
-  calls: 0,
-  totalTokens: 0,
-  rawCostNanoUsd: '0',
-  surchargeNanoUsd: '0',
-  billedCostNanoUsd: '0',
-  cacheSavingsNanoUsd: '0'
+/** The billed cost in credits, or `null` while wallets are off and a credit has no value. */
+function billedCredits(nanoUsd: bigint, format: CreditFormat | undefined): string | null {
+  return format === undefined ? null : creditsText(nanoUsd, format.rate, format.decimals)
 }
 
 /**
  * The totals of one summary row.
  *
  * @param row A row of the store's summary, or `undefined` when the filter matched nothing.
+ * @param format The credit figures, or `undefined` while wallets are off.
  * @returns The totals; all zero for no row.
  */
-export function totalsView(row: UsageSummary | undefined): UsageTotalsView {
-  if (row === undefined) return EMPTY_TOTALS
+export function totalsView(
+  row: UsageSummary | undefined,
+  format: CreditFormat | undefined
+): UsageTotalsView {
+  if (row === undefined) {
+    return {
+      calls: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      rawCostNanoUsd: '0',
+      surchargeNanoUsd: '0',
+      billedCostNanoUsd: '0',
+      billedCostCredits: billedCredits(0n, format),
+      cacheSavingsNanoUsd: '0'
+    }
+  }
   return {
     calls: row.records,
+    inputTokens: row.tokens.input,
+    outputTokens: row.tokens.output,
     totalTokens: row.totalTokens,
     rawCostNanoUsd: nanoUsdText(row.rawCostNanoUsd),
     surchargeNanoUsd: nanoUsdText(row.surchargeNanoUsd),
     billedCostNanoUsd: nanoUsdText(row.billedCostNanoUsd),
+    billedCostCredits: billedCredits(row.billedCostNanoUsd, format),
     cacheSavingsNanoUsd: nanoUsdText(row.cacheSavingsNanoUsd)
   }
 }
@@ -42,16 +57,18 @@ export function totalsView(row: UsageSummary | undefined): UsageTotalsView {
  * @param row A row of the store's summary.
  * @param key The value of each dimension asked for, in the order asked.
  * @param dimensions The dimensions asked for.
+ * @param format The credit figures, or `undefined` while wallets are off.
  * @returns The view; only the dimensions asked for are copied from the store's group.
  */
 export function groupView(
   row: UsageSummary,
   key: readonly string[],
-  dimensions: readonly string[]
+  dimensions: readonly string[],
+  format: CreditFormat | undefined
 ): UsageGroupView {
   return {
     group: Object.fromEntries(dimensions.map((dimension, index) => [dimension, key[index] ?? ''])),
-    ...totalsView(row)
+    ...totalsView(row, format)
   }
 }
 
@@ -106,7 +123,6 @@ export function recordView(record: UsageRecord): UsageRecordView {
     status: record.status,
     reversedByRecordId: orNull(record.reversedByRecordId),
     reversesRecordId: orNull(record.reversesRecordId),
-    correlationId: orNull(record.correlationId),
     isSystemCost: record.isSystemCost,
     systemCostCategory: orNull(record.systemCostCategory),
     enforced: record.enforced

@@ -74,7 +74,9 @@ interface Harness {
 }
 
 /** Both modules over a counting store, with an event sink that keeps every audit event, or throws on it. */
-async function boot(options: { wallets?: boolean; throwing?: boolean } = {}): Promise<Harness> {
+async function boot(
+  options: { wallets?: boolean; throwing?: boolean; rate?: bigint } = {}
+): Promise<Harness> {
   const { store, calls } = counted()
   const audits: AiTokensEvent[] = []
   const rejected: string[] = []
@@ -94,7 +96,9 @@ async function boot(options: { wallets?: boolean; throwing?: boolean } = {}): Pr
         scopeResolver: (): never => {
           throw new Error('unused')
         },
-        ...(options.wallets === false ? {} : { wallets: { creditRateNanoUsd: 1_000_000n } }),
+        ...(options.wallets === false
+          ? {}
+          : { wallets: { creditRateNanoUsd: options.rate ?? 1_000_000n } }),
         events: { sink }
       }),
       BymaxAiTokensAdminModule.forRoot()
@@ -373,6 +377,17 @@ describe('grantCredits', () => {
     const { actions } = await boot()
     const view = await actions.grantCredits(grant({ amount: { credits: '2.5' } }))
     expect(view).toMatchObject({ amountNanoUsd: '2500000' })
+  })
+
+  /** At one credit per USD a credit is 1e9 nano-USD: a written fraction lands exactly, and one that falls between two nano-USD is refused. */
+  it('reads credits at a rate of 1e9 exactly and refuses a fraction below one nano-USD', async () => {
+    const { actions } = await boot({ rate: 1_000_000_000n })
+    const view = await actions.grantCredits(grant({ amount: { credits: '12.5' } }))
+    expect(view.amountNanoUsd).toBe('12500000000')
+    const error = await actions
+      .grantCredits(grant({ amount: { credits: '0.0000000001' }, idempotencyKey: 'g-2' }))
+      .catch((e: unknown): unknown => e)
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'amount' })
   })
 
   /** The reason reaches the service trimmed. */
