@@ -152,8 +152,17 @@ export interface ILedgerStore {
    * dimensions, computed in the store (the official Prisma adapter uses SQL). A
    * store that omits it falls back to `UsageReportService`'s documented
    * query-and-aggregate-in-memory path, capped at `reporting.maxExportRows`.
+   *
+   * `limit` asks for at most that many groups. A store that ignores it stays correct: the caller counts the groups it gets. With an empty
+   * `groupBy` it has no effect. Which groups come back when there are more than `limit` is not specified, so a caller must read a full
+   * answer as "too many groups" and never as a page. The official Prisma adapter answers `AI_TOKENS_STORE_ERROR` for a `limit` that is not
+   * a positive safe integer, as it does for any statement its database refuses.
    */
-  summarize?(filter: LedgerFilter, groupBy: ReportGroupBy[]): Promise<UsageSummary[]>
+  summarize?(
+    filter: LedgerFilter,
+    groupBy: ReportGroupBy[],
+    limit?: number
+  ): Promise<UsageSummary[]>
   /**
    * The last posted record's hash for a tenant (hash-chain continuation, §8.6).
    * The chain is serialized per tenant: the official Prisma adapter takes a

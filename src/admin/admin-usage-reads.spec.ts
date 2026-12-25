@@ -162,7 +162,7 @@ describe('summarizeUsage', () => {
     })
     expect(page.nextCursor).toBeNull()
     expect(f.methods.summarize).toHaveBeenCalledTimes(2)
-    expect(f.methods.summarize).toHaveBeenNthCalledWith(1, expect.anything(), ['feature'])
+    expect(f.methods.summarize).toHaveBeenNthCalledWith(1, expect.anything(), ['feature'], 1001)
     expect(f.methods.summarize).toHaveBeenNthCalledWith(2, expect.anything(), [])
   })
 
@@ -420,6 +420,14 @@ describe('summarizeUsage', () => {
       details: { argument: 'groupBy' }
     })
     await expect(summarizeUsage(context(f.store, 3), args())).resolves.toBeDefined()
+  })
+
+  /** The ceiling is asked of the store as one group more, and a refusal costs no second aggregate. */
+  it('asks for maxGroups + 1 groups and refuses before the grand total is read', async () => {
+    const f = fake()
+    await refusal(summarizeUsage(context(f.store, 2), args()))
+    expect(f.methods.summarize).toHaveBeenCalledTimes(1)
+    expect(f.methods.summarize).toHaveBeenCalledWith(expect.anything(), ['feature'], 3)
   })
 
   /** Every argument that does not hold is refused naming itself. */

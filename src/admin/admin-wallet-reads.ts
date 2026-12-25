@@ -114,7 +114,7 @@ export async function listWallets(
 }
 
 /**
- * One page of the wallets of every tenant. The one read that names no tenant; it is a method of its own so that no route reaches it by
+ * One page of the wallets of every tenant. The one wallet read that names no tenant; it is a method of its own so that no route reaches it by
  * leaving a parameter out.
  *
  * @param context The context of the read.

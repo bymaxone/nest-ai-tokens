@@ -317,8 +317,12 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     }
   }
 
-  async summarize(filter: LedgerFilter, groupBy: ReportGroupBy[]): Promise<UsageSummary[]> {
-    const rows = await this.prisma.query<UsageSummaryRow[]>(usageSummarySql(filter, groupBy))
+  async summarize(
+    filter: LedgerFilter,
+    groupBy: ReportGroupBy[],
+    limit?: number
+  ): Promise<UsageSummary[]> {
+    const rows = await this.prisma.query<UsageSummaryRow[]>(usageSummarySql(filter, groupBy, limit))
     return rows.map((row) => mapUsageSummaryRow(row, groupBy))
   }
 

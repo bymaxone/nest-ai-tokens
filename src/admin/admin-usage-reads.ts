@@ -2,7 +2,9 @@
  * @fileoverview The usage reads of the admin layer: a summary of one tenant's usage grouped by one or two dimensions, and one usage record.
  * A read never writes and never falls back to another store method when one is missing. A summary needs both ends of its window, so that
  * no read aggregates the whole ledger; it refuses, and does not cut, a result that holds more groups than `maxGroups`.
- * Known limit: the store computes every group before that count, so the time limit and the filter are what bound the work.
+ * The read asks the store for at most `maxGroups + 1` groups and refuses when it gets more than `maxGroups`, so it never holds more than that.
+ * Known limit: the limit bounds the groups the store returns; the database may still read every matching record, so the filter, the window
+ * and the time limit are what bound the scan.
  * @layer admin
  */
 
@@ -159,19 +161,30 @@ interface Answer {
   readonly total: UsageSummary | undefined
 }
 
-/** Every group the store answers, ranked. A figure or a list that is not what the port promises fails inside the bound of the read, and is a store failure. */
-async function groupsOf(summarize: Summarize, query: SummaryQuery): Promise<Ranked[]> {
-  const rows = await settled(summarize(query.filter, query.dimensions))
+/**
+ * Every group the store answers, ranked, asking for one group more than `maxGroups` so that the refusal needs no more than that. A store that
+ * ignores the limit answers every group and is refused by the same count. A figure or a list that is not what the port promises fails inside
+ * the bound of the read, and is a store failure.
+ */
+async function groupsOf(
+  context: AdminReadContext,
+  summarize: Summarize,
+  query: SummaryQuery
+): Promise<Ranked[]> {
+  const { maxGroups } = context.bounds
+  const rows = await settled(summarize(query.filter, query.dimensions, maxGroups + 1))
+  if (rows.length > maxGroups) throw exceeded('groupBy')
   return rank(rows, query.dimensions, query.measure)
 }
 
 /** What the store answers: every group ranked, and the grand-total row. */
 async function answer(
+  context: AdminReadContext,
   summarize: Summarize,
   query: SummaryQuery,
   stop: AbortSignal
 ): Promise<Answer> {
-  const ranked = await groupsOf(summarize, query)
+  const ranked = await groupsOf(context, summarize, query)
   stop.throwIfAborted()
   const totals = await settled(summarize(query.filter, []))
   return { ranked, total: totals[0] }
@@ -179,7 +192,8 @@ async function answer(
 
 /**
  * One page of the usage of one tenant in a window, grouped by one or two dimensions and ordered by a measure, largest first. The totals
- * are those of the whole filter and not of the page.
+ * are those of the whole filter and not of the page. The store is asked for at most `maxGroups + 1` groups, so the read never holds more.
+ * Known limit: that bounds the groups returned, not what the database reads, which may be every matching record.
  *
  * @param context The context of the read.
  * @param given `tenantId`, `from`, `to`, `groupBy`, and optionally `scope`, `filters`, `orderBy`, `limit`, `cursor` and `signal`.
@@ -194,7 +208,7 @@ export async function summarizeUsage(
   const query = summaryQuery(context, given)
   const summarize = requireMethod(context.store, 'summarize')
   return bounded(context, query.signal, async (stop) =>
-    pageOf(context, query, await answer(summarize, query, stop))
+    pageOf(context, query, await answer(context, summarize, query, stop))
   )
 }
 
@@ -218,8 +232,7 @@ export async function summarizeUsageSnapshot(
   })
   const summarize = requireMethod(context.store, 'summarize')
   return bounded(context, query.signal, async () => {
-    const ranked = await groupsOf(summarize, query)
-    if (ranked.length > context.bounds.maxGroups) throw exceeded('groupBy')
+    const ranked = await groupsOf(context, summarize, query)
     return ranked.map((entry) =>
       groupView(entry.row, entry.key, query.dimensions, creditFormatOf(context))
     )
@@ -232,7 +245,6 @@ function pageOf(
   query: SummaryQuery,
   { ranked, total }: Answer
 ): UsageSummaryPage {
-  if (ranked.length > context.bounds.maxGroups) throw exceeded('groupBy')
   const format = creditFormatOf(context)
   const rest = after(ranked, query)
   const page = rest.slice(0, query.limit)
