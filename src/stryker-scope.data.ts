@@ -34,7 +34,7 @@ export const EXPECTED = {
     'src/observability/index.ts',
     'src/admin/index.ts'
   ],
-  shipped: 237
+  shipped: 238
 } as const
 
 /** The end-to-end suites that exercise the subpath of the end-to-end-owned files. */

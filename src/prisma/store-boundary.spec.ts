@@ -131,6 +131,7 @@ const CALLS: Record<string, (store: PrismaAiTokensStore) => Promise<unknown>> = 
   listByTenant: (s) =>
     s.listByTenant({ tenantId: TENANT, includeExpired: true, now: NOW, limit: 10 }),
   listWallets: (s) => s.listWallets({ tenantId: TENANT, limit: 10, now: NOW }),
+  listPricesAt: (s) => s.listPricesAt({ at: NOW, includeScheduled: true, limit: 10 }),
   findMatching: (s) => s.findMatching(TENANT, USER_SCOPE),
   conditionalConsume: (s) => s.conditionalConsume('b1', NOW, DELTA, { nanoUsd: 10n }),
   adjustWindow: (s) => s.adjustWindow('b1', NOW, DELTA),

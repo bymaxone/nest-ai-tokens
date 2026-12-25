@@ -11,6 +11,8 @@ import type { PrismaRawClient } from './raw-client'
 import { budgetsByTenantSql } from './budget-list-sql'
 import { walletEntriesAfterSql, walletHeldSql } from './wallet-reads-sql'
 import { walletOverviewSql } from './wallet-overview-sql'
+import { priceListSql } from './price-list-sql'
+import { priceRow } from '../../test/fakes/prisma-rows'
 
 const REF = { tenantId: 't1', ownerType: 'user', ownerId: 'u1' } as const
 
@@ -200,5 +202,24 @@ describe('listWallets and listByTenant', () => {
       mappedBudgets()
     )
     expect(sent[0]?.text).toBe(budgetsByTenantSql(query).text)
+  })
+})
+
+describe('listPricesAt', () => {
+  const AT = new Date('2026-12-24T00:00:00.000Z')
+
+  /** Invariant: the store sends the statement of the query and maps each price row, a null column to an absent field. */
+  it('sends the price listing statement and maps the rows', async () => {
+    const { client, sent } = clientAnswering([
+      priceRow({ id: 'p1', model: 'gpt-4o', tierThresholdTokens: null }),
+      priceRow({ id: 'p2', model: 'gpt-5' })
+    ])
+    const query = { at: AT, modelPrefix: 'gpt', includeScheduled: true, limit: 3 }
+    const rows = await new PrismaAiTokensStore(client).listPricesAt(query)
+    expect(rows.map((row) => row.id)).toEqual(['p1', 'p2'])
+    expect(rows[0]).not.toHaveProperty('tierThresholdTokens')
+    expect(rows[1]?.tierThresholdTokens).toBe(200_000)
+    expect(sent[0]?.text).toBe(priceListSql(query).text)
+    expect(sent[0]?.values).toContain('gpt%')
   })
 })

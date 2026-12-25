@@ -1,20 +1,17 @@
 /**
- * @fileoverview `PrismaAiTokensStore` — the official PostgreSQL adapter (spec
- * §15.1–15.3). It implements the ledger + pricing halves of `IAiTokensStore`
- * against any Prisma client with the raw-query members of `PrismaRawClient`, talking to
- * PostgreSQL EXCLUSIVELY through PARAMETERIZED raw SQL (`$queryRawUnsafe`/
- * `$executeRawUnsafe`/`$transaction`) so it never depends on generated model delegates
- * or on Prisma's runtime, and stays valid against the host's schema and generator.
- * Column identifiers are checked constants (never interpolated from input) and
- * every value is a bound parameter, so the raw SQL is injection-safe (see `./sql`). Money is
- * `BIGINT` nano-USD; `unitRates` round-trip as JSON of decimal strings; the
- * `markupMultiplier` `Decimal(10,4)` maps to a `number` at the boundary (exact by
- * the 4-dp rule, §7.2). Store errors map to the domain catalog (§15.2); a payload
- * hash mismatch on the `(tenantId, idempotencyKey)` unique index becomes the
- * exactly-once conflict, and unknown driver errors become `AI_TOKENS_STORE_ERROR`
- * (connection details are never leaked). Row shapes, mappers, and SQL builders live
- * in `./adapter-sql`; the wallet/budget halves use the same conditional-write
- * discipline as the ledger half (§9.4, §10.8).
+ * @fileoverview `PrismaAiTokensStore` — the official PostgreSQL adapter (spec §15.1–15.3). It
+ * implements the ledger + pricing halves of `IAiTokensStore` against any Prisma client with the
+ * raw-query members of `PrismaRawClient`, talking to PostgreSQL EXCLUSIVELY through PARAMETERIZED
+ * raw SQL (`$queryRawUnsafe`/`$executeRawUnsafe`/`$transaction`) so it never depends on generated
+ * model delegates or on Prisma's runtime, and stays valid against the host's schema and generator.
+ * Column identifiers are checked constants (never interpolated from input) and every value is a
+ * bound parameter, so the raw SQL is injection-safe (see `./sql`). Money is `BIGINT` nano-USD;
+ * `unitRates` round-trip as JSON of decimal strings; the `markupMultiplier` `Decimal(10,4)` maps to
+ * a `number` at the boundary (exact by the 4-dp rule, §7.2). Store errors map to the domain catalog
+ * (§15.2); a payload hash mismatch on the `(tenantId, idempotencyKey)` unique index becomes the
+ * exactly-once conflict, and unknown driver errors become `AI_TOKENS_STORE_ERROR` (connection
+ * details are never leaked). Row shapes, mappers, and SQL builders live in `./adapter-sql`; the
+ * wallet/budget halves use the same conditional-write discipline as the ledger half (§9.4, §10.8).
  * @layer prisma
  */
 
@@ -55,6 +52,7 @@ import type {
   OwedEffects,
   OwedEffectsMarker,
   PricedModel,
+  PriceListQuery,
   PriceUpsertDecision,
   WalletDebit,
   WalletDebitQuery,
@@ -125,6 +123,7 @@ import {
   walletEntryWhere
 } from './adapter-sql'
 import { budgetsByTenantSql } from './budget-list-sql'
+import { priceListSql } from './price-list-sql'
 import { mapBudgetRow, mapBudgetWindowRow, upsertBudgetSql } from './budget-rows'
 import {
   balanceAtSql,
@@ -374,6 +373,10 @@ export class PrismaAiTokensStore implements IAiTokensStore {
    */
   async seedPrice(input: NewPriceVersion): Promise<boolean> {
     return seedPriceWithin(this.prisma, input)
+  }
+
+  async listPricesAt(query: PriceListQuery): Promise<PriceVersion[]> {
+    return (await this.prisma.query<PriceRow[]>(priceListSql(query))).map(mapPriceRow)
   }
 
   async getPriceHistory(
