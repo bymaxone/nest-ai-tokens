@@ -153,6 +153,34 @@ describe('priceAuditDetails — the exact details of a change', () => {
     expect(rates.inputNanoUsdPerMillion).toBe('10')
   })
 
+  /** The tariff fields the rates do not hold: the tier threshold, `null` when absent, and every unit rate as decimal text. */
+  it('records the tier threshold and the unit rates, as a view of the price shows them', () => {
+    const plain = priceAuditDetails(row('x', NOW, null), plan, undefined)
+    expect(plain.tierThresholdTokens).toBeNull()
+    expect(plain.unitRates).toEqual({})
+    const given = {
+      ...row('x', NOW, null),
+      tierThresholdTokens: 200_000,
+      unitRates: { search: 5n }
+    }
+    const details = priceAuditDetails(given, plan, undefined)
+    expect(details.tierThresholdTokens).toBe(200_000)
+    expect(details.unitRates).toEqual({ search: '5' })
+  })
+
+  /** A unit named `__proto__` is an own key of the rates and stays one in the event: it never becomes a prototype. */
+  it('keeps a unit named __proto__ as an own key of the unit rates', () => {
+    const unitRates = JSON.parse('{"__proto__": 7, "search": 5}') as unknown as Record<
+      string,
+      bigint
+    >
+    Object.defineProperty(unitRates, '__proto__', { value: 7n, enumerable: true })
+    const given = { ...row('x', NOW, null), unitRates }
+    const recorded = priceAuditDetails(given, plan, undefined).unitRates as Record<string, string>
+    expect(Object.keys(recorded).sort()).toEqual(['__proto__', 'search'])
+    expect(Object.getPrototypeOf(recorded)).toBe(Object.prototype)
+  })
+
   /** A change without a reason carries no `reason` key at all. */
   it('leaves the reason key out when none was given', () => {
     expect('reason' in priceAuditDetails(row('x', NOW, null), plan, undefined)).toBe(false)

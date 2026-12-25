@@ -267,6 +267,8 @@ describe('PricingService.upsertPrice — the audit event', () => {
         closedPriceVersionIds: [first.id],
         replacedScheduledPriceVersionIds: [],
         rates: heard[1]?.details.rates,
+        tierThresholdTokens: null,
+        unitRates: {},
         reason: 'vendor increase'
       }
     })
@@ -275,6 +277,20 @@ describe('PricingService.upsertPrice — the audit event', () => {
       outputNanoUsdPerMillion: '4'
     })
     expect(heard[0]?.details.supersededPriceVersionId).toBeNull()
+  })
+
+  /** A price with a tier threshold and unit rates says so in the event: the audit trail holds the whole tariff. */
+  it('puts the tier threshold and the unit rates of the new price in the event', async () => {
+    const { service, heard } = build()
+    await service.upsertPrice({
+      ...price(10n),
+      tierThresholdTokens: 200_000,
+      unitRates: { web_search: 1_000n }
+    })
+    expect(heard[0]?.details).toMatchObject({
+      tierThresholdTokens: 200_000,
+      unitRates: { web_search: '1000' }
+    })
   })
 
   /** Every row the change ended or replaced is named, not just one. */

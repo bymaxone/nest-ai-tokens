@@ -422,6 +422,8 @@ export class PricingService implements OnModuleInit {
     for (const priced of models) {
       if (priced.operation !== operation || priced.serviceTier !== serviceTier) continue
       const candidate = normalizeModelId(priced.model)
+      // An id that normalizes to nothing (`models/`, `us.`) is a prefix of every model: only its exact id may use it.
+      if (candidate === '') continue
       if (normalizedModel.startsWith(candidate) && candidate.length > bestLength) {
         best = priced.model
         bestLength = candidate.length
