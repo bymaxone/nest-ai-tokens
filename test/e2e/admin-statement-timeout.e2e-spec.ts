@@ -69,41 +69,49 @@ async function runningReads(): Promise<{ running: number; waitingOnLock: number 
   return { running: rows[0]?.running ?? -1, waitingOnLock: rows[0]?.waiting ?? -1 }
 }
 
+/** Holds an ACCESS EXCLUSIVE lock on the wallets table from another connection until released. */
+function holdWalletsLock(): { taken: Promise<void>; release: () => void; done: Promise<void> } {
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let locked: () => void = () => undefined
+  const taken = new Promise<void>((resolve) => {
+    locked = resolve
+  })
+  const done = pg.prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRawUnsafe('LOCK TABLE "ai_wallets" IN ACCESS EXCLUSIVE MODE')
+      locked()
+      await held
+    },
+    { timeout: 120_000, maxWait: 30_000 }
+  )
+  return { taken, release, done }
+}
+
+/** Whether a backend is seen waiting on a lock for a statement that reads the wallets table. */
+async function sawReadWaiting(): Promise<boolean> {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    if ((await runningReads()).waitingOnLock > 0) return true
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  return false
+}
+
 describe('a statement held up by a lock, on a pool with a statement_timeout', () => {
   /** Invariant: the database ends the statement, the caller is told the store is unavailable, and nothing keeps running. */
   it('item 9: answers AI_TOKENS_STORE_UNAVAILABLE when the database ends the statement, and leaves no backend running it', async () => {
-    let release: () => void = () => undefined
-    const held = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    let locked: () => void = () => undefined
-    const lockTaken = new Promise<void>((resolve) => {
-      locked = resolve
-    })
-    const holder = pg.prisma.$transaction(
-      async (tx) => {
-        await tx.$executeRawUnsafe('LOCK TABLE "ai_wallets" IN ACCESS EXCLUSIVE MODE')
-        locked()
-        await held
-      },
-      { timeout: 120_000, maxWait: 30_000 }
-    )
+    const lock = holdWalletsLock()
     try {
-      await lockTaken
+      await lock.taken
       const startedAt = Date.now()
       const read = admin.listWallets({ tenantId: 'stmt' }).then(
         () => undefined,
         (error: unknown) => error as AiTokensException
       )
       // The read is waiting on the lock, inside the database, before the statement_timeout has ended it.
-      const sawWaiting = await (async (): Promise<boolean> => {
-        for (let attempt = 0; attempt < 20; attempt += 1) {
-          if ((await runningReads()).waitingOnLock > 0) return true
-          await new Promise((resolve) => setTimeout(resolve, 25))
-        }
-        return false
-      })()
-      expect(sawWaiting).toBe(true)
+      expect(await sawReadWaiting()).toBe(true)
 
       const failure = await read
       const elapsed = Date.now() - startedAt
@@ -119,8 +127,8 @@ describe('a statement held up by a lock, on a pool with a statement_timeout', ()
       ).toBeUndefined()
       expect(await runningReads()).toEqual({ running: 0, waitingOnLock: 0 })
     } finally {
-      release()
-      await holder
+      lock.release()
+      await lock.done
     }
   }, 60_000)
 })
