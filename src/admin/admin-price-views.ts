@@ -102,7 +102,7 @@ export function priceAfter(position: readonly string[]): { after: PriceListCurso
     after: {
       provider,
       model,
-      // The two casts are the only place the enum types are asserted: a row the host stored with another tier or operation is listed with
+      // The two casts assert the enum types for a cursor: a row the host stored with another tier or operation is listed with
       // that value, so its cursor must read it back. The values are only ever bound as query parameters, never written into SQL text.
       operation: operation as AiOperation,
       serviceTier: serviceTier as ServiceTier,

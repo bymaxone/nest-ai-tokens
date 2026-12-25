@@ -190,6 +190,20 @@ describe('encodeCursor and decodeCursor', () => {
     refused(() => encodeCursor(QUERY, ['m'.repeat(MAX_CURSOR_LENGTH)]))
   })
 
+  /** A lone surrogate is not text a database holds: it is refused in a forged cursor and when a cursor is made, and a valid pair is kept. */
+  it.each([
+    ['a high surrogate', '\ud800'],
+    ['a low surrogate', 'a\udfffb']
+  ])('refuses %s in a position', (_name, value) => {
+    refused(() => decodeCursor(forged({ v: 1, q: QUERY, k: ['k', value] }), QUERY))
+    refused(() => encodeCursor(QUERY, ['k', value]))
+  })
+
+  it('keeps a valid surrogate pair and U+FFFD in a position', () => {
+    const position = ['\u{1f600}', '\ufffd']
+    expect(decodeCursor(encodeCursor(QUERY, position), QUERY)).toEqual(position)
+  })
+
   /** A member named `__proto__` is an ordinary member of the text, so it cannot make a cursor that is not the one issued. */
   it('refuses a cursor that carries a __proto__ member', () => {
     const json = `{"v":1,"q":${JSON.stringify(QUERY)},"k":["k"],"__proto__":{"k":["x"]}}`

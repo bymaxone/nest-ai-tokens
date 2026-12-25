@@ -55,11 +55,8 @@ describe('usageSummarySql', () => {
     )
     expect(values[values.length - 1]).toBe(11)
     expect(text).not.toContain('LIMIT 11')
-    expect(
-      usageSummarySql(FILTER, ['feature'])
-        .text.trimEnd()
-        .endsWith('LIMIT $' + String(values.length))
-    ).toBe(false)
+    expect(usageSummarySql(FILTER, ['feature']).text).not.toMatch(/LIMIT \$/)
+    expect(text.trimEnd()).toMatch(/LIMIT \$\d+$/)
     expect(usageSummarySql(FILTER, ['feature'], undefined).values).toEqual(
       usageSummarySql(FILTER, ['feature']).values
     )

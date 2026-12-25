@@ -9,6 +9,7 @@
 
 import { createHash } from 'node:crypto'
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
+import { isWellFormedText } from '../shared/utils/well-formed'
 
 /** The longest cursor text accepted, so a read never parses a large input. */
 export const MAX_CURSOR_LENGTH = 4096
@@ -62,14 +63,17 @@ export function queryId(query: Readonly<Record<string, unknown>>): string {
  *
  * @param position The values of the last row of a page, in the sort order.
  * @returns `position`.
- * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` when it is empty, too long, or holds a value that is not text.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` when it is empty, too long, or holds a value that is not well-formed text: a NUL or a lone surrogate.
  */
 function checked(position: unknown): readonly string[] {
   if (
     !Array.isArray(position) ||
     position.length === 0 ||
     position.length > MAX_POSITION_VALUES ||
-    !position.every((value: unknown) => typeof value === 'string' && !value.includes('\u0000'))
+    !position.every(
+      (value: unknown) =>
+        typeof value === 'string' && !value.includes('\u0000') && isWellFormedText(value)
+    )
   ) {
     throw invalidCursor()
   }

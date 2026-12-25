@@ -153,10 +153,12 @@ export interface ILedgerStore {
    * store that omits it falls back to `UsageReportService`'s documented
    * query-and-aggregate-in-memory path, capped at `reporting.maxExportRows`.
    *
-   * `limit` asks for at most that many groups. A store that ignores it stays correct: the caller counts the groups it gets. With an empty
-   * `groupBy` it has no effect. Which groups come back when there are more than `limit` is not specified, so a caller must read a full
-   * answer as "too many groups" and never as a page. The official Prisma adapter answers `AI_TOKENS_STORE_ERROR` for a `limit` that is not
-   * a positive safe integer, as it does for any statement its database refuses.
+   * `limit` asks for `limit` groups; which ones come back is not specified (the Prisma adapter returns the first in its key order). A store that honours it MUST return exactly `min(limit, number of groups)`
+   * groups, never fewer: the caller reads any answer of at most its own ceiling as complete, so a store that caps at a lower number of its
+   * own would silently drop groups from the summary and the export. A store that cannot do that MUST ignore the argument and return every
+   * group: the caller counts what it gets. With an empty `groupBy` the argument has no effect and is not checked. The caller reads an answer
+   * above its ceiling as "too many groups", never as a page. For a grouped read the official Prisma adapter answers `AI_TOKENS_STORE_ERROR`
+   * for a `limit` that is not a positive safe integer, as it does for any statement its database refuses.
    */
   summarize?(
     filter: LedgerFilter,
