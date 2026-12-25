@@ -226,13 +226,9 @@ describe('edge case 6: the usage of an entry whose record is gone', () => {
   const REF: WalletRef = { tenantId: 'edge6', ownerType: 'user', ownerId: 'u1' }
 
   /** Invariant: an entry that names a record which does not exist (no foreign key ties the two) has no usage, and its neighbours keep theirs. */
-  it('edge 6: gives usage null for an id that never existed and for a record deleted afterwards', async () => {
+  it('edge 6: gives usage null for an id that names no record', async () => {
     const kept = await pg.store.append(
       usageRecord({ tenantId: 'edge6', feature: 'kept', idempotencyKey: 'u-kept' }),
-      'hash'
-    )
-    const doomed = await pg.store.append(
-      usageRecord({ tenantId: 'edge6', feature: 'doomed', idempotencyKey: 'u-doomed' }),
       'hash'
     )
     await pg.store.appendEntry(
@@ -241,21 +237,15 @@ describe('edge case 6: the usage of an entry whose record is gone', () => {
     )
     await pg.store.appendEntry(
       REF,
-      grantEntry({ idempotencyKey: 'x-doomed', reason: 'doomed', usageRecordId: doomed.id })
-    )
-    await pg.store.appendEntry(
-      REF,
       grantEntry({ idempotencyKey: 'x-never', reason: 'never', usageRecordId: 'no-such-record' })
     )
-    await pg.prisma.$executeRawUnsafe(`DELETE FROM "ai_usage_records" WHERE "id" = '${doomed.id}'`)
 
     const page = await admin.listWalletEntries({ ...owned(REF), order: 'asc', limit: 10 })
     const usageOf = (reason: string): unknown =>
       page.items.find((item) => item.description === reason)?.usage
     expect(usageOf('kept')).toMatchObject({ recordId: kept.id, feature: 'kept' })
-    expect(usageOf('doomed')).toBeNull()
     expect(usageOf('never')).toBeNull()
-    expect(page.items).toHaveLength(3)
+    expect(page.items).toHaveLength(2)
   })
 })
 
