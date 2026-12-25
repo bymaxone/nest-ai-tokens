@@ -134,17 +134,11 @@ import {
 } from './balance-statements'
 import { refundWithin } from './refund-to-source'
 import { seedPriceWithin, upsertPriceWithin } from './price-writes'
+import { listWalletOverviews } from './wallet-overview-sql'
 import {
-  mapWalletOverviewRow,
-  walletOverviewSql,
-  type WalletOverviewSqlRow
-} from './wallet-overview-sql'
-import {
-  mapWalletEntryWithUsageRow,
+  listWalletEntriesAfter,
   mapWalletHeldRow,
-  walletEntriesAfterSql,
   walletHeldSql,
-  type WalletEntryWithUsageRow,
   type WalletHeldRow
 } from './wallet-reads-sql'
 import { appendEntryWithin, debitWithin, reconcileWithin } from './wallet-transactions'
@@ -609,15 +603,11 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     ref: WalletRef,
     query: WalletEntriesAfterQuery
   ): Promise<WalletEntryWithUsage[]> {
-    const rows = await this.prisma.query<WalletEntryWithUsageRow[]>(
-      walletEntriesAfterSql(ref, query)
-    )
-    return rows.map(mapWalletEntryWithUsageRow)
+    return listWalletEntriesAfter(this.prisma, ref, query)
   }
 
   async listWallets(query: WalletOverviewQuery): Promise<WalletOverviewRow[]> {
-    const rows = await this.prisma.query<WalletOverviewSqlRow[]>(walletOverviewSql(query))
-    return rows.map(mapWalletOverviewRow)
+    return listWalletOverviews(this.prisma, query)
   }
 
   async refundToSource(ref: WalletRef, input: RefundToSourceInput): Promise<WalletEntry> {

@@ -14,6 +14,7 @@ import {
   GRANT_REMAINING_JOINED_SQL,
   clockSql
 } from './adapter-sql-fragments'
+import type { SqlClient } from './raw-client'
 import { empty, join, sql, type Sql } from './sql'
 
 /** One row of the listing as the database returns it. */
@@ -67,4 +68,13 @@ export function mapWalletOverviewRow(row: WalletOverviewSqlRow): WalletOverviewR
     lastMovementAt: row.lastMovementAt,
     createdAt: row.createdAt
   }
+}
+
+/** One page of wallet overviews: the statement of `query` sent through `prisma`, each row mapped. */
+export async function listWalletOverviews(
+  prisma: SqlClient,
+  query: WalletOverviewQuery
+): Promise<WalletOverviewRow[]> {
+  const rows = await prisma.query<WalletOverviewSqlRow[]>(walletOverviewSql(query))
+  return rows.map(mapWalletOverviewRow)
 }
