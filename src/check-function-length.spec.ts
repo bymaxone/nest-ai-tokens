@@ -469,4 +469,145 @@ describe('check-function-length', () => {
       expect(result.output).toContain('it same #2 spans 51 lines')
     })
   })
+
+  describe('--scripts', () => {
+    const EXTENSIONS = ['mjs', 'cjs', 'js', 'ts'] as const
+
+    /** The key of a top-level function `name` in `path`. */
+    const keyIn = (path: string, name: string): string => keyOf(path, [['fn', name]])
+
+    /**
+     * The flag is the repository's choice. Without it scripts/ is not read at all, so an oversized
+     * function there changes nothing in the result.
+     */
+    it('leaves scripts/ unread without the flag', () => {
+      const files = Object.fromEntries(
+        EXTENSIONS.map((ext) => [`scripts/tool.${ext}`, declaration('big', 80)])
+      )
+
+      const result = run(repo(files))
+
+      expect(result.status).toBe(0)
+      expect(result.output).toContain('No tracked function or test body exceeds 50 lines')
+    })
+
+    /**
+     * Tooling is written in plain JavaScript as often as in TypeScript, and a gate that read only
+     * one of the forms would let the other keep its long functions.
+     */
+    it.each(EXTENSIONS)('reads a .%s file under scripts/ with the flag and names it', (ext) => {
+      const result = run(repo({ [`scripts/tool.${ext}`]: declaration('big', 51) }), '--scripts')
+
+      expect(result.status).toBe(1)
+      expect(result.output).toContain(`scripts/tool.${ext}::big spans 51 lines`)
+    })
+
+    /**
+     * The flag adds a directory and its extensions; it must not widen what src/ and test/ read,
+     * or a repository would be judged on files the rule never named.
+     */
+    it('adds nothing to src/ and test/, and skips a generated directory and other extensions', () => {
+      const files = {
+        'src/a.mjs': declaration('big', 80),
+        'test/b.js': declaration('big', 80),
+        'scripts/generated/c.mjs': declaration('big', 80),
+        'scripts/notes.md': declaration('big', 80),
+        'scripts/data.json': '{}'
+      }
+
+      const result = run(repo(files), '--scripts')
+
+      expect(result.status).toBe(0)
+    })
+
+    /** A test body in a script is measured like any other, and a describe is still a container. */
+    it('measures the test bodies in a .mjs file under scripts/', () => {
+      const body = `describe('tool', () => {\n  it('long', () => {\n${statements(49)}  })\n})\n`
+
+      const result = run(repo({ 'scripts/tool.test.mjs': body }), '--scripts')
+
+      expect(result.output).toContain('scripts/tool.test.mjs::')
+      expect(result.output).toContain('spans 51 lines')
+    })
+
+    /**
+     * The entries are the same format in the same file, keyed by path, so the baseline of a
+     * repository with the flag passes only with the flag.
+     */
+    it('passes a script function at its recorded length, and writes and round-trips the entries', () => {
+      const root = repo(
+        { 'src/ok.ts': declaration('fits', 10), 'scripts/tool.mjs': declaration('big', 60) },
+        { [keyIn('scripts/tool.mjs', 'big')]: 60 }
+      )
+
+      expect(run(root, '--scripts').status).toBe(0)
+
+      const written = run(root, '--scripts', '--write-baseline')
+      const file = JSON.parse(
+        readFileSync(join(root, 'scripts', 'function-length-baseline.json'), 'utf8')
+      ) as { functions: Record<string, number> }
+
+      expect(written.status).toBe(0)
+      expect(file.functions).toEqual({ [keyIn('scripts/tool.mjs', 'big')]: 60 })
+      expect(run(root, '--scripts').status).toBe(0)
+    })
+
+    /**
+     * Without the flag a scripts/ entry would be read as nothing at all, and the baseline would
+     * hold a line count for a function the gate never measures.
+     */
+    it('fails a baseline that names a scripts/ entry when the flag is off, naming the entry', () => {
+      const root = repo(
+        { 'scripts/tool.mjs': declaration('big', 60) },
+        { [keyIn('scripts/tool.mjs', 'big')]: 60 }
+      )
+
+      const result = run(root)
+
+      expect(result.status).toBe(1)
+      expect(result.output).toContain('scripts/tool.mjs::big is on the baseline')
+      expect(result.output).toContain('not read without --scripts')
+      expect(result.output).toContain('1 function-length problem(s).')
+    })
+
+    /** A plain baseline key is a path, then `::`, then a name; under scripts/ it is refused too. */
+    it('refuses a plain path::name baseline entry under scripts/ the same way', () => {
+      const root = repo({ 'src/a.ts': declaration('ok', 10) }, { 'scripts/tool.mjs::big': 60 })
+
+      const result = run(root)
+
+      expect(result.status).toBe(1)
+      expect(result.output).toContain('scripts/tool.mjs::big is on the baseline')
+    })
+
+    /**
+     * A repository turns the flag on only with nothing over the limit in scripts/: the base
+     * comparison refuses the entry the base did not have, so the flag cannot admit a long
+     * function by listing it in the same change.
+     */
+    it('refuses to turn the flag on with a script function over the limit on the baseline', () => {
+      const root = repo({ 'scripts/tool.mjs': declaration('big', 60) })
+      commitBase(root)
+      writeFileSync(
+        join(root, 'scripts', 'function-length-baseline.json'),
+        JSON.stringify({ functions: { [keyIn('scripts/tool.mjs', 'big')]: 60 } })
+      )
+
+      const result = run(root, '--scripts', '--base', 'HEAD')
+
+      expect(result.status).toBe(1)
+      expect(result.output).toContain('scripts/tool.mjs::big is on the baseline')
+      expect(result.output).toContain('the base revision does not have it')
+    })
+
+    /** With nothing over the limit in scripts/, the same change turns the flag on and passes. */
+    it('passes with the flag on and an empty baseline when scripts/ has nothing over the limit', () => {
+      const root = repo({ 'scripts/tool.mjs': declaration('fits', 50) })
+      commitBase(root)
+
+      const result = run(root, '--scripts', '--base', 'HEAD')
+
+      expect(result.status).toBe(0)
+    })
+  })
 })

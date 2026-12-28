@@ -36,8 +36,15 @@
  *
  * The baseline is written by `--write-baseline` and never by hand.
  *
+ * `scripts/` is outside the gate unless a repository asks for it with `--scripts`, which adds the
+ * tracked `.ts`, `.tsx`, `.mjs`, `.cjs` and `.js` files under `scripts/`, for the check, for
+ * `--write-baseline` and for `--base`. The script is the same in every repository; the repository's
+ * `package.json` line says whether it applies. A baseline that names a `scripts/` entry while the
+ * flag is off fails, so an entry is never left unread. The base comparison also refuses an entry the
+ * base revision did not have, so the flag is turned on when `scripts/` has nothing over the limit.
+ *
  * Usage: node scripts/check-function-length.mjs [--root <dir>] [--baseline <file>] [--base <ref>]
- *                                               [--write-baseline]
+ *                                               [--write-baseline] [--scripts]
  */
 
 import { execFileSync } from 'node:child_process'
@@ -61,11 +68,27 @@ const MAX_LINES = 50
 /** Directories whose TypeScript is checked: the library and its tests. */
 const SCOPE = /^(?:src|test)\//
 
+/** The directory `--scripts` adds. */
+const SCRIPTS_SCOPE = /^scripts\//
+
 /** Generated files are not written by hand and are not held to the rule. */
 const GENERATED = /\/generated\//
 
 /** Tracked files with these extensions are parsed. */
 const SOURCE_EXTENSION = /\.(?:ts|tsx)$/
+
+/** Under `scripts/`, plain JavaScript is parsed too: that is where a repository keeps its tooling. */
+const SCRIPT_EXTENSION = /\.(?:ts|tsx|mjs|cjs|js)$/
+
+/** Whether this run reads `scripts/`: the repository's own choice, made in its `package.json`. */
+const WITH_SCRIPTS = process.argv.includes('--scripts')
+
+/** Whether a tracked path is one the gate reads in this run. */
+function inScope(path) {
+  if (GENERATED.test(path)) return false
+  if (SCOPE.test(path)) return SOURCE_EXTENSION.test(path)
+  return WITH_SCRIPTS && SCRIPTS_SCOPE.test(path) && SCRIPT_EXTENSION.test(path)
+}
 
 /** Callbacks that group tests: containers, never units. */
 const CONTAINERS = new Set(['describe', 'xdescribe', 'fdescribe', 'context', 'suite'])
@@ -244,7 +267,7 @@ function sourcesOf(root, ref) {
         })
   return listing
     .split('\0')
-    .filter((p) => SCOPE.test(p) && SOURCE_EXTENSION.test(p) && !GENERATED.test(p))
+    .filter(inScope)
     .map((path) => ({
       path,
       text:
@@ -331,9 +354,9 @@ function baselineAt(root, ref, path) {
     spec
   )
   if ([...table.keys()].every(isKey)) return table
-  // A baseline in an earlier key format cannot be compared by key. A gate that passed on that
-  // revision held every offender on it, so its offenders, measured the way this script measures
-  // them, are the table it would have written.
+  // A baseline written with plain `path::name` keys cannot be compared by key. A gate that passed
+  // on that revision held every offender on it, so its offenders, measured the way this script
+  // measures them, are the table it would have written.
   return new Map([...functionsIn(root, ref).offenders].map(([key, entry]) => [key, entry.lines]))
 }
 
@@ -368,6 +391,11 @@ function widening(baseline, base) {
 /** The file part of a key. */
 function fileOf(key) {
   return decodeKey(key).path
+}
+
+/** The file of a baseline key; a plain key is a path, then `::`, then a name. */
+function pathOf(key) {
+  return isKey(key) ? fileOf(key) : key.split('::')[0]
 }
 
 /** Keys as a person reads them, for a list in a message. */
@@ -444,13 +472,24 @@ if (process.argv.includes('--write-baseline')) {
 }
 
 const baseline = parseBaseline(readFileSync(baselinePath, 'utf8'), baselinePath)
+const unread = WITH_SCRIPTS
+  ? []
+  : [...baseline.keys()].filter((key) => SCRIPTS_SCOPE.test(pathOf(key)))
 const baseRef = option('--base', undefined)
 const base = baseRef === undefined ? null : baselineAt(root, baseRef, baselinePath)
 
-const problems = [
-  ...problemsOf(functionsIn(root), baseline),
-  ...(base === null ? [] : widening(baseline, base))
-]
+// An entry for a file the run does not read can only be stale, so it is the whole report: measuring
+// the rest against it would add a second, misleading problem for each such entry.
+const problems =
+  unread.length > 0
+    ? unread.map(
+        (key) =>
+          `${isKey(key) ? displayKey(key) : key} is on the baseline, but \`scripts/\` is not read without --scripts. Add the flag to the package.json script, or remove the entry.`
+      )
+    : [
+        ...problemsOf(functionsIn(root), baseline),
+        ...(base === null ? [] : widening(baseline, base))
+      ]
 
 if (problems.length > 0) {
   for (const problem of problems) console.error(`✖ ${problem}`)
