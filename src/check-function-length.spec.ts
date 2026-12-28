@@ -570,8 +570,8 @@ describe('check-function-length', () => {
       expect(result.output).toContain('1 function-length problem(s).')
     })
 
-    /** A baseline of the earlier format is a path, then `::`, then a name; it is still refused. */
-    it('refuses an entry of the earlier key format under scripts/ the same way', () => {
+    /** A plain baseline key is a path, then `::`, then a name; under scripts/ it is refused too. */
+    it('refuses a plain path::name baseline entry under scripts/ the same way', () => {
       const root = repo({ 'src/a.ts': declaration('ok', 10) }, { 'scripts/tool.mjs::big': 60 })
 
       const result = run(root)

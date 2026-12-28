@@ -354,9 +354,9 @@ function baselineAt(root, ref, path) {
     spec
   )
   if ([...table.keys()].every(isKey)) return table
-  // A baseline in an earlier key format cannot be compared by key. A gate that passed on that
-  // revision held every offender on it, so its offenders, measured the way this script measures
-  // them, are the table it would have written.
+  // A baseline written with plain `path::name` keys cannot be compared by key. A gate that passed
+  // on that revision held every offender on it, so its offenders, measured the way this script
+  // measures them, are the table it would have written.
   return new Map([...functionsIn(root, ref).offenders].map(([key, entry]) => [key, entry.lines]))
 }
 
@@ -393,7 +393,7 @@ function fileOf(key) {
   return decodeKey(key).path
 }
 
-/** The file of a baseline key; a key of the earlier format is a path, then `::`, then a name. */
+/** The file of a baseline key; a plain key is a path, then `::`, then a name. */
 function pathOf(key) {
   return isKey(key) ? fileOf(key) : key.split('::')[0]
 }

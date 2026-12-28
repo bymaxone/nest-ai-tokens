@@ -492,8 +492,9 @@ async function survivorsOf(ts, root, files, command) {
   const onSignal = () => {
     stopRunning()
     restore()
-    // The run has to stop at once, so this one exit stays. The line is fixed and short, and it is
-    // true before any file was mutated too: the file is then still as it was.
+    // The run has to stop at once, so the process exits here instead of setting an exit code and
+    // returning. The line is fixed and short, and it is true before any file was mutated too: the
+    // file is then as it was.
     process.stderr.write(INTERRUPTED)
     process.exit(EXIT_USAGE)
   }
