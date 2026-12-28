@@ -477,8 +477,8 @@ describe('check-function-length', () => {
     const keyIn = (path: string, name: string): string => keyOf(path, [['fn', name]])
 
     /**
-     * The flag is the repository's choice, so a repository that has not made it must see the
-     * same result as before: scripts/ is not read at all.
+     * The flag is the repository's choice. Without it scripts/ is not read at all, so an oversized
+     * function there changes nothing in the result.
      */
     it('leaves scripts/ unread without the flag', () => {
       const files = Object.fromEntries(
