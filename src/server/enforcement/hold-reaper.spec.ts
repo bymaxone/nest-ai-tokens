@@ -133,6 +133,18 @@ describe('HoldReaper', () => {
     }
   })
 
+  it('sweeps at the configured interval, in milliseconds', () => {
+    const started = jest.spyOn(global, 'setInterval')
+    const reaper = build().reaper()
+    try {
+      reaper.onApplicationBootstrap()
+      expect(started).toHaveBeenCalledWith(expect.any(Function), 1_000)
+    } finally {
+      reaper.onApplicationShutdown()
+      started.mockRestore()
+    }
+  })
+
   /** The interval starts on bootstrap and clears on shutdown (no open handles). */
   it('starts on bootstrap and clears on shutdown', async () => {
     jest.useFakeTimers()
