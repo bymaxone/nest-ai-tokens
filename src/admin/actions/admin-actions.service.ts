@@ -90,7 +90,7 @@ export class AiTokensAdminActionsService {
    *
    * @param params An `UpsertBudgetParams`, checked in form; the service judges the ranges.
    * @returns The stored budget.
-   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` (also for a value out of range, with no limit, or an id another tenant holds, naming the argument; a host store that cannot mark its own refusal of a foreign id still answers `AI_TOKENS_INVALID_CONFIG`).
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` (also for a value out of range, with no limit, or an id another tenant holds, naming the argument; a host store whose own `upsert` throws the refusal of a foreign id cannot mark it and still answers `AI_TOKENS_INVALID_CONFIG`; one that answers the other tenant's row is refused by the service as `AI_TOKENS_INVALID_QUERY`).
    */
   upsertBudget(params: unknown): Promise<BudgetActionView> {
     return upsertBudget(this.budget, params)
