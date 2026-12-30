@@ -656,14 +656,13 @@ export class PrismaAiTokensStore implements IAiTokensStore {
   ): Promise<Budget> {
     const id = input.id ?? randomUUID()
     const rows = await this.prisma.query<BudgetRow[]>(upsertBudgetSql(id, input))
-    // A foreign tenant's id updates nothing: refuse it without saying whose it is.
-    if (rows[0] === undefined)
-      throw markCallerRefusal(
-        new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
-          reason: 'budget id is not available'
-        }),
-        'id'
-      )
+    // A foreign tenant's id updates nothing: refuse it without saying whose it is. With no id given, no row is a fault of the store.
+    if (rows[0] === undefined) {
+      const refusal = new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+        reason: 'budget id is not available'
+      })
+      throw input.id === undefined ? refusal : markCallerRefusal(refusal, 'id')
+    }
     return mapBudgetRow(rows[0])
   }
 
