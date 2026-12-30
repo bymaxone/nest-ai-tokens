@@ -124,12 +124,7 @@ function featuresOf(value: unknown): string[] | undefined {
 /** The soft thresholds, each a number whose range the service judges. */
 function thresholdsOf(value: unknown): number[] | undefined {
   if (value === undefined) return undefined
-  if (
-    !Array.isArray(value) ||
-    Array.from(value as unknown[]).some((item) => typeof item !== 'number')
-  ) {
-    throw invalid('softThresholds')
-  }
+  if (!Array.isArray(value)) throw invalid('softThresholds')
   return Array.from(value as number[])
 }
 

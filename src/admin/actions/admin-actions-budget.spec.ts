@@ -415,6 +415,7 @@ describe('budget actions: rotateBudgetWindow', () => {
     expect(view).toMatchObject({ id: 'b-1', anchorAt: START.toISOString() })
     expect(view.status?.windowStart).toBe(START.toISOString())
     expect(named(audits)).toEqual(['ai_tokens.budget.rotated'])
+    expect((audits[0]?.data as { actor?: string }).actor).toBe('op-1')
   })
 
   /** A start later than now is refused naming it, with no write and no event; now itself and the past are accepted. */
@@ -680,6 +681,17 @@ describe('budget actions: which argument a refusal of the id names', () => {
     await expect(
       actions.rotateBudgetWindow({ tenantId: 't1', budgetId: 'b-1', actor: 'op-1' })
     ).rejects.toThrow('store down')
+  })
+
+  it("names id when the store answers another tenant's row for the id before the save", async () => {
+    const { actions, store, later, writes } = await boot()
+    await actions.upsertBudget(save({ id: 'b-1' }))
+    const row = await store.findBudgetById?.({ tenantId: 't1', id: 'b-1' })
+    later.findBudgetById = (): Promise<unknown> => Promise.resolve({ ...row, tenantId: 't2' })
+    writes.length = 0
+    const error = await refused(actions.upsertBudget(save({ id: 'b-1' })))
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'id' })
+    expect(writes).toEqual([])
   })
 
   it('names id when a save gave an id and the store refused it as foreign', async () => {

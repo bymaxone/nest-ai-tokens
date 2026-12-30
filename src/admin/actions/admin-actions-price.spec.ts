@@ -370,6 +370,12 @@ const CALLER_REFUSALS: readonly (readonly [string, Record<string, unknown>, stri
 ]
 
 describe('price actions: a refusal of a value the caller gave', () => {
+  it('accepts a unit rate of exactly 2^63 - 1', async () => {
+    const { actions } = await boot()
+    const view = await actions.upsertPrice(save({ unitRates: { searches: '9223372036854775807' } }))
+    expect(view.unitRates).toEqual({ searches: '9223372036854775807' })
+  })
+
   it.each(CALLER_REFUSALS)(
     'answers %s as a bad query naming it',
     async (_name, over, argument, attempts) => {

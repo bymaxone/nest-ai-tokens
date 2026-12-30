@@ -18,6 +18,21 @@ describe('caller refusal mark', () => {
     expect(Object.keys(error)).toEqual([])
     expect(JSON.stringify(error)).toBe('{}')
     expect(Object.getOwnPropertySymbols(error)).toHaveLength(1)
+    expect(Object.getOwnPropertySymbols(Object.assign({}, error))).toEqual([])
+  })
+
+  /** Both bundles of the library read the mark, so the key is the registry symbol and no other. */
+  it('lives under the registry symbol, so a second copy of the module reads it', () => {
+    const key = Symbol.for('@bymax-one/nest-ai-tokens/caller-refusal')
+    const error = markCallerRefusal(new Error('x'), 'limit')
+    expect(Object.getOwnPropertyDescriptor(error, key)).toEqual({
+      value: 'limit',
+      writable: false,
+      enumerable: false,
+      configurable: false
+    })
+    const planted = Object.defineProperty({}, key, { value: 'id' })
+    expect(callerRefusalArgument(planted)).toBe('id')
   })
 
   it('reads an unmarked error, a non-object and a non-text mark as no mark', () => {
