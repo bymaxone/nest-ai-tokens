@@ -37,6 +37,7 @@ export async function refused(work: Promise<unknown>): Promise<unknown> {
   throw new Error('expected a refusal')
 }
 
+/** Both modules booted over a recording store: the actions, the store, what it wrote and read, and the events the sink saw. */
 export interface Harness {
   readonly actions: AiTokensAdminActionsService
   readonly store: IAiTokensStore
