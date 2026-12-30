@@ -158,6 +158,7 @@ describe('budget actions: upsertBudget', () => {
     ['a scope with another member', { scope: { type: 'user', id: 'x', y: 1 } }, 'scope'],
     ['a limit that is text', { limit: 'x' }, 'limit'],
     ['a scope that is null', { scope: null }, 'scope'],
+    ['soft thresholds that are not a list', { softThresholds: 0.5 }, 'softThresholds'],
     ['a custom window that is a list', { window: [] }, 'window'],
     ['a limit with another member', { limit: { amount: { nanoUsd: '1' }, cap: 1 } }, 'limit'],
     ['a nanoUsd member directly in a limit', { limit: { nanoUsd: '1' } }, 'limit'],
