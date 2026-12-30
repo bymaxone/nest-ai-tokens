@@ -5,149 +5,14 @@
  * @layer test
  */
 
-import { Test } from '@nestjs/testing'
-import { BymaxAiTokensModule } from '@bymax-one/nest-ai-tokens'
-import type { AiTokensEvent, AiTokensException, IAiTokensStore } from '@bymax-one/nest-ai-tokens'
+import { AiTokensException } from '@bymax-one/nest-ai-tokens'
+import type { IAiTokensStore } from '@bymax-one/nest-ai-tokens'
 import { makeFullStore } from '../../../test/fakes/full-store'
-import { BymaxAiTokensAdminModule } from '../admin.module'
+import { markCallerRefusal } from '../../shared/utils/caller-refusal'
 import type { MeteringContext } from '../../server/interfaces/metering-context.interface'
 import type { BudgetService } from '../../server/services/budget.service'
-import { AiTokensAdminActionsService } from './admin-actions.service'
-
-type Compiled = Awaited<ReturnType<ReturnType<typeof Test.createTestingModule>['compile']>>
-
-const booted: Compiled[] = []
-
-afterEach(async () => {
-  await Promise.all(booted.splice(0).map((moduleRef) => moduleRef.close()))
-})
-
-/** The code a typed refusal carries, and the argument it names. */
-function refusal(error: unknown): { code: string; argument: unknown } {
-  const body = (error as AiTokensException).getResponse() as {
-    error: { code: string; details?: { argument?: unknown } }
-  }
-  return { code: body.error.code, argument: body.error.details?.argument }
-}
-
-/** What a rejected promise threw. */
-async function refused(work: Promise<unknown>): Promise<unknown> {
-  try {
-    await work
-  } catch (error) {
-    return error
-  }
-  throw new Error('expected a refusal')
-}
-
-interface Harness {
-  readonly actions: AiTokensAdminActionsService
-  readonly store: IAiTokensStore
-  readonly writes: string[]
-  readonly reads: string[]
-  readonly audits: AiTokensEvent[]
-  /** The types of the events the sink rejected. */
-  readonly rejected: string[]
-  readonly logged: Record<string, unknown>[]
-  /** Members of the store replaced once the module has booted. */
-  readonly later: Record<string, unknown>
-}
-
-/** The store methods that write a budget. */
-const WRITERS = new Set(['upsert', 'remove', 'setWindowStart'])
-
-/** The full store behind a proxy that records its writes and window reads, with `tweak` and `later` replacing members of it. */
-function recordingStore(
-  tweak: Record<string, unknown>,
-  later: Record<string, unknown>,
-  writes: string[],
-  reads: string[]
-): IAiTokensStore {
-  return new Proxy(makeFullStore(), {
-    get(target, name, receiver): unknown {
-      if (typeof name === 'string' && name in later) return later[name]
-      if (typeof name === 'string' && name in tweak) return tweak[name]
-      const member: unknown = Reflect.get(target, name, receiver)
-      if (typeof member !== 'function') return member
-      return (...args: unknown[]): unknown => {
-        if (typeof name === 'string' && WRITERS.has(name)) writes.push(name)
-        if (name === 'getWindow') reads.push('getWindow')
-        return Reflect.apply(member, target, args)
-      }
-    },
-    has: (target, name) =>
-      typeof name === 'string' && name in tweak ? tweak[name] !== undefined : name in target
-  })
-}
-
-/** Both modules over a store that records its writes and window reads, with `tweak` replacing members of it. */
-async function boot(
-  tweak: Record<string, unknown> = {},
-  options: { budgets?: boolean; timeoutMs?: number; throwing?: boolean; wallets?: bigint } = {}
-): Promise<Harness> {
-  const later: Record<string, unknown> = {}
-  const writes: string[] = []
-  const reads: string[] = []
-  const store = recordingStore(tweak, later, writes, reads)
-  const audits: AiTokensEvent[] = []
-  const rejected: string[] = []
-  const sink = {
-    deliver: (event: AiTokensEvent): Promise<void> => {
-      if (event.type === 'ai_tokens.audit') audits.push(event)
-      if (options.throwing !== true) return Promise.resolve()
-      rejected.push(event.type)
-      return Promise.reject(new Error('sink down'))
-    }
-  }
-  const moduleRef = await Test.createTestingModule({
-    imports: [
-      BymaxAiTokensModule.forRoot({
-        store,
-        scopeResolver: (): never => {
-          throw new Error('unused')
-        },
-        ...(options.budgets === false ? {} : { budgets: {} }),
-        ...(options.wallets === undefined
-          ? {}
-          : { wallets: { creditRateNanoUsd: options.wallets } }),
-        events: { sink }
-      }),
-      BymaxAiTokensAdminModule.forRoot(
-        options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }
-      )
-    ]
-  }).compile()
-  booted.push(moduleRef)
-  await moduleRef.init()
-  const actions = moduleRef.get(AiTokensAdminActionsService)
-  const logged: Record<string, unknown>[] = []
-  const context = Reflect.get(actions, 'budget') as { logger: object }
-  Reflect.set(context, 'logger', {
-    warn: (line: Record<string, unknown>): void => {
-      logged.push(line)
-    }
-  })
-  writes.length = 0
-  return { actions, store, writes, reads, audits, rejected, logged, later }
-}
-
-/** A save's parameters, with `over` replacing members and `undefined` removing one. */
-function save(over: Record<string, unknown> = {}): Record<string, unknown> {
-  const base: Record<string, unknown> = {
-    tenantId: 't1',
-    scope: { type: 'user', id: 'u1' },
-    limit: { amount: { nanoUsd: '10000000000' } },
-    window: 'day',
-    actor: 'op-1',
-    ...over
-  }
-  return Object.fromEntries(Object.entries(base).filter(([, value]) => value !== undefined))
-}
-
-/** The actions an audit event names. */
-function named(audits: AiTokensEvent[]): string[] {
-  return audits.map((event) => (event.data as { action: string }).action)
-}
+import type { Harness } from '../../../test/fakes/admin-budget-harness'
+import { boot, named, refusal, refused, save } from '../../../test/fakes/admin-budget-harness'
 
 describe('budget actions: upsertBudget', () => {
   /** A save creates the budget and answers with its figures and the status of the window it is in. */
@@ -278,7 +143,7 @@ describe('budget actions: upsertBudget', () => {
     await actions.upsertBudget(save({ id: 'b-1', tenantId: 't2', limit: { count: 7 } }))
     audits.length = 0
     const error = await refused(actions.upsertBudget(save({ id: 'b-1' })))
-    expect(refusal(error).code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'id' })
     expect(audits).toEqual([])
     const kept = await store.findBudgetById?.({ tenantId: 't2', id: 'b-1' })
     expect([kept?.limitCount, kept?.limitNanoUsd]).toEqual([7, undefined])
@@ -335,13 +200,13 @@ describe('budget actions: upsertBudget', () => {
 
   /** A value the service judges is refused by the service, with no write, no event and no window read. */
   it.each([
-    ['a save with no cap', { limit: {} }],
-    ['a threshold out of range', { softThresholds: [2] }],
-    ['a custom window of zero seconds', { window: { customSeconds: 0 } }]
-  ])('leaves %s to the service', async (_name, over) => {
+    ['a save with no cap', { limit: {} }, 'limit'],
+    ['a threshold out of range', { softThresholds: [2] }, 'softThresholds'],
+    ['a custom window of zero seconds', { window: { customSeconds: 0 } }, 'window.customSeconds']
+  ])('answers %s as a bad query', async (_name, over, argument) => {
     const { actions, writes, audits, reads } = await boot()
     const error = await refused(actions.upsertBudget(save(over)))
-    expect(refusal(error).code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument })
     expect([writes, audits, reads]).toEqual([[], [], []])
   })
 
@@ -676,7 +541,7 @@ describe('budget actions: rotateBudgetWindow', () => {
     const error = await refused(
       actions.rotateBudgetWindow({ tenantId: 't1', budgetId, actor: 'op-1' })
     )
-    expect(refusal(error).code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'budgetId' })
     expect([writes, audits]).toEqual([[], []])
   })
 
@@ -776,9 +641,97 @@ describe('budget actions: a throwing audit sink and another tenant', () => {
         actor: 'op-1'
       })
     )
-    expect(refusal(error).code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'budgetId' })
     expect([writes, audits]).toEqual([[], []])
     expect(await store.findBudgetById?.({ tenantId: 't2', id: 'b-1' })).toEqual(before)
     expect(await store.getWindow?.(before.id, windowStart)).toEqual(windowBefore)
+  })
+})
+
+describe('budget actions: which argument a refusal of the id names', () => {
+  /** The refusal a store gives for an id another tenant holds, marked as the PostgreSQL store marks it. */
+  function foreignId(): Promise<never> {
+    return Promise.reject(
+      markCallerRefusal(
+        new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+          reason: 'budget id is not available'
+        }),
+        'id'
+      )
+    )
+  }
+
+  it('names budgetId when a rotation finds its id taken between the read and the write', async () => {
+    const { actions, later, audits } = await boot()
+    await actions.upsertBudget(save({ id: 'b-1' }))
+    audits.length = 0
+    later.upsert = foreignId
+    const error = await refused(
+      actions.rotateBudgetWindow({ tenantId: 't1', budgetId: 'b-1', actor: 'op-1' })
+    )
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'budgetId' })
+    expect(audits).toEqual([])
+  })
+
+  it('passes on a store failure that is no caller refusal when a rotation writes', async () => {
+    const { actions, later } = await boot()
+    await actions.upsertBudget(save({ id: 'b-1' }))
+    later.upsert = (): Promise<never> => Promise.reject(new Error('store down'))
+    await expect(
+      actions.rotateBudgetWindow({ tenantId: 't1', budgetId: 'b-1', actor: 'op-1' })
+    ).rejects.toThrow('store down')
+  })
+
+  it('names id when a save gave an id and the store refused it as foreign', async () => {
+    const { actions, later } = await boot()
+    later.upsert = foreignId
+    const error = await refused(actions.upsertBudget(save({ id: 'b-1' })))
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'id' })
+  })
+
+  it('leaves a store that answers another tenant, for a save with no id, a configuration error', async () => {
+    const { actions, store, later, audits } = await boot()
+    await actions.upsertBudget(save({ id: 'b-2', tenantId: 't2' }))
+    const other = await store.findBudgetById?.({ tenantId: 't2', id: 'b-2' })
+    audits.length = 0
+    later.upsert = (): Promise<unknown> => Promise.resolve(other)
+    const error = await refused(actions.upsertBudget(save()))
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_CONFIG', argument: undefined })
+    expect((error as AiTokensException).getStatus()).toBe(500)
+    expect(audits).toEqual([])
+  })
+
+  it('names id when a save gave an id and the store answered another tenant', async () => {
+    const { actions, store, later } = await boot()
+    await actions.upsertBudget(save({ id: 'b-3', tenantId: 't2' }))
+    const other = await store.findBudgetById?.({ tenantId: 't2', id: 'b-3' })
+    later.findBudgetById = (): Promise<null> => Promise.resolve(null)
+    later.upsert = (): Promise<unknown> => Promise.resolve(other)
+    const error = await refused(actions.upsertBudget(save({ id: 'b-3' })))
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'id' })
+  })
+
+  it('answers a direct call of the budget service with the whole body of 1.8.0 and no trace of the mark', async () => {
+    const { actions } = await boot()
+    const context = Reflect.get(actions, 'budget') as {
+      budgets: { upsertBudget(input: object): Promise<unknown> }
+    }
+    const error = (await refused(
+      context.budgets.upsertBudget({
+        tenantId: 't1',
+        scope: { type: 'user', id: 'u1' },
+        window: 'day'
+      })
+    )) as AiTokensException
+    expect(JSON.parse(JSON.stringify(error.getResponse()))).toEqual({
+      error: {
+        code: 'AI_TOKENS_INVALID_CONFIG',
+        message:
+          'The AI tokens module configuration is invalid; check markup, limits, currency/fx, and store port methods.',
+        details: { reason: 'a budget must define at least one limit dimension' }
+      }
+    })
+    expect(error.getStatus()).toBe(500)
+    expect(JSON.stringify(error)).not.toMatch(/limit"|caller|argument/)
   })
 })

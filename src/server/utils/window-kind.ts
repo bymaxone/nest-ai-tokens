@@ -5,6 +5,7 @@
  * @layer server
  */
 
+import { markCallerRefusal } from '../../shared/utils/caller-refusal'
 import { AiTokensException } from '../errors'
 
 /** The longest custom window, in seconds: 100 years, far inside the range of a date. */
@@ -30,8 +31,11 @@ export function assertWindowKind(window: unknown): void {
     seconds <= MAX_CUSTOM_SECONDS
   )
     return
-  throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
-    reason:
-      "window must be 'day', 'week', 'month', 'total' or { customSeconds } with a positive whole number of seconds up to 3153600000 (100 years)"
-  })
+  throw markCallerRefusal(
+    new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+      reason:
+        "window must be 'day', 'week', 'month', 'total' or { customSeconds } with a positive whole number of seconds up to 3153600000 (100 years)"
+    }),
+    'window.customSeconds'
+  )
 }

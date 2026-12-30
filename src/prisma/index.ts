@@ -103,6 +103,7 @@ import {
   LedgerIdempotencyConflict,
   isLedgerIdempotencyConflict
 } from '../server/services/ledger-idempotency-conflict'
+import { markCallerRefusal } from '../shared/utils/caller-refusal'
 import { isWellFormedText } from '../shared/utils/well-formed'
 import { chainHash } from '../server/utils/hash-chain'
 import { RESERVED_KEY_REASON, isReservedWalletKey } from '../server/utils/wallet-keys'
@@ -657,9 +658,12 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     const rows = await this.prisma.query<BudgetRow[]>(upsertBudgetSql(id, input))
     // A foreign tenant's id updates nothing: refuse it without saying whose it is.
     if (rows[0] === undefined)
-      throw new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
-        reason: 'budget id is not available'
-      })
+      throw markCallerRefusal(
+        new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+          reason: 'budget id is not available'
+        }),
+        'id'
+      )
     return mapBudgetRow(rows[0])
   }
 

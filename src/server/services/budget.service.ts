@@ -69,6 +69,7 @@ import type { LedgerService } from './ledger.service'
 import { recordConsumesBudget } from './budget-predicate'
 import { resetsAtFor, windowStartFor } from '../utils/window-anchor'
 import { assertWindowKind } from '../utils/window-kind'
+import { callerRefusalArgument, markCallerRefusal } from '../../shared/utils/caller-refusal'
 import { guardedStore } from '../utils/guarded-store'
 import { NOOP_BUDGET_HOOKS } from './budget-hooks'
 import type { BudgetEventHooks } from './budget-hooks'
@@ -155,10 +156,10 @@ export class BudgetService {
       throw invalid('policy must be one of block, throttle or allow')
     const softThresholds = input.softThresholds ?? [...this.options.alertThresholds]
     if (!Array.isArray(softThresholds) || !(softThresholds as unknown[]).every(isFraction))
-      throw invalid('softThresholds must be a list of numbers within (0, 1]')
+      throw invalid('softThresholds must be a list of numbers within (0, 1]', 'softThresholds')
     if (input.id !== undefined) {
       const existing = await this.store.findBudgetById({ tenantId: input.tenantId, id: input.id })
-      if (existing !== null && existing.tenantId !== input.tenantId) throw unavailableBudgetId()
+      if (existing !== null && existing.tenantId !== input.tenantId) throw unavailableBudgetId('id')
     }
     const budget = await this.store.upsert(
       budgetInput({
@@ -168,7 +169,9 @@ export class BudgetService {
         createdAt: this.now()
       })
     )
-    if (budget.tenantId !== input.tenantId) throw unavailableBudgetId()
+    // The caller named no id when the store, not the caller, answered another tenant's row: that is the store's fault.
+    if (budget.tenantId !== input.tenantId)
+      throw unavailableBudgetId(input.id === undefined ? undefined : 'id')
     await auditOf(
       this.events,
       'ai_tokens.budget.upserted',
@@ -238,7 +241,13 @@ export class BudgetService {
     const budget = await this.requireBudget({ tenantId, id: budgetId })
     const start = requested ?? this.now()
     const windowStart = windowStartFor({ ...budget, anchorAt: start }, start)
-    const stored = await this.store.upsert(budgetInput({ ...budget, anchorAt: start }))
+    let stored: Budget
+    try {
+      stored = await this.store.upsert(budgetInput({ ...budget, anchorAt: start }))
+    } catch (error: unknown) {
+      // The id here is the caller's `budgetId`: a store that finds it taken since the read names it so.
+      throw callerRefusalArgument(error) === undefined ? error : unavailableBudgetId('budgetId')
+    }
     await this.store.setWindowStart({ tenantId, id: budgetId }, windowStart)
     const counter = this.options.counter
     if (counter !== undefined) {
@@ -592,7 +601,7 @@ export class BudgetService {
   /** Load a budget by id or throw an invalid-config error. */
   private async requireBudget(key: BudgetKey): Promise<Budget> {
     const budget = await this.findOwned(key)
-    if (budget === null) throw invalid('the budget does not exist')
+    if (budget === null) throw invalid('the budget does not exist', 'budgetId')
     return budget
   }
 
@@ -631,17 +640,18 @@ export class BudgetService {
       input.limitTokens === undefined &&
       input.limitCount === undefined
     ) {
-      throw invalid('a budget must define at least one limit dimension')
+      throw invalid('a budget must define at least one limit dimension', 'limit')
     }
   }
 }
 
 /** The refusal of a budget id another tenant owns: a config error that does not say whose it is. */
-function unavailableBudgetId(): AiTokensException {
-  return invalid('budget id is not available')
+function unavailableBudgetId(argument?: string): AiTokensException {
+  return invalid('budget id is not available', argument)
 }
 
 /** Build the invalid-config exception with an actionable reason. */
-function invalid(reason: string): AiTokensException {
-  return new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason })
+function invalid(reason: string, argument?: string): AiTokensException {
+  const error = new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason })
+  return argument === undefined ? error : markCallerRefusal(error, argument)
 }

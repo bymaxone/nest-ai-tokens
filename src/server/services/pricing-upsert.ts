@@ -5,6 +5,7 @@
  */
 
 import type { NewPriceVersion, PriceVersion } from '../../shared'
+import { markCallerRefusal } from '../../shared/utils/caller-refusal'
 import { AiTokensException } from '../errors'
 import type { AdminCallOptions } from '../interfaces/admin-options.interface'
 import { readActorOption } from '../utils/actor'
@@ -34,8 +35,9 @@ export const PRICE_CLOCK_TOLERANCE_MS = 5000
 export const MAX_PRICE_REASON_LENGTH = 500
 
 /** The typed refusal of an upsert; the reason names the rule and never repeats a value. */
-function refused(reason: string): AiTokensException {
-  return new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason })
+function refused(reason: string, argument?: string): AiTokensException {
+  const error = new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, { reason })
+  return argument === undefined ? error : markCallerRefusal(error, argument)
 }
 
 /**
@@ -52,7 +54,8 @@ export function assertStorable(input: NewPriceVersion): void {
     throw refused("operation 'responses' is priced by 'chat': save the price under 'chat'")
   if (normalizeModelId(input.model) === '')
     throw refused(
-      'model must name a model: an id that is only a prefix or blank matches every model'
+      'model must name a model: an id that is only a prefix or blank matches every model',
+      'model'
     )
   const units: unknown = input.unitRates
   if (units === undefined) return
@@ -122,7 +125,7 @@ export function planUpsert(
 ): UpsertPlan {
   const requestedMs = requested?.getTime() ?? nowMs
   if (requestedMs < nowMs - PRICE_CLOCK_TOLERANCE_MS)
-    throw refused('effectiveFrom must not be in the past')
+    throw refused('effectiveFrom must not be in the past', 'effectiveFrom')
   const future = requestedMs > nowMs + PRICE_CLOCK_TOLERANCE_MS
   const effectiveFrom = future && requested !== undefined ? requested : new Date(nowMs)
   const at = effectiveFrom.getTime()
@@ -131,7 +134,7 @@ export function planUpsert(
   )
   const replaced = live.filter((row) => row.effectiveFrom.getTime() >= at)
   if (replaced.some((row) => row.effectiveFrom.getTime() > nowMs) && !replaceScheduled)
-    throw refused('a scheduled price exists')
+    throw refused('a scheduled price exists', 'replaceScheduled')
   const inForce = live.find((row) => row.effectiveFrom.getTime() <= at)
   return {
     effectiveFrom,

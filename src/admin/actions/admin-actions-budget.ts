@@ -16,7 +16,7 @@ import type { Logger } from '@nestjs/common'
 import { budgetActionView } from '../admin-budget-reads'
 import { readNow, type AdminReadContext } from '../admin-reads-common'
 import { SCOPE_TYPES, oneOf } from '../admin-usage-query'
-import { hasOtherName, invalid, readParams, text } from '../admin-validation'
+import { asQuery, hasOtherName, invalid, readParams, text } from '../admin-validation'
 import type { BudgetActionView } from '../admin-views.types'
 import { actor, money, optionalInstant } from './admin-action-input'
 
@@ -179,15 +179,15 @@ function readUpsert(context: BudgetActionContext, value: unknown): UpsertBudgetI
  * @param context What the action runs in.
  * @param value A `UpsertBudgetParams`.
  * @returns The stored budget and the status of its window.
- * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` without budgets, `AI_TOKENS_INVALID_QUERY` for a parameter of the wrong form, and the service's
- * `AI_TOKENS_INVALID_CONFIG` for a value out of range or an id another tenant holds.
+ * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` without budgets, `AI_TOKENS_INVALID_QUERY` for a parameter of the wrong form, and also for a value out of range (naming `limit`, `limit.amount`, `limit.tokens`, `limit.count`, `window.customSeconds`,
+ * `softThresholds` or `policy`) and for an id another tenant holds (naming `id`).
  */
 export async function upsertBudget(
   context: BudgetActionContext,
   value: unknown
 ): Promise<BudgetActionView> {
   const service = requireService(context)
-  const budget = await service.upsertBudget(readUpsert(context, value))
+  const budget = await asQuery(() => service.upsertBudget(readUpsert(context, value)))
   return budgetActionView(context.read, context.logger, budget)
 }
 
@@ -220,8 +220,8 @@ export async function removeBudget(
  * @param context What the action runs in.
  * @param value `tenantId`, `budgetId`, `actor` and optionally `newWindowStart`.
  * @returns The re-anchored budget and the status of its new window.
- * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` without budgets, `AI_TOKENS_INVALID_QUERY` for a parameter of the wrong form and
- * `AI_TOKENS_INVALID_CONFIG` for a budget the tenant does not have.
+ * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` without budgets, `AI_TOKENS_INVALID_QUERY` for a parameter of the wrong form and for a
+ * budget the tenant does not have (naming `budgetId`).
  */
 export async function rotateBudgetWindow(
   context: BudgetActionContext,
@@ -235,8 +235,9 @@ export async function rotateBudgetWindow(
   if (newWindowStart !== undefined && newWindowStart.getTime() > readNow(context.read).getTime()) {
     throw invalid('newWindowStart')
   }
-  const budget = await service.rotateWindow(budgetId, tenantId, newWindowStart, {
-    actor: actor(given.actor)
-  })
+  const by = actor(given.actor)
+  const budget = await asQuery(() =>
+    service.rotateWindow(budgetId, tenantId, newWindowStart, { actor: by })
+  )
   return budgetActionView(context.read, context.logger, budget)
 }

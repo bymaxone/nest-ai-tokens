@@ -6,6 +6,7 @@
 
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import { runInNewContext } from 'node:vm'
+import { markCallerRefusal } from '../shared/utils/caller-refusal'
 import { resolveAdminOptions } from './admin-options'
 import {
   abortSignal,
@@ -21,7 +22,8 @@ import {
   range,
   text,
   window,
-  MAX_TEXT_LENGTH
+  MAX_TEXT_LENGTH,
+  asQuery
 } from './admin-validation'
 
 /** The options the checks read: pages of 20 up to 100, windows up to a second. */
@@ -311,5 +313,29 @@ describe('beforeEnd', () => {
     const end = new Date('2026-02-02T00:00:00.000Z')
     expect(beforeEnd(end).toISOString()).toBe('2026-02-01T23:59:59.999Z')
     expect(end.toISOString()).toBe('2026-02-02T00:00:00.000Z')
+  })
+})
+
+describe('asQuery', () => {
+  it('answers a marked configuration refusal as a bad query naming the argument', async () => {
+    const marked = markCallerRefusal(new AiTokensException('AI_TOKENS_INVALID_CONFIG'), 'limit')
+    const error = await asQuery(() => Promise.reject(marked)).catch((e: unknown) => e)
+    const body = (error as AiTokensException).getResponse() as {
+      error: { code: string; details?: unknown }
+    }
+    expect([body.error.code, body.error.details]).toEqual([
+      'AI_TOKENS_INVALID_QUERY',
+      { argument: 'limit' }
+    ])
+  })
+
+  it('passes what it answers, an unmarked refusal, a marked one of another code and a marked non-library error', async () => {
+    await expect(asQuery(() => Promise.resolve(7))).resolves.toBe(7)
+    const unmarked = new AiTokensException('AI_TOKENS_INVALID_CONFIG')
+    await expect(asQuery(() => Promise.reject(unmarked))).rejects.toBe(unmarked)
+    const other = markCallerRefusal(new AiTokensException('AI_TOKENS_LIMIT_EXCEEDED'), 'limit')
+    await expect(asQuery(() => Promise.reject(other))).rejects.toBe(other)
+    const plain = markCallerRefusal(new Error('boom'), 'limit')
+    await expect(asQuery(() => Promise.reject(plain))).rejects.toBe(plain)
   })
 })
