@@ -32,22 +32,26 @@ overrides:
   # Transitive and build-time only; patched rather than ignored, because a
   # scanner told to skip dev dependencies stays blind after this one is gone.
   #
-  # GHSA-2883-xcg3-v3hh (CVSS 7.5) — fixed in 3.15.2 and 4.3.2.
-  'js-yaml@3': '^3.15.2'
-  'js-yaml@4': '^4.3.2'
-  # GHSA-g3hv-75wg-m249 (medium) — minimatch >= 7.0.0, < 11.0.1: quadratic amplification while
-  # expanding globstars. Build-time and test-time only. The 10.x line is moved to the
-  # patched 11. The 9.x copy belongs to glob 10, which minimatch 11 breaks silently
-  # (matches drop to zero), so glob 10 itself moves to 13 rather than minimatch being
-  # forced under it. archiver 8 is ESM-only and Jest's CommonJS runtime cannot load it,
-  # so testcontainers keeps archiver 7 and only its glob moves.
+  # GHSA-2883-xcg3-v3hh (CVSS 7.5) is fixed in 3.15.2 and 4.3.2; GHSA-2xrw-5p2q-h55j is
+  # fixed in 3.15.3 and 4.3.3, the floors below.
+  'js-yaml@3': '^3.15.3'
+  'js-yaml@4': '^4.3.3'
+  # test-exclude 7 asks for glob 10 and minimatch 10, and glob 10 finds nothing on the minimatch 11
+  # that the entries below force: its matches drop to zero and it reports no error, so a coverage
+  # report would list no files. A request for test-exclude 7 therefore resolves to 8, which asks for
+  # glob 13, and the glob entry below moves that to 15. babel-plugin-istanbul 8.0.0 asks for
+  # test-exclude ^7.0.1, so this entry is what brings 8 in. Build-time and test-time only. Remove it
+  # when babel-plugin-istanbul asks for test-exclude 8 or later itself.
   'test-exclude@7': '^8.0.0'
-  # GHSA-3g3m-2fjr-6pw4 (glob >=9.0.0 <=14.0.1) and GHSA-g3hv-75wg-m249 (minimatch <11.0.1)
-  # are fixed in glob 14.0.2 and minimatch 11.0.1. Every glob line and the minimatch 9 and 10
-  # lines that glob and its dependents pull in move to those releases; build-time and
-  # test-time only.
-  'glob@10': '^14.0.2'
-  'glob@13': '^14.0.2'
+  # GHSA-3g3m-2fjr-6pw4, GHSA-hp5p-9wvv-f553, GHSA-c2rc-mfgr-7g6v and GHSA-ph72-6qx5-m2gq are
+  # the advisories on glob; the last is fixed only in 15.0.5. GHSA-g3hv-75wg-m249 (minimatch
+  # >= 7.0.0, < 11.0.1) is fixed in minimatch 11.0.1. Every glob line and the minimatch 9 and 10
+  # lines that glob and its dependents pull in move to those releases. glob is reached through
+  # @jest/reporters, jest-config, jest-runtime and test-exclude; build-time and test-time only.
+  # Remove the two glob entries when those parents ask for glob 15.0.5 or later themselves. glob
+  # fails by matching nothing, so a floor that moves it needs the jest --listTests count compared.
+  'glob@10': '^15.0.5'
+  'glob@13': '^15.0.5'
   # GHSA-p9q2-3w37-w9wr (medium, 5.9): compile-time CPU denial of service in minimatch >= 11.0.0,
   # < 11.0.25, so the floor is 11.0.25. GHSA-3924-r96c-gp9w (low, 11.0.6 to 11.0.9) is covered by it.
   # The 11 line needs its own entry: parents that ask for ^11 are not matched by the selectors for
@@ -146,7 +150,8 @@ overrides:
   # it, and @apollo/server declares a range that stops below 12.0.2, so it resolves outside it.
   # Reached through the dev-only GraphQL spec stack.
   '@graphql-tools/utils@12': '^12.0.2'
-  # GHSA-37g9-w4hg-h9qr (high) — fixed on the 8 line in 8.23.0. @nestjs/graphql and
-  # @nestjs/platform-ws pin an exact ws, so only an override can lift it. Reached through the
-  # dev-only WebSocket and GraphQL spec stack.
-  'ws@8': '^8.23.0'
+  # GHSA-37g9-w4hg-h9qr (high) is fixed on the 8 line in 8.23.0; GHSA-rx28-c24h-x234 and
+  # GHSA-w7p6-25gg-jppr are fixed in 8.23.2, the floor. @nestjs/graphql and @nestjs/platform-ws
+  # pin an exact ws, so only an override can lift it. Reached through the dev-only WebSocket
+  # and GraphQL spec stack.
+  'ws@8': '^8.23.2'
