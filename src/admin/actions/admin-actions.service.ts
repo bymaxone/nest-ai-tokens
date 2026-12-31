@@ -90,7 +90,7 @@ export class AiTokensAdminActionsService {
    *
    * @param params An `UpsertBudgetParams`, checked in form; the service judges the ranges.
    * @returns The stored budget.
-   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` or the service's `AI_TOKENS_INVALID_CONFIG`.
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` (also for a value out of range, with no limit, or an id another tenant holds, naming the argument; a host store whose own `upsert` throws the refusal of a foreign id cannot mark it and still answers `AI_TOKENS_INVALID_CONFIG`; one that answers the other tenant's row is refused by the service as `AI_TOKENS_INVALID_QUERY`).
    */
   upsertBudget(params: unknown): Promise<BudgetActionView> {
     return upsertBudget(this.budget, params)
@@ -117,7 +117,7 @@ export class AiTokensAdminActionsService {
    *
    * @param params A `RotateBudgetWindowParams`.
    * @returns The re-anchored budget with the status of its new window.
-   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` (including a `newWindowStart` later than now) or `AI_TOKENS_INVALID_CONFIG` for an unknown budget.
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` (a `newWindowStart` later than now, or an unknown budget, which names `budgetId`).
    */
   rotateBudgetWindow(params: unknown): Promise<BudgetActionView> {
     return rotateBudgetWindow(this.budget, params)
@@ -132,7 +132,7 @@ export class AiTokensAdminActionsService {
    *
    * @param params An `UpsertPriceParams`, checked in form; the service judges the ranges and the date.
    * @returns The stored version, `scheduled` when it starts after now.
-   * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` or the service's `AI_TOKENS_INVALID_CONFIG`.
+   * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` (also for a rate out of range, a model id that normalizes to nothing, a date in the past, or a scheduled price that is not replaced, naming the argument).
    */
   upsertPrice(params: unknown): Promise<PriceView> {
     return upsertPrice(this.price, params)

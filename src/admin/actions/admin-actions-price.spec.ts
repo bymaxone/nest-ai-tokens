@@ -10,6 +10,7 @@ import { BymaxAiTokensModule } from '@bymax-one/nest-ai-tokens'
 import type { AiTokensEvent, AiTokensException } from '@bymax-one/nest-ai-tokens'
 import { makeFullStore } from '../../../test/fakes/full-store'
 import { BymaxAiTokensAdminModule } from '../admin.module'
+import { AI_TOKENS_ERROR_STATUS } from '../../server/errors/ai-tokens-error-status'
 import { AiTokensAdminActionsService } from './admin-actions.service'
 
 type Compiled = Awaited<ReturnType<ReturnType<typeof Test.createTestingModule>['compile']>>
@@ -43,6 +44,8 @@ async function refused(work: Promise<unknown>): Promise<unknown> {
 
 interface Harness {
   readonly actions: AiTokensAdminActionsService
+  /** The pricing service the admin plane calls, for a direct call. */
+  readonly pricing: { upsertPrice(input: object, options?: object): Promise<unknown> }
   readonly writes: string[]
   readonly audits: AiTokensEvent[]
   /** The types of the events the sink rejected. */
@@ -92,7 +95,13 @@ async function boot(options: { throwing?: boolean } = {}): Promise<Harness> {
   Reflect.set(context.read, 'now', () => new Date(NOW))
   Reflect.set(context.pricing, 'now', () => NOW)
   writes.length = 0
-  return { actions, writes, audits, rejected }
+  return {
+    actions,
+    pricing: context.pricing as Harness['pricing'],
+    writes,
+    audits,
+    rejected
+  }
 }
 
 /** A save's parameters, with `over` replacing members and `undefined` removing one. */
@@ -225,12 +234,15 @@ describe('price actions: a save', () => {
     expect(Object.keys(view.unitRates)).toEqual(['__proto__'])
   })
 
-  it('takes a rate of 30 digits to the service, which judges the range', async () => {
+  it('refuses a rate above 2^63 - 1 as a bad query naming the rate, before the service', async () => {
     const { actions, writes } = await boot()
     const error = await refused(
       actions.upsertPrice(save({ rates: { inputNanoUsdPerMillion: '9'.repeat(30) } }))
     )
-    expect(refusal(error).code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(refusal(error)).toEqual({
+      code: 'AI_TOKENS_INVALID_QUERY',
+      argument: 'rates.inputNanoUsdPerMillion'
+    })
     expect(writes).toEqual([])
   })
 })
@@ -241,7 +253,10 @@ describe('price actions: scheduled versions', () => {
     await actions.upsertPrice(save({ effectiveFrom: new Date(NOW + 2 * HOUR) }))
     writes.length = 0
     const error = await refused(actions.upsertPrice(save({ effectiveFrom: new Date(NOW + HOUR) })))
-    expect(refusal(error).code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(refusal(error)).toEqual({
+      code: 'AI_TOKENS_INVALID_QUERY',
+      argument: 'replaceScheduled'
+    })
     const replaced = await actions.upsertPrice(
       save({ effectiveFrom: new Date(NOW + HOUR), replaceScheduled: true })
     )
@@ -249,13 +264,13 @@ describe('price actions: scheduled versions', () => {
     const kept = await refused(
       actions.upsertPrice(save({ effectiveFrom: new Date(NOW + HOUR), replaceScheduled: false }))
     )
-    expect(refusal(kept).code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(refusal(kept)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'replaceScheduled' })
   })
 
   it('refuses a date in the past', async () => {
     const { actions, audits } = await boot()
     const error = await refused(actions.upsertPrice(save({ effectiveFrom: new Date(NOW - HOUR) })))
-    expect(refusal(error).code).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'effectiveFrom' })
     expect(audits).toEqual([])
   })
 })
@@ -343,5 +358,79 @@ describe('price actions: what is refused before the store is written', () => {
     const foreign = runInNewContext(`new Date(${String(NOW + HOUR)})`) as Date
     const view = await actions.upsertPrice(save({ effectiveFrom: foreign }))
     expect(view.state).toBe('scheduled')
+  })
+})
+
+/** What a caller's own value can get wrong, and what the admin plane answers: the input, the argument named and the store writes attempted. */
+const CALLER_REFUSALS: readonly (readonly [string, Record<string, unknown>, string, number])[] = [
+  // The date rule runs inside the store, so the store is asked once and stores nothing.
+  ['a date in the past', { effectiveFrom: new Date(NOW - 10 * 60_000) }, 'effectiveFrom', 1],
+  ['a model that is empty once normalised', { model: 'models/' }, 'model', 0],
+  ['a unit rate above 2^63 - 1', { unitRates: { searches: '9223372036854775808' } }, 'unitRates', 0]
+]
+
+describe('price actions: a refusal of a value the caller gave', () => {
+  it('accepts a unit rate of exactly 2^63 - 1', async () => {
+    const { actions } = await boot()
+    const view = await actions.upsertPrice(save({ unitRates: { searches: '9223372036854775807' } }))
+    expect(view.unitRates).toEqual({ searches: '9223372036854775807' })
+  })
+
+  it.each(CALLER_REFUSALS)(
+    'answers %s as a bad query naming it',
+    async (_name, over, argument, attempts) => {
+      const { actions, writes, audits } = await boot()
+      expect(writes).toEqual([])
+      const error = await refused(actions.upsertPrice(save(over)))
+      expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument })
+      expect((error as AiTokensException).getStatus()).toBe(
+        AI_TOKENS_ERROR_STATUS.AI_TOKENS_INVALID_QUERY
+      )
+      expect(audits).toEqual([])
+      expect(writes).toHaveLength(attempts)
+    }
+  )
+
+  it('accepts a date within the tolerance and refuses one just beyond it', async () => {
+    const { actions } = await boot()
+    expect((await actions.upsertPrice(save({ effectiveFrom: new Date(NOW - 4_000) }))).state).toBe(
+      'current'
+    )
+    const error = await refused(
+      actions.upsertPrice(save({ model: 'other', effectiveFrom: new Date(NOW - 6_000) }))
+    )
+    expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'effectiveFrom' })
+  })
+
+  it('answers a direct call of the service with the canonical configuration refusal, with the mark in neither its body nor its JSON', async () => {
+    const { pricing } = await boot()
+    const error = (await refused(
+      pricing.upsertPrice({
+        provider: 'openai',
+        model: 'gpt-test',
+        operation: 'chat',
+        inputNanoUsdPerMillion: 1000n,
+        outputNanoUsdPerMillion: 4000n,
+        effectiveFrom: new Date(NOW - HOUR)
+      })
+    )) as AiTokensException
+    expect(error.getStatus()).toBe(AI_TOKENS_ERROR_STATUS.AI_TOKENS_INVALID_CONFIG)
+    // The whole body is the canonical refusal, with no mark in it.
+    expect(JSON.parse(JSON.stringify(error.getResponse()))).toEqual({
+      error: {
+        code: 'AI_TOKENS_INVALID_CONFIG',
+        message:
+          'The AI tokens module configuration is invalid; check markup, limits, currency/fx, and store port methods.',
+        details: { reason: 'effectiveFrom must not be in the past' }
+      }
+    })
+    expect(Object.keys(error)).not.toContain('argument')
+    expect(JSON.stringify(error)).not.toMatch(/caller|argument/)
+  })
+
+  it('names the actor when the actor is not text', async () => {
+    const { actions } = await boot()
+    const error = await refused(actions.upsertPrice(save({ actor: 12 })))
+    expect(refusal(error).argument).toBe('actor')
   })
 })

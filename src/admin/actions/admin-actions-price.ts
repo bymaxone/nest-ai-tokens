@@ -10,7 +10,7 @@ import type { AiOperation, NewPriceVersion, PricingService } from '@bymax-one/ne
 import { priceView } from '../admin-price-views'
 import { readNow, type AdminReadContext } from '../admin-reads-common'
 import { oneOf } from '../admin-usage-query'
-import { hasOtherName, invalid, readParams, text } from '../admin-validation'
+import { asQuery, hasOtherName, invalid, readParams, text } from '../admin-validation'
 import type { PriceView } from '../admin-views.types'
 import { actor, optionalInstant, reason } from './admin-action-input'
 
@@ -63,13 +63,18 @@ const PRICE_OPERATIONS: readonly Exclude<AiOperation, 'responses'>[] = AI_OPERAT
 /** A rate written as whole nano-USD: 1 to 30 digits and no sign, exponent or white space. */
 const RATE = /^[0-9]{1,30}$/
 
+/** The largest rate a row holds: 2^63 - 1. */
+const MAX_RATE = 9_223_372_036_854_775_807n
+
 /** The largest `tierThresholdTokens` the `Int` column of a price holds. */
 const MAX_THRESHOLD = 2_147_483_647
 
 /** A rate: a decimal string of whole nano-USD, never a number. */
 function rateOf(argument: string, value: unknown): bigint {
   if (typeof value !== 'string' || !RATE.test(value)) throw invalid(argument)
-  return BigInt(value)
+  const rate = BigInt(value)
+  if (rate > MAX_RATE) throw invalid(argument)
+  return rate
 }
 
 /** A non-null object with no own name outside `members`, or a refusal naming `argument`. */
@@ -140,8 +145,9 @@ function flag(argument: string, value: unknown): boolean | undefined {
  * @param value An `UpsertPriceParams`.
  * @returns The stored version, `scheduled` when it starts after now.
  * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` for a parameter of the wrong form, the operation `responses` (which `chat` prices),
- * rates with no base rate, or a tier rate without `tierThresholdTokens`; the service's `AI_TOKENS_INVALID_CONFIG` for a date in the past, a
- * scheduled price that is not replaced, or a rate out of range.
+ * rates with no base rate, or a tier rate without `tierThresholdTokens`; also for a rate or unit rate above 2^63 - 1, a model id that
+ * normalizes to nothing, a date in the past (naming `effectiveFrom`) and a scheduled price that is not replaced (naming `replaceScheduled`).
+ * `AI_TOKENS_INVALID_CONFIG` stays for a pricing store that did not apply the rule.
  */
 export async function upsertPrice(context: PriceActionContext, value: unknown): Promise<PriceView> {
   const given = readParams(value, [
@@ -179,6 +185,6 @@ export async function upsertPrice(context: PriceActionContext, value: unknown): 
     reason: reason(given.reason),
     ...(replaceScheduled === undefined ? {} : { replaceScheduled })
   }
-  const row = await context.pricing.upsertPrice(input, options)
+  const row = await asQuery(() => context.pricing.upsertPrice(input, options))
   return priceView(row, readNow(context.read))
 }

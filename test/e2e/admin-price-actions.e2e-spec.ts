@@ -125,7 +125,7 @@ describe('admin price action on PostgreSQL', () => {
     )
     expect(later.state).toBe('scheduled')
     const sooner = save('e2e-sched', { effectiveFrom: new Date(Date.now() + HOUR) })
-    expect(await codeOf(actions.upsertPrice(sooner))).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(await codeOf(actions.upsertPrice(sooner))).toBe('AI_TOKENS_INVALID_QUERY')
     const replaced = await actions.upsertPrice({ ...sooner, replaceScheduled: true })
     expect(replaced.state).toBe('scheduled')
   })
@@ -137,7 +137,7 @@ describe('admin price action on PostgreSQL', () => {
     expect(view.inputNanoUsdPerMillion).toBe('9223372036854775807')
     audits.length = 0
     const past = save('e2e-max', { rates: { inputNanoUsdPerMillion: '9223372036854775808' } })
-    expect(await codeOf(actions.upsertPrice(past))).toBe('AI_TOKENS_INVALID_CONFIG')
+    expect(await codeOf(actions.upsertPrice(past))).toBe('AI_TOKENS_INVALID_QUERY')
     expect(audits).toHaveLength(0)
   })
 

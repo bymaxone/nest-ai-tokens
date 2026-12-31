@@ -159,7 +159,7 @@ describe('admin budget actions on PostgreSQL', () => {
       await codeOf(
         actions.rotateBudgetWindow({ tenantId: 'tenant-b', budgetId: saved.id, actor: 'op-1' })
       )
-    ).toBe('AI_TOKENS_INVALID_CONFIG')
+    ).toBe('AI_TOKENS_INVALID_QUERY')
     expect(audits).toEqual([])
     expect(
       await actions.removeBudget({ tenantId: 'e2e', budgetId: saved.id, actor: 'op-1' })

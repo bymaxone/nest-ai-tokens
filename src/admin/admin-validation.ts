@@ -6,6 +6,7 @@
 
 import { AiTokensException, WALLET_ENTRY_TYPES } from '@bymax-one/nest-ai-tokens'
 import type { WalletEntryType } from '@bymax-one/nest-ai-tokens'
+import { callerRefusalArgument } from '../shared/utils/caller-refusal'
 import { isDate } from '../shared/utils/is-date'
 import type { AdminOwner } from './admin-views.types'
 import type { ResolvedAdminOptions } from './admin-options'
@@ -25,6 +26,33 @@ const OWNER_TYPES: readonly string[] = ['tenant', 'team', 'user']
 /** The refusal of a malformed argument, naming only which one. */
 export function invalid(argument: string): AiTokensException {
   return new AiTokensException('AI_TOKENS_INVALID_QUERY', undefined, { argument })
+}
+
+/** Whether a thrown value is an `AI_TOKENS_INVALID_CONFIG` refusal of the library. */
+function isInvalidConfig(error: unknown): boolean {
+  if (!(error instanceof AiTokensException)) return false
+  return (
+    (error.getResponse() as { readonly error: { readonly code: string } }).error.code ===
+    'AI_TOKENS_INVALID_CONFIG'
+  )
+}
+
+/**
+ * Run a call of a service and answer a refusal that the caller's own value caused, which the service marks, as a bad query naming that
+ * argument. Any other error, and every refusal of a module's configuration or of a store, passes as it is.
+ *
+ * @param run The call of the service.
+ * @returns What the call answers.
+ * @throws {AiTokensException} `AI_TOKENS_INVALID_QUERY` naming the argument for a marked `AI_TOKENS_INVALID_CONFIG`; anything else as thrown.
+ */
+export async function asQuery<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (error) {
+    const argument = callerRefusalArgument(error)
+    if (argument !== undefined && isInvalidConfig(error)) throw invalid(argument)
+    throw error
+  }
 }
 
 /** The refusal of an argument above a configured ceiling, naming only which one. */

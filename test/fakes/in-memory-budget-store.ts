@@ -26,6 +26,7 @@ import type {
 } from '@bymax-one/nest-ai-tokens'
 import { COMMITTED_REFERENCE } from '../../src/server/utils/budget-references'
 import { AiTokensException } from '../../src/server/errors'
+import { markCallerRefusal } from '../../src/shared/utils/caller-refusal'
 
 /** Construction options for the in-memory budget store. */
 export interface InMemoryBudgetStoreOptions {
@@ -79,9 +80,12 @@ export class InMemoryBudgetStore implements IBudgetStore {
     const existing = input.id === undefined ? undefined : this.budgets.get(input.id)
     if (existing !== undefined && existing.tenantId !== input.tenantId) {
       return Promise.reject(
-        new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
-          reason: 'budget id is not available'
-        })
+        markCallerRefusal(
+          new AiTokensException('AI_TOKENS_INVALID_CONFIG', undefined, {
+            reason: 'budget id is not available'
+          }),
+          'id'
+        )
       )
     }
     const budget: Budget = {
