@@ -56,6 +56,7 @@ import type {
 } from '../interfaces'
 import { auditOf, readActor, readActorOption } from '../utils/actor'
 import { guardedStore } from '../utils/guarded-store'
+import { isoOrNull } from './budget-audit'
 import { isLedgerIdempotencyConflict } from './ledger-idempotency-conflict'
 
 /** The resolved wallet settings the service consumes (the enabled half of the union). */
@@ -357,7 +358,7 @@ export class WalletService {
         owner: { type: ref.ownerType, id: ref.ownerId },
         entryId: entry.id,
         amountNanoUsd: entry.amountNanoUsd.toString(),
-        expiresAt: entry.expiresAt === undefined ? null : entry.expiresAt.toISOString(),
+        expiresAt: isoOrNull(entry.expiresAt),
         reason
       },
       actor

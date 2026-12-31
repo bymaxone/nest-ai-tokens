@@ -40,7 +40,7 @@ function scripted(script: BudgetRow[][]): { store: PrismaAiTokensStore; statemen
   const run = <T>(text: string): Promise<T> => {
     statements.push(
       text.trim().split(/\s+/).slice(0, 2).join(' ') +
-        (text.includes('FOR UPDATE') ? ' FOR UPDATE' : '')
+        (text.includes('FOR NO KEY UPDATE') ? ' FOR NO KEY UPDATE' : '')
     )
     return Promise.resolve((answers.shift() ?? []) as T)
   }
@@ -102,7 +102,7 @@ describe('PrismaAiTokensStore.replace', () => {
     const result = await store.replace(input('b-1'))
     expect(result.previous?.limitNanoUsd).toBe(1n)
     expect(result.budget.limitNanoUsd).toBe(2n)
-    expect(statements).toEqual(['INSERT INTO', 'SELECT * FOR UPDATE', 'UPDATE "ai_budgets"'])
+    expect(statements).toEqual(['INSERT INTO', 'SELECT * FOR NO KEY UPDATE', 'UPDATE "ai_budgets"'])
   })
 
   it('refuses a row of another tenant, names the id the caller gave, and updates nothing', async () => {

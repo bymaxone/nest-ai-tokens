@@ -185,7 +185,7 @@ export class BudgetService {
         tenantId: budget.tenantId,
         budgetId: budget.id,
         created: previous === null,
-        ...budgetAuditFields(budget),
+        ...budgetAuditFields(budgetRow(budget)),
         ...(previous === null ? {} : { previous: budgetAuditFields(previous) })
       },
       actor
@@ -201,7 +201,7 @@ export class BudgetService {
     if (typeof this.store.replace !== 'function')
       return { budget: await this.store.upsert(definition), previous: existing }
     const { budget, previous } = await this.store.replace(definition)
-    return { budget, previous: budgetRow(previous) }
+    return { budget, previous: budgetRow(previous ?? null) }
   }
 
   /**
@@ -211,6 +211,7 @@ export class BudgetService {
    * @param tenantId The owning tenant (audit context).
    * @param options The actor behind the call, for the audit event.
    * @returns `true` once the budget was removed and audited, `false` for an id the tenant does not have; two callers that both read it before either removes may both get `true`.
+   *
    * The audit event names the budget as it was read before the removal: a save that lands between the read and the removal makes it show the limits the budget had before that save.
    */
   async removeBudget(

@@ -5,6 +5,7 @@
  */
 
 import type { Budget } from '../../shared'
+import type { AiTokensException } from '../errors'
 import { InMemoryBudgetStore } from '../../../test/fakes/in-memory-budget-store'
 import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import { NOW, TENANT, budgetInput } from '../../../test/fakes/budget-fixtures'
@@ -41,8 +42,11 @@ function make(store: InMemoryBudgetStore = new InMemoryBudgetStore({ now: () => 
 
 const FIELDS = {
   scope: { type: 'user', id: 'u1' },
+  features: null,
   limit: { amountNanoUsd: '100', tokens: null, count: null },
   window: 'month',
+  anchorAt: null,
+  expiresAt: null,
   policy: 'block',
   softThresholds: [0.8, 1]
 }
@@ -76,7 +80,10 @@ describe('BudgetService — the audit event of a save', () => {
         limitCount: 3,
         window: { customSeconds: 3600 },
         policy: 'allow',
-        softThresholds: [0.5]
+        softThresholds: [0.5],
+        features: ['chat'],
+        anchorAt: new Date('2026-01-31T00:00:00.000Z'),
+        expiresAt: new Date('2027-01-01T00:00:00.000Z')
       })
     )
     expect(audits[1]).toEqual({
@@ -86,8 +93,11 @@ describe('BudgetService — the audit event of a save', () => {
         budgetId: first.id,
         created: false,
         scope: { type: 'user', id: 'u1' },
+        features: ['chat'],
         limit: { amountNanoUsd: '250', tokens: '9000', count: 3 },
         window: { customSeconds: 3600 },
+        anchorAt: '2026-01-31T00:00:00.000Z',
+        expiresAt: '2027-01-01T00:00:00.000Z',
         policy: 'allow',
         softThresholds: [0.5],
         previous: FIELDS
@@ -101,8 +111,11 @@ describe('BudgetService — the audit event of a save', () => {
     const data = audits[0]?.data ?? {}
     expect(Object.keys(data).sort()).toEqual(
       [
+        'anchorAt',
         'budgetId',
         'created',
+        'expiresAt',
+        'features',
         'limit',
         'policy',
         'scope',
@@ -133,8 +146,61 @@ describe('BudgetService — the audit event of a save', () => {
     jest
       .spyOn(store, 'replace')
       .mockResolvedValue({ budget: first, previous: { ...first, tenantId: 'other-tenant' } })
-    await expect(service.upsertBudget(budgetInput({ id: first.id }))).rejects.toMatchObject({})
+    const refusal = await service.upsertBudget(budgetInput({ id: first.id })).then(
+      () => undefined,
+      (error: unknown) => (error as AiTokensException).getResponse()
+    )
+    expect(refusal).toMatchObject({
+      error: { code: 'AI_TOKENS_INVALID_CONFIG', details: { reason: 'budget id is not available' } }
+    })
     expect(audits).toHaveLength(1)
+  })
+
+  it('does not call upsert on a store that has replace', async () => {
+    const { service, store } = make()
+    const saved = await service.upsertBudget(budgetInput())
+    const upsert = jest.spyOn(store, 'upsert')
+    const replace = jest
+      .spyOn(store, 'replace')
+      .mockResolvedValue({ budget: saved, previous: null })
+    await service.upsertBudget(budgetInput())
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(upsert).not.toHaveBeenCalled()
+  })
+
+  it('names a row a custom store leaves fields out of, without throwing after the write', async () => {
+    const { service, store, audits } = make()
+    const first = await service.upsertBudget(budgetInput())
+    const odd = {
+      ...first,
+      limitNanoUsd: null,
+      limitTokens: null,
+      limitCount: null,
+      softThresholds: undefined,
+      expiresAt: new Date(Number.NaN)
+    } as unknown as Budget
+    jest.spyOn(store, 'replace').mockResolvedValue({ budget: odd, previous: undefined } as never)
+    await service.upsertBudget(budgetInput({ id: first.id }))
+    expect(audits[1]?.data).toMatchObject({
+      created: true,
+      limit: { amountNanoUsd: null, tokens: null, count: null },
+      softThresholds: [],
+      expiresAt: null
+    })
+    expect(audits[1]?.data).not.toHaveProperty('previous')
+  })
+
+  it('names a removed budget that has no threshold list', async () => {
+    const { service, store, audits } = make()
+    const first = await service.upsertBudget(budgetInput())
+    jest
+      .spyOn(store, 'findBudgetById')
+      .mockResolvedValue({ ...first, softThresholds: undefined } as unknown as Budget)
+    await expect(service.removeBudget(first.id, TENANT)).resolves.toBe(true)
+    expect(audits[1]).toMatchObject({
+      action: 'ai_tokens.budget.removed',
+      data: { softThresholds: [] }
+    })
   })
 
   it('falls back on the row it read before, for a store that has no replace', async () => {

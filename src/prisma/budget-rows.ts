@@ -146,7 +146,7 @@ export function insertBudgetIfAbsentSql(
 
 /** The row of a budget by id, whichever tenant owns it, locked until the transaction ends. */
 export function lockBudgetByIdSql(budgetId: string): Sql {
-  return sql`SELECT * FROM "ai_budgets" WHERE "id" = ${budgetId} FOR UPDATE`
+  return sql`SELECT * FROM "ai_budgets" WHERE "id" = ${budgetId} FOR NO KEY UPDATE`
 }
 
 /** The update of a budget of the tenant by id: every mutable column of `input`, and `createdAt` kept. */
