@@ -269,11 +269,12 @@ export class AiTokensAdminService {
   /**
    * One usage summary as CSV or JSON, one row for each group, ordered as the summary is.
    *
-   * @param params As {@link AiTokensAdminService.summarizeUsage}; `limit` and `cursor` are not used.
+   * @param params As {@link AiTokensAdminService.summarizeUsage}, with `columns`: the totals to write, in the order given, so a file for a
+   * tenant can leave the cost columns out; `limit` and `cursor` are not used.
    * @param format `'csv'` or `'json'`.
    * @param options `{ actor }`, the operator behind the call, from the host's verified auth context.
    * @returns The stream.
-   * @throws {AiTokensException} As {@link AiTokensAdminService.summarizeUsage}, `AI_TOKENS_LIMIT_EXCEEDED` above `maxExportRows`,
+   * @throws {AiTokensException} As {@link AiTokensAdminService.summarizeUsage}, `AI_TOKENS_INVALID_QUERY` naming `columns` for an unknown, repeated or empty list, `AI_TOKENS_LIMIT_EXCEEDED` above `maxExportRows`,
    * `AI_TOKENS_EXPORT_BUSY` when `maxConcurrentExports` exports are in flight, `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
    */
   exportUsageSummary(
