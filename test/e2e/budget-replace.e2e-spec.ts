@@ -2,7 +2,7 @@
  * @fileoverview E2E: `PrismaAiTokensStore.replace` on real PostgreSQL with real concurrent connections. Two saves of one new id
  * create it once; two replaces of one id each report the row their own update changed; a row removed between the insert and the
  * lock is created by the retry; another tenant's id is refused and its row is left as it was; and `upsert` and `replace` store the
- * same columns. A last case records what the transaction does under REPEATABLE READ.
+ * same columns. A group of cases under REPEATABLE READ and SERIALIZABLE pins the code a host sees when a save loses a race.
  * @layer test
  */
 
@@ -68,7 +68,7 @@ function hookedStore(hooks: Hooks): PrismaAiTokensStore {
               const rows = await tx.$queryRawUnsafe<unknown[]>(text, ...values)
               if (text.includes('INSERT INTO "ai_budgets"') && rows.length === 0)
                 await hooks.afterConflict?.()
-              if (text.includes('FOR NO KEY UPDATE')) await hooks.afterLock?.()
+              if (/ FOR (NO KEY )?UPDATE\b/.test(text)) await hooks.afterLock?.()
               return rows
             }
           } as never),
@@ -332,6 +332,20 @@ describe('PrismaAiTokensStore.replace on PostgreSQL', () => {
   })
 
   describe.each(['RepeatableRead', 'Serializable'] as const)('under %s', (isolation) => {
+    it('ends the loser of two saves of one new id with a serialization failure', async () => {
+      const id = `new-${isolation}`
+      const first = holdOpen(INSERT_BUDGET, id, 'commit')
+      await first.ready
+      const store = hookedStore({ isolation })
+      const second = codeOf(store.replace(input({ id, limitNanoUsd: 2n })))
+      await pause(600)
+      await first.release()
+      const failure = await second
+      expect(failure.code).toBe('AI_TOKENS_STORE_UNAVAILABLE')
+      expect(failure.cause).toContain('40001')
+      expect(await count(id)).toBe(1)
+    })
+
     it('ends a save of a row updated after the snapshot with a serialization failure', async () => {
       await pg.store.replace(input({ id: `upd-${isolation}`, limitNanoUsd: 1n }))
       const store = hookedStore({

@@ -57,13 +57,14 @@ export async function upsertBudgetRow(
 /**
  * Create the budget, or replace the row of the same id that belongs to the same tenant, in one transaction.
  *
- * The insert leaves an existing row alone; a row it does not insert is locked with `FOR NO KEY UPDATE` by id (it waits for another save, but not for the inserts of windows and applications of the budget, whose foreign keys take a key-share lock), so a second save of the
- * same id waits for the first and then reads the row the first wrote. A statement of a transaction sees what has been committed
+ * The insert leaves an existing row alone; a row it does not insert is locked with `FOR NO KEY UPDATE` by id (it waits for another save, but not for the inserts of
+ * windows and applications of the budget, whose foreign keys take a key-share lock), so a second save of the same id waits for the
+ * first and then reads the row the first wrote. A statement of a transaction sees what has been committed
  * when it starts (the default `READ COMMITTED` level of the host's client), which is what makes that read and the retry see a
  * row another transaction has just committed or removed. Under `REPEATABLE READ` or `SERIALIZABLE` the losing transaction
- * ends at once, on the first attempt, with a serialization failure (`40001`), surfacing as `AI_TOKENS_STORE_UNAVAILABLE`, a failure the
- * caller may retry: measured on PostgreSQL, a save that races another save of the same id, and a save of a row another transaction
- * updated or removed after the snapshot, both end that way, and a budget is never created twice.
+ * ends at once, on the first attempt, with a serialization failure
+ * (`40001`), surfacing as `AI_TOKENS_STORE_UNAVAILABLE`, a failure the caller may retry: that is the end of a save that races another
+ * save of the same id, and of a save of a row another transaction updated or removed after the snapshot. A budget is never created twice.
  *
  * @param prisma The client the transaction runs on.
  * @param id The id of the budget, new when the caller gave none.

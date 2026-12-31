@@ -190,6 +190,17 @@ describe('BudgetService — the audit event of a save', () => {
     expect(audits[1]?.data).not.toHaveProperty('previous')
   })
 
+  it('names an empty feature list as every feature', async () => {
+    const { service, store, audits } = make()
+    const first = await service.upsertBudget(budgetInput())
+    jest.spyOn(store, 'replace').mockResolvedValue({
+      budget: { ...first, features: [] },
+      previous: { ...first, features: [] }
+    })
+    await service.upsertBudget(budgetInput({ id: first.id }))
+    expect(audits[1]?.data).toMatchObject({ features: null, previous: { features: null } })
+  })
+
   it('names a removed budget that has no threshold list', async () => {
     const { service, store, audits } = make()
     const first = await service.upsertBudget(budgetInput())
