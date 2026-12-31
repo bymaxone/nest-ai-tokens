@@ -146,6 +146,14 @@ export interface BudgetListQuery {
   after?: BudgetListCursor
 }
 
+/** What {@link IBudgetStore.replace} saved, and what it replaced. */
+export interface BudgetReplacement {
+  /** The budget as stored. */
+  budget: Budget
+  /** The budget the save replaced, as the save's own write found it; `null` when the save created the budget. */
+  previous: Budget | null
+}
+
 /** The budget port. */
 export interface IBudgetStore {
   /**
@@ -157,6 +165,16 @@ export interface IBudgetStore {
   upsert(
     budget: Omit<Budget, 'id' | 'createdAt'> & { id?: string; createdAt?: Date }
   ): Promise<Budget>
+  /**
+   * Optional. {@link IBudgetStore.upsert} that also answers the budget it replaced: `previous` is the row the save's own
+   * write changed, so two saves of one id at the same time each report the row they replaced and exactly one reports a
+   * creation. The rules of `upsert` hold, including the refusal of an id that belongs to another tenant. A store without it
+   * makes the audit event of a save say whether it created or replaced from a read made before the write, which a
+   * concurrent save can make stale.
+   */
+  replace?(
+    budget: Omit<Budget, 'id' | 'createdAt'> & { id?: string; createdAt?: Date }
+  ): Promise<BudgetReplacement>
   /** Delete a budget of the tenant; a no-op when the tenant owns no such id. */
   remove(key: BudgetKey): Promise<void>
   /** Load one budget of the tenant by id — the rotateWindow/reconcileWindow paths read it (§10.5); `null` when the tenant owns no such id. */

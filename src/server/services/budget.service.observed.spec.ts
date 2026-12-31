@@ -58,13 +58,15 @@ describe('BudgetService — what an audit event carries', () => {
     const budget = await service.upsertBudget(budgetInput())
     await service.rotateWindow(budget.id, TENANT, new Date('2026-06-20T00:00:00.000Z'))
     await service.removeBudget(budget.id, TENANT)
-    expect(audits).toEqual([
-      { action: 'ai_tokens.budget.upserted', data: { tenantId: TENANT, budgetId: budget.id } },
-      {
-        action: 'ai_tokens.budget.rotated',
-        data: { tenantId: TENANT, budgetId: budget.id, windowStart: '2026-06-20T00:00:00.000Z' }
-      },
-      { action: 'ai_tokens.budget.removed', data: { tenantId: TENANT, budgetId: budget.id } }
+    expect(audits.map((a) => a.action)).toEqual([
+      'ai_tokens.budget.upserted',
+      'ai_tokens.budget.rotated',
+      'ai_tokens.budget.removed'
+    ])
+    expect(audits.map((a) => a.data)).toEqual([
+      expect.objectContaining({ tenantId: TENANT, budgetId: budget.id }),
+      { tenantId: TENANT, budgetId: budget.id, windowStart: '2026-06-20T00:00:00.000Z' },
+      expect.objectContaining({ tenantId: TENANT, budgetId: budget.id })
     ])
   })
 })

@@ -17,6 +17,7 @@ import type {
   BudgetKey,
   BudgetLimits,
   BudgetReference,
+  BudgetReplacement,
   BudgetWindowSpend,
   CommitOutcome,
   DropOutcome,
@@ -98,6 +99,14 @@ export class InMemoryBudgetStore implements IBudgetStore {
     }
     this.budgets.set(budget.id, budget)
     return Promise.resolve({ ...budget })
+  }
+
+  async replace(
+    input: Omit<Budget, 'id' | 'createdAt'> & { id?: string; createdAt?: Date }
+  ): Promise<BudgetReplacement> {
+    const previous = input.id === undefined ? undefined : this.budgets.get(input.id)
+    const budget = await this.upsert(input)
+    return { budget, previous: previous === undefined ? null : { ...previous } }
   }
 
   remove(key: BudgetKey): Promise<void> {

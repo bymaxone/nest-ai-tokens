@@ -62,6 +62,7 @@ import {
 } from './budget-keyed'
 import { adjustCounter, decrCounters, decrementCounters } from './budget-counters'
 import type { LocatedWindow } from './budget-counters'
+import { budgetAuditFields } from './budget-audit'
 import { BudgetSignals } from './budget-signals'
 import { BudgetConsumer } from './budget-consumer'
 import { BudgetExceededSignals } from './budget-exceeded'
@@ -157,28 +158,50 @@ export class BudgetService {
     const softThresholds = input.softThresholds ?? [...this.options.alertThresholds]
     if (!Array.isArray(softThresholds) || !(softThresholds as unknown[]).every(isFraction))
       throw invalid('softThresholds must be a list of numbers within (0, 1]', 'softThresholds')
+    let existing: Budget | null = null
     if (input.id !== undefined) {
-      const existing = await this.store.findBudgetById({ tenantId: input.tenantId, id: input.id })
+      existing = budgetRow(
+        await this.store.findBudgetById({ tenantId: input.tenantId, id: input.id })
+      )
       if (existing !== null && existing.tenantId !== input.tenantId) throw unavailableBudgetId('id')
     }
-    const budget = await this.store.upsert(
-      budgetInput({
-        ...input,
-        softThresholds,
-        policy: input.policy ?? this.options.defaultPolicy,
-        createdAt: this.now()
-      })
-    )
+    const definition = budgetInput({
+      ...input,
+      softThresholds,
+      policy: input.policy ?? this.options.defaultPolicy,
+      createdAt: this.now()
+    })
+    const { budget, previous } = await this.saved(definition, existing)
     // The caller named no id when the store, not the caller, answered another tenant's row: that is the store's fault.
-    if (budget.tenantId !== input.tenantId)
+    if (
+      budget.tenantId !== input.tenantId ||
+      (previous !== null && previous.tenantId !== input.tenantId)
+    )
       throw unavailableBudgetId(input.id === undefined ? undefined : 'id')
     await auditOf(
       this.events,
       'ai_tokens.budget.upserted',
-      { tenantId: budget.tenantId, budgetId: budget.id },
+      {
+        tenantId: budget.tenantId,
+        budgetId: budget.id,
+        created: previous === null,
+        ...budgetAuditFields(budgetRow(budget)),
+        ...(previous === null ? {} : { previous: budgetAuditFields(previous) })
+      },
       actor
     )
     return budget
+  }
+
+  /** The save: through the store's `replace` when it has one, which answers the row its own write replaced; otherwise through `upsert`, with the row read before it. */
+  private async saved(
+    definition: Parameters<IBudgetStore['upsert']>[0],
+    existing: Budget | null
+  ): Promise<{ budget: Budget; previous: Budget | null }> {
+    if (typeof this.store.replace !== 'function')
+      return { budget: await this.store.upsert(definition), previous: existing }
+    const { budget, previous } = await this.store.replace(definition)
+    return { budget, previous: budgetRow(previous ?? null) }
   }
 
   /**
@@ -188,6 +211,8 @@ export class BudgetService {
    * @param tenantId The owning tenant (audit context).
    * @param options The actor behind the call, for the audit event.
    * @returns `true` once the budget was removed and audited, `false` for an id the tenant does not have; two callers that both read it before either removes may both get `true`.
+   *
+   * The audit event names the budget as it was read before the removal: a save that lands between the read and the removal makes it show the limits the budget had before that save.
    */
   async removeBudget(
     budgetId: string,
@@ -198,9 +223,15 @@ export class BudgetService {
     assertTenant(tenantId)
     const actor = readActorOption(options)
     // A budget of another tenant answers as an unknown id does: nothing is removed and nothing is audited.
-    if ((await this.findOwned({ tenantId, id: budgetId })) === null) return false
+    const removed = await this.findOwned({ tenantId, id: budgetId })
+    if (removed === null) return false
     await this.store.remove({ tenantId, id: budgetId })
-    await auditOf(this.events, 'ai_tokens.budget.removed', { tenantId, budgetId }, actor)
+    await auditOf(
+      this.events,
+      'ai_tokens.budget.removed',
+      { tenantId, budgetId, ...budgetAuditFields(removed) },
+      actor
+    )
     return true
   }
 

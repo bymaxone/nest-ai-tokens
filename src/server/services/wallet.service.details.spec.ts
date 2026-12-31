@@ -261,13 +261,16 @@ describe('WalletService audit and event payloads', () => {
   it.each([
     [
       'ai_tokens.wallet.granted',
-      (s: WalletService) => s.grant(REF, { amountNanoUsd: 5n, idempotencyKey: 'g', reason: 'why' })
+      (s: WalletService) => s.grant(REF, { amountNanoUsd: 5n, idempotencyKey: 'g', reason: 'why' }),
+      { expiresAt: null }
     ],
     [
       'ai_tokens.wallet.adjusted',
-      (s: WalletService) => s.adjust(REF, { amountNanoUsd: 5n, idempotencyKey: 'a', reason: 'why' })
+      (s: WalletService) =>
+        s.adjust(REF, { amountNanoUsd: 5n, idempotencyKey: 'a', reason: 'why' }),
+      {}
     ]
-  ])('records the details of %s', async (action, act) => {
+  ])('records the details of %s', async (action, act, extra) => {
     const { service, audits } = makeService()
     const entry = await act(service)
     expect(audits).toEqual([
@@ -276,12 +279,48 @@ describe('WalletService audit and event payloads', () => {
         {
           tenantId: 't1',
           walletId: entry.walletId,
+          owner: { type: 'user', id: 'u1' },
           entryId: entry.id,
           amountNanoUsd: '5',
-          reason: 'why'
+          reason: 'why',
+          ...extra
         }
       ]
     ])
+  })
+
+  /** A grant with an expiry names the instant, as an ISO string. */
+  it('names the expiry of a grant on its audit event', async () => {
+    const { service, audits } = makeService()
+    const expiresAt = new Date('2031-01-02T03:04:05.000Z')
+    await service.grant(REF, { amountNanoUsd: 5n, idempotencyKey: 'g', reason: 'r', expiresAt })
+    expect(audits[0]?.[1]).toMatchObject({ expiresAt: '2031-01-02T03:04:05.000Z' })
+  })
+
+  /** A custom store may hand back an entry with no expiry, or an unusable one, once the grant has committed. */
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['an invalid date', new Date(Number.NaN)]
+  ])('audits a grant whose stored expiry is %s as not expiring', async (_name, expiresAt) => {
+    const { service, store, audits } = makeService()
+    const append = store.appendEntry.bind(store)
+    jest
+      .spyOn(store, 'appendEntry')
+      .mockImplementation(async (...args) => ({ ...(await append(...args)), expiresAt }) as never)
+    await expect(
+      service.grant(REF, { amountNanoUsd: 5n, idempotencyKey: 'g', reason: 'r' })
+    ).resolves.toBeDefined()
+    expect(audits[0]?.[1]).toMatchObject({ expiresAt: null })
+  })
+
+  /** A replayed grant writes no second event, so the audit does not repeat the owner either. */
+  it('writes no second audit event for a replayed grant', async () => {
+    const { service, audits } = makeService()
+    const input = { amountNanoUsd: 5n, idempotencyKey: 'g', reason: 'r' }
+    await service.grant(REF, input)
+    await service.grant(REF, input)
+    expect(audits).toHaveLength(1)
   })
 
   /** The audit of a reconcile says what was reconciled. */
