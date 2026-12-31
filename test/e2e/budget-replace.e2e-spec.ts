@@ -310,15 +310,7 @@ describe('PrismaAiTokensStore.replace on PostgreSQL', () => {
       full,
       { ...full, limitNanoUsd: 77n, policy: 'allow', softThresholds: [0.5, 1], createdAt: later },
       // Every optional value cleared, as a save that leaves them out does.
-      {
-        window: 'month',
-        createdAt: later,
-        features: undefined,
-        limitTokens: undefined,
-        limitCount: undefined,
-        anchorAt: undefined,
-        expiresAt: undefined
-      } as unknown as Partial<Omit<Budget, 'id'>>
+      { window: 'month', createdAt: later }
     ]
     for (const step of steps) {
       await pg.store.upsert(input({ id: 'via-upsert', ...step }))
