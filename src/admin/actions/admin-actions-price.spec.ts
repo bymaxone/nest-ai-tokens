@@ -47,6 +47,8 @@ interface Harness {
   /** The pricing service the admin plane calls, for a direct call. */
   readonly pricing: { upsertPrice(input: object, options?: object): Promise<unknown> }
   readonly writes: string[]
+  /** The versions the store holds of the model `save` writes, newest first. */
+  readonly history: () => Promise<unknown[]>
   readonly audits: AiTokensEvent[]
   /** The types of the events the sink rejected. */
   readonly rejected: string[]
@@ -99,6 +101,7 @@ async function boot(options: { throwing?: boolean } = {}): Promise<Harness> {
     actions,
     pricing: context.pricing as Harness['pricing'],
     writes,
+    history: () => base.getPriceHistory('openai', 'gpt-test', 'chat'),
     audits,
     rejected
   }
@@ -243,6 +246,9 @@ describe('price actions: a save', () => {
       code: 'AI_TOKENS_INVALID_QUERY',
       argument: 'rates.inputNanoUsdPerMillion'
     })
+    expect((error as AiTokensException).getStatus()).toBe(
+      AI_TOKENS_ERROR_STATUS.AI_TOKENS_INVALID_QUERY
+    )
     expect(writes).toEqual([])
   })
 })
@@ -257,6 +263,9 @@ describe('price actions: scheduled versions', () => {
       code: 'AI_TOKENS_INVALID_QUERY',
       argument: 'replaceScheduled'
     })
+    expect((error as AiTokensException).getStatus()).toBe(
+      AI_TOKENS_ERROR_STATUS.AI_TOKENS_INVALID_QUERY
+    )
     const replaced = await actions.upsertPrice(
       save({ effectiveFrom: new Date(NOW + HOUR), replaceScheduled: true })
     )
@@ -268,10 +277,28 @@ describe('price actions: scheduled versions', () => {
   })
 
   it('refuses a date in the past', async () => {
-    const { actions, audits } = await boot()
+    const { actions, audits, history } = await boot()
     const error = await refused(actions.upsertPrice(save({ effectiveFrom: new Date(NOW - HOUR) })))
     expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'effectiveFrom' })
     expect(audits).toEqual([])
+    expect(await history()).toEqual([])
+  })
+
+  it('leaves the current price as it was when a date in the past is refused', async () => {
+    const { actions, history } = await boot()
+    await actions.upsertPrice(save())
+    const before = await history()
+    expect(before).toHaveLength(1)
+    const error = await refused(
+      actions.upsertPrice(
+        save({
+          effectiveFrom: new Date(NOW - HOUR),
+          rates: { inputNanoUsdPerMillion: '7', outputNanoUsdPerMillion: '9' }
+        })
+      )
+    )
+    expect(refusal(error).argument).toBe('effectiveFrom')
+    expect(await history()).toEqual(before)
   })
 })
 
