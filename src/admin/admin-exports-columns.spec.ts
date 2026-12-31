@@ -393,6 +393,20 @@ describe('a list the export refuses', () => {
     expect(reads).toBe(0)
   })
 
+  /** The names are read by position, so an iterator the list carries is never run. */
+  it('reads the names by position and never runs an iterator the list carries', async () => {
+    const { store } = usageStore([CHAT])
+    const iterator = jest.fn(() => {
+      throw new Error('the list was iterated')
+    })
+    const columns = Object.assign(['calls'], { [Symbol.iterator]: iterator })
+    const text = await drain(
+      await exportUsageSummary(context(store), hook(), { ...ASK, columns }, 'csv', undefined)
+    )
+    expect(text).toBe('feature,calls\r\nchat,7\r\n')
+    expect(iterator).not.toHaveBeenCalled()
+  })
+
   it('treats a `columns` that is undefined as no list', async () => {
     const { store } = usageStore([CHAT])
     const text = await drain(

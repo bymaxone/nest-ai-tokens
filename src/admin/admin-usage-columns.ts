@@ -74,12 +74,12 @@ export function totalColumn(name: UsageExportColumn): Column<UsageGroupView> {
  */
 export function usageExportColumns(value: unknown): UsageExportColumn[] | undefined {
   if (value === undefined) return undefined
-  if (!Array.isArray(value) || value.length < 1 || value.length > USAGE_EXPORT_COLUMNS.length) {
-    throw invalid('columns')
-  }
-  const names = Array.from(value as unknown[], (name) =>
-    oneOf('columns', name, USAGE_EXPORT_COLUMNS)
-  )
+  if (!Array.isArray(value)) throw invalid('columns')
+  const list = value as unknown[]
+  const length = list.length
+  if (length < 1 || length > USAGE_EXPORT_COLUMNS.length) throw invalid('columns')
+  // By position, bounded by the length read above: an iterator the list carries is never run.
+  const names = Array.from({ length }, (_, at) => oneOf('columns', list[at], USAGE_EXPORT_COLUMNS))
   if (new Set(names).size !== names.length) throw invalid('columns')
   return names
 }
