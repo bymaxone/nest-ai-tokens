@@ -1,6 +1,6 @@
 /**
  * @fileoverview An internal mark on a refusal of a service that the value of the caller caused, naming the argument. The admin plane reads
- * it to answer such a refusal as a bad query; a direct caller of the service keeps the canonical refusal and never sees the mark. The mark is a non-enumerable
+ * it to answer such a refusal as a bad query; a direct caller of the service keeps the canonical refusal, with the mark in no body, no `details` and no JSON. The mark is a non-enumerable
  * property under a registry symbol, so it is in no response body, no `details`, no JSON and no public type, and both bundles read the same key.
  * Internal, not exported from the public barrel.
  * @layer shared

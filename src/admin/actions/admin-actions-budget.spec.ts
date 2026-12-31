@@ -724,7 +724,7 @@ describe('budget actions: which argument a refusal of the id names', () => {
     expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'id' })
   })
 
-  it('answers a direct call of the budget service with the canonical configuration refusal and no trace of the mark', async () => {
+  it('answers a direct call of the budget service with the canonical configuration refusal, with the mark in neither its body nor its JSON', async () => {
     const { actions } = await boot()
     const context = Reflect.get(actions, 'budget') as {
       budgets: { upsertBudget(input: object): Promise<unknown> }

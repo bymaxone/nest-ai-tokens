@@ -402,7 +402,7 @@ describe('price actions: a refusal of a value the caller gave', () => {
     expect(refusal(error)).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', argument: 'effectiveFrom' })
   })
 
-  it('answers a direct call of the service with the canonical configuration refusal and no trace of the mark', async () => {
+  it('answers a direct call of the service with the canonical configuration refusal, with the mark in neither its body nor its JSON', async () => {
     const { pricing } = await boot()
     const error = (await refused(
       pricing.upsertPrice({
@@ -415,7 +415,7 @@ describe('price actions: a refusal of a value the caller gave', () => {
       })
     )) as AiTokensException
     expect(error.getStatus()).toBe(AI_TOKENS_ERROR_STATUS.AI_TOKENS_INVALID_CONFIG)
-    // The whole body is the canonical refusal; the mark is in none of it.
+    // The whole body is the canonical refusal, with no mark in it.
     expect(JSON.parse(JSON.stringify(error.getResponse()))).toEqual({
       error: {
         code: 'AI_TOKENS_INVALID_CONFIG',
