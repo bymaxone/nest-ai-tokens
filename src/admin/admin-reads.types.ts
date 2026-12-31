@@ -12,10 +12,11 @@ import type {
   WalletEntryType
 } from '@bymax-one/nest-ai-tokens'
 import type { UsageDimension, UsageFilters, UsageMeasure } from './admin-usage-query'
+import type { UsageExportColumn } from './admin-usage-columns'
 import type { ADMIN_MEMBERS } from './admin-members'
 import type { AdminOwner } from './admin-views.types'
 
-export type { UsageDimension, UsageFilters, UsageMeasure }
+export type { UsageDimension, UsageExportColumn, UsageFilters, UsageMeasure }
 
 /** What every paged read also takes. */
 export interface AdminPageParams {
@@ -89,6 +90,16 @@ export interface UsageSummaryParams extends AdminPageParams {
   readonly orderBy?: UsageMeasure
 }
 
+/** The parameters of `exportUsageSummary`: those of `summarizeUsage`, of which `limit` and `cursor` are not used, and the totals the file writes. */
+export interface UsageSummaryExportParams extends UsageSummaryParams {
+  /**
+   * The totals each row carries after its dimensions, in this order: one to nine names, each once. Without it the file has `calls`,
+   * `totalTokens`, `rawCostNanoUsd`, `surchargeNanoUsd`, `billedCostNanoUsd` and `cacheSavingsNanoUsd`. A list without the cost names
+   * leaves them, and their values, out of the file. `billedCostCredits` is empty (CSV) or `null` (JSON) while wallets are off.
+   */
+  readonly columns?: readonly UsageExportColumn[]
+}
+
 /** The parameters of `getUsageRecord`. */
 export interface UsageRecordParams {
   /** The tenant, from the host's verified auth context. */
@@ -158,6 +169,7 @@ export type ReadParamsMatchTheirMembers = [
   Assert<Names<WalletsParams, 'wallets'>>,
   Assert<Names<WalletsAcrossTenantsParams, 'walletsAcrossTenants'>>,
   Assert<Names<UsageSummaryParams, 'usageSummary'>>,
+  Assert<Names<UsageSummaryExportParams, 'usageExport'>>,
   Assert<Names<UsageRecordParams, 'usageRecord'>>,
   Assert<Names<BudgetsParams, 'budgets'>>,
   Assert<Names<BudgetParams, 'budget'>>,

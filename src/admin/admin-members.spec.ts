@@ -69,6 +69,7 @@ const VALUES: Readonly<Record<string, unknown>> = {
   order: 'desc',
   scope: { type: 'user', id: 'u1' },
   groupBy: ['feature'],
+  columns: ['calls'],
   filters: { feature: 'chat' },
   orderBy: 'calls',
   recordId: 'r1',
@@ -121,7 +122,7 @@ const READS: readonly (readonly [string, AdminRead, (given: unknown) => Promise<
   ],
   [
     'exportUsageSummary',
-    'usageSummary',
+    'usageExport',
     (g) => exportUsageSummary(context(), NOOP_AUDIT, g, 'csv', { actor: 'a' })
   ]
 ]
@@ -151,7 +152,7 @@ describe('an unknown member of the parameters', () => {
     [
       'filter',
       'a usage export',
-      'usageSummary',
+      'usageExport',
       (g: unknown) => exportUsageSummary(context(), NOOP_AUDIT, g, 'csv', { actor: 'a' })
     ]
   ] as const)('refuses `%s` on %s, which would widen the answer', async (typo, _w, read, call) => {
@@ -159,6 +160,12 @@ describe('an unknown member of the parameters', () => {
       code: 'AI_TOKENS_INVALID_QUERY',
       details: { argument: typo }
     })
+  })
+
+  it('refuses `columns` on the usage read, which writes no file to choose the columns of', async () => {
+    expect(
+      await refusal(summarizeUsage(context(), { ...full('usageSummary'), columns: ['calls'] }))
+    ).toEqual({ code: 'AI_TOKENS_INVALID_QUERY', details: { argument: 'columns' } })
   })
 
   it('refuses a tenant on the read across tenants, which reads every tenant', async () => {

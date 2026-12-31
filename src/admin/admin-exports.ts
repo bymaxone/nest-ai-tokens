@@ -13,6 +13,12 @@ import { Readable } from 'node:stream'
 import type { AiTokensAdminAudit } from '@bymax-one/nest-ai-tokens'
 import { ADMIN_MEMBERS } from './admin-members'
 import { groupBy, oneOf, usageFilters, usageScope } from './admin-usage-query'
+import {
+  DEFAULT_USAGE_EXPORT_COLUMNS,
+  totalColumn,
+  usageExportColumns
+} from './admin-usage-columns'
+import type { UsageExportColumn } from './admin-usage-columns'
 import { exceeded, kinds, owner, range, readParams, text, window } from './admin-validation'
 import { holdSlot, slotsOf } from './admin-export-slots'
 import { requireWallets } from './admin-reads-common'
@@ -45,24 +51,17 @@ const ENTRY_COLUMNS: readonly Column<WalletEntryView>[] = [
   { name: 'usageTotalTokens', kind: 'number', read: (row) => row.usage?.totalTokens ?? null }
 ]
 
-/** The columns of a usage export after its dimensions: the totals of each group. */
-const TOTAL_COLUMNS: readonly Column<UsageGroupView>[] = [
-  { name: 'calls', kind: 'number', read: (row) => row.calls },
-  { name: 'totalTokens', kind: 'number', read: (row) => row.totalTokens },
-  { name: 'rawCostNanoUsd', kind: 'number', read: (row) => row.rawCostNanoUsd },
-  { name: 'surchargeNanoUsd', kind: 'number', read: (row) => row.surchargeNanoUsd },
-  { name: 'billedCostNanoUsd', kind: 'number', read: (row) => row.billedCostNanoUsd },
-  { name: 'cacheSavingsNanoUsd', kind: 'number', read: (row) => row.cacheSavingsNanoUsd }
-]
-
-/** The columns of a usage export: one text column for each dimension asked for, then the totals. */
-function usageColumns(dimensions: readonly string[]): readonly Column<UsageGroupView>[] {
+/** The columns of a usage export: one text column for each dimension asked for, then the totals the caller named, or the default six. */
+function usageColumns(
+  dimensions: readonly string[],
+  totals: readonly UsageExportColumn[]
+): readonly Column<UsageGroupView>[] {
   const named = dimensions.map((dimension): Column<UsageGroupView> => ({
     name: dimension,
     kind: 'text',
     read: (row): Cell => row.group[dimension]
   }))
-  return [...named, ...TOTAL_COLUMNS]
+  return [...named, ...totals.map(totalColumn)]
 }
 
 /** The rows of an export as it keeps them: each page as the bytes of {@link holdPage}, and how many rows there are. */
@@ -169,7 +168,8 @@ function usagePlan(
   input: Readonly<Record<string, unknown>>,
   context: AdminReadContext,
   tenantId: string,
-  dimensions: readonly string[]
+  dimensions: readonly string[],
+  asked: readonly UsageExportColumn[] | undefined
 ): Plan {
   const scope = usageScope(input.scope)
   const period = window(input.from, input.to, context.bounds)
@@ -189,6 +189,7 @@ function usagePlan(
       from: period.from.toISOString(),
       to: period.to.toISOString(),
       groupBy: dimensions,
+      ...(asked === undefined ? {} : { columns: asked }),
       ...(scope === undefined ? {} : { scope }),
       filters
     }
@@ -318,11 +319,12 @@ export async function exportWalletEntries(
  *
  * @param context The context of the read.
  * @param audit The audit hook.
- * @param given As {@link summarizeUsageSnapshot}, without `limit` and `cursor`.
+ * @param given As {@link summarizeUsageSnapshot}, without `limit` and `cursor`, and with `columns`: the totals to write, after the
+ * dimensions and in the order given (every total of the default file when absent).
  * @param format `'csv'` or `'json'`.
  * @param options `AdminCallOptions`: the `actor` of the audit event.
  * @returns The stream, one row to a chunk.
- * @throws {AiTokensException} As {@link summarizeUsageSnapshot}, `AI_TOKENS_INVALID_QUERY` naming `format`, `AI_TOKENS_LIMIT_EXCEEDED` naming
+ * @throws {AiTokensException} As {@link summarizeUsageSnapshot}, `AI_TOKENS_INVALID_QUERY` naming `format` or `columns` (an unknown, repeated or empty list), `AI_TOKENS_LIMIT_EXCEEDED` naming
  * `maxExportRows` for more groups than that, `AI_TOKENS_EXPORT_BUSY` when every slot is taken, and `AI_TOKENS_INVALID_CONFIG` for a bad `actor` or a name the options do not take.
  */
 export async function exportUsageSummary(
@@ -332,13 +334,14 @@ export async function exportUsageSummary(
   format: unknown,
   options: unknown
 ): Promise<Readable> {
-  const input = readParams(given, ADMIN_MEMBERS.usageSummary)
+  const input = readParams(given, ADMIN_MEMBERS.usageExport)
   const chosen = oneOf('format', format, EXPORT_FORMATS)
   const dimensions = groupBy(input.groupBy)
+  const asked = usageExportColumns(input.columns)
   const tenantId = text('tenantId', input.tenantId)
   const audited = optionsOf(options)
-  const { read, slice } = usagePlan(input, context, tenantId, dimensions)
-  const columns = usageColumns(dimensions)
+  const { read, slice } = usagePlan(input, context, tenantId, dimensions, asked)
+  const columns = usageColumns(dimensions, asked ?? DEFAULT_USAGE_EXPORT_COLUMNS)
   return withSlot(context, async () =>
     openStream(audit, audited, {
       name: 'usageSummary',

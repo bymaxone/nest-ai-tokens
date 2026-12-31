@@ -24,6 +24,19 @@ export const ADMIN_MEMBERS = {
     'cursor',
     'signal'
   ],
+  usageExport: [
+    'tenantId',
+    'scope',
+    'from',
+    'to',
+    'groupBy',
+    'columns',
+    'filters',
+    'orderBy',
+    'limit',
+    'cursor',
+    'signal'
+  ],
   usageRecord: ['tenantId', 'recordId', 'signal'],
   budgets: [
     'tenantId',
