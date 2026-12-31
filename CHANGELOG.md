@@ -10,6 +10,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-31
+
 ### Added
 
 - `exportUsageSummary` takes `columns`: the totals to write, after the grouping dimensions and in the order given, from `calls`, `inputTokens`, `outputTokens`, `totalTokens`, `rawCostNanoUsd`, `surchargeNanoUsd`, `billedCostNanoUsd`, `billedCostCredits` and `cacheSavingsNanoUsd`, so a file for a tenant can carry no operator cost (#491). A list without the cost columns writes a CSV and a JSON in which no cost name or value appears. An unknown, repeated or empty list is refused with `AI_TOKENS_INVALID_QUERY` naming `columns`, and nothing is written or audited. Without `columns` the file is byte for byte the one 1.8.0 writes. `billedCostCredits` is empty in CSV and `null` in JSON while wallets are off. The export's audit event carries `columns` only when the caller gave a list. New types `UsageExportColumn` and `UsageSummaryExportParams` from `./admin`.
@@ -1754,4 +1756,5 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.6.1]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.6.0...v1.6.1
 [1.7.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.6.1...v1.7.0
 [1.8.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.7.0...v1.8.0
-[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.8.0...HEAD
+[1.9.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.8.0...v1.9.0
+[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.9.0...HEAD
