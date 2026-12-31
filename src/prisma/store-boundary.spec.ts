@@ -126,6 +126,15 @@ const CALLS: Record<string, (store: PrismaAiTokensStore) => Promise<unknown>> = 
       softThresholds: [],
       policy: 'block'
     }),
+  replace: (s) =>
+    s.replace({
+      tenantId: TENANT,
+      scope: USER_SCOPE,
+      window: 'day',
+      limitNanoUsd: 5n,
+      softThresholds: [],
+      policy: 'block'
+    }),
   remove: (s) => s.remove({ tenantId: TENANT, id: 'b1' }),
   findBudgetById: (s) => s.findBudgetById({ tenantId: TENANT, id: 'b1' }),
   listByTenant: (s) =>

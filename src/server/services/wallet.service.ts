@@ -354,8 +354,10 @@ export class WalletService {
       {
         tenantId: ref.tenantId,
         walletId: entry.walletId,
+        owner: { type: ref.ownerType, id: ref.ownerId },
         entryId: entry.id,
         amountNanoUsd: entry.amountNanoUsd.toString(),
+        expiresAt: entry.expiresAt === undefined ? null : entry.expiresAt.toISOString(),
         reason
       },
       actor
@@ -524,6 +526,7 @@ export class WalletService {
         {
           tenantId: ref.tenantId,
           walletId: entry.walletId,
+          owner: { type: ref.ownerType, id: ref.ownerId },
           entryId: entry.id,
           amountNanoUsd: entry.amountNanoUsd.toString(),
           reason: input.reason

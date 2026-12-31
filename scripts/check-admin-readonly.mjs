@@ -50,6 +50,7 @@ export const WRITES = new Set([
   'reconcile',
   'upsert',
   'remove',
+  'replace',
   'conditionalConsume',
   'adjustWindow',
   'consumeWindowOnce',

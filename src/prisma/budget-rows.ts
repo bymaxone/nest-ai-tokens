@@ -132,3 +132,27 @@ export function upsertBudgetSql(
       ON CONFLICT ("id") DO UPDATE SET ${budgetUpdateAssignments(input)} WHERE "ai_budgets"."tenantId" = EXCLUDED."tenantId" RETURNING *
     `
 }
+
+/** The insert of a budget that leaves a row of the same id as it is, and returns a row only when it inserted one. */
+export function insertBudgetIfAbsentSql(
+  id: string,
+  input: Omit<Budget, 'id' | 'createdAt'> & { createdAt?: Date }
+): Sql {
+  return sql`
+      INSERT INTO "ai_budgets" (${BUDGET_COLUMNS_SQL}) VALUES (${join(budgetValues(id, input))})
+      ON CONFLICT ("id") DO NOTHING RETURNING *
+    `
+}
+
+/** The row of a budget by id, whichever tenant owns it, locked until the transaction ends. */
+export function lockBudgetByIdSql(budgetId: string): Sql {
+  return sql`SELECT * FROM "ai_budgets" WHERE "id" = ${budgetId} FOR UPDATE`
+}
+
+/** The update of a budget of the tenant by id: every mutable column of `input`, and `createdAt` kept. */
+export function updateBudgetSql(id: string, input: Omit<Budget, 'id' | 'createdAt'>): Sql {
+  return sql`
+      UPDATE "ai_budgets" SET ${budgetUpdateAssignments(input)}
+      WHERE "id" = ${id} AND "tenantId" = ${input.tenantId} RETURNING *
+    `
+}

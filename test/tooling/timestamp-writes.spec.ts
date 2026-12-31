@@ -134,7 +134,10 @@ describe('timestamp writes', () => {
         if (!(defaulted.get(defined(match[1])) ?? []).includes('updatedAt')) continue
         checked += 1
         // The usage-record transition takes its SET clause from `statusAssignments`, pinned below.
-        const assignments = defined(match[2]).includes('${assignments}')
+        // The budget update takes its SET clause from `budgetUpdateAssignments`, pinned below.
+        const assignments =
+          defined(match[2]).includes('${assignments}') ||
+          defined(match[2]).includes('${budgetUpdateAssignments(')
         expect({
           table: match[1],
           stamped: assignments || defined(match[2]).includes('"updatedAt" = ${DB_NOW_SQL}')

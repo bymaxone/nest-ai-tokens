@@ -54,11 +54,9 @@ interface Harness {
   readonly rejected: string[]
 }
 
-/** Both modules over a store that records the calls that write a price. */
-async function boot(options: { throwing?: boolean } = {}): Promise<Harness> {
-  const writes: string[] = []
-  const base = makeFullStore()
-  const store = new Proxy(base, {
+/** The store, with every call that writes a price noted in `writes`. */
+function recordingStore<T extends object>(base: T, writes: string[]): T {
+  return new Proxy(base, {
     get(target, name, receiver): unknown {
       const member: unknown = Reflect.get(target, name, receiver)
       if (typeof member !== 'function') return member
@@ -68,6 +66,13 @@ async function boot(options: { throwing?: boolean } = {}): Promise<Harness> {
       }
     }
   })
+}
+
+/** Both modules over a store that records the calls that write a price. */
+async function boot(options: { throwing?: boolean } = {}): Promise<Harness> {
+  const writes: string[] = []
+  const base = makeFullStore()
+  const store = recordingStore(base, writes)
   const audits: AiTokensEvent[] = []
   const rejected: string[] = []
   const sink = {
