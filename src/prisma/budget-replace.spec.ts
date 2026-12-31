@@ -110,6 +110,9 @@ describe('PrismaAiTokensStore.replace', () => {
     const error = await thrown(store.replace(input('b-1')))
     expect(codeOf(error)).toBe('AI_TOKENS_INVALID_CONFIG')
     expect(callerRefusalArgument(error)).toBe('id')
+    expect(error.getResponse()).toMatchObject({
+      error: { details: { reason: 'budget id is not available' } }
+    })
     expect(statements).toHaveLength(2)
   })
 

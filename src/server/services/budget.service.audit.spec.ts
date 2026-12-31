@@ -9,6 +9,7 @@ import type { AiTokensException } from '../errors'
 import { InMemoryBudgetStore } from '../../../test/fakes/in-memory-budget-store'
 import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import { NOW, TENANT, budgetInput } from '../../../test/fakes/budget-fixtures'
+import { budgetAuditFields } from './budget-audit'
 import { BudgetService } from './budget.service'
 import { LedgerService } from './ledger.service'
 
@@ -188,6 +189,25 @@ describe('BudgetService — the audit event of a save', () => {
       expiresAt: null
     })
     expect(audits[1]?.data).not.toHaveProperty('previous')
+  })
+
+  it('names a limit the row holds as null or leaves out as null, never as the text of null', () => {
+    const budget = { ...budgetInput(), id: 'b', tenantId: TENANT, createdAt: NOW } as Budget
+    const named = (over: Record<string, unknown>): unknown =>
+      budgetAuditFields({ ...budget, ...over }).limit
+    expect(named({ limitNanoUsd: null, limitTokens: null, limitCount: null })).toEqual({
+      amountNanoUsd: null,
+      tokens: null,
+      count: null
+    })
+    expect(named({ limitNanoUsd: undefined, limitTokens: undefined })).toMatchObject({
+      amountNanoUsd: null,
+      tokens: null
+    })
+    expect(named({ limitNanoUsd: 0n, limitTokens: 0 })).toMatchObject({
+      amountNanoUsd: '0',
+      tokens: '0'
+    })
   })
 
   it('names an empty feature list as every feature', async () => {
