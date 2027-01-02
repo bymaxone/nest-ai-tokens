@@ -56,6 +56,16 @@ describe('readManagerOption', () => {
     expect(readManagerOption({ managedBy: 'platform' })).toBe('platform')
     expect(() => readManagerOption({ managedBy: 'bad name' })).toThrow()
   })
+
+  it('names options.managedBy when reading the field throws', () => {
+    const options = {
+      get managedBy(): string {
+        throw new Error('host failure')
+      }
+    }
+    const error = refusal(() => readManagerOption(options))
+    expect(reasonOf(error)).toBe('options.managedBy could not be read')
+  })
 })
 
 describe('managerNotSupported', () => {

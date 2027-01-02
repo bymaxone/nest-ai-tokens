@@ -362,6 +362,25 @@ describe('what a refusal of a managed call says', () => {
     expect(callerRefusalArgument(refused)).toBe('budgetId')
   })
 
+  it.each([
+    ['no row', null],
+    ['a row of another tenant', 'foreign']
+  ])(
+    'answers an unknown budgetId when the store rotates and answers %s',
+    async (_label, answer) => {
+      const { service, store } = make()
+      const held = await service.upsertBudget(budgetInput())
+      jest
+        .spyOn(store, 'rotate')
+        .mockResolvedValue(answer === null ? null : { ...held, tenantId: 't2' })
+      const rotation = service.rotateWindow(held.id, TENANT)
+      expect(await reasonOf(rotation)).toBe('the budget does not exist')
+      expect(callerRefusalArgument(await rotation.catch((error: unknown) => error))).toBe(
+        'budgetId'
+      )
+    }
+  )
+
   it("does not remove on the word of a store that answers a row of another tenant's", async () => {
     const { service, store, audits } = make()
     const held = await service.upsertBudget(budgetInput())
