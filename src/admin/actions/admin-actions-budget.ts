@@ -178,12 +178,12 @@ function readUpsert(context: BudgetActionContext, value: unknown): UpsertBudgetI
 
 /**
  * Create a budget, or replace the one with the given `id`: what the call omits is cleared, not kept.
+ * Pass `managedBy` from the host's verified server context, never from a request body, as the `actor`: a budget another manager holds is
+ * refused, and a call that names none skips the check.
  *
  * @param context What the action runs in.
  * @param value A `UpsertBudgetParams`.
  * @returns The stored budget and the status of its window.
- * Pass `managedBy` from the host's verified server context, never from a request body, as the `actor`: a budget another manager holds is
- * refused, and a call that names none skips the check.
  *
  * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` without budgets, `AI_TOKENS_INVALID_QUERY` for a parameter of the wrong form, and also for a value out of range (naming `limit`, `limit.amount`, `limit.tokens`, `limit.count`, `window.customSeconds`,
  * `softThresholds`, `policy` or `managedBy`) and for an id another tenant holds (naming `id`); `AI_TOKENS_BUDGET_MANAGED` (403) for a budget another manager holds, which changes nothing;
