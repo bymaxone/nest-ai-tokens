@@ -136,6 +136,20 @@ const CALLS: Record<string, (store: PrismaAiTokensStore) => Promise<unknown>> = 
       policy: 'block'
     }),
   remove: (s) => s.remove({ tenantId: TENANT, id: 'b1' }),
+  removeManaged: (s) => s.removeManaged({ tenantId: TENANT, id: 'b1' }, 'platform'),
+  rotate: (s) => s.rotate({ tenantId: TENANT, id: 'b1' }, { anchorAt: NOW, windowStart: NOW }),
+  replaceManaged: (s) =>
+    s.replaceManaged(
+      {
+        tenantId: TENANT,
+        scope: { type: 'user', id: 'u1' },
+        limitNanoUsd: 1n,
+        window: 'day',
+        softThresholds: [],
+        policy: 'block'
+      },
+      'platform'
+    ),
   findBudgetById: (s) => s.findBudgetById({ tenantId: TENANT, id: 'b1' }),
   listByTenant: (s) =>
     s.listByTenant({ tenantId: TENANT, includeExpired: true, now: NOW, limit: 10 }),

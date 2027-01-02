@@ -229,6 +229,7 @@ export function budgetRow(over: Partial<BudgetRow> = {}): BudgetRow {
     expiresAt: T1,
     softThresholds: [0.8, 1],
     policy: 'block',
+    managedBy: null,
     createdAt: T0,
     updatedAt: T2,
     ...over

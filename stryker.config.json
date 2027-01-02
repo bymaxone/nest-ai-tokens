@@ -44,6 +44,7 @@
     "src/prisma/balance-statements.ts",
     "src/prisma/budget-applications.ts",
     "src/prisma/budget-replace.ts",
+    "src/prisma/budget-managed.ts",
     "src/prisma/budget-rows.ts",
     "src/prisma/wallet-refusals.ts",
     "src/prisma/budget-statements.ts",

@@ -141,7 +141,7 @@ describe('PrismaAiTokensStore wallet + budget halves (real connections)', () => 
       grantEntry({
         idempotencyKey: 'soon',
         amountNanoUsd: 30n,
-        expiresAt: new Date('2027-01-01T00:00:00.000Z')
+        expiresAt: new Date('2098-01-01T00:00:00.000Z')
       })
     )
     await store.appendEntry(
@@ -149,7 +149,7 @@ describe('PrismaAiTokensStore wallet + budget halves (real connections)', () => 
       grantEntry({
         idempotencyKey: 'late',
         amountNanoUsd: 30n,
-        expiresAt: new Date('2030-01-01T00:00:00.000Z')
+        expiresAt: new Date('2099-01-01T00:00:00.000Z')
       })
     )
     const debit = await store.conditionalDebit(ref, debitEntry(40n, { idempotencyKey: 'span' }), 0n)

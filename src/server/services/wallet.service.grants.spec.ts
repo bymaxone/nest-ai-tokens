@@ -56,9 +56,12 @@ describe('WalletService.settleAdjustment (capture ±delta, §11.2)', () => {
 })
 
 describe('WalletService — grant burn-down (§9.3)', () => {
+  /** A clock before every expiry the cases below set, so no grant has lapsed whatever day the suite runs. */
+  const CLOCK = new Date('2026-06-01T00:00:00.000Z')
+
   /** With 'expiry' order, a debit draws from the soonest-expiring grant first. */
   it("allocates soonest-expiring first ('expiry')", async () => {
-    const { service, store } = makeService({ burnOrder: 'expiry' })
+    const { service, store } = makeService({ burnOrder: 'expiry', now: () => CLOCK })
     await service.grant(REF, {
       amountNanoUsd: 50n,
       expiresAt: new Date('2030-01-01T00:00:00.000Z'),
@@ -127,7 +130,7 @@ describe('WalletService — grant burn-down (§9.3)', () => {
 
   /** A debit spanning two grants creates two allocations summing to the debit. */
   it('splits a debit across two grants', async () => {
-    const { service, store } = makeService()
+    const { service, store } = makeService({ now: () => CLOCK })
     await service.grant(REF, {
       amountNanoUsd: 20n,
       expiresAt: new Date('2027-01-01T00:00:00.000Z'),

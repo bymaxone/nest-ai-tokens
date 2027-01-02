@@ -233,6 +233,8 @@ export interface BudgetView {
   readonly expiresAt: string | null
   readonly softThresholds: readonly number[]
   readonly policy: BudgetPolicy
+  /** The manager that holds the budget; absent when it has none. */
+  readonly managedBy?: string
   readonly createdAt: string
   readonly status: BudgetWindowStatusView
 }

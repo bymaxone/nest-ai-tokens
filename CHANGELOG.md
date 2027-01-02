@@ -10,6 +10,17 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+### Added
+
+- A budget records who manages it, and refuses a change from another plane. `managedBy` (1 to 64 characters of `A-Z a-z 0-9 . _ : -`) is taken by `upsertBudget` and, in the trailing options, by `removeBudget` and `rotateWindow`, and by the three admin actions beside `actor`. A call that names a manager is refused with the new `AI_TOKENS_BUDGET_MANAGED` (HTTP 403, no name of the other manager, no audit event) when the budget has another. A budget with no manager is unrestricted, a save that names one claims it, a removal or a rotation never does, and a save that names none keeps the stored manager. The audit events of a save, a removal and a rotation carry `managedBy`, and `BudgetView` shows it. `IBudgetStore` gains the optional `replaceManaged(budget, managedBy)`, `removeManaged(key, managedBy?)` and `rotate(key, { anchorAt, windowStart, managedBy? })`, which check the manager in the same transaction as the write; a call that names a manager on a store without the method throws `AI_TOKENS_NOT_SUPPORTED` before it writes. `managedBy` must come from the host's server code, never from the request, and a host that exposes a tenant plane must always pass its manager there, because omitting it skips the check.
+  **Apply:** run `0007_budget_managed_by.sql` (one nullable column, no rewrite), then set the manager of the existing platform ceilings (one `UPDATE "ai_budgets" SET "managedBy" = '<name>' WHERE ...` by the host, or a platform save that names it), and only then let the tenant plane pass its manager: until a row has a manager, any plane that names one can claim it. A claim by the wrong plane is corrected by the host in its own database, or by removing the budget and creating it again without a manager, which loses its windows. A custom `IBudgetStore` needs nothing unless its host names a manager.
+  **Subclasses:** a host class that extends `PrismaAiTokensStore` and overrides `remove` or `upsert` is no longer called by `removeBudget` or `rotateWindow`, which use `removeManaged` and `rotate`; override those two (and `replaceManaged` for a save that names a manager) to keep the override in the path.
+
+### Fixed
+
+- `rotateWindow` read the budget and then saved it whole, so a save of the same budget that landed in between was undone and a budget removed in between was created again. On a store with `rotate` (`PrismaAiTokensStore` has it) the rotation is one transaction that locks the row and writes only the anchor and `updatedAt`, and a budget that is gone answers as an unknown one. A custom store without `rotate` keeps the read-and-save path for a call that names no manager.
+  **Apply:** none.
+
 ## [1.9.0] - 2026-12-31
 
 ### Added

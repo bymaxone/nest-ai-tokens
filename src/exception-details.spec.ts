@@ -106,6 +106,17 @@ const CASES: readonly {
   make: () => Promise<AiTokensException> | AiTokensException
 }[] = [
   {
+    name: 'a budget another manager holds, whose name is a secret',
+    code: 'AI_TOKENS_BUDGET_MANAGED',
+    make: async () => {
+      const { service } = makeService()
+      const held = await service.upsertBudget({ ...budgetInput(), managedBy: 's3cr3t-token' })
+      return await thrownBy(() =>
+        service.removeBudget(held.id, held.tenantId, { managedBy: 'tenant' })
+      )
+    }
+  },
+  {
     name: 'a driver error whose message is poisoned',
     code: 'AI_TOKENS_STORE_ERROR',
     make: () => storeError(driverError(POISON, 'P2010'))

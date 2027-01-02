@@ -329,7 +329,10 @@ describe('grantCredits', () => {
 
   /** A date from another realm, and a subclass whose own getTime throws, are dates: the intrinsic reads them. */
   it.each([
-    ['a date from another realm', () => runInNewContext('new Date("2031-01-01")') as unknown],
+    [
+      'a date from another realm',
+      () => runInNewContext('new Date(Date.now() + 86400000 * 365)') as unknown
+    ],
     [
       'a date whose subclass throws from getTime',
       () =>
@@ -337,7 +340,7 @@ describe('grantCredits', () => {
           override getTime(): number {
             throw new Error('getTime')
           }
-        })('2031-01-01')
+        })(Date.now() + 365 * 86_400_000)
     ]
   ])('accepts %s as an expiry', async (_what, make) => {
     const { actions } = await boot()
@@ -549,7 +552,10 @@ describe('grantCredits', () => {
   it('writes a grant with an effective date and an expiry', async () => {
     const { actions } = await boot()
     const view = await actions.grantCredits(
-      grant({ effectiveAt: new Date('2031-01-01'), expiresAt: new Date('2032-01-01') })
+      grant({
+        effectiveAt: new Date(Date.now() + 365 * 86_400_000),
+        expiresAt: new Date(Date.now() + 2 * 365 * 86_400_000)
+      })
     )
     expect(view).toMatchObject({ kind: 'grant' })
   })

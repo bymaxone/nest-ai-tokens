@@ -194,6 +194,7 @@ export const UPSERT_BUDGET_FIELDS: FieldList<UpsertBudgetInput> = {
   expiresAt: true,
   softThresholds: true,
   policy: true,
+  managedBy: true,
   actor: true
 }
 

@@ -18,6 +18,7 @@ import type {
   BudgetLimits,
   BudgetReference,
   BudgetReplacement,
+  BudgetRotation,
   BudgetWindowSpend,
   CommitOutcome,
   DropOutcome,
@@ -89,8 +90,11 @@ export class InMemoryBudgetStore implements IBudgetStore {
         )
       )
     }
+    // The column is never written here and never read from the input: a save keeps the manager the row has.
+    const { managedBy: _ignored, ...definition } = input
     const budget: Budget = {
-      ...input,
+      ...definition,
+      ...(existing?.managedBy === undefined ? {} : { managedBy: existing.managedBy }),
       id: input.id ?? randomUUID(),
       createdAt:
         existing?.createdAt ??
@@ -112,6 +116,42 @@ export class InMemoryBudgetStore implements IBudgetStore {
   remove(key: BudgetKey): Promise<void> {
     if (this.budgets.get(key.id)?.tenantId === key.tenantId) this.budgets.delete(key.id)
     return Promise.resolve()
+  }
+
+  /** A save that names a manager: refused when the row has another, and a row with none is claimed. */
+  async replaceManaged(
+    input: Omit<Budget, 'id' | 'createdAt'> & { id?: string; createdAt?: Date },
+    managedBy: string
+  ): Promise<BudgetReplacement> {
+    const held = input.id === undefined ? undefined : this.budgets.get(input.id)
+    if (held?.tenantId === input.tenantId) refuseOtherManager(held, managedBy)
+    const saved = await this.replace(input)
+    const budget = { ...saved.budget, managedBy }
+    this.budgets.set(budget.id, budget)
+    return { budget: { ...budget }, previous: saved.previous }
+  }
+
+  /** A removal: a row of another tenant answers as no row, and another manager's row is refused. */
+  removeManaged(key: BudgetKey, managedBy?: string): Promise<Budget | null> {
+    const held = this.budgets.get(key.id)
+    if (held?.tenantId !== key.tenantId) return Promise.resolve(null)
+    refuseOtherManager(held, managedBy)
+    this.budgets.delete(key.id)
+    for (const name of [...this.windows.keys()]) {
+      if (name.startsWith(`${key.id}|`)) this.windows.delete(name)
+    }
+    return Promise.resolve({ ...held })
+  }
+
+  /** A rotation: only the anchor and the window start change, and another manager's row is refused. */
+  async rotate(key: BudgetKey, change: BudgetRotation): Promise<Budget | null> {
+    const held = this.budgets.get(key.id)
+    if (held?.tenantId !== key.tenantId) return null
+    refuseOtherManager(held, change.managedBy)
+    const budget = { ...held, anchorAt: change.anchorAt }
+    this.budgets.set(budget.id, budget)
+    await this.setWindowStart(key, change.windowStart)
+    return { ...budget }
   }
 
   findBudgetById(key: BudgetKey): Promise<Budget | null> {
@@ -426,4 +466,11 @@ function compareStale(
 /** Code-unit order of two strings. */
 function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
+}
+
+/** Refuse a call that names a manager on a budget whose manager is another. */
+function refuseOtherManager(held: Budget, managedBy: string | undefined): void {
+  if (managedBy === undefined || held.managedBy === undefined || held.managedBy === managedBy)
+    return
+  throw new AiTokensException('AI_TOKENS_BUDGET_MANAGED', undefined, {})
 }

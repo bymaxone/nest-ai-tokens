@@ -146,7 +146,8 @@ export const BUDGET_FIELDS: { readonly [K in keyof Required<Budget>]: true } = {
   expiresAt: true,
   softThresholds: true,
   policy: true,
-  createdAt: true
+  createdAt: true,
+  managedBy: true
 }
 
 /**

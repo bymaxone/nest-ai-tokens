@@ -91,6 +91,13 @@ export interface UpsertBudgetParams {
   readonly policy?: BudgetPolicy
   /** Who did it: read it from the verified session of the caller, never from a request body. */
   readonly actor: string
+  /**
+   * The manager the caller acts as. A save that names one takes a budget with no manager over, and a later save that names none keeps it: 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`. Read it from the host's verified
+   * server context, never from a request body or a query, as the `actor` is. A budget whose manager is another is refused with
+   * `AI_TOKENS_BUDGET_MANAGED` and left as it is. Absent, the call skips the check, so a host that exposes a plane to callers must always
+   * pass the manager of that plane.
+   */
+  readonly managedBy?: string
 }
 
 /** The parameters of `removeBudget`. */
@@ -98,6 +105,13 @@ export interface RemoveBudgetParams {
   readonly tenantId: string
   readonly budgetId: string
   readonly actor: string
+  /**
+   * The manager the caller acts as: 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`. Read it from the host's verified
+   * server context, never from a request body or a query, as the `actor` is. A budget whose manager is another is refused with
+   * `AI_TOKENS_BUDGET_MANAGED` and left as it is. Absent, the call skips the check, so a host that exposes a plane to callers must always
+   * pass the manager of that plane.
+   */
+  readonly managedBy?: string
 }
 
 /** The parameters of `rotateBudgetWindow`. */

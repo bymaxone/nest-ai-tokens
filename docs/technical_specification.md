@@ -1693,6 +1693,12 @@ export interface IBudgetStore {
   pruneGivenBack?(before: Date, limit: number): Promise<number>
   getWindow(budgetId: string, windowStart: Date): Promise<{ spentNanoUsd: bigint; spentTokens: number; spentCount: number } | null>
   setWindowStart(budgetId: string, windowStart: Date): Promise<void>   // rotateWindow support
+  /** Optional: save the budget and write its manager in one transaction; refuses another manager with `AI_TOKENS_BUDGET_MANAGED`. A null-manager row is claimed. */
+  replaceManaged?(budget: Omit<Budget, 'id' | 'createdAt'> & { id?: string; createdAt?: Date }, managedBy: string): Promise<{ budget: Budget; previous: Budget | null }>
+  /** Optional: remove the budget and its windows when the manager allows it (`managedBy` absent = no check); answers the removed row, or null. Never claims. */
+  removeManaged?(key: { tenantId: string; id: string }, managedBy?: string): Promise<Budget | null>
+  /** Optional: move only the anchor and start the window in one transaction that locks the row; answers the stored budget, or null. Never claims. */
+  rotate?(key: { tenantId: string; id: string }, change: { anchorAt: Date; windowStart: Date; managedBy?: string }): Promise<Budget | null>
 }
 
 /** Optional live cross-replica counter (Redis). Values serialized as int64 decimal strings. */
@@ -1957,6 +1963,7 @@ export class AiTokensException extends HttpException {
 | `AI_TOKENS_NOT_SUPPORTED`         | 501  | The store does not support the read an `./admin` call needs |
 | `AI_TOKENS_FEATURE_DISABLED`      | 409  | An `./admin` read needs a feature that is switched off in the module options |
 | `AI_TOKENS_EXPORT_BUSY`           | 503  | An `./admin` instance already holds `maxConcurrentExports` exports; retry the export |
+| `AI_TOKENS_BUDGET_MANAGED`        | 403  | The budget is managed by another manager; nothing was changed |
 
 ---
 

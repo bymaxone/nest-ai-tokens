@@ -146,6 +146,16 @@ export interface BudgetListQuery {
   after?: BudgetListCursor
 }
 
+/** What {@link IBudgetStore.rotate} writes. */
+export interface BudgetRotation {
+  /** The new anchor of the budget. */
+  anchorAt: Date
+  /** The start of the fresh window; its spend is zero. */
+  windowStart: Date
+  /** The manager the caller acts as; `undefined` when the call names none. The key is always present. */
+  managedBy?: string | undefined
+}
+
 /** What {@link IBudgetStore.replace} saved, and what it replaced. */
 export interface BudgetReplacement {
   /** The budget as stored. */
@@ -175,6 +185,33 @@ export interface IBudgetStore {
   replace?(
     budget: Omit<Budget, 'id' | 'createdAt'> & { id?: string; createdAt?: Date }
   ): Promise<BudgetReplacement>
+  /**
+   * Optional. {@link IBudgetStore.replace} for a save that names the manager it acts as, and the only way a manager is written:
+   * `upsert` and `replace` never write or read one. In one atomic write, and never a read followed by a write, the store refuses with
+   * `AI_TOKENS_BUDGET_MANAGED` a row whose manager is set and is not `managedBy`, and otherwise saves the budget and sets the row's
+   * manager to `managedBy`, which claims a row that had none. The rules of `replace` hold, including the refusal of an id that belongs
+   * to another tenant, which is judged first so the refusal never shows another tenant's manager. A store without it is refused, with
+   * `AI_TOKENS_NOT_SUPPORTED`, every save that names a manager.
+   */
+  replaceManaged?(
+    budget: Omit<Budget, 'id' | 'createdAt'> & { id?: string; createdAt?: Date },
+    managedBy: string
+  ): Promise<BudgetReplacement>
+  /**
+   * Optional. Delete a budget of the tenant and answer the row it deleted, or `null` when the tenant owns no such id. In one atomic
+   * write the store refuses with `AI_TOKENS_BUDGET_MANAGED`, deleting nothing, a row whose manager is set and is not `managedBy`;
+   * `managedBy` is absent for a call that names none, which is not checked. A store without it is refused, with
+   * `AI_TOKENS_NOT_SUPPORTED`, every removal that names a manager.
+   */
+  removeManaged?(key: BudgetKey, managedBy?: string): Promise<Budget | null>
+  /**
+   * Optional. Re-anchor a budget and start a fresh window in one atomic write that changes nothing else of the row: no limit, window,
+   * policy or manager. It answers the row as stored, or `null` when the tenant owns no such id, and refuses with
+   * `AI_TOKENS_BUDGET_MANAGED`, changing nothing, a row whose manager is set and is not `change.managedBy` when that is given. The
+   * service uses it for every rotation when the store has it. A store without it is refused, with `AI_TOKENS_NOT_SUPPORTED`, every
+   * rotation that names a manager.
+   */
+  rotate?(key: BudgetKey, change: BudgetRotation): Promise<Budget | null>
   /** Delete a budget of the tenant; a no-op when the tenant owns no such id. */
   remove(key: BudgetKey): Promise<void>
   /** Load one budget of the tenant by id — the rotateWindow/reconcileWindow paths read it (§10.5); `null` when the tenant owns no such id. */

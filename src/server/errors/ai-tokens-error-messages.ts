@@ -41,5 +41,6 @@ export const AI_TOKENS_ERROR_MESSAGES: Record<AiTokensErrorCode, string> = {
   AI_TOKENS_FEATURE_DISABLED:
     'This read needs a feature that is switched off in the module options.',
   AI_TOKENS_EXPORT_BUSY:
-    'The admin exports already running are at the limit (maxConcurrentExports); the call can be retried.'
+    'The admin exports already running are at the limit (maxConcurrentExports); the call can be retried.',
+  AI_TOKENS_BUDGET_MANAGED: 'The budget is managed by another manager; nothing was changed.'
 }
