@@ -611,7 +611,7 @@ tells them whether it exists. Pass the tenant from your verified auth context, n
 nothing, and emits no audit event. A budget with no manager is not restricted, and a save that names one claims it; a removal or
 a rotation never claims. A save that names none keeps the stored manager. The check runs in one transaction on the locked row,
 so two planes racing on one budget cannot both win, and an id of another tenant is judged first, so it never reveals another
-tenant's manager. Spend enforcement does not look at the manager. A store checks a manager through `replaceManaged`, `removeManaged`
+tenant's manager. A store checks a manager through `replaceManaged`, `removeManaged`
 and `rotate` (`PrismaAiTokensStore` has them); a call that names a manager on a store without the method answers
 `AI_TOKENS_NOT_SUPPORTED` before it writes. **Trust:** `managedBy` must come from your server code, never from the request body
 or query, the same as `actor` and the tenant. **A host that exposes a tenant plane must always pass its manager there:**
