@@ -37,16 +37,23 @@ function row(over: Partial<BudgetRow> = {}): BudgetRow {
 }
 
 /** A store whose transaction answers each query from `script`, in order, and notes the text of every statement, reads and writes. */
-function scripted(script: BudgetRow[][]): { store: PrismaAiTokensStore; statements: string[] } {
+function scripted(script: BudgetRow[][]): {
+  store: PrismaAiTokensStore
+  statements: string[]
+  values: unknown[][]
+} {
   const statements: string[] = []
+  const values: unknown[][] = []
   const answers = [...script]
   const tx = {
-    $queryRawUnsafe: <T>(text: string): Promise<T> => {
+    $queryRawUnsafe: <T>(text: string, ...bound: unknown[]): Promise<T> => {
       statements.push(text.replace(/\s+/g, ' ').trim())
+      values.push(bound)
       return Promise.resolve((answers.shift() ?? []) as T)
     },
-    $executeRawUnsafe: (text: string): Promise<number> => {
+    $executeRawUnsafe: (text: string, ...bound: unknown[]): Promise<number> => {
       statements.push(text.replace(/\s+/g, ' ').trim())
+      values.push(bound)
       return Promise.resolve(0)
     }
   }
@@ -54,7 +61,7 @@ function scripted(script: BudgetRow[][]): { store: PrismaAiTokensStore; statemen
     ...tx,
     $transaction: (fn) => fn(tx)
   }
-  return { store: new PrismaAiTokensStore(client), statements }
+  return { store: new PrismaAiTokensStore(client), statements, values }
 }
 
 function definition(id?: string): Parameters<PrismaAiTokensStore['replaceManaged']>[0] {
@@ -256,5 +263,22 @@ describe('PrismaAiTokensStore.rotate', () => {
   it('answers null when the update finds no row after the lock', async () => {
     const { store } = scripted([[row()], []])
     expect(await store.rotate(KEY, change)).toBeNull()
+  })
+})
+
+describe('the lock of a removal and of a rotation', () => {
+  /** The lock statement names the tenant, so a row of another tenant is never selected, and so never locked. */
+  it('selects the row of the tenant, and binds the tenant, for a removal', async () => {
+    const { store, statements, values } = scripted([[row()]])
+    await store.removeManaged(KEY, undefined)
+    expect(statements[0]).toMatch(/WHERE "id" = \$1 AND "tenantId" = \$2 FOR UPDATE$/)
+    expect(values[0]).toEqual(['b-1', 't1'])
+  })
+
+  it('selects the row of the tenant, and binds the tenant, for a rotation', async () => {
+    const { store, statements, values } = scripted([[row()], [row()]])
+    await store.rotate(KEY, { anchorAt: WHEN, windowStart: WHEN })
+    expect(statements[0]).toMatch(/WHERE "id" = \$1 AND "tenantId" = \$2 FOR NO KEY UPDATE$/)
+    expect(values[0]).toEqual(['b-1', 't1'])
   })
 })

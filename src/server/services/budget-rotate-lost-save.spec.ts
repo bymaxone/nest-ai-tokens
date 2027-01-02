@@ -8,7 +8,7 @@ import type { Budget } from '../../shared'
 import { InMemoryBudgetStore } from '../../../test/fakes/in-memory-budget-store'
 import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import { NOW, TENANT, budgetInput } from '../../../test/fakes/budget-fixtures'
-import type { BudgetKey, BudgetRotation } from '../interfaces'
+import type { BudgetKey, BudgetRotation, IBudgetCounterStore } from '../interfaces'
 import { BudgetService } from './budget.service'
 import { LedgerService } from './ledger.service'
 
@@ -25,8 +25,11 @@ function serviceOver(store: InMemoryBudgetStore): BudgetService {
 /** A store that runs `between` once, right before the rotation it is asked for writes. */
 class RacingStore extends InMemoryBudgetStore {
   between: (() => Promise<void>) | undefined
+  /** The window start of every rotation the store was asked for, in order. */
+  readonly asked: Date[] = []
 
   override async rotate(key: BudgetKey, change: BudgetRotation): Promise<Budget | null> {
+    this.asked.push(change.windowStart)
     const run = this.between
     this.between = undefined
     if (run !== undefined) await run()
@@ -62,5 +65,43 @@ describe('BudgetService.rotateWindow against a write that lands just before it',
     })
 
     expect(await store.findBudgetById({ tenantId: TENANT, id: saved.id })).toBeNull()
+  })
+})
+
+describe('BudgetService.rotateWindow against a save that adds a limit', () => {
+  it('resets the counter of a dimension the stored row limits, though the first read did not', async () => {
+    const resetKeys: string[] = []
+    const counter: IBudgetCounterStore = {
+      incrIfBelow: () => Promise.resolve(true),
+      decr: () => Promise.resolve(),
+      reset: (key) => {
+        resetKeys.push(key)
+        return Promise.resolve()
+      }
+    }
+    const store = new RacingStore()
+    const service = new BudgetService(
+      store,
+      new LedgerService(new InMemoryLedgerStore()),
+      {
+        enabled: true,
+        defaultPolicy: 'block',
+        alertThresholds: [0.8, 1],
+        failClosed: true,
+        counter
+      },
+      () => NOW
+    )
+    const saved = await service.upsertBudget(budgetInput({ limitNanoUsd: 100n }))
+    store.between = async (): Promise<void> => {
+      await service.upsertBudget(
+        budgetInput({ id: saved.id, limitNanoUsd: 100n, limitTokens: 1000 })
+      )
+    }
+
+    await service.rotateWindow(saved.id, TENANT)
+
+    expect(resetKeys.some((key) => key.endsWith(':tokens'))).toBe(true)
+    expect(resetKeys.some((key) => key.endsWith(':cost'))).toBe(true)
   })
 })

@@ -158,9 +158,14 @@ export function updateBudgetSql(id: string, input: Omit<Budget, 'id' | 'createdA
     `
 }
 
-/** The row of a budget of the tenant by id, locked until the transaction ends with `FOR UPDATE`, for a removal that deletes it. */
-export function lockBudgetForRemovalSql(budgetId: string): Sql {
-  return sql`SELECT * FROM "ai_budgets" WHERE "id" = ${budgetId} FOR UPDATE`
+/** The row of a budget of the tenant by id, locked until the transaction ends with `FOR UPDATE`, for a removal that deletes it. A row of another tenant is not selected, so it is not locked either. */
+export function lockBudgetForRemovalSql(budgetId: string, tenantId: string): Sql {
+  return sql`SELECT * FROM "ai_budgets" WHERE "id" = ${budgetId} AND "tenantId" = ${tenantId} FOR UPDATE`
+}
+
+/** The row of a budget of the tenant by id, locked until the transaction ends with `FOR NO KEY UPDATE`, for a rotation that writes it. A row of another tenant is not selected, so it is not locked either. */
+export function lockBudgetOfTenantSql(budgetId: string, tenantId: string): Sql {
+  return sql`SELECT * FROM "ai_budgets" WHERE "id" = ${budgetId} AND "tenantId" = ${tenantId} FOR NO KEY UPDATE`
 }
 
 /** The claim of a budget by a manager: the only statement that writes the column. */

@@ -42,7 +42,8 @@ export interface Budget {
   createdAt: Date
   /**
    * The manager the budget was last saved by: 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`, such as `'tenant'` or
-   * `'platform'`. A budget with a manager is changed, removed or rotated only by a call that names the same manager. Absent for a budget
+   * `'platform'`. A call that names a manager is refused when the budget has another one. A call that names none is not checked and
+   * may change, remove or rotate a managed budget, so a plane that must be kept out always names its own manager. Absent for a budget
    * nobody claimed, which any call may change. A save that names none keeps the manager the row has.
    */
   managedBy?: string

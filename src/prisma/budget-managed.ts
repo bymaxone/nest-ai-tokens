@@ -16,6 +16,7 @@ import {
   insertBudgetIfAbsentSql,
   lockBudgetByIdSql,
   lockBudgetForRemovalSql,
+  lockBudgetOfTenantSql,
   mapBudgetRow,
   moveAnchorSql,
   setManagerSql,
@@ -89,8 +90,8 @@ function unavailableId(callerGaveId: boolean): AiTokensException {
 }
 
 /**
- * Lock the row of `key.id`, and answer it when it is the tenant's and the manager allows the call. A row of another tenant answers
- * `null`, as an unknown id does, before the manager is looked at.
+ * Lock the row of `key.id` of the tenant, and answer it when the manager allows the call. The lock statement names the tenant, so a
+ * row of another tenant is neither locked nor read and answers `null`, as an unknown id does, before any manager is looked at.
  */
 async function lockedOwn(
   tx: SqlExecutor,
@@ -99,7 +100,9 @@ async function lockedOwn(
   forRemoval: boolean
 ): Promise<Budget | null> {
   const held = await tx.query<BudgetRow[]>(
-    forRemoval ? lockBudgetForRemovalSql(key.id) : lockBudgetByIdSql(key.id)
+    forRemoval
+      ? lockBudgetForRemovalSql(key.id, key.tenantId)
+      : lockBudgetOfTenantSql(key.id, key.tenantId)
   )
   if (held[0] === undefined) return null
   const row = mapBudgetRow(held[0])

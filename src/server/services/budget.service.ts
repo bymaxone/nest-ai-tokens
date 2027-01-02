@@ -232,7 +232,7 @@ export class BudgetService {
    * @param options The actor behind the call, for the audit event.
    * @returns `true` once the budget was removed and audited, `false` for an id the tenant does not have; two callers that both read it before either removes may both get `true`.
    *
-   * The audit event names the budget as it was read before the removal: a save that lands between the read and the removal makes it show the limits the budget had before that save.
+   * The audit event names the row that was removed. With a store that has `removeManaged` (`PrismaAiTokensStore` does) that is the row locked by the removal itself, so a save that landed before it is shown. Without it, the row was read before the removal, and a save that lands between the read and the removal makes the event show the limits the budget had before that save.
    */
   async removeBudget(
     budgetId: string,
@@ -295,13 +295,14 @@ export class BudgetService {
     const key = { tenantId, id: budgetId }
     const budget = await this.requireBudget(key)
     const start = requested ?? this.now()
+    // Anchored at `start`, every window kind starts at `start`, so the row the store locked cannot change it.
     const windowStart = windowStartFor({ ...budget, anchorAt: start }, start)
     const stored = await this.moved(key, budget, start, windowStart, managedBy)
     const counter = this.options.counter
     if (counter !== undefined) {
       for (const dimension of counterDimensions(
         { nanoUsd: 1n, tokens: 1, count: 1 },
-        limitsOf(budget)
+        limitsOf(stored)
       )) {
         try {
           await counter.reset(counterKey(budgetId, windowStart, dimension.name))

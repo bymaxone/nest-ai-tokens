@@ -180,6 +180,7 @@ model AiBudget {
   expiresAt      DateTime?
   softThresholds Json // number[]
   policy         String   @default("block")
+  managedBy      String? // the plane that manages the budget; null = unrestricted (0007)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   windows        AiBudgetWindow[]
