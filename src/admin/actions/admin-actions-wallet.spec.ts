@@ -329,7 +329,10 @@ describe('grantCredits', () => {
 
   /** A date from another realm, and a subclass whose own getTime throws, are dates: the intrinsic reads them. */
   it.each([
-    ['a date from another realm', () => runInNewContext('new Date(Date.now() + 86400000 * 365)') as unknown],
+    [
+      'a date from another realm',
+      () => runInNewContext('new Date(Date.now() + 86400000 * 365)') as unknown
+    ],
     [
       'a date whose subclass throws from getTime',
       () =>
