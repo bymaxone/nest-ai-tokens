@@ -32,11 +32,11 @@ describe('E2E — wallet grant burn-down (§9.3)', () => {
   it('allocates a debit to the soonest-expiring grant first', async () => {
     await grantWallet(app.wallets, 30_000_000n, {
       idempotencyKey: 'soon',
-      expiresAt: new Date('2027-01-01T00:00:00.000Z')
+      expiresAt: new Date('2098-01-01T00:00:00.000Z')
     })
     await grantWallet(app.wallets, 30_000_000n, {
       idempotencyKey: 'late',
-      expiresAt: new Date('2030-01-01T00:00:00.000Z')
+      expiresAt: new Date('2099-01-01T00:00:00.000Z')
     })
     expect((await app.wallets.getBalance(E2E_WALLET)).nanoUsd).toBe(60_000_000n)
 
