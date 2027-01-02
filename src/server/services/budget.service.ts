@@ -230,7 +230,7 @@ export class BudgetService {
    * @param budgetId The budget id.
    * @param tenantId The owning tenant (audit context).
    * @param options The actor behind the call, for the audit event.
-   * @returns `true` once the budget was removed and audited, `false` for an id the tenant does not have; two callers that both read it before either removes may both get `true`.
+   * @returns `true` once the budget was removed and audited, `false` for an id the tenant does not have; on a store without `removeManaged`, two callers that both read it before either removes may both get `true`; with it the second gets `false`.
    *
    * The audit event names the row that was removed. With a store that has `removeManaged` (`PrismaAiTokensStore` does) that is the row locked by the removal itself, so a save that landed before it is shown. Without it, the row was read before the removal, and a save that lands between the read and the removal makes the event show the limits the budget had before that save.
    */

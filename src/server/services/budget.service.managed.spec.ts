@@ -7,6 +7,7 @@
  */
 
 import type { Budget } from '../../shared'
+import { callerRefusalArgument } from '../../shared/utils/caller-refusal'
 import { InMemoryBudgetStore } from '../../../test/fakes/in-memory-budget-store'
 import { InMemoryLedgerStore } from '../../../test/fakes/in-memory-ledger-store'
 import { delta } from '../../../test/contracts/budget-store.contract'
@@ -322,5 +323,58 @@ describe('managedBy and enforcement', () => {
     }
     expect(await verdict('platform')).toBe(await verdict(undefined))
     expect(await verdict('platform')).toBe('AI_TOKENS_BUDGET_EXCEEDED')
+  })
+})
+
+/** The `reason` a refusal carries, or `undefined` for a rejection that is not an exception with one. */
+async function reasonOf(promise: Promise<unknown>): Promise<unknown> {
+  const error = await promise.catch((caught: unknown) => caught)
+  const response = (
+    error as { getResponse?: () => { error?: { details?: { reason?: unknown } } } }
+  ).getResponse?.()
+  return response?.error?.details?.reason
+}
+
+describe('what a refusal of a managed call says', () => {
+  const unsupported = (method: string): string =>
+    `the budget store does not implement ${method}, so a call that names a manager cannot be checked`
+
+  it('names the optional method a store lacks, for a save, a removal and a rotation', async () => {
+    const { service } = make(plainStore())
+    const held = await service.upsertBudget(budgetInput())
+    expect(await reasonOf(service.upsertBudget(budgetInput({ managedBy: 'platform' })))).toBe(
+      unsupported('replaceManaged')
+    )
+    expect(await reasonOf(service.removeBudget(held.id, TENANT, { managedBy: 'platform' }))).toBe(
+      unsupported('removeManaged')
+    )
+    expect(
+      await reasonOf(service.rotateWindow(held.id, TENANT, undefined, { managedBy: 'platform' }))
+    ).toBe(unsupported('rotate'))
+  })
+
+  it("answers a rotation of another tenant's id as the caller's unknown budgetId", async () => {
+    const { service } = make()
+    const other = await service.upsertBudget(budgetInput({ tenantId: 't2', managedBy: 'platform' }))
+    const rotation = service.rotateWindow(other.id, TENANT)
+    expect(await reasonOf(rotation)).toBe('the budget does not exist')
+    const refused = await rotation.catch((error: unknown) => error)
+    expect(callerRefusalArgument(refused)).toBe('budgetId')
+  })
+
+  it("does not remove on the word of a store that answers a row of another tenant's", async () => {
+    const { service, store, audits } = make()
+    const held = await service.upsertBudget(budgetInput())
+    audits.length = 0
+    jest.spyOn(store, 'removeManaged').mockResolvedValue({ ...held, tenantId: 't2' })
+    expect(await service.removeBudget(held.id, TENANT)).toBe(false)
+    expect(audits).toEqual([])
+  })
+
+  it('leaves managedBy off the rotation event of a budget nobody manages', async () => {
+    const { service, audits } = make()
+    const held = await service.upsertBudget(budgetInput())
+    await service.rotateWindow(held.id, TENANT)
+    expect(Object.keys(audits.at(-1)?.data ?? {})).not.toContain('managedBy')
   })
 })

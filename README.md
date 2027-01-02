@@ -615,7 +615,7 @@ tenant's manager. A store checks a manager through `replaceManaged`, `removeMana
 and `rotate` (`PrismaAiTokensStore` has them); a call that names a manager on a store without the method answers
 `AI_TOKENS_NOT_SUPPORTED` before it writes. **Trust:** `managedBy` must come from your server code, never from the request body
 or query, the same as `actor` and the tenant. **A host that exposes a tenant plane must always pass its manager there:**
-omitting it skips the check.
+omitting it skips the check. The manager does not affect spending: a call is metered against the budget whoever manages it.
 
 **Dates must be valid `Date`s.** `anchorAt` and `expiresAt` of a budget, the `newWindowStart` of `rotateWindow`, the `windowStart` of
 `reconcileWindow`, the `occurredAt` of `record`, the `at` of `estimateCost` and `resolveRate`, the `effectiveFrom` of `upsertPrice`, and

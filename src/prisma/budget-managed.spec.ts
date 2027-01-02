@@ -142,6 +142,9 @@ describe('PrismaAiTokensStore.replaceManaged', () => {
     const error = await thrown(store.replaceManaged(definition('b-1'), 'tenant'))
     expect(codeOf(error)).toBe('AI_TOKENS_INVALID_CONFIG')
     expect(callerRefusalArgument(error)).toBe('id')
+    expect(
+      (error.getResponse() as { error: { details: { reason: string } } }).error.details.reason
+    ).toBe('budget id is not available')
   })
 
   it("does not mark the refusal as the caller's when the store made up the id", async () => {

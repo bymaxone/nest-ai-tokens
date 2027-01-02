@@ -25,11 +25,8 @@ function serviceOver(store: InMemoryBudgetStore): BudgetService {
 /** A store that runs `between` once, right before the rotation it is asked for writes. */
 class RacingStore extends InMemoryBudgetStore {
   between: (() => Promise<void>) | undefined
-  /** The window start of every rotation the store was asked for, in order. */
-  readonly asked: Date[] = []
 
   override async rotate(key: BudgetKey, change: BudgetRotation): Promise<Budget | null> {
-    this.asked.push(change.windowStart)
     const run = this.between
     this.between = undefined
     if (run !== undefined) await run()
