@@ -44,6 +44,7 @@ export function budgetAuditFields(budget: Budget): Record<string, unknown> {
     anchorAt: isoOrNull(budget.anchorAt),
     expiresAt: isoOrNull(budget.expiresAt),
     policy: budget.policy,
-    softThresholds: Array.isArray(budget.softThresholds) ? [...budget.softThresholds] : []
+    softThresholds: Array.isArray(budget.softThresholds) ? [...budget.softThresholds] : [],
+    ...(budget.managedBy === undefined ? {} : { managedBy: budget.managedBy })
   }
 }

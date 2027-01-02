@@ -76,7 +76,8 @@ const BUDGETS = [
   // 75_173 (server) is the measured size (75_143) plus 30: the bundle also holds the reserved wallet key prefixes, the removal answer of a budget and the stored budget a rotation returns.
   // 75_278 (server) is the measured size (75_248) plus 30: the bundle also holds the refusal of a model id that normalizes to nothing, the skip of such a row in the prefix match, and the tier threshold and unit rates of the price event.
   // 75_974 (server) is the measured size (75_944) plus 30, and holds the audit fields of a budget save and a budget removal (features, anchor and expiry included), the owner and expiry on the wallet audit events, and the choice between the store's replace and its upsert; it also holds the internal mark a service refusal carries for the admin plane and its marked refusals: the bundle carries the package version, and brotli's output moves with that string.
-  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 75_974 },
+  // 76_707 (server) is the measured size (76_677) plus 30, and holds the manager of a budget: its validation, the refusal of another manager and the audit field.
+  { name: 'server (NestJS module + services)', path: 'dist/server/index.mjs', brotli: 76_707 },
   // 5_933 (shared) is the measured size plus 30: the bundle measures 5_903.
   // The server, prisma and redis budgets also hold the refusal of an id that carries a lone surrogate, at each place an id reaches a hash, a lock or a key.
   // 3_830 (redis) is the measured size plus 30: the bundle measures 3_800, which includes the decrement script that keeps the key's TTL and runs on a Redis at its memory limit, and the TTL a refused first increment gets.
@@ -88,7 +89,8 @@ const BUDGETS = [
     brotli: 6_592
   },
   // 23_854 (prisma) is the measured size (23_824) plus 30, and holds the replace of a budget (the insert that leaves an existing row alone, the lock by id, the update and the bounded retry) and the upsert moved beside it; it also holds the mark on the refusal of a budget id held by another tenant: the bundle holds the listing of the prices in force at an instant (the statement of the in-force and scheduled rows, the escaped prefix and the six-column cursor) and its method, the reserved key test of the refund to its source, the note that the plain upsertPrice is for seeding and fixtures, the next-price read, the replay signal a wallet write gives the service, the history read the price rule runs on inside the lock, the plain upsertPrice write beside the port method, the reads the admin screens use (the held amount, the page of entries with their usage, the usage record read inside a tenant), and the wallet listing and the budget listing with their statements and row mappers.
-  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 23_854 },
+  // 24_307 (prisma) is the measured size (24_277) plus 30, and holds the managed replace, remove and rotate of a budget, each one transaction that locks the row first.
+  { name: 'prisma (store adapter)', path: 'dist/prisma/index.mjs', brotli: 24_307 },
   { name: 'redis (budget counter)', path: 'dist/redis/index.mjs', brotli: 3_830 },
   // 3_612 is the measured size of the observability subpath (3_582) plus 30.
   {
@@ -97,7 +99,8 @@ const BUDGETS = [
     brotli: 3_612
   },
   // 18_839 (admin) is the measured size (18_809) plus 30, and holds the table of the nine totals a usage export can write, the check of the list a caller names (a name the table has, once, and no more than the table holds), and the reading of the mark that answers a refusal of a caller's value as a bad query, with the rate range check: the bundle holds the reads and the exports, and the actions service with its parsers of money, text, dates and idempotency keys, the shared `isDate` brand test, the reserved key test, the two wallet actions (`grantCredits`, `adjustBalance`), the three budget actions (`upsertBudget`, `removeBudget`, `rotateBudgetWindow`) with the check of a count cap against the 32-bit column and of a window start against the clock, the price action (`upsertPrice`) with its rate parsers, and the exported parameter types, which compile to no code but are checked against the member lists at build time. It also holds the bound limit of the usage groups read and the price cursor read as text.
-  { name: 'admin (views and actions)', path: 'dist/admin/index.mjs', brotli: 18_839 },
+  // 19_011 (admin) is the measured size (18_981) plus 30, and holds the manager parameter of the three budget actions and its place in the budget view.
+  { name: 'admin (views and actions)', path: 'dist/admin/index.mjs', brotli: 19_011 },
   // 1_569 is the measured size of the price snapshot plus 30. It grows with model coverage: a change that adds rows raises it.
   { name: 'prices (data-only snapshot)', path: 'dist/prices/index.mjs', brotli: 1_569 }
 ]

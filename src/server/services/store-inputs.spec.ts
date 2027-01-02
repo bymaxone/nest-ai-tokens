@@ -99,7 +99,7 @@ describe('the budget a service hands a store to write', () => {
   )
 
   it('rotateWindow: a limitTokens planted on Object.prototype is not read from a copy of the argument', async () => {
-    const { service, handed } = budgetWorld()
+    const { service, handed, store } = budgetWorld()
     const budget = await service.upsertBudget({
       tenantId: 't1',
       scope: SCOPE,
@@ -107,6 +107,8 @@ describe('the budget a service hands a store to write', () => {
       window: 'month'
     })
     handed.length = 0
+    // A store without `rotate` gets the budget back through `upsert`.
+    Object.defineProperty(store, 'rotate', { value: undefined })
     await planted('limitTokens', 0, () => service.rotateWindow(budget.id, 't1'))
     const copy = { ...defined(handed[0]) }
     // The key is the budget's own, so a store that reads it from the copy is not answered by Object.prototype.

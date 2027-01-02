@@ -128,6 +128,12 @@ function thresholdsOf(value: unknown): number[] | undefined {
   return Array.from(value as number[])
 }
 
+/** The manager a caller named, as a member of the input; the service judges its form. */
+function managerOf(value: unknown): { managedBy?: string } {
+  if (value === undefined) return {}
+  return { managedBy: text('managedBy', value) }
+}
+
 /**
  * The parameters of a save, all checked in form; a value the service judges (a limit's range, a window's seconds, a threshold) is judged there.
  *
@@ -147,7 +153,8 @@ function readUpsert(context: BudgetActionContext, value: unknown): UpsertBudgetI
     'expiresAt',
     'softThresholds',
     'policy',
-    'actor'
+    'actor',
+    'managedBy'
   ])
   const features = featuresOf(given.features)
   const anchorAt = optionalInstant('anchorAt', given.anchorAt)
@@ -159,6 +166,7 @@ function readUpsert(context: BudgetActionContext, value: unknown): UpsertBudgetI
     window: windowOf(given.window),
     ...limitsOf(context, given.limit),
     actor: actor(given.actor),
+    ...managerOf(given.managedBy),
     ...(given.id === undefined ? {} : { id: text('id', given.id) }),
     ...(features === undefined ? {} : { features }),
     ...(anchorAt === undefined ? {} : { anchorAt }),
@@ -174,8 +182,12 @@ function readUpsert(context: BudgetActionContext, value: unknown): UpsertBudgetI
  * @param context What the action runs in.
  * @param value A `UpsertBudgetParams`.
  * @returns The stored budget and the status of its window.
+ * Pass `managedBy` from the host's verified server context, never from a request body, as the `actor`: a budget another manager holds is
+ * refused, and a call that names none skips the check.
+ *
  * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` without budgets, `AI_TOKENS_INVALID_QUERY` for a parameter of the wrong form, and also for a value out of range (naming `limit`, `limit.amount`, `limit.tokens`, `limit.count`, `window.customSeconds`,
- * `softThresholds` or `policy`) and for an id another tenant holds (naming `id`).
+ * `softThresholds`, `policy` or `managedBy`) and for an id another tenant holds (naming `id`); `AI_TOKENS_BUDGET_MANAGED` (403) for a budget another manager holds, which changes nothing;
+ * `AI_TOKENS_NOT_SUPPORTED` when `managedBy` is named over a store without `replaceManaged`.
  */
 export async function upsertBudget(
   context: BudgetActionContext,
@@ -188,42 +200,48 @@ export async function upsertBudget(
 
 /**
  * Remove a budget. Removing one the tenant does not have, which includes one of another tenant, writes nothing and records no audit event.
+ * Pass `managedBy` from the host's verified server context, never from a request body, as the `actor`: a budget another manager holds is
+ * refused, and a call that names none skips the check. A removal never claims a budget.
  *
  * @param context What the action runs in.
- * @param value `tenantId`, `budgetId` and `actor`.
+ * @param value `tenantId`, `budgetId`, `actor` and optionally `managedBy`.
  * @returns The id, and whether the budget existed and was removed.
- * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` without budgets and `AI_TOKENS_INVALID_QUERY` for a parameter of the wrong form.
+ * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` without budgets and `AI_TOKENS_INVALID_QUERY` for a parameter of the wrong form; `AI_TOKENS_BUDGET_MANAGED` (403) for a budget another manager holds; `AI_TOKENS_NOT_SUPPORTED` when `managedBy` is named over a store without `removeManaged`.
  */
 export async function removeBudget(
   context: BudgetActionContext,
   value: unknown
 ): Promise<{ readonly budgetId: string; readonly removed: boolean }> {
   const service = requireService(context)
-  const given = readParams(value, ['tenantId', 'budgetId', 'actor'])
+  const given = readParams(value, ['tenantId', 'budgetId', 'actor', 'managedBy'])
   const tenantId = text('tenantId', given.tenantId)
   const budgetId = text('budgetId', given.budgetId)
   const by = actor(given.actor)
-  const removed = await service.removeBudget(budgetId, tenantId, { actor: by })
+  const removed = await asQuery(() =>
+    service.removeBudget(budgetId, tenantId, { actor: by, ...managerOf(given.managedBy) })
+  )
   return { budgetId, removed }
 }
 
 /**
- * Force a fresh window now, or at `newWindowStart` (not later than now), and re-anchor the budget. The service makes two writes, the budget with
- * its new anchor and then the start of the window, so a failure between them leaves the anchor moved, the window not and no audit event: repeat
- * the call with the same `newWindowStart` to complete it.
+ * Force a fresh window now, or at `newWindowStart` (not later than now), and re-anchor the budget. A store with `rotate` moves the anchor and
+ * starts the window in one write that changes nothing else of the row; a store without it makes two writes, the budget with its new anchor and
+ * then the start of the window, so a failure between them leaves the anchor moved, the window not and no audit event: repeat the call with the
+ * same `newWindowStart` to complete it. Pass `managedBy` from the host's verified server context, never from a request body, as the `actor`: a
+ * budget another manager holds is refused, and a call that names none skips the check. A rotation never claims a budget.
  *
  * @param context What the action runs in.
- * @param value `tenantId`, `budgetId`, `actor` and optionally `newWindowStart`.
+ * @param value `tenantId`, `budgetId`, `actor` and optionally `newWindowStart` and `managedBy`.
  * @returns The re-anchored budget and the status of its new window.
  * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` without budgets, `AI_TOKENS_INVALID_QUERY` for a parameter of the wrong form and for a
- * budget the tenant does not have (naming `budgetId`).
+ * budget the tenant does not have (naming `budgetId`); `AI_TOKENS_BUDGET_MANAGED` (403) for a budget another manager holds; `AI_TOKENS_NOT_SUPPORTED` when `managedBy` is named over a store without `rotate`.
  */
 export async function rotateBudgetWindow(
   context: BudgetActionContext,
   value: unknown
 ): Promise<BudgetActionView> {
   const service = requireService(context)
-  const given = readParams(value, ['tenantId', 'budgetId', 'newWindowStart', 'actor'])
+  const given = readParams(value, ['tenantId', 'budgetId', 'newWindowStart', 'actor', 'managedBy'])
   const tenantId = text('tenantId', given.tenantId)
   const budgetId = text('budgetId', given.budgetId)
   const newWindowStart = optionalInstant('newWindowStart', given.newWindowStart)
@@ -232,7 +250,10 @@ export async function rotateBudgetWindow(
   }
   const by = actor(given.actor)
   const budget = await asQuery(() =>
-    service.rotateWindow(budgetId, tenantId, newWindowStart, { actor: by })
+    service.rotateWindow(budgetId, tenantId, newWindowStart, {
+      actor: by,
+      ...managerOf(given.managedBy)
+    })
   )
   return budgetActionView(context.read, context.logger, budget)
 }

@@ -1,0 +1,18 @@
+-- ---------------------------------------------------------------------------
+-- The manager of a budget: ONE NULLABLE COLUMN on "ai_budgets".
+--
+--   "managedBy" TEXT   The name of the plane that manages the budget (1 to 64 characters of A-Z a-z 0-9 . _ : -), checked by the
+--                      library, not by the database. NULL means no manager: any caller may change the budget, as before. A save
+--                      that names a manager takes a NULL row over; a call that names another manager is refused and changes nothing.
+--
+-- No default, no CHECK, no index: the column is added with no value, so the table is not rewritten (the row files keep their
+-- relfilenode) and the statement only takes a brief ACCESS EXCLUSIVE lock on "ai_budgets" while it changes the catalog. No
+-- existing row changes, and every budget that exists stays unrestricted.
+--
+-- Apply it before the library version that writes the column. The column is read by `SELECT *`, so an older library version keeps
+-- working on the new schema and ignores it.
+--
+-- Rollback (safe while no budget depends on its manager; the managers recorded are lost):
+--   ALTER TABLE "ai_budgets" DROP COLUMN IF EXISTS "managedBy";
+-- ---------------------------------------------------------------------------
+ALTER TABLE "ai_budgets" ADD COLUMN "managedBy" TEXT;

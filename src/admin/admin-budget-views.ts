@@ -92,6 +92,7 @@ export function budgetView(
     expiresAt: iso(budget.expiresAt),
     softThresholds: [...budget.softThresholds],
     policy: status.policy,
+    ...(budget.managedBy === undefined ? {} : { managedBy: budget.managedBy }),
     createdAt: budget.createdAt.toISOString(),
     status: {
       windowStart: status.windowStart.toISOString(),

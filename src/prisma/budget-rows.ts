@@ -37,6 +37,7 @@ export function mapBudgetRow(row: BudgetRow): Budget {
     ...(row.expiresAt !== null ? { expiresAt: row.expiresAt } : {}),
     softThresholds: row.softThresholds,
     policy: row.policy as Budget['policy'],
+    ...(row.managedBy !== null ? { managedBy: row.managedBy } : {}),
     createdAt: row.createdAt
   })
 }
@@ -155,4 +156,19 @@ export function updateBudgetSql(id: string, input: Omit<Budget, 'id' | 'createdA
       UPDATE "ai_budgets" SET ${budgetUpdateAssignments(input)}
       WHERE "id" = ${id} AND "tenantId" = ${input.tenantId} RETURNING *
     `
+}
+
+/** The row of a budget of the tenant by id, locked until the transaction ends with `FOR UPDATE`, for a removal that deletes it. */
+export function lockBudgetForRemovalSql(budgetId: string): Sql {
+  return sql`SELECT * FROM "ai_budgets" WHERE "id" = ${budgetId} FOR UPDATE`
+}
+
+/** The claim of a budget by a manager: the only statement that writes the column. */
+export function setManagerSql(id: string, tenantId: string, managedBy: string): Sql {
+  return sql`UPDATE "ai_budgets" SET "managedBy" = ${managedBy}, "updatedAt" = ${DB_NOW_SQL} WHERE "id" = ${id} AND "tenantId" = ${tenantId} RETURNING *`
+}
+
+/** The move of the anchor of a budget of the tenant: the anchor and `updatedAt`, and no other column. */
+export function moveAnchorSql(id: string, tenantId: string, anchorAt: Date): Sql {
+  return sql`UPDATE "ai_budgets" SET "anchorAt" = ${anchorAt}, "updatedAt" = ${DB_NOW_SQL} WHERE "id" = ${id} AND "tenantId" = ${tenantId} RETURNING *`
 }

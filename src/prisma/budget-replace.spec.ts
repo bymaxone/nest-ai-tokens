@@ -27,6 +27,7 @@ function row(over: Partial<BudgetRow> = {}): BudgetRow {
     expiresAt: null,
     softThresholds: [],
     policy: 'block',
+    managedBy: null,
     createdAt: WHEN,
     updatedAt: WHEN,
     ...over

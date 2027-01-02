@@ -11,11 +11,21 @@ import { InMemoryLedgerStore } from './in-memory-ledger-store'
 import { InMemoryPricingStore } from './in-memory-pricing-store'
 import { InMemoryWalletStore } from './in-memory-wallet-store'
 
+/** The three methods of the budget half that check a manager. */
+function managedMethods(budget: InMemoryBudgetStore): Partial<IAiTokensStore> {
+  return {
+    replaceManaged: budget.replaceManaged.bind(budget),
+    removeManaged: budget.removeManaged.bind(budget),
+    rotate: budget.rotate.bind(budget)
+  }
+}
+
 /**
  * A store whose four halves are all live. The ledger half always keeps the effects-owed marker, which the port requires. With `settlement`, the wallet
- * half also lists debits across wallets, which is what the orphan-debit sweep needs.
+ * half also lists debits across wallets, which is what the orphan-debit sweep needs. With `managed`, the budget half also has the three methods
+ * that check a manager (`replaceManaged`, `removeManaged`, `rotate`), as a store that implements them does.
  */
-export function makeFullStore(settlement = false): IAiTokensStore {
+export function makeFullStore(settlement = false, managed = false): IAiTokensStore {
   const ledger = new InMemoryLedgerStore()
   const pricing = new InMemoryPricingStore()
   const wallet = new InMemoryWalletStore()
@@ -43,6 +53,7 @@ export function makeFullStore(settlement = false): IAiTokensStore {
     reconcile: wallet.reconcile.bind(wallet),
     upsert: budget.upsert.bind(budget),
     remove: budget.remove.bind(budget),
+    ...(managed ? managedMethods(budget) : {}),
     findBudgetById: budget.findBudgetById.bind(budget),
     findMatching: budget.findMatching.bind(budget),
     conditionalConsume: budget.conditionalConsume.bind(budget),

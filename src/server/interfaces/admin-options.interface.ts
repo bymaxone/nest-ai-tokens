@@ -15,6 +15,16 @@ export interface AdminCallOptions {
   actor?: string
 }
 
+/** The options of a budget removal or rotation. */
+export interface BudgetCallOptions extends AdminCallOptions {
+  /**
+   * The manager the caller acts as: 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`. A budget whose manager is another is
+   * refused with `AI_TOKENS_BUDGET_MANAGED` and left as it is. Take it from the host's verified auth context, never from a request body or
+   * a query. A call that names none skips the check, so a host that exposes a plane to callers must always pass the manager of that plane.
+   */
+  managedBy?: string
+}
+
 /**
  * The function behind `BYMAX_AI_TOKENS_ADMIN_AUDIT`: it records one audit event for an admin read that leaves the process.
  *

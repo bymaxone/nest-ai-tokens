@@ -52,16 +52,24 @@ export interface Harness {
 }
 
 /** The store methods that write a budget. */
-const WRITERS = new Set(['upsert', 'remove', 'setWindowStart'])
+const WRITERS = new Set([
+  'upsert',
+  'remove',
+  'setWindowStart',
+  'replaceManaged',
+  'removeManaged',
+  'rotate'
+])
 
 /** The full store behind a proxy that records its writes and window reads, with `tweak` and `later` replacing members of it. */
 export function recordingStore(
   tweak: Record<string, unknown>,
   later: Record<string, unknown>,
   writes: string[],
-  reads: string[]
+  reads: string[],
+  managed = false
 ): IAiTokensStore {
-  return new Proxy(makeFullStore(), {
+  return new Proxy(makeFullStore(false, managed), {
     get(target, name, receiver): unknown {
       if (typeof name === 'string' && name in later) return later[name]
       if (typeof name === 'string' && name in tweak) return tweak[name]
@@ -78,15 +86,25 @@ export function recordingStore(
   })
 }
 
+/** What a harness boots with. */
+interface BootOptions {
+  budgets?: boolean
+  timeoutMs?: number
+  throwing?: boolean
+  wallets?: bigint
+  /** The store has the methods that check a manager. */
+  managed?: boolean
+}
+
 /** Both modules over a store that records its writes and window reads, with `tweak` replacing members of it. */
 export async function boot(
   tweak: Record<string, unknown> = {},
-  options: { budgets?: boolean; timeoutMs?: number; throwing?: boolean; wallets?: bigint } = {}
+  options: BootOptions = {}
 ): Promise<Harness> {
   const later: Record<string, unknown> = {}
   const writes: string[] = []
   const reads: string[] = []
-  const store = recordingStore(tweak, later, writes, reads)
+  const store = recordingStore(tweak, later, writes, reads, options.managed === true)
   const audits: AiTokensEvent[] = []
   const rejected: string[] = []
   const sink = {

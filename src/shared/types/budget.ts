@@ -40,6 +40,12 @@ export interface Budget {
   softThresholds: number[]
   policy: BudgetPolicy
   createdAt: Date
+  /**
+   * The manager the budget was last saved by: 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`, such as `'tenant'` or
+   * `'platform'`. A budget with a manager is changed, removed or rotated only by a call that names the same manager. Absent for a budget
+   * nobody claimed, which any call may change. A save that names none keeps the manager the row has.
+   */
+  managedBy?: string
 }
 
 /** The read-side status of one budget window — powers a usage meter. */

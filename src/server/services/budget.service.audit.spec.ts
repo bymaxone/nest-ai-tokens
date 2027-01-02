@@ -225,7 +225,7 @@ describe('BudgetService — the audit event of a save', () => {
     const { service, store, audits } = make()
     const first = await service.upsertBudget(budgetInput())
     jest
-      .spyOn(store, 'findBudgetById')
+      .spyOn(store, 'removeManaged')
       .mockResolvedValue({ ...first, softThresholds: undefined } as unknown as Budget)
     await expect(service.removeBudget(first.id, TENANT)).resolves.toBe(true)
     expect(audits[1]).toMatchObject({

@@ -88,7 +88,7 @@ export class AiTokensAdminActionsService {
    * caller it exists, so leave `id` out on create. The answer is the stored budget with the status of its current window; the status is `null`
    * when the window could not be read in time, which does not undo the write.
    *
-   * @param params An `UpsertBudgetParams`, checked in form; the service judges the ranges.
+   * @param params An `UpsertBudgetParams`, checked in form; the service judges the ranges. Its `managedBy` comes from the host's verified server context, never from a request body; a call that names none skips the manager check.
    * @returns The stored budget.
    * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` (also for a value out of range, with no limit, or an id another tenant holds, naming the argument; a host store whose own `upsert` throws the refusal of a foreign id cannot mark it and still answers `AI_TOKENS_INVALID_CONFIG`; one that answers the other tenant's row is refused by the service as `AI_TOKENS_INVALID_QUERY`).
    */
@@ -99,9 +99,9 @@ export class AiTokensAdminActionsService {
   /**
    * Remove a budget. An id the tenant does not have, another tenant's included, removes nothing and records no audit event.
    *
-   * @param params A `RemoveBudgetParams`.
+   * @param params A `RemoveBudgetParams`. Its `managedBy` comes from the host's verified server context, never from a request body; a call that names none skips the manager check.
    * @returns The id and whether a budget was removed.
-   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED` or `AI_TOKENS_INVALID_QUERY`.
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` or `AI_TOKENS_BUDGET_MANAGED` (403, a budget another manager holds).
    */
   removeBudget(params: unknown): Promise<{ readonly budgetId: string; readonly removed: boolean }> {
     return removeBudget(this.budget, params)
@@ -110,12 +110,12 @@ export class AiTokensAdminActionsService {
   /**
    * Force a fresh window now or at `newWindowStart` (not later than now) and re-anchor the budget. The new cycle starts at that date and the
    * answer's `status` is the window containing now, whose spend normally starts again from zero (a past date too); it is kept only when that
-   * window starts at the same instant as one already on record. Two writes make it up (the budget with its new anchor, then the zeroing of the
-   * window that starts at `newWindowStart`). A call that failed between them has put the new cycle in force and recorded no audit event: repeat it with the same `newWindowStart`, or read `anchorAt` back when none was given, which also zeroes what was
-   * spent in that window since. The write is of the row the call read, so one that overlaps a removal or a save can bring back the removed
-   * budget or the old limits; this is a known limit.
+   * window starts at the same instant as one already on record. A store with `rotate` makes it one write that changes only the anchor, so a
+   * save or a removal that overlaps it is never undone. A store without it makes two (the budget with its new anchor, then the zeroing of the window that starts at `newWindowStart`); a call that failed between them has put the new cycle in force and recorded no audit event: repeat it with the same `newWindowStart`, or read `anchorAt` back when none was given, which also zeroes what was
+   * spent in that window since, and there the write is of the row the call read, so one that overlaps a removal or a save can bring back the removed
+   * budget or the old limits.
    *
-   * @param params A `RotateBudgetWindowParams`.
+   * @param params A `RotateBudgetWindowParams`. Its `managedBy` comes from the host's verified server context, never from a request body; a call that names none skips the manager check.
    * @returns The re-anchored budget with the status of its new window.
    * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` (a `newWindowStart` later than now, or an unknown budget, which names `budgetId`).
    */

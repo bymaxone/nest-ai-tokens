@@ -548,6 +548,7 @@ export interface BudgetRow {
   expiresAt: Date | null
   softThresholds: number[]
   policy: string
+  managedBy: string | null
   createdAt: Date
   updatedAt: Date
 }

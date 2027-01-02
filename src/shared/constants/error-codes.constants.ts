@@ -34,7 +34,9 @@ export const AI_TOKENS_ERROR_CODES = {
   /** An admin read needs a feature the module has switched off. */
   AI_TOKENS_FEATURE_DISABLED: 'AI_TOKENS_FEATURE_DISABLED',
   /** An admin instance already holds as many exports as `maxConcurrentExports` allows; the call can be retried. */
-  AI_TOKENS_EXPORT_BUSY: 'AI_TOKENS_EXPORT_BUSY'
+  AI_TOKENS_EXPORT_BUSY: 'AI_TOKENS_EXPORT_BUSY',
+  /** A budget is managed by another manager than the one the call acts as; nothing was written. */
+  AI_TOKENS_BUDGET_MANAGED: 'AI_TOKENS_BUDGET_MANAGED'
 } as const
 
 /** A library error code. */

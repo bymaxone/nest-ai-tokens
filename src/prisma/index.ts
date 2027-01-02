@@ -68,7 +68,8 @@ import type {
   WalletOverviewQuery,
   WalletOverviewRow,
   BudgetListQuery,
-  BudgetReplacement
+  BudgetReplacement,
+  BudgetRotation
 } from '../server'
 // By package specifier, not by relative path: entry points are separate
 // bundles, so a relative import would copy the class into this one and the
@@ -77,6 +78,7 @@ import type {
 import { AiTokensException } from '@bymax-one/nest-ai-tokens'
 import { SqlClient, type PrismaRawClient, type SqlExecutor } from './raw-client'
 import { BudgetApplications } from './budget-applications'
+import * as managed from './budget-managed'
 import { guardStoreErrors } from './store-boundary'
 import {
   adjustWindowSql,
@@ -84,8 +86,6 @@ import {
   ensureWindowSql,
   findBudgetSql,
   matchingBudgetsSql,
-  removeBudgetSql,
-  removeBudgetWindowsSql,
   resetWindowSql,
   windowSql
 } from './budget-statements'
@@ -664,11 +664,17 @@ export class PrismaAiTokensStore implements IAiTokensStore {
     return replaceBudgetWithin(this.prisma, input.id ?? randomUUID(), input, input.id !== undefined)
   }
 
-  async remove(key: BudgetKey): Promise<void> {
-    await this.prisma.transaction(async (tx) => {
-      await tx.execute(removeBudgetWindowsSql(key.id, key.tenantId))
-      await tx.execute(removeBudgetSql(key.id, key.tenantId))
-    })
+  remove(key: BudgetKey): Promise<void> {
+    return managed.removeBudgetRows(this.prisma, key)
+  }
+  replaceManaged(budget: managed.ManagedDefinition, by: string): Promise<BudgetReplacement> {
+    return managed.replaceManagedBudget(this.prisma, budget, by)
+  }
+  removeManaged(key: BudgetKey, by?: string): Promise<Budget | null> {
+    return managed.removeManagedBudget(this.prisma, key, by)
+  }
+  rotate(key: BudgetKey, change: BudgetRotation): Promise<Budget | null> {
+    return managed.rotateBudget(this.prisma, key, change)
   }
 
   async findBudgetById(key: BudgetKey): Promise<Budget | null> {

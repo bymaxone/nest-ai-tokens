@@ -32,7 +32,14 @@ import {
 import { lookupScope, readDate, readOptionalDate, withStrictDates } from '../utils/date-guards'
 import { UPSERT_BUDGET_SHAPE } from '../utils/input-fields'
 import { auditOf, readActor, readActorOption } from '../utils/actor'
-import type { AdminCallOptions } from '../interfaces'
+import type { BudgetCallOptions } from '../interfaces'
+import {
+  MANAGER_OPTION_NAMES,
+  managerNotSupported,
+  readManager,
+  readManagerOption,
+  withoutManager
+} from '../utils/budget-manager'
 import { effectivePolicy, isBudgetPolicy } from '../utils/enum-guards'
 import { isCount, isFraction, isNonNegativeBigint } from '../utils/numeric-guards'
 import { counterDimensions, counterKey, counterTtlSeconds, dimensionSpends } from './budget.keys'
@@ -152,26 +159,26 @@ export class BudgetService {
     assertTenant(input.tenantId)
     this.assertLimits(input)
     assertWindowKind(input.window)
+    const managedBy = readManager(input.managedBy)
+    if (managedBy !== undefined && typeof this.store.replaceManaged !== 'function')
+      throw managerNotSupported('replaceManaged')
     const given: unknown = input.policy
     if (given !== undefined && given !== null && !isBudgetPolicy(given))
       throw invalid('policy must be one of block, throttle or allow')
     const softThresholds = input.softThresholds ?? [...this.options.alertThresholds]
     if (!Array.isArray(softThresholds) || !(softThresholds as unknown[]).every(isFraction))
       throw invalid('softThresholds must be a list of numbers within (0, 1]', 'softThresholds')
-    let existing: Budget | null = null
-    if (input.id !== undefined) {
-      existing = budgetRow(
-        await this.store.findBudgetById({ tenantId: input.tenantId, id: input.id })
-      )
-      if (existing !== null && existing.tenantId !== input.tenantId) throw unavailableBudgetId('id')
-    }
-    const definition = budgetInput({
-      ...input,
-      softThresholds,
-      policy: input.policy ?? this.options.defaultPolicy,
-      createdAt: this.now()
-    })
-    const { budget, previous } = await this.saved(definition, existing)
+    const existing = await this.existingOf(input.tenantId, input.id)
+    // The manager travels beside the definition, never in it: only `replaceManaged` writes one.
+    const definition = budgetInput(
+      withoutManager({
+        ...input,
+        softThresholds,
+        policy: input.policy ?? this.options.defaultPolicy,
+        createdAt: this.now()
+      })
+    )
+    const { budget, previous } = await this.saved(definition, existing, managedBy)
     // The caller named no id when the store, not the caller, answered another tenant's row: that is the store's fault.
     if (
       budget.tenantId !== input.tenantId ||
@@ -193,11 +200,24 @@ export class BudgetService {
     return budget
   }
 
+  /** The row the caller's id names, read before the save; another tenant's row is refused as an id that is not available. */
+  private async existingOf(tenantId: string, id: string | undefined): Promise<Budget | null> {
+    if (id === undefined) return null
+    const existing = budgetRow(await this.store.findBudgetById({ tenantId, id }))
+    if (existing !== null && existing.tenantId !== tenantId) throw unavailableBudgetId('id')
+    return existing
+  }
+
   /** The save: through the store's `replace` when it has one, which answers the row its own write replaced; otherwise through `upsert`, with the row read before it. */
   private async saved(
     definition: Parameters<IBudgetStore['upsert']>[0],
-    existing: Budget | null
+    existing: Budget | null,
+    managedBy: string | undefined
   ): Promise<{ budget: Budget; previous: Budget | null }> {
+    if (managedBy !== undefined && typeof this.store.replaceManaged === 'function') {
+      const saved = await this.store.replaceManaged(definition, managedBy)
+      return { budget: saved.budget, previous: budgetRow(saved.previous ?? null) }
+    }
     if (typeof this.store.replace !== 'function')
       return { budget: await this.store.upsert(definition), previous: existing }
     const { budget, previous } = await this.store.replace(definition)
@@ -217,15 +237,15 @@ export class BudgetService {
   async removeBudget(
     budgetId: string,
     tenantId: string,
-    options?: AdminCallOptions
+    options?: BudgetCallOptions
   ): Promise<boolean> {
     assertTexts({ budgetId })
     assertTenant(tenantId)
-    const actor = readActorOption(options)
+    const actor = readActorOption(options, MANAGER_OPTION_NAMES)
+    const managedBy = readManagerOption(options)
     // A budget of another tenant answers as an unknown id does: nothing is removed and nothing is audited.
-    const removed = await this.findOwned({ tenantId, id: budgetId })
+    const removed = await this.removedRow({ tenantId, id: budgetId }, managedBy)
     if (removed === null) return false
-    await this.store.remove({ tenantId, id: budgetId })
     await auditOf(
       this.events,
       'ai_tokens.budget.removed',
@@ -263,23 +283,20 @@ export class BudgetService {
     budgetId: string,
     tenantId: string,
     newWindowStart?: Date,
-    options?: AdminCallOptions
+    options?: BudgetCallOptions
   ): Promise<Budget> {
     assertTexts({ budgetId })
     assertTenant(tenantId)
-    const actor = readActorOption(options)
+    const actor = readActorOption(options, MANAGER_OPTION_NAMES)
+    const managedBy = readManagerOption(options)
     const requested = readOptionalDate('newWindowStart', newWindowStart)
-    const budget = await this.requireBudget({ tenantId, id: budgetId })
+    if (managedBy !== undefined && typeof this.store.rotate !== 'function')
+      throw managerNotSupported('rotate')
+    const key = { tenantId, id: budgetId }
+    const budget = await this.requireBudget(key)
     const start = requested ?? this.now()
     const windowStart = windowStartFor({ ...budget, anchorAt: start }, start)
-    let stored: Budget
-    try {
-      stored = await this.store.upsert(budgetInput({ ...budget, anchorAt: start }))
-    } catch (error: unknown) {
-      // The id here is the caller's `budgetId`: a store that finds it taken since the read names it so.
-      throw callerRefusalArgument(error) === undefined ? error : unavailableBudgetId('budgetId')
-    }
-    await this.store.setWindowStart({ tenantId, id: budgetId }, windowStart)
+    const stored = await this.moved(key, budget, start, windowStart, managedBy)
     const counter = this.options.counter
     if (counter !== undefined) {
       for (const dimension of counterDimensions(
@@ -301,9 +318,43 @@ export class BudgetService {
     await auditOf(
       this.events,
       'ai_tokens.budget.rotated',
-      { tenantId: budget.tenantId, budgetId, windowStart: start.toISOString() },
+      {
+        tenantId: budget.tenantId,
+        budgetId,
+        windowStart: start.toISOString(),
+        ...(stored.managedBy === undefined ? {} : { managedBy: stored.managedBy })
+      },
       actor
     )
+    return stored
+  }
+
+  /**
+   * Write the new anchor and the new window start. A store with `rotate` does both in one write that changes nothing else of the row,
+   * for every rotation. Without it the budget read is saved whole with its new anchor, and the window start is set after, which is
+   * the path of a call that names no manager.
+   */
+  private async moved(
+    key: BudgetKey,
+    budget: Budget,
+    anchorAt: Date,
+    windowStart: Date,
+    managedBy: string | undefined
+  ): Promise<Budget> {
+    if (typeof this.store.rotate === 'function') {
+      const row = budgetRow(await this.store.rotate(key, { anchorAt, windowStart, managedBy }))
+      // A row that is gone, or that is not the tenant's, answers as an unknown budget does.
+      if (row?.tenantId !== key.tenantId) throw invalid('the budget does not exist', 'budgetId')
+      return row
+    }
+    let stored: Budget
+    try {
+      stored = await this.store.upsert(budgetInput(withoutManager({ ...budget, anchorAt })))
+    } catch (error: unknown) {
+      // The id here is the caller's `budgetId`: a store that finds it taken since the read names it so.
+      throw callerRefusalArgument(error) === undefined ? error : unavailableBudgetId('budgetId')
+    }
+    await this.store.setWindowStart(key, windowStart)
     return stored
   }
 
@@ -627,6 +678,21 @@ export class BudgetService {
       )
       if (counter !== undefined) await decrCounters(this.logger, counter, entry.increments)
     }
+  }
+
+  /**
+   * Remove the budget of `key` and answer the row removed, or `null` when the tenant has none. A store with `removeManaged` locks the
+   * row, checks the manager and deletes in one write, for every removal; without it a removal that names a manager is refused.
+   */
+  private async removedRow(key: BudgetKey, managedBy: string | undefined): Promise<Budget | null> {
+    if (typeof this.store.removeManaged === 'function') {
+      const row = budgetRow(await this.store.removeManaged(key, managedBy))
+      return row?.tenantId === key.tenantId ? row : null
+    }
+    if (managedBy !== undefined) throw managerNotSupported('removeManaged')
+    const found = await this.findOwned(key)
+    if (found !== null) await this.store.remove(key)
+    return found
   }
 
   /** Load a budget by id or throw an invalid-config error. */
