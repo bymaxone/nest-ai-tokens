@@ -142,15 +142,11 @@ describe('the manager of a budget under concurrent writers', () => {
         outcome(pg.store.replaceManaged(input({ id, limitNanoUsd: 5n }), 'platform')),
         outcome(pg.storeB.removeManaged(KEY(id), 'tenant'))
       ])
-      const stored = await row(id)
-      if (stored === undefined) {
-        // The removal came first and the claim re-created the row under its own name.
-        expect(removal).toBe('ok')
-        expect(claim).toBe('ok')
-        continue
-      }
-      expect(stored.managedBy).toBe('platform')
-      expect(removal).toBe('AI_TOKENS_BUDGET_MANAGED')
+      // Whichever order the locks fall in, the claim lands and the row ends under its name: the
+      // removal either ran first (and the claim re-created the row) or was refused by the claim.
+      expect(claim).toBe('ok')
+      expect((await row(id))?.managedBy).toBe('platform')
+      expect(['ok', 'AI_TOKENS_BUDGET_MANAGED']).toContain(removal)
     }
   })
 
