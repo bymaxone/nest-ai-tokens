@@ -10,6 +10,8 @@ Versioning is **not** strict [SemVer](https://semver.org/spec/v2.0.0.html) while
 
 ## [Unreleased]
 
+## [1.9.1] - 2027-01-02
+
 ### Added
 
 - A budget records who manages it, and refuses a change from another plane. `managedBy` (1 to 64 characters of `A-Z a-z 0-9 . _ : -`) is taken by `upsertBudget` and, in the trailing options, by `removeBudget` and `rotateWindow`, and by the three admin actions beside `actor`. A call that names a manager is refused with the new `AI_TOKENS_BUDGET_MANAGED` (HTTP 403, no name of the other manager, no audit event) when the budget has another. A budget with no manager is unrestricted, a save that names one claims it, a removal or a rotation never does, and a save that names none keeps the stored manager. The audit events of a save, a removal and a rotation carry `managedBy`, and `BudgetView` shows it. `IBudgetStore` gains the optional `replaceManaged(budget, managedBy)`, `removeManaged(key, managedBy?)` and `rotate(key, { anchorAt, windowStart, managedBy? })`, which check the manager in the same transaction as the write; a call that names a manager on a store without the method throws `AI_TOKENS_NOT_SUPPORTED` before it writes. `managedBy` must come from the host's server code, never from the request, and a host that exposes a tenant plane must always pass its manager there, because omitting it skips the check.
@@ -1768,4 +1770,5 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.7.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.6.1...v1.7.0
 [1.8.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.7.0...v1.8.0
 [1.9.0]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.8.0...v1.9.0
-[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.9.0...HEAD
+[1.9.1]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.9.0...v1.9.1
+[Unreleased]: https://github.com/bymaxone/nest-ai-tokens/compare/v1.9.1...HEAD
