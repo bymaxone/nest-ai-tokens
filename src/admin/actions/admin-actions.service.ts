@@ -101,7 +101,7 @@ export class AiTokensAdminActionsService {
    *
    * @param params A `RemoveBudgetParams`. Its `managedBy` comes from the host's verified server context, never from a request body; a call that names none skips the manager check.
    * @returns The id and whether a budget was removed.
-   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY` or `AI_TOKENS_BUDGET_MANAGED` (403, a budget another manager holds).
+   * @throws {AiTokensException} `AI_TOKENS_FEATURE_DISABLED`, `AI_TOKENS_INVALID_QUERY`, `AI_TOKENS_BUDGET_MANAGED` (403, a budget another manager holds) or `AI_TOKENS_NOT_SUPPORTED` (a `managedBy` on a store without `removeManaged`).
    */
   removeBudget(params: unknown): Promise<{ readonly budgetId: string; readonly removed: boolean }> {
     return removeBudget(this.budget, params)

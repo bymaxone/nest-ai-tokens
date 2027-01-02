@@ -1,8 +1,8 @@
 /**
  * @fileoverview E2E: the manager of a budget on real PostgreSQL with real concurrent connections. Two planes that save one new id
  * at once leave the winner's row and refuse the other; a budget of one plane refuses twenty parallel calls of another and stays
- * byte for byte as it was; a save of the owner that races a removal of another plane lands; a removal and a claim of a budget with
- * no manager never both win; a save that names none keeps the manager a racing claim wrote; a removal that races a consume of an
+ * byte for byte as it was; a save of the owner that races a removal of another plane lands; a claim of a budget with no manager
+ * always lands and leaves the row under its manager, whichever of it and a racing removal runs first; a save that names none keeps the manager a racing claim wrote; a removal that races a consume of an
  * existing or a new window does not deadlock; and migration 0007 adds its column without rewriting the table.
  * @layer test
  */
@@ -134,7 +134,7 @@ describe('the manager of a budget under concurrent writers', () => {
     expect(await windows('held')).toBe(1)
   })
 
-  it('never lets a removal and a claim of a budget with no manager both win', async () => {
+  it('lands a claim of a budget with no manager, whichever of it and a racing removal runs first', async () => {
     for (let round = 0; round < 10; round += 1) {
       const id = `open-${String(round)}`
       await pg.store.upsert(input({ id }))
@@ -142,8 +142,9 @@ describe('the manager of a budget under concurrent writers', () => {
         outcome(pg.store.replaceManaged(input({ id, limitNanoUsd: 5n }), 'platform')),
         outcome(pg.storeB.removeManaged(KEY(id), 'tenant'))
       ])
-      // Whichever order the locks fall in, the claim lands and the row ends under its name: the
-      // removal either ran first (and the claim re-created the row) or was refused by the claim.
+      // The claim always lands and the row ends under its manager. Either order is valid: the removal
+      // ran first and the claim created the row again (both answer ok), or the claim ran first and
+      // refused the removal.
       expect(claim).toBe('ok')
       expect((await row(id))?.managedBy).toBe('platform')
       expect(['ok', 'AI_TOKENS_BUDGET_MANAGED']).toContain(removal)
